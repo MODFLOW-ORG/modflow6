@@ -15,6 +15,7 @@ module PrtFmiInputModule
 
   type PrtFmiParamFoundType
     logical :: save_flows = .false.
+    logical :: backward = .false.
     logical :: flowtype = .false.
     logical :: filein = .false.
     logical :: fname = .false.
@@ -45,6 +46,25 @@ module PrtFmiInputModule
     .false., & ! developmode
     .false., & ! multi-record
     .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    prtfmi_backward = InputParamDefinitionType &
+    ( &
+    'PRT', & ! component
+    'FMI', & ! subcomponent
+    'OPTIONS', & ! block
+    'BACKWARD', & ! tag name
+    'BACKWARD', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'backward tracking', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -114,6 +134,7 @@ module PrtFmiInputModule
     prt_fmi_param_definitions(*) = &
     [ &
     prtfmi_save_flows, &
+    prtfmi_backward, &
     prtfmi_flowtype, &
     prtfmi_filein, &
     prtfmi_fname &
