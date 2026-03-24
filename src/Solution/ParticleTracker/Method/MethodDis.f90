@@ -155,14 +155,16 @@ contains
         call this%method_cell_ptb%init( &
           fmi=this%fmi, &
           cell=this%cell, &
-          events=this%events, &
+          observers=this%observers, &
+          handlers=this%handlers, &
           tracktimes=this%tracktimes)
         submethod => this%method_cell_ptb
       else
         call this%method_cell_plck%init( &
           fmi=this%fmi, &
           cell=this%cell, &
-          events=this%events, &
+          observers=this%observers, &
+          handlers=this%handlers, &
           tracktimes=this%tracktimes)
         submethod => this%method_cell_plck
       end if

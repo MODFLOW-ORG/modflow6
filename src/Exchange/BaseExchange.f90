@@ -79,14 +79,11 @@ contains
 
   !> @brief Should return true when the exchange should be added to the
   !! solution where the model resides
-  !<
-  function connects_model(this, model) result(is_connected)
+  logical function connects_model(this, model)
     ! dummy
     class(BaseExchangeType) :: this !< the instance of the exchange
     class(BaseModelType), pointer, intent(in) :: model !< the model to which the exchange might hold a connection
-    ! return
-    logical(LGP) :: is_connected !< true, when connected
-    is_connected = .false.
+    connects_model = .false.
   end function
 
   !> @brief Cast the object passed in as BaseExchangeType and return it

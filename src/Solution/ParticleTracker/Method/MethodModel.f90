@@ -3,7 +3,7 @@ module MethodModelModule
   use ConstantsModule, only: DZERO, DONE
   use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE, &
                           LEVEL_SUBFEATURE
-  use ParticleModule, only: ParticleType, TERM_BOUNDARY
+  use ParticleModule, only: ParticleType
   use CellDefnModule, only: CellDefnType, SATURATION_DRY, &
                             SATURATION_WATERTABLE, &
                             SATURATION_SATURATED
@@ -101,9 +101,8 @@ contains
     associate (defn => this%cell%defn)
       inbr = defn%facenbr(particle%iboundary(LEVEL_FEATURE))
 
-      ! todo AMP: reconsider when multiple models supported
       if (inbr == 0) then
-        call this%terminate(particle, status=TERM_BOUNDARY)
+        call this%modelexit(particle)
         return
       end if
 
@@ -484,7 +483,8 @@ contains
       call this%method_cell_ptb%init( &
         fmi=this%fmi, &
         cell=base, &
-        events=this%events, &
+        observers=this%observers, &
+        handlers=this%handlers, &
         tracktimes=this%tracktimes)
       submethod => this%method_cell_ptb
     else if (particle%frctrn) then
@@ -492,7 +492,8 @@ contains
       call this%method_cell_tern%init( &
         fmi=this%fmi, &
         cell=base, &
-        events=this%events, &
+        observers=this%observers, &
+        handlers=this%handlers, &
         tracktimes=this%tracktimes)
       submethod => this%method_cell_tern
     else if (cell%defn%can_be_rect) then
@@ -503,7 +504,8 @@ contains
       call this%method_cell_plck%init( &
         fmi=this%fmi, &
         cell=base, &
-        events=this%events, &
+        observers=this%observers, &
+        handlers=this%handlers, &
         tracktimes=this%tracktimes)
       submethod => this%method_cell_plck
     else if (cell%defn%can_be_quad) then
@@ -514,7 +516,8 @@ contains
       call this%method_cell_quad%init( &
         fmi=this%fmi, &
         cell=base, &
-        events=this%events, &
+        observers=this%observers, &
+        handlers=this%handlers, &
         tracktimes=this%tracktimes)
       submethod => this%method_cell_quad
     else
@@ -522,7 +525,8 @@ contains
       call this%method_cell_tern%init( &
         fmi=this%fmi, &
         cell=base, &
-        events=this%events, &
+        observers=this%observers, &
+        handlers=this%handlers, &
         tracktimes=this%tracktimes)
       submethod => this%method_cell_tern
     end if

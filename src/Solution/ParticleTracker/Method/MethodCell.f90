@@ -5,7 +5,7 @@ module MethodCellModule
   use MathUtilModule, only: is_close
   use MethodModule, only: MethodType, LEVEL_FEATURE
   use ParticleModule, only: ParticleType, ParticleExitType, ACTIVE, &
-                            TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
+                            TERM_NO_EXITS, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
   use CellExitEventModule, only: CellExitEventType
   use CellDefnModule, only: CellDefnType, SATURATION_DRY, SATURATION_WATERTABLE
@@ -56,21 +56,18 @@ contains
 
     call this%pass(particle)
 
+    ! on a cell face?
     iboundary = particle%iboundary(LEVEL_FEATURE)
     icellface = this%iboundary_to_icellface(iboundary)
     if (icellface <= 0) return
-
-    ! on a cell face, done advancing. raise an exit event
     advancing = .false.
     call this%cellexit(particle, tmax)
     if (.not. particle%advancing) return
 
-    ! assigned boundary face with net outflow? terminate
+    ! assigned boundary face with net outflow?
     ic = particle%itrdomain(LEVEL_FEATURE)
-    if (this%fmi%is_net_out_boundary_face(ic, icellface)) then
-      call this%terminate(particle, status=TERM_BOUNDARY)
-      return
-    end if
+    if (this%fmi%is_net_out_boundary_face(ic, icellface)) &
+      call this%modelexit(particle)
 
     ! carried up through the water table? terminate
     if (icellface == this%fmi%max_faces .and. &
@@ -221,7 +218,7 @@ contains
     type is (CellExitEventType)
       event%exit_face = particle%iboundary(LEVEL_FEATURE)
     end select
-    call this%events%broadcast(particle, event)
+    call this%observers%broadcast(particle, event)
     deallocate (event)
     if (this%cycles(particle, 0, particle%iboundary(LEVEL_FEATURE), tmax, &
                     lap)) call this%terminate_loop(particle, lap)
