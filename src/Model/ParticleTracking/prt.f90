@@ -25,7 +25,7 @@ module PrtModule
   use SimModule, only: count_errors, store_error, store_error_filename, &
                        store_warning
   use MemoryManagerModule, only: mem_allocate
-  use MethodModule, only: MethodType, LEVEL_FEATURE
+  use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE
   use MethodDisModule, only: MethodDisType, create_method_dis
   use MethodDisvModule, only: MethodDisvType, create_method_disv
   use HashTableModule, only: HashTableType, hash_table_cr, hash_table_da
@@ -1120,6 +1120,7 @@ contains
           ! indicates the permanently unreleased event
           ! is not yet recorded, status 8 it has been.
           if (particle%istatus == (-1 * TERM_UNRELEASED)) then
+            particle%itrdomain(LEVEL_MODEL) = this%id
             particle%imdl = this%id
             particle%iprp = iprp
             call this%method%terminate(particle, status=TERM_UNRELEASED)
@@ -1128,6 +1129,9 @@ contains
           if (particle%istatus > ACTIVE) cycle ! Skip terminated particles
           if (particle%istatus == 0) then
             if (particle%trelease >= totimc) then
+              particle%itrdomain(LEVEL_MODEL) = this%id
+              particle%imdl = this%id
+              particle%iprp = iprp
               if (particle%trelease > particle%tstop) then
                 ! The package's stop time is earlier than the release time.
                 ! Terminate it permanently unreleased and show a warning.
@@ -1141,8 +1145,6 @@ contains
               else
                 ! The particle was released this time step; emit a
                 ! release event.
-                particle%imdl = this%id
-                particle%iprp = iprp
                 call this%method%release(particle)
                 ! Report a tracking time at the release time now, before
                 ! the particle moves or terminates.
