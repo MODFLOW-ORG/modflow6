@@ -82,10 +82,19 @@ module ImsLinearSettingsModule
     enumerator :: IPC_MILU0 = 2 !< modified ILU0
     enumerator :: IPC_ILUT = 3 !< ILUT (incomplete LU with threshold)
     enumerator :: IPC_MILUT = 4 !< modified ILUT
+    enumerator :: IPC_AMG = 5 !< algebraic multigrid
   end enum
-  public :: IPC_UNKNOWN, IPC_ILU0, IPC_MILU0, IPC_ILUT, IPC_MILUT
+  public :: IPC_UNKNOWN, IPC_ILU0, IPC_MILU0, IPC_ILUT, IPC_MILUT, IPC_AMG
   public :: resolve_ipc
   public :: uses_l2_norm
+
+  !> @brief IMS AMG smoother types
+  !<
+  enum, bind(C)
+    enumerator :: SMOOTHER_ILU0 = 1 !< ILU(0) smoother at finest level (default)
+    enumerator :: SMOOTHER_ILU0_ALL = 3 !< ILU(0) smoother at all AMG levels
+  end enum
+  public :: SMOOTHER_ILU0, SMOOTHER_ILU0_ALL
 
   type, public :: ImsLinearSettingsType
     character(len=LENMEMPATH) :: memory_path
@@ -101,6 +110,10 @@ module ImsLinearSettingsModule
     integer(I4B), pointer :: level => null() !< nr. of preconditioner levels
     real(DP), pointer :: droptol => null() !< drop tolerance for preconditioner
     integer(I4B), pointer :: ifdparam => null() !< complexity option
+    integer(I4B), pointer :: ipc_type => null() !< preconditioner type (0=ILU default, 1=AMG)
+    integer(I4B), pointer :: nsmooth => null() !< AMG smoother iterations per level
+    integer(I4B), pointer :: smoother_type => null() !< AMG smoother type
+    real(DP), pointer :: strength_threshold => null() !< AMG strength-of-connection threshold
   contains
     procedure :: init
     procedure :: preset_config
@@ -130,6 +143,10 @@ contains
     call mem_allocate(this%level, 'LEVEL', this%memory_path)
     call mem_allocate(this%droptol, 'DROPTOL', this%memory_path)
     call mem_allocate(this%ifdparam, 'IDFPARAM', this%memory_path)
+    call mem_allocate(this%ipc_type, 'IPCTYPE', this%memory_path)
+    call mem_allocate(this%nsmooth, 'NSMOOTH', this%memory_path)
+    call mem_allocate(this%smoother_type, 'SMOOTHERTYPE', this%memory_path)
+    call mem_allocate(this%strength_threshold, 'STRTHRESH', this%memory_path)
 
     ! defaults
     this%dvclose = DZERO
@@ -144,6 +161,10 @@ contains
     this%level = 0
     this%droptol = DZERO
     this%ifdparam = COMPLEXITY_UNSET
+    this%ipc_type = 0
+    this%nsmooth = 2
+    this%smoother_type = SMOOTHER_ILU0
+    this%strength_threshold = 0.25_dp
 
   end subroutine init
 
@@ -174,7 +195,7 @@ contains
       this%iord = ORDER_NONE
       this%dvclose = DEM2
       this%rclose = DEM1
-      this%relax = 0.97D0
+      this%relax = 0.97d0
       this%level = 0
       this%droptol = DZERO
       this%north = 0
@@ -312,6 +333,62 @@ contains
       call store_error(errmsg)
     end if
 
+    ! -- preconditioner type
+    keyword = ''
+    call mem_set_value(keyword, 'IPCTYPE', input_mempath, &
+                       found%ipctype)
+    if (found%ipctype) then
+      select case (keyword)
+      case ('AMG')
+        this%ipc_type = 1
+      case ('ILU')
+        this%ipc_type = 0
+      case default
+        write (errmsg, '(3a)') &
+          'Unknown IMSLINEAR PRECONDITIONER_TYPE (', trim(keyword), ').'
+        call store_error(errmsg)
+      end select
+    end if
+
+    ! -- AMG smoother iterations per level
+    call mem_set_value(this%nsmooth, 'NSMOOTH', input_mempath, &
+                       found%nsmooth)
+    if (found%nsmooth .and. this%nsmooth < 1) then
+      write (errmsg, '(a)') &
+        'IMSLINEAR NUMBER_SMOOTHING_ITERATIONS must be greater than zero'
+      call store_error(errmsg)
+    end if
+
+    ! -- AMG smoother type
+    keyword = ''
+    call mem_set_value(keyword, 'SMOOTHER_TYPE', input_mempath, &
+                       found%smoother_type)
+    if (found%smoother_type) then
+      select case (keyword)
+      case ('ILU0')
+        this%smoother_type = SMOOTHER_ILU0
+      case ('ILU0_ALL')
+        this%smoother_type = SMOOTHER_ILU0_ALL
+      case default
+        write (errmsg, '(3a)') &
+          'Unknown IMSLINEAR SMOOTHER_TYPE (', trim(keyword), &
+          '). Valid values are ILU0 and ILU0_ALL.'
+        call store_error(errmsg)
+      end select
+    end if
+
+    ! -- AMG strength-of-connection threshold for aggregation
+    call mem_set_value(this%strength_threshold, 'STRTHRESH', input_mempath, &
+                       found%strthresh)
+    if (found%strthresh .and. &
+        (this%strength_threshold < DZERO .or. &
+         this%strength_threshold >= DONE)) then
+      write (errmsg, '(a)') &
+        'IMSLINEAR PRECONDITIONER_STRENGTH_THRESHOLD must be '// &
+        'greater than or equal to 0.0 and less than 1.0'
+      call store_error(errmsg)
+    end if
+
     write (iout, '(1x,a)') 'END OF LINEAR DATA'
   end subroutine source_input
 
@@ -322,7 +399,7 @@ contains
     ! local
     character(len=LINELENGTH) :: warnmsg
 
-    if (this%level == 0 .and. this%droptol > 0.0_DP) then
+    if (this%level == 0 .and. this%droptol > 0.0_dp) then
       write (warnmsg, '(a)') "PRECONDITIONER_DROP_TOLERANCE is ignored because &
                              &PRECONDITIONER_LEVELS equals zero."
       call store_warning(warnmsg)
@@ -345,6 +422,10 @@ contains
     call mem_deallocate(this%level)
     call mem_deallocate(this%droptol)
     call mem_deallocate(this%ifdparam)
+    call mem_deallocate(this%ipc_type)
+    call mem_deallocate(this%nsmooth)
+    call mem_deallocate(this%smoother_type)
+    call mem_deallocate(this%strength_threshold)
 
   end subroutine destroy
 
@@ -358,14 +439,18 @@ contains
   !! Extracted into a pure function so the same resolution can be reused when
   !! preconditioner settings change at runtime (e.g. by stress period).
   !<
-  pure function resolve_ipc(level, relax) result(ipc)
+  pure function resolve_ipc(ipc_type, level, relax) result(ipc)
+    integer(I4B), intent(in) :: ipc_type !< preconditioner-type keyword (0 = ILU, 1 = AMG)
     integer(I4B), intent(in) :: level !< ILU fill level
     real(DP), intent(in) :: relax !< relaxation factor (> 0 selects the modified ILU)
     integer(I4B) :: ipc !< resolved preconditioner enum (IPC_*)
     !
-    ! -- map explicitly to the target enum (do not rely on IPC_* being
-    !    consecutive); relax > 0 selects the modified variant
-    if (level > 0) then
+    ! -- AMG is selected explicitly; otherwise map the ILU controls to the
+    !    target enum (do not rely on IPC_* being consecutive); relax > 0
+    !    selects the modified variant
+    if (ipc_type == 1) then
+      ipc = IPC_AMG
+    else if (level > 0) then
       if (relax > DZERO) then
         ipc = IPC_MILUT
       else

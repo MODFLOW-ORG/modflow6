@@ -32,6 +32,7 @@ if test_drive.found()
     'HashTable',
     'HGeoUtil',
     'ImsLinear',
+    'ImsLinearMethods',
     'InputOutput',
     'KeyValueList',
     'LinearAlgebraUtils',
