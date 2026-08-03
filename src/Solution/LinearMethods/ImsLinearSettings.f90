@@ -95,9 +95,10 @@ module ImsLinearSettingsModule
   !<
   enum, bind(C)
     enumerator :: SMOOTHER_ILU0 = 1 !< ILU(0) smoother at finest level (default)
+    enumerator :: SMOOTHER_L1GS = 2 !< l1 Gauss-Seidel smoother at all AMG levels
     enumerator :: SMOOTHER_ILU0_ALL = 3 !< ILU(0) smoother at all AMG levels
   end enum
-  public :: SMOOTHER_ILU0, SMOOTHER_ILU0_ALL
+  public :: SMOOTHER_ILU0, SMOOTHER_L1GS, SMOOTHER_ILU0_ALL
 
   type, public :: ImsLinearSettingsType
     character(len=LENMEMPATH) :: memory_path
@@ -372,12 +373,14 @@ contains
       select case (keyword)
       case ('ILU0')
         this%smoother_type = SMOOTHER_ILU0
+      case ('L1GS')
+        this%smoother_type = SMOOTHER_L1GS
       case ('ILU0_ALL')
         this%smoother_type = SMOOTHER_ILU0_ALL
       case default
         write (errmsg, '(3a)') &
           'Unknown IMSLINEAR SMOOTHER_TYPE (', trim(keyword), &
-          '). Valid values are ILU0 and ILU0_ALL.'
+          '). Valid values are ILU0, L1GS, and ILU0_ALL.'
         call store_error(errmsg)
       end select
     end if
