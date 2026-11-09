@@ -573,9 +573,9 @@ contains
       end if
 
       ! -- set porosity
-      if (theta(n) <= DZERO .or. theta(n) > DONE) then
+      if (theta(n) <= DZERO .or. theta(n) >= DONE) then
         write (errmsg, '(a,1x,a,1x,i0,a)') &
-          'THETA must be greater than 0 and less than or equal to 1', &
+          'THETA must be greater than 0 and less than 1', &
           'for packagedata entry', csubno, '.'
         call store_error(errmsg)
       end if
