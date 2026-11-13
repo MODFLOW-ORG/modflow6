@@ -5208,7 +5208,7 @@ contains
       n = this%pkg_ifno(i)
       if (this%width_set(n)) then
         call this%sfr_set_width(n, this%input%width(n))
-      else if (this%input%meta%is_linked(4, i)) then
+      else if (this%input%meta%is_linked('RWID', i)) then
         call this%sfr_set_width(n, this%input%rwid(i))
       end if
     end do
