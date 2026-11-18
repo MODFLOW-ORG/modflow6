@@ -9,6 +9,7 @@ module MethodSubcellPollockModule
   use BaseDisModule, only: DisBaseType
   use CellModule, only: CellType
   use ConstantsModule, only: DZERO, DONE
+  use MathUtilModule, only: is_close
   use DomainModule, only: DomainType
   use SubcellModule, only: SubcellType
   use ListModule, only: ListType
@@ -136,6 +137,15 @@ contains
     end if
     texit = particle%ttrack + dtexit
 
+    ! Treat an exit time within roundoff of the end of the time step
+    ! (or the particle's stop time) as an exact tie, which counts as
+    ! an exit (texit <= tmax). Otherwise roundoff decides whether a
+    ! time step event is reported before an all-but-immediate exit.
+    if (texit /= tmax .and. is_close(texit, tmax)) then
+      texit = tmax
+      dtexit = texit - t0
+    end if
+
     ! Terminate if no valid exit solution was found.
     ! MP7 is more nuanced in determining what to do
     ! here. It considers whether this stress period
@@ -162,6 +172,13 @@ contains
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < particle%ttrack) cycle
+        ! Treat a tracking time within roundoff of the exit time as
+        ! equal to it, so it's reported in this subcell, just before
+        ! the exit, which happens at exactly the tracking time.
+        if (t > texit .and. t <= tmax .and. is_close(t, texit)) then
+          texit = t
+          dtexit = texit - t0
+        end if
         if (t > texit .or. t > tmax) exit
         dt = t - t0
         x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
@@ -240,6 +257,13 @@ contains
   end subroutine track_subcell
 
   !> @brief Pick the exit solution with the shortest travel time
+  !!
+  !! Exact ties go to the first direction (x, then y, then z), since
+  !! the comparisons are strict. Near-ties, e.g. a particle heading
+  !! for a corner, can flip with roundoff. That's genuine sensitivity
+  !! to the input (any perturbation moves the particle to one side or
+  !! the other), so no tolerance is applied here.
+  !<
   function pick_exit(exit_solutions) result(exit_soln)
     type(LinearExitSolutionType), intent(in) :: exit_solutions(3)
     integer(I4B) :: exit_soln

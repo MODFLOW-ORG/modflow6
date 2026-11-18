@@ -136,6 +136,15 @@ contains
     end if
     texit = t0 + dtexit
 
+    ! Treat an exit time within roundoff of the end of the time step
+    ! (or the particle's stop time) as an exact tie, which counts as
+    ! an exit (texit <= tmax). Otherwise roundoff decides whether a
+    ! time step event is reported before an all-but-immediate exit.
+    if (texit /= tmax .and. is_close(texit, tmax)) then
+      texit = tmax
+      dtexit = texit - t0
+    end if
+
     ! Select user tracking times to solve. If this is the last time step
     ! in the simulation, times falling after the simulation end time are
     ! only included if the 'extend' option is on, otherwise only times in
@@ -146,6 +155,13 @@ contains
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < t0) cycle
+        ! Treat a tracking time within roundoff of the exit time as
+        ! equal to it, so it's reported in this subcell, just before
+        ! the exit, which happens at exactly the tracking time.
+        if (t > texit .and. t <= tmax .and. is_close(t, texit)) then
+          texit = t
+          dtexit = texit - t0
+        end if
         if (t > texit .or. t > tmax) exit
         dt = t - t0
         call calculate_xyz_position(dt, &
