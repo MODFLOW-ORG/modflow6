@@ -32,6 +32,7 @@ if test_drive.found()
     'HGeoUtil',
     'ImsLinear',
     'InputOutput',
+    'IsolatedCells',
     'KeyValueList',
     'LinearAlgebraUtils',
     'List',

@@ -17,6 +17,7 @@ program tester
   use TestHGeoUtil, only: collect_hgeoutil
   use TestImsLinear, only: collect_imslinear
   use TestInputOutput, only: collect_inputoutput
+  use TestIsolatedCells, only: collect_isolatedcells
   use TestKeyValueList, only: collect_keyvaluelist
   use TestLinearAlgebraUtils, only: collect_linearalgebrautils
   use TestList, only: collect_list
@@ -66,6 +67,7 @@ program tester
                new_testsuite("HGeoUtil", collect_hgeoutil), &
                new_testsuite("ImsLinear", collect_imslinear), &
                new_testsuite("InputOutput", collect_inputoutput), &
+               new_testsuite("IsolatedCells", collect_isolatedcells), &
                new_testsuite("KeyValueList", collect_keyvaluelist), &
                new_testsuite("LinearAlgebraUtils", &
                              collect_linearalgebrautils), &
