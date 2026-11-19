@@ -5,10 +5,15 @@ A cell exit time computed by PRT can differ in the last bit or two between
 compilers and floating point models. If another event falls within that
 roundoff of the exit, which is reported first should not depend on it:
 
-    ttime:  tracking times 1 ulp after (computed) cell exit times. Each is
-            treated as equal to the exit time, so it's reported in the cell
-            being left, just before the exit, as it would be for an exact
-            tie, rather than in the next cell, just after the exit.
+    ttime:  tracking times 1, 10 and 40 ulps after (computed) cell exit
+            times. Each is treated as equal to the exit time, so it's
+            reported in the cell being left, just before the exit, as it
+            would be for an exact tie, rather than in the next cell, just
+            after the exit. Only the clock is moved: the tracking time and
+            the exit are reported at the computed exit point, and the path
+            is the same as without tracking times. (A 1-ulp snap moves the
+            particle by less than an ulp of its position, so only the wider
+            ones show it.)
     tstep:  the end of the first stress period (and time step) 1 ulp before
             the particle's first cell exit. The exit is treated as happening
             at the end of the time step, so no time step event is reported
@@ -43,6 +48,9 @@ GRIDS = {"dis": "pollock", "disv": "pollock", "disvt": "ternary"}
 CASES = ["ttime", "tstep"]
 cases = [f"{simname}{case[1]}_{grid}" for case in CASES for grid in GRIDS]
 
+# how far after each exit the tracking times are, all within is_close
+ULPS = (1, 10, 40)
+
 RELEASE, EXIT, TIMESTEP, TERMINATE, USERTIME = 0, 1, 2, 3, 5
 
 
@@ -54,7 +62,7 @@ def parse(name):
 
 def float_exactly(sim):
     # write floats with enough digits to round-trip, since times
-    # must be 1 ulp from computed exit times
+    # must be a few ulps from computed exit times
     sim.simulation_data.float_precision = 17
     sim.simulation_data.float_characters = 26
 
@@ -179,7 +187,10 @@ def read_track(ws, name):
 
 
 def exit_times(name, ws, mf6, grid):
-    """Run without tracking times, and return the first few cell exit times."""
+    """
+    Run without tracking times. Return the first few cell exit times,
+    and all the exit records.
+    """
     perioddata = [(perlen, 1, 1.0)]
     gwf_ws = Path(ws) / "pre_gwf"
     gwf_sim = build_gwf_sim(name, gwf_ws, mf6, grid, perioddata)
@@ -190,18 +201,20 @@ def exit_times(name, ws, mf6, grid):
     sim.write_simulation(silent=True)
     assert sim.run_simulation(silent=True)[0]
     trk = read_track(prt_ws, name)
-    times = trk[(trk.ireason == EXIT) & (trk.t > 0)].t.unique()
+    exits = trk[trk.ireason == EXIT]
+    times = exits[exits.t > 0].t.unique()
     assert len(times) >= 3
-    return [float(t) for t in times[:3]]
+    return [float(t) for t in times[:3]], exits
 
 
 def build_models(test, grid, case):
     mf6 = test.targets["mf6"]
-    texits = exit_times(test.name, test.workspace, mf6, grid)
+    texits, exits = exit_times(test.name, test.workspace, mf6, grid)
     test.texits = texits
+    test.exits = exits
     if case == "ttime":
         perioddata = [(perlen, 1, 1.0)]
-        tracktimes = [float(np.nextafter(t, np.inf)) for t in texits]
+        tracktimes = [float(t + k * np.spacing(t)) for t, k in zip(texits, ULPS)]
     else:
         tstep = float(np.nextafter(texits[0], -np.inf))
         perioddata = [(tstep, 1, 1.0), (perlen - tstep, 1, 1.0)]
@@ -240,6 +253,10 @@ def check_output(test, grid, case):
                 f"(in the cell being left):\n{trk.iloc[max(i - 2, 0) : i + 3]}"
             )
             assert nxt.icell == trk.iloc[i].icell
+            # only the clock is snapped: the tracking time is reported
+            # at the exit point, not past it
+            xyz = ["x", "y", "z"]
+            assert (trk.iloc[i][xyz] == nxt[xyz]).all(), trk.iloc[i : i + 2]
     else:
         tstep = test.tstep
         release = icell(grid, RELEASE_CELL)
@@ -250,6 +267,22 @@ def check_output(test, grid, case):
         )
         exits = in_release[in_release.ireason == EXIT]
         assert len(exits) == 1 and exits.t.iloc[0] == tstep, trk.head(6)
+
+    # snapping the clock doesn't move the path: the particle exits the
+    # same cells at the same points as in the run without near-ties. In
+    # the tstep case only the exit at the step end compares, since the
+    # flow solution in the second period differs.
+    exits = trk[trk.ireason == EXIT].reset_index(drop=True)
+    pre = test.exits.reset_index(drop=True)
+    if case == "tstep":
+        n = len(pre[pre.t <= test.texits[0]])
+        exits, pre = exits.head(n), pre.head(n)
+    cols = ["icell", "x", "y", "z"]
+    assert len(exits) == len(pre), f"\n{exits}\n{pre}"
+    moved = (exits[cols] != pre[cols]).any(axis=1)
+    assert not moved.any(), (
+        f"exit points moved:\n{exits[moved]}\nwithout near-ties:\n{pre[moved]}"
+    )
 
 
 @pytest.mark.parametrize("name", cases)

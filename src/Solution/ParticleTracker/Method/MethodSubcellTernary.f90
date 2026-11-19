@@ -140,10 +140,13 @@ contains
     ! (or the particle's stop time) as an exact tie, which counts as
     ! an exit (texit <= tmax). Otherwise roundoff decides whether a
     ! time step event is reported before an all-but-immediate exit.
-    if (texit /= tmax .and. is_close(texit, tmax)) then
+    ! Only the clock moves: positions are evaluated at the computed
+    ! travel time dtexit, so the exit point stays on the path. Not
+    ! when the particle starts at the end of the step, though: then
+    ! there's no roundoff in texit to absorb, only the question of
+    ! whether the crossing takes any time at all.
+    if (t0 /= tmax .and. texit /= tmax .and. is_close(texit, tmax)) &
       texit = tmax
-      dtexit = texit - t0
-    end if
 
     ! Select user tracking times to solve. If this is the last time step
     ! in the simulation, times falling after the simulation end time are
@@ -157,13 +160,12 @@ contains
         if (t < t0) cycle
         ! Treat a tracking time within roundoff of the exit time as
         ! equal to it, so it's reported in this subcell, just before
-        ! the exit, which happens at exactly the tracking time.
-        if (t > texit .and. t <= tmax .and. is_close(t, texit)) then
+        ! the exit, which happens at exactly the tracking time. Its
+        ! position is the exit point, at the computed travel time.
+        if (t > texit .and. t <= tmax .and. is_close(t, texit)) &
           texit = t
-          dtexit = texit - t0
-        end if
         if (t > texit .or. t > tmax) exit
-        dt = t - t0
+        dt = min(t - t0, dtexit)
         call calculate_xyz_position(dt, &
                                     exit_lateral%rxx, exit_lateral%rxy, &
                                     exit_lateral%ryx, exit_lateral%ryy, &
