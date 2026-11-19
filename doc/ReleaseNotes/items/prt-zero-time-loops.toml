@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A PRT particle could pass between cells or subcells indefinitely without time advancing, for instance at a vertex where the flow field circulates, so the simulation never finished. A particle that makes more than 100 consecutive such passes is now terminated with a new status code, 11, and a warning."
