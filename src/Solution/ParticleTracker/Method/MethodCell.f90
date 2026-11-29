@@ -1,7 +1,6 @@
 module MethodCellModule
 
   use KindModule, only: DP, I4B, LGP
-  use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DONE, DZERO
   use MethodModule, only: MethodType, LEVEL_FEATURE
   use ParticleModule, only: ParticleType, ACTIVE, TERM_NO_EXITS, TERM_BOUNDARY, &
@@ -223,9 +222,6 @@ contains
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     class(ParticleEventType), pointer :: event
-    ! local
-    integer(I4B) :: i, nhist
-    class(*), pointer :: prev
 
     allocate (CellExitEventType :: event)
     select type (event)
@@ -233,33 +229,16 @@ contains
       event%exit_face = particle%iboundary(LEVEL_FEATURE)
     end select
     call this%events%broadcast(particle, event)
-    if (this%forms_cycle(particle, event, same_time=.true.)) then
+    if (this%forms_cycle(particle, event)) then
       deallocate (event)
       call this%terminate_stalled(particle)
       return
     end if
-    if (particle%icycwin == 0) then
-      call this%store_event(particle, event)
-    else if (this%forms_cycle(particle, event, same_time=.false.)) then
-      ! print event history
-      print *, "Cyclic pathline detected"
-      nhist = particle%history%Count()
-      do i = 1, nhist
-        prev => particle%history%GetItem(i)
-        select type (prev)
-        class is (ParticleEventType)
-          print *, "Back ", nhist - i + 1, ": ", prev%get_text()
-        end select
-      end do
-      print *, "Current :", event%get_text()
-      call pstop(1, 'Cyclic pathline detected, aborting')
-    else
-      call this%store_event(particle, event)
-    end if
+    call this%store_event(particle, event)
   end subroutine cellexit
 
-  !> @brief Terminate a particle that returned to a cell or subcell
-  !! it already exited, at the same time. It has no way forward.
+  !> @brief Terminate a particle that exited a cell or subcell through
+  !! a face it already exited, without reaching the end of the step.
   subroutine terminate_stalled(this, particle)
     use SimModule, only: store_warning
     use SimVariablesModule, only: warnmsg
@@ -271,21 +250,20 @@ contains
       'Particle from release point ', particle%irpt, &
       ' of release package ', particle%iprp, &
       ' terminated (status 9) in cell ', particle%icu, &
-      ' at time ', particle%ttrack, ': it returned to a cell or &
-      &subcell it had already exited, without time advancing.'
+      ' at time ', particle%ttrack, ': it exited a cell or subcell &
+      &through the same face twice in one time step.'
     call store_warning(warnmsg)
   end subroutine terminate_stalled
 
   !> @brief Check if the event forms a cycle in the particle path:
-  !! the particle exited the same cell or subcell through the same
-  !! face before. With same_time, only exits at the event's own
-  !! tracking time count.
-  function forms_cycle(this, particle, event, same_time) result(found_cycle)
+  !! the particle exited the same cell through the same face before
+  !! in its history, or the same subcell through the same face at
+  !! the event's tracking time.
+  function forms_cycle(this, particle, event) result(found_cycle)
     ! dummy
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     class(ParticleEventType), pointer, intent(in) :: event
-    logical(LGP), intent(in) :: same_time
     ! local
     class(IteratorType), allocatable :: itr
     logical(LGP) :: found_cycle
@@ -298,7 +276,6 @@ contains
         call itr%next()
         select type (prev => itr%value())
         class is (CellExitEventType)
-          if (same_time .and. prev%ttrack /= event%ttrack) cycle
           if (event%icu == prev%icu .and. &
               event%ilay == prev%ilay .and. &
               event%izone == prev%izone .and. &
@@ -315,7 +292,7 @@ contains
         call itr%next()
         select type (prev => itr%value())
         class is (SubCellExitEventType)
-          if (same_time .and. prev%ttrack /= event%ttrack) cycle
+          if (prev%ttrack /= event%ttrack) cycle
           if (event%icu == prev%icu .and. &
               event%ilay == prev%ilay .and. &
               event%isc == prev%isc .and. &

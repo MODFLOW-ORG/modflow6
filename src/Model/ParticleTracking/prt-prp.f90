@@ -38,6 +38,9 @@ module PrtPrpModule
   real(DP), parameter :: DEFAULT_RELEASE_TIME_TOLERANCE = DSAME * 1.0e5_DP
   !> Fallback release time tolerance, if the simulation has zero length
   real(DP), parameter :: FALLBACK_RELEASE_TIME_TOLERANCE = DSAME * DEP9
+  !> Default cycle detection window, in exit events. Enough for a
+  !! particle circling a vertex shared by several cells.
+  integer(I4B), parameter :: DEFAULT_CYCLE_DETECTION_WINDOW = 50
 
   !> @brief Particle release point (PRP) package
   type, extends(BndExtType) :: PrtPrpType
@@ -346,7 +349,7 @@ contains
     this%frctrn = .false.
     this%iexmeth = 0
     this%ichkmeth = 1
-    this%icycwin = 0
+    this%icycwin = DEFAULT_CYCLE_DETECTION_WINDOW
     this%extol = DEFAULT_EXIT_SOLVE_TOLERANCE
     this%rttol = FALLBACK_RELEASE_TIME_TOLERANCE ! set in options
     this%rtfreq = DZERO

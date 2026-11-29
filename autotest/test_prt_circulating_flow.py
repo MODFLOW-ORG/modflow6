@@ -1,15 +1,18 @@
 """
-A particle caught in a loop between cells without time advancing.
+A particle caught circling a vertex.
 
 Flow circulates clockwise around the center vertex of a 2x2 grid:
 cell 1 -> 2 -> 4 -> 3 -> 1, the same rate across each internal face.
 A head-driven flow field can't do this, so the GWF model's face flows
 are overwritten in its budget file before PRT reads them. A particle
-released at the center vertex is on the outflow face of each cell it
-enters, so it exits each one immediately, in zero time, and goes round
-the vertex forever without reaching the end of the time step.
+released at the center vertex goes round it without reaching the end
+of the time step: with Pollock's method it exits each cell in zero
+time, with the ternary method in a tiny but nonzero time. It is stopped
+when it first exits a cell through a face it already exited in the
+time step.
 
-Each case runs on a DIS grid and a DISV grid with Pollock's method.
+Cases run Pollock's method on a DIS grid and a DISV grid, and the
+ternary method on the DISV grid.
 """
 
 import subprocess
@@ -22,8 +25,7 @@ import pytest
 from flopy.mf6.utils import MfGrdFile
 from flopy.utils.gridutil import get_disv_kwargs
 
-simname = "pzloop"
-GRIDS = ["dis", "disv"]
+CASES = [("dis", "pollock"), ("disv", "pollock"), ("disv", "ternary")]
 nrow = ncol = 2
 top, botm = 1.0, 0.0
 q = 1.0
@@ -120,7 +122,7 @@ def circulate(ws, grid):
     bud.write_bytes(bytes(b))
 
 
-def write_prt(ws, gwf_ws, mf6, grid):
+def write_prt(ws, gwf_ws, mf6, grid, method):
     sim = flopy.mf6.MFSimulation(sim_name="prt", exe_name=mf6, sim_ws=ws)
     tdis(sim)
     prt = flopy.mf6.ModflowPrt(sim, modelname="prt")
@@ -136,6 +138,7 @@ def write_prt(ws, gwf_ws, mf6, grid):
         packagedata=[[0, cellid, x, y, 0.5]],
         nreleasetimes=1,
         releasetimes=[(0.0,)],
+        dev_forceternary=method == "ternary",
     )
     flopy.mf6.ModflowPrtoc(prt, pname="oc", trackcsv_filerecord=["prt.trk.csv"])
     gwf_ws = Path(gwf_ws).absolute()
@@ -151,27 +154,31 @@ def write_prt(ws, gwf_ws, mf6, grid):
     sim.write_simulation(silent=True)
 
 
-@pytest.mark.parametrize("grid", GRIDS)
-def test_zero_time_loop(grid, function_tmpdir, targets):
+@pytest.mark.parametrize("grid,method", CASES)
+def test_circulating_flow(grid, method, function_tmpdir, targets):
     mf6 = targets["mf6"]
     gwf_ws = function_tmpdir / "gwf"
     prt_ws = function_tmpdir / "prt"
     run_gwf(gwf_ws, mf6, grid)
     circulate(gwf_ws, grid)
-    write_prt(prt_ws, gwf_ws, mf6, grid)
+    write_prt(prt_ws, gwf_ws, mf6, grid, method)
 
     try:
         proc = subprocess.run(
             [mf6], cwd=prt_ws, capture_output=True, text=True, timeout=TIMEOUT
         )
     except subprocess.TimeoutExpired:
-        pytest.fail(f"PRT didn't finish in {TIMEOUT} s: particle stuck in a loop")
+        pytest.fail(f"PRT didn't finish in {TIMEOUT} s: particle stuck circling")
     assert proc.returncode == 0, proc.stdout
 
     trk = pd.read_csv(prt_ws / "prt.trk.csv")
     assert trk.ireason.iloc[0] == RELEASE
-    assert (trk.t == 0).all(), "time advanced, so this isn't a zero-time loop"
-    assert np.allclose(trk[["x", "y"]], CENTER), trk
+    # it stays at the vertex
+    if method == "pollock":
+        assert (trk.t == 0).all(), trk
+    else:
+        assert (trk.t < 1e-9).all(), trk
+    assert np.allclose(trk[["x", "y"]], CENTER, rtol=0, atol=1e-9), trk
 
     # it goes round the vertex, exiting each cell in turn
     exits = trk[trk.ireason == EXIT]
@@ -180,9 +187,11 @@ def test_zero_time_loop(grid, function_tmpdir, targets):
     expected = [order[(start + i) % len(order)] for i in range(len(exits))]
     assert list(exits.icell) == expected
 
-    # and is stopped on its first return, with a status and a warning
+    # and is stopped on its first return, with a status and a warning.
+    # Pollock's method stops it at the subcell exit, before the repeat
+    # cell exit, the ternary method at the repeat cell exit.
     last = trk.iloc[-1]
     assert last.ireason == TERMINATE and last.istatus == TERM_NO_EXITS_SUB, trk
-    assert len(exits) == len(CIRCULATION), trk
+    assert len(exits) == len(CIRCULATION) + (method == "ternary"), trk
     lst = (prt_ws / "mfsim.lst").read_text()
     assert "status 9" in lst

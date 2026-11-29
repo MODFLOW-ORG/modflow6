@@ -1,6 +1,5 @@
 module MethodSubcellModule
   use KindModule, only: DP, I4B
-  use ErrorUtilModule, only: pstop
   use MethodModule, only: LEVEL_SUBFEATURE
   use MethodCellModule, only: MethodCellType
   use ParticleModule, only: ParticleType
@@ -36,9 +35,6 @@ contains
     class(MethodSubcellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     class(ParticleEventType), pointer :: event
-    ! local
-    integer(I4B) :: i, nhist
-    class(*), pointer :: prev
 
     allocate (SubCellExitEventType :: event)
     select type (event)
@@ -47,28 +43,12 @@ contains
       event%exit_face = particle%iboundary(LEVEL_SUBFEATURE)
     end select
     call this%events%broadcast(particle, event)
-    if (this%forms_cycle(particle, event, same_time=.true.)) then
+    if (this%forms_cycle(particle, event)) then
       deallocate (event)
       call this%terminate_stalled(particle)
       return
     end if
-    if (particle%icycwin == 0) then
-      call this%store_event(particle, event)
-    else if (this%forms_cycle(particle, event, same_time=.false.)) then
-      print *, "Cyclic subcell pathline detected"
-      nhist = particle%history%Count()
-      do i = 1, nhist
-        prev => particle%history%GetItem(i)
-        select type (prev)
-        class is (ParticleEventType)
-          print *, "Back ", nhist - i + 1, ": ", prev%get_text()
-        end select
-      end do
-      print *, "Current :", event%get_text()
-      call pstop(1, 'Cyclic subcell pathline detected, aborting')
-    else
-      call this%store_event(particle, event)
-    end if
+    call this%store_event(particle, event)
   end subroutine subcellexit
 
   !> @brief Get the subcell method's level.
