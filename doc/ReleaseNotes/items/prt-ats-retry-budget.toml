@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "When adaptive time stepping retried a failed time step, the PRT Model budget for that step could report the wrong storage and termination terms, and so a nonzero percent discrepancy. The budget now reflects only the successful attempt."

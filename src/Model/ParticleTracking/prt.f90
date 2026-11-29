@@ -377,7 +377,7 @@ contains
     class(PrtModelType) :: this
     class(BndType), pointer :: packobj
     ! local
-    integer(I4B) :: ip, n, i
+    integer(I4B) :: ip, i
 
     ! Discard buffered events from previous time step solve attempts.
     ! prt_advance() is called on every sln_ca(): once per ATS retry,
@@ -388,11 +388,6 @@ contains
     ! (isuppress_output=0), tracking runs once and the buffer is cleared
     ! before it is filled, so only events from that run reach disk.
     call this%tracks%discard_buffer()
-
-    ! Update look-behind mass
-    do n = 1, this%dis%nodes
-      this%massstoold(n) = this%masssto(n)
-    end do
 
     ! Advance fmi
     call this%fmi%fmi_ad()
@@ -516,7 +511,6 @@ contains
             ! calculate terminating mass
             n = packobj%particles_staging%itrdomain(np, LEVEL_FEATURE)
             this%masstrm(n) = this%masstrm(n) + DONE ! unit mass
-            call this%trm_ids%add(particle_id, 1) ! mark id terminated
           end if
         end do
       end select
@@ -590,19 +584,36 @@ contains
     integer(I4B) :: icbcun
     integer(I4B) :: ibudfl
     integer(I4B) :: ipflag
-    integer(I4B) :: ip
+    integer(I4B) :: ip, iprp, np, n
     class(BndType), pointer :: packobj
+    type(ParticleType), pointer :: particle
 
     ! Flush buffered events to disk
     call this%tracks%flush_buffer()
 
-    ! Commit each PRP's staged state
+    ! Commit each PRP's staged state and mark terminated particles,
+    ! so later steps don't count their termination again
+    call create_particle(particle)
+    iprp = 0
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
       type is (PrtPrpType)
+        iprp = iprp + 1
         call packobj%prp_commit()
+        do np = 1, packobj%nparticles
+          if (packobj%particles%istatus(np) <= ACTIVE) cycle
+          call packobj%particles%get(particle, this%id, iprp, np)
+          call this%trm_ids%add(particle%get_id(), 1)
+        end do
       end select
+    end do
+    call particle%destroy()
+    deallocate (particle)
+
+    ! Update look-behind mass
+    do n = 1, this%dis%nodes
+      this%massstoold(n) = this%masssto(n)
     end do
 
     ! Set write and print flags
