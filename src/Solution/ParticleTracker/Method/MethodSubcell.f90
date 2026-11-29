@@ -43,12 +43,10 @@ contains
       event%exit_face = particle%iboundary(LEVEL_SUBFEATURE)
     end select
     call this%events%broadcast(particle, event)
-    if (this%forms_cycle(particle, event)) then
-      deallocate (event)
+    deallocate (event)
+    if (this%repeats_exit(particle, particle%itrdomain(LEVEL_SUBFEATURE), &
+                          particle%iboundary(LEVEL_SUBFEATURE))) &
       call this%terminate_stalled(particle)
-      return
-    end if
-    call this%store_event(particle, event)
   end subroutine subcellexit
 
   !> @brief Get the subcell method's level.

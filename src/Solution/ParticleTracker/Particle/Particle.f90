@@ -1,7 +1,6 @@
 module ParticleModule
 
   use KindModule, only: DP, I4B, LGP
-  use ListModule, only: ListType
   use SimVariablesModule, only: errmsg
   use ConstantsModule, only: DZERO, DONE, LENMEMPATH, LENBOUNDNAME, &
                              LINELENGTH
@@ -39,6 +38,16 @@ module ParticleModule
     enumerator :: TERM_NO_EXITS_SUB = 9 !< terminated in a subcell with no exit face
     enumerator :: TERM_TIMEOUT = 10 !< terminated at stop time or end of simulation
   end enum
+
+  !> @brief A cell or subcell exit, for cycle detection.
+  type ParticleExitType
+    integer(I4B) :: icu !< user cell number
+    integer(I4B) :: ilay !< grid layer
+    integer(I4B) :: izone !< zone number
+    integer(I4B) :: isc !< subcell number, 0 for a cell exit
+    integer(I4B) :: iface !< exit face
+    real(DP) :: ttrack !< exit time
+  end type ParticleExitType
 
   !> @brief Particle tracked by the PRT model.
   !!
@@ -99,7 +108,8 @@ module ParticleModule
     real(DP), public :: cosrot !< cosine of rotation angle for coordinate transformation from model to local
     logical(LGP), public :: transformed !< whether coordinates have been transformed from model to local
     logical(LGP), public :: advancing !< whether particle is still being tracked for current time step
-    type(ListType), public, pointer :: history !< history of particle positions (for cycle detection)
+    type(ParticleExitType), allocatable, public :: exits(:) !< most recent exits in the time step, for cycle detection
+    integer(I4B), public :: nexits !< number of exits in the time step
   contains
     procedure, public :: destroy => destroy_particle
     procedure, public :: get_model_coords
@@ -167,7 +177,7 @@ contains
   subroutine create_particle(particle)
     type(ParticleType), pointer :: particle !< particle
     allocate (particle)
-    allocate (particle%history)
+    particle%nexits = 0
   end subroutine create_particle
 
   !> @brief Allocate particle store
@@ -239,7 +249,7 @@ contains
   !> @brief Destroy a particle after use.
   subroutine destroy_particle(particle)
     class(ParticleType), intent(inout) :: particle !< particle
-    deallocate (particle%history)
+    if (allocated(particle%exits)) deallocate (particle%exits)
   end subroutine destroy_particle
 
   !> @brief Reallocate particle storage to the given size.
@@ -293,7 +303,6 @@ contains
     integer(I4B), intent(in) :: ip !< index into the particle list
 
     call particle%reset_transform()
-    call particle%history%Clear(destroy=.true.)
     particle%imdl = imdl
     particle%iprp = iprp
     particle%irpt = this%irpt(ip)
@@ -324,6 +333,13 @@ contains
     particle%extol = this%extol(ip)
     particle%extend = this%extend(ip)
     particle%icycwin = this%icycwin(ip)
+    if (allocated(particle%exits)) then
+      if (size(particle%exits) /= particle%icycwin) &
+        deallocate (particle%exits)
+    end if
+    if (.not. allocated(particle%exits)) &
+      allocate (particle%exits(particle%icycwin))
+    particle%nexits = 0
   end subroutine get
 
   !> @brief Save a particle's state to the particle store.
