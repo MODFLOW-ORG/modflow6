@@ -12,10 +12,6 @@ file) and both solver configurations:
 The GWF model is nonlinear (unconfined, icelltype=1), so with mxiter=2
 the GWF results are different on the 2nd iteration, and PRT also gives
 different particle trajectories.
-
-All particles terminate during the first time step, which ATS retries.
-The PRT budget must balance on every time step and count each terminated
-particle once.
 """
 
 import flopy
