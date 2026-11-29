@@ -302,7 +302,7 @@ reader urword
 optional true
 mf6internal icycwin
 longname cycle detection window size
-description integer value defining the size of the window (number of consecutive exit events) used for cycle detection. Defaults to 50. A particle that exits the same cell through the same face twice within the window and the same time step is terminated with status 9. With 0, only exits at the same tracking time are checked. A larger window detects longer cycles at the cost of more runtime operations per cell exit.
+description integer value defining the number of a particle's most recent cell and subcell exits in the time step that are checked for cycles. Defaults to 50. A particle that exits a cell through the same face as one of these exits, or a subcell through the same face at the same time, is terminated with status 9. A larger window detects longer cycles at the cost of more runtime operations per exit. 0 disables cycle detection, and a particle caught in a cycle may then hang the simulation.
 
 # --------------------- prt prp dimensions ---------------------
 
