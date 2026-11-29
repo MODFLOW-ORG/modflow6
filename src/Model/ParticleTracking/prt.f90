@@ -1050,8 +1050,7 @@ contains
   subroutine prt_solve(this, isuppress_output)
     use TdisModule, only: totimc, delt, endofsimulation
     use PrtPrpModule, only: PrtPrpType
-    use ParticleModule, only: ACTIVE, TERM_UNRELEASED, TERM_TIMEOUT, &
-                              TERM_STALLED
+    use ParticleModule, only: ACTIVE, TERM_UNRELEASED, TERM_TIMEOUT
     use ParticleEventModule, only: RELEASE, TERMINATE
     use SimVariablesModule, only: warnmsg
     ! dummy
@@ -1138,18 +1137,6 @@ contains
                 &precedes particle%ttrack.')
             ! Apply the tracking method until the maximum time.
             call this%method%apply(particle, tmax)
-            ! A particle caught in a zero-time loop is stopped by the
-            ! tracking method (see MethodType%track). Say so, since it
-            ! points to a flow field or grid the method can't resolve.
-            if (particle%istatus == TERM_STALLED) then
-              write (warnmsg, '(a,i0,a,a,a,i0,a,g0,a)') &
-                'Particle from release point ', particle%irpt, &
-                ' of package ', trim(packobj%packName), &
-                ' terminated (status 11) in cell ', particle%icu, &
-                ' at time ', particle%ttrack, ': it kept passing &
-                &between cells or subcells without time advancing.'
-              call store_warning(warnmsg)
-            end if
             ! If the particle timed out, terminate it.
             ! "Timed out" means it's still active but
             !   - it reached its stop time, or

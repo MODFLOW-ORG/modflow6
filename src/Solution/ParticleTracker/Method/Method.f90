@@ -5,7 +5,7 @@ module MethodModule
   use ConstantsModule, only: DZERO
   use ErrorUtilModule, only: pstop
   use SubcellModule, only: SubcellType
-  use ParticleModule, only: ParticleType, ACTIVE, TERM_STALLED
+  use ParticleModule, only: ParticleType, ACTIVE
   use ParticleEventsModule, only: ParticleEventDispatcherType
   use ParticleEventModule, only: ParticleEventType
   use ReleaseEventModule, only: ReleaseEventType
@@ -26,10 +26,6 @@ module MethodModule
   implicit none
 
   public :: LEVEL_MODEL, LEVEL_FEATURE, LEVEL_SUBFEATURE
-
-  !> Consecutive passes between subdomains without the particle's
-  !! time advancing, after which it's terminated as stalled.
-  integer(I4B), parameter, public :: MAX_ZERO_TIME_PASSES = 100
 
   !> @brief Tracking method level enumeration.
   !!
@@ -155,33 +151,14 @@ contains
     ! local
     logical(LGP) :: advancing
     integer(I4B) :: nextlevel
-    integer(I4B) :: nstalled
-    real(DP) :: tprev
     class(methodType), pointer :: submethod
 
     advancing = .true.
     nextlevel = level + 1
-    nstalled = 0
     do while (advancing)
-      tprev = particle%ttrack
       call this%load(particle, nextlevel, submethod)
       call submethod%apply(particle, tmax)
       call this%try_pass(particle, nextlevel, advancing)
-      if (.not. advancing) exit
-      ! A particle passing between subdomains without its time
-      ! advancing, e.g. through a corner, does so a few times at
-      ! most. If it keeps doing so, it's caught in a loop that
-      ! would never reach the end of the time step: stop it.
-      if (particle%ttrack > tprev) then
-        nstalled = 0
-      else
-        nstalled = nstalled + 1
-        if (nstalled > MAX_ZERO_TIME_PASSES) then
-          call this%terminate(particle, status=TERM_STALLED)
-          particle%iboundary = 0
-          advancing = .false.
-        end if
-      end if
     end do
   end subroutine track
 

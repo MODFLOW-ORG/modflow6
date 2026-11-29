@@ -26,10 +26,7 @@ module ParticleModule
   !! from backwards tracking. Status code 9 provides more specific, subcell-
   !! level information about a particle which terminates due to no outflow.
   !! Code 10 distinguishes particles which have "timed out" upon reaching a
-  !! user-specified stop time or the end of the simulation. Code 11
-  !! is for particles caught in a loop between cells or subcells,
-  !! passing from one to the next without time advancing, which
-  !! would otherwise never reach the end of the time step.
+  !! user-specified stop time or the end of the simulation.
   !<
   enum, bind(C)
     enumerator :: ACTIVE = 1
@@ -39,9 +36,8 @@ module ParticleModule
     enumerator :: TERM_STOPZONE = 6 !< terminated in a cell with a stop zone number
     enumerator :: TERM_INACTIVE = 7 !< terminated in an inactive cell
     enumerator :: TERM_UNRELEASED = 8 !< terminated permanently unreleased
-    enumerator :: TERM_NO_EXITS_SUB = 9 !< terminated in a subcell with no exit face
+    enumerator :: TERM_NO_EXITS_SUB = 9 !< terminated in a subcell with no exit face, or on returning to a cell or subcell without time advancing
     enumerator :: TERM_TIMEOUT = 10 !< terminated at stop time or end of simulation
-    enumerator :: TERM_STALLED = 11 !< terminated after passing between cells or subcells without time advancing
   end enum
 
   !> @brief Particle tracked by the PRT model.
@@ -297,7 +293,7 @@ contains
     integer(I4B), intent(in) :: ip !< index into the particle list
 
     call particle%reset_transform()
-    call particle%history%Clear()
+    call particle%history%Clear(destroy=.true.)
     particle%imdl = imdl
     particle%iprp = iprp
     particle%irpt = this%irpt(ip)

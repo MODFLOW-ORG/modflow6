@@ -4,7 +4,8 @@ module MethodCellModule
   use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DONE, DZERO
   use MethodModule, only: MethodType, LEVEL_FEATURE
-  use ParticleModule, only: ParticleType, ACTIVE, TERM_NO_EXITS, TERM_BOUNDARY
+  use ParticleModule, only: ParticleType, ACTIVE, TERM_NO_EXITS, TERM_BOUNDARY, &
+                            TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
   use CellExitEventModule, only: CellExitEventType
   use SubCellExitEventModule, only: SubCellExitEventType
@@ -21,6 +22,7 @@ module MethodCellModule
     procedure, public :: cellexit
     procedure, public :: forms_cycle
     procedure, public :: store_event
+    procedure, public :: terminate_stalled
     procedure, public :: get_level
     procedure, public :: try_pass
     procedure :: iboundary_to_icellface
@@ -58,6 +60,7 @@ contains
     ! on a cell face, done advancing. raise an exit event
     advancing = .false.
     call this%cellexit(particle)
+    if (.not. particle%advancing) return
 
     ! assigned boundary face with net outflow? terminate
     ic = particle%itrdomain(LEVEL_FEATURE)
@@ -230,11 +233,14 @@ contains
       event%exit_face = particle%iboundary(LEVEL_FEATURE)
     end select
     call this%events%broadcast(particle, event)
-    if (particle%icycwin == 0) then
+    if (this%forms_cycle(particle, event, same_time=.true.)) then
       deallocate (event)
+      call this%terminate_stalled(particle)
       return
     end if
-    if (this%forms_cycle(particle, event)) then
+    if (particle%icycwin == 0) then
+      call this%store_event(particle, event)
+    else if (this%forms_cycle(particle, event, same_time=.false.)) then
       ! print event history
       print *, "Cyclic pathline detected"
       nhist = particle%history%Count()
@@ -252,12 +258,34 @@ contains
     end if
   end subroutine cellexit
 
-  !> @brief Check if the event forms a cycle in the particle path.
-  function forms_cycle(this, particle, event) result(found_cycle)
+  !> @brief Terminate a particle that returned to a cell or subcell
+  !! it already exited, at the same time. It has no way forward.
+  subroutine terminate_stalled(this, particle)
+    use SimModule, only: store_warning
+    use SimVariablesModule, only: warnmsg
+    class(MethodCellType), intent(inout) :: this
+    type(ParticleType), pointer, intent(inout) :: particle
+
+    call this%terminate(particle, status=TERM_NO_EXITS_SUB)
+    write (warnmsg, '(a,i0,a,i0,a,i0,a,g0,a)') &
+      'Particle from release point ', particle%irpt, &
+      ' of release package ', particle%iprp, &
+      ' terminated (status 9) in cell ', particle%icu, &
+      ' at time ', particle%ttrack, ': it returned to a cell or &
+      &subcell it had already exited, without time advancing.'
+    call store_warning(warnmsg)
+  end subroutine terminate_stalled
+
+  !> @brief Check if the event forms a cycle in the particle path:
+  !! the particle exited the same cell or subcell through the same
+  !! face before. With same_time, only exits at the event's own
+  !! tracking time count.
+  function forms_cycle(this, particle, event, same_time) result(found_cycle)
     ! dummy
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     class(ParticleEventType), pointer, intent(in) :: event
+    logical(LGP), intent(in) :: same_time
     ! local
     class(IteratorType), allocatable :: itr
     logical(LGP) :: found_cycle
@@ -270,6 +298,7 @@ contains
         call itr%next()
         select type (prev => itr%value())
         class is (CellExitEventType)
+          if (same_time .and. prev%ttrack /= event%ttrack) cycle
           if (event%icu == prev%icu .and. &
               event%ilay == prev%ilay .and. &
               event%izone == prev%izone .and. &
@@ -286,6 +315,7 @@ contains
         call itr%next()
         select type (prev => itr%value())
         class is (SubCellExitEventType)
+          if (same_time .and. prev%ttrack /= event%ttrack) cycle
           if (event%icu == prev%icu .and. &
               event%ilay == prev%ilay .and. &
               event%isc == prev%isc .and. &
@@ -300,8 +330,9 @@ contains
   end function forms_cycle
 
   !> @brief Save the event in the particle's history.
-  !! Acts like a queue, the oldest event is removed
-  !! when the event count exceeds the maximum size.
+  !! Acts like a queue: the oldest events are removed while
+  !! the count exceeds the cycle detection window, except
+  !! events at the current tracking time, which are kept.
   subroutine store_event(this, particle, event)
     ! dummy
     class(MethodCellType), intent(inout) :: this
@@ -313,15 +344,20 @@ contains
     select type (event)
     type is (CellExitEventType)
       p => event
-      call particle%history%Add(p)
-      if (particle%history%Count() > particle%icycwin) &
-        call particle%history%RemoveNode(1, .true.)
     type is (SubCellExitEventType)
       p => event
-      call particle%history%Add(p)
-      if (particle%history%Count() > particle%icycwin) &
-        call particle%history%RemoveNode(1, .true.)
+    class default
+      return
     end select
+    call particle%history%Add(p)
+    do while (particle%history%Count() > particle%icycwin)
+      p => particle%history%GetItem(1)
+      select type (p)
+      class is (ParticleEventType)
+        if (p%ttrack == event%ttrack) exit
+      end select
+      call particle%history%RemoveNode(1, .true.)
+    end do
   end subroutine store_event
 
   !> @brief Get the cell method's level.

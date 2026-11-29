@@ -9,8 +9,9 @@ released at the center vertex is on the outflow face of each cell it
 enters, so it exits each one immediately, in zero time, and goes round
 the vertex forever without reaching the end of the time step.
 
-PRT should stop it after a bounded number of zero-time passes, with
-status 11 and a warning, rather than hang. The PRT simulation runs
+PRT should terminate it when it returns to a cell or subcell it
+already exited at the same time, with status 9 (no exit) and a
+warning, rather than hang. The PRT simulation runs
 with a timeout, so a build without the guard fails instead of hanging.
 Each case runs on a DIS grid and a DISV grid with Pollock's method.
 """
@@ -34,11 +35,10 @@ q = 1.0
 # cells are numbered row by row from the top left
 CIRCULATION = [(1, 2), (2, 4), (4, 3), (3, 1)]
 CENTER = (1.0, 1.0)
-MAX_ZERO_TIME_PASSES = 100  # Method.f90
 TIMEOUT = 60  # seconds
 
 RELEASE, EXIT, TERMINATE = 0, 1, 3
-TERM_STALLED = 11
+TERM_NO_EXITS_SUB = 9
 
 
 def tdis(sim):
@@ -184,9 +184,9 @@ def test_zero_time_loop(grid, function_tmpdir, targets):
     expected = [order[(start + i) % len(order)] for i in range(len(exits))]
     assert list(exits.icell) == expected
 
-    # and is stopped after the limit, with a status and a warning
+    # and is stopped on its first return, with a status and a warning
     last = trk.iloc[-1]
-    assert last.ireason == TERMINATE and last.istatus == TERM_STALLED, trk.tail()
-    assert len(exits) == MAX_ZERO_TIME_PASSES + 1
+    assert last.ireason == TERMINATE and last.istatus == TERM_NO_EXITS_SUB, trk
+    assert len(exits) == len(CIRCULATION), trk
     lst = (prt_ws / "mfsim.lst").read_text()
-    assert "status 11" in lst
+    assert "status 9" in lst

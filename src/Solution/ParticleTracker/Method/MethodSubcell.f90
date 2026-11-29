@@ -47,11 +47,14 @@ contains
       event%exit_face = particle%iboundary(LEVEL_SUBFEATURE)
     end select
     call this%events%broadcast(particle, event)
-    if (particle%icycwin == 0) then
+    if (this%forms_cycle(particle, event, same_time=.true.)) then
       deallocate (event)
+      call this%terminate_stalled(particle)
       return
     end if
-    if (this%forms_cycle(particle, event)) then
+    if (particle%icycwin == 0) then
+      call this%store_event(particle, event)
+    else if (this%forms_cycle(particle, event, same_time=.false.)) then
       print *, "Cyclic subcell pathline detected"
       nhist = particle%history%Count()
       do i = 1, nhist
