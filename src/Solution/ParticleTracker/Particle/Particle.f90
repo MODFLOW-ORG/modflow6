@@ -36,7 +36,7 @@ module ParticleModule
     enumerator :: TERM_STOPZONE = 6 !< terminated in a cell with a stop zone number
     enumerator :: TERM_INACTIVE = 7 !< terminated in an inactive cell
     enumerator :: TERM_UNRELEASED = 8 !< terminated permanently unreleased
-    enumerator :: TERM_NO_EXITS_SUB = 9 !< terminated in a subcell with no exit face, or on returning to a cell or subcell without time advancing
+    enumerator :: TERM_NO_EXITS_SUB = 9 !< terminated in a subcell with no exit face
     enumerator :: TERM_TIMEOUT = 10 !< terminated at stop time or end of simulation
   end enum
 

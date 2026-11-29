@@ -9,10 +9,6 @@ released at the center vertex is on the outflow face of each cell it
 enters, so it exits each one immediately, in zero time, and goes round
 the vertex forever without reaching the end of the time step.
 
-PRT should terminate it when it returns to a cell or subcell it
-already exited at the same time, with status 9 (no exit) and a
-warning, rather than hang. The PRT simulation runs
-with a timeout, so a build without the guard fails instead of hanging.
 Each case runs on a DIS grid and a DISV grid with Pollock's method.
 """
 
