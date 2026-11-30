@@ -27,6 +27,8 @@ angrot = 32.0
 botm = np.zeros((nrow, ncol), dtype=float)
 idomain = np.ones((nrow, ncol), dtype=int)
 idomain[4:6, 4:6] = 0
+# spatially varying roughness, so exported values show cell order
+rough = 3.0 + 0.01 * np.arange(ncpl, dtype=float).reshape((nrow, ncol))
 
 
 def build_models(idx, test):
@@ -175,11 +177,12 @@ def add_olf_model_disv2d(sim):
         save_flows=True,
         length_conversion=1.0,
         time_conversion=86400.0,
-        manningsn=3.5,
+        manningsn=rough.reshape((ncpl,)),
         idcxs=None,
+        export_array_ascii=True,
     )
 
-    ic = flopy.mf6.ModflowOlfic(olf, strt=1.0)
+    ic = flopy.mf6.ModflowOlfic(olf, strt=1.0, export_array_ascii=True)
 
     # output control
     oc = flopy.mf6.ModflowOlfoc(
@@ -293,11 +296,19 @@ def check_output(idx, test):
         fpth = test.workspace / f"{modelname}.disv2d.grb"
         check_grb_disv2d(fpth)
         # arrays exported with EXPORT_ARRAY_ASCII
-        for tag, expected in (("bottom", botm), ("idomain", idomain)):
-            fpth = test.workspace / f"{modelname}-disv2d.{tag}.txt"
+        for pkg, tag, expected in (
+            ("disv2d", "bottom", botm),
+            ("disv2d", "idomain", idomain),
+            ("dfw", "manningsn", rough),
+            ("ic", "strt", np.full((nrow, ncol), 1.0)),
+        ):
+            fpth = test.workspace / f"{modelname}-{pkg}.{tag}.txt"
             assert np.allclose(np.loadtxt(fpth), expected.reshape((ncpl,))), (
-                f"exported {tag} not correct"
+                f"exported {pkg} {tag} not correct"
             )
+        assert not (test.workspace / f"{modelname}-dfw.idcxs.txt").exists(), (
+            "idcxs not specified, should not be exported"
+        )
 
     # read binary stage file
     fpth = test.workspace / f"{modelname}.stage"
