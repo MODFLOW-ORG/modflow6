@@ -19,6 +19,7 @@ endif
 if test_drive.found()
   tests = [
     'ArrayHandlers',
+    'Ats',
     'BinaryFileReader',
     'Budget',
     'CompactionUtil',

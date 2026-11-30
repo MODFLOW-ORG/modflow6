@@ -1,10 +1,18 @@
 """
 A retried ATS step either ends the period or leaves at least dtmin.
 
-One 1-day period whose single 1-day step fails, and dtfailadj = 1.5 gives a
-2/3-day retry that would leave less than dtmin. With dtmin = 0.5, the retry
-is shortened to 0.5 and the run reaches the period end. With dtmin = 0.6,
-no retry fits, so the simulation fails.
+Each 1-day period starts with a 1-day step that fails, and dividing it by
+dtfailadj gives a retry that would leave less than dtmin.
+
+Cases:
+  - gwf_ats04a : dtmin = 0.5, the retry is shortened to 0.5 and the run
+                 reaches the period end.
+  - gwf_ats04b : dtmin = 0.6, no retry fits, so the simulation fails (xfail).
+  - gwf_ats04c : dtmin = 0.2, the shortened retry ends at 0.8, which is not
+                 exact in binary, and must not end the period.
+  - gwf_ats04d : dtmin = 0.1, as gwf_ats04c with the retry ending at 0.9.
+  - gwf_ats04e : as gwf_ats04c over two periods, so no time is skipped at the
+                 end of either period.
 """
 
 import os
@@ -15,21 +23,29 @@ import pytest
 from framework import TestFramework
 from test_gwf_ats03 import build_models
 
-cases = ["gwf_ats04a", "gwf_ats04b"]
+cases = ["gwf_ats04a", "gwf_ats04b", "gwf_ats04c", "gwf_ats04d", "gwf_ats04e"]
 perlen = 1.0
 dt0 = perlen
-dtmin = [0.5, 0.6]
+dtmin = [0.5, 0.6, 0.2, 0.1, 0.2]
 dtmax = perlen
 dtadj = 2.0
-dtfailadj = 1.5
-xfail = [False, True]
+dtfailadj = [1.5, 1.5, 1.1, 1.1, 1.1]
+nper = [1, 1, 1, 1, 2]
+xfail = [False, True, False, False, False]
 
 
 def build(idx, test):
     sim, _ = build_models(0, test)
     sim.name = cases[idx]
-    sim.tdis.perioddata.set_data([(perlen, 1, 1.0)])
-    sim.tdis.ats.perioddata.set_data([(0, dt0, dtmin[idx], dtmax, dtadj, dtfailadj)])
+    sim.tdis.nper.set_data(nper[idx])
+    sim.tdis.perioddata.set_data([(perlen, 1, 1.0) for _ in range(nper[idx])])
+    sim.tdis.ats.maxats.set_data(nper[idx])
+    sim.tdis.ats.perioddata.set_data(
+        [
+            (kper, dt0, dtmin[idx], dtmax, dtadj, dtfailadj[idx])
+            for kper in range(nper[idx])
+        ]
+    )
     gwf = sim.get_model()
     gwf.npf.save_flows.set_data(True)
     gwf.oc.saverecord.set_data({0: [("HEAD", "ALL"), ("BUDGET", "ALL")]})
@@ -51,15 +67,29 @@ def check_output(idx, test):
     fpth = os.path.join(test.workspace, gwfname + ".cbc")
     rec = flopy.utils.CellBudgetFile(fpth).recordarray
     rec = rec[rec["text"] == rec["text"][0]]  # one record per time step
-    assert np.all(rec["delt"] >= dtmin[idx]), f"step below dtmin: {rec['delt']}"
-    simulated = rec["delt"].sum()
-    pertim = rec["pertim"][-1]
-    totim = rec["totim"][-1]
-    msg = (
-        f"simulated time {simulated}, pertim {pertim} and totim {totim} "
-        f"should all be the period length {perlen}"
+    tol = 1e-12
+    assert np.all(rec["delt"] >= dtmin[idx] - tol), f"step below dtmin: {rec['delt']}"
+
+    # no time is skipped: totim is the running sum of the step lengths
+    assert np.allclose(rec["totim"], np.cumsum(rec["delt"]), rtol=0.0, atol=tol), (
+        f"totim {rec['totim']} differs from the summed steps {np.cumsum(rec['delt'])}"
     )
-    assert np.allclose([simulated, pertim, totim], perlen), msg
+
+    for kper in range(nper[idx]):
+        r = rec[rec["kper"] == kper + 1]
+        simulated = r["delt"].sum()
+        pertim = r["pertim"][-1]
+        totim = r["totim"][-1]
+        msg = (
+            f"period {kper + 1}: simulated time {simulated} and pertim {pertim} "
+            f"should be {perlen}, totim {totim} should be {(kper + 1) * perlen}"
+        )
+        assert np.allclose(
+            [simulated, pertim, totim],
+            [perlen, perlen, (kper + 1) * perlen],
+            rtol=0.0,
+            atol=tol,
+        ), msg
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))

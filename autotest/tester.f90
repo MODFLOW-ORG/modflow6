@@ -3,6 +3,7 @@ program tester
   use testdrive, only: run_testsuite, new_testsuite, testsuite_type, &
     & select_suite, run_selected, get_argument
   use TestArrayHandlers, only: collect_arrayhandlers
+  use TestAts, only: collect_ats
   use TestBinaryFileReader, only: collect_binaryfilereader
   use TestBmi, only: collect_bmi
   use TestBudget, only: collect_budget
@@ -45,6 +46,7 @@ program tester
   stat = 0
   testsuites = [ &
                new_testsuite("ArrayHandlers", collect_arrayhandlers), &
+               new_testsuite("Ats", collect_ats), &
                new_testsuite("BinaryFileReader", collect_binaryfilereader), &
                new_testsuite("Bmi", collect_bmi), &
                new_testsuite("Budget", collect_budget), &
