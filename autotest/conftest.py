@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 from warnings import warn
 
+import framework
 import pytest
 from modflow_devtools.ostags import get_binary_suffixes
 
@@ -202,6 +203,18 @@ def pytest_addoption(parser):
         help="namefile pattern to use when indexing models when --models-path is set."
         "does nothing otherwise. default is 'mfsim.nam'.",
     )
+    parser.addoption(
+        "--run-timeout",
+        action="store",
+        type=float,
+        default=1200,
+        help="seconds after which a test framework model run is terminated and "
+        "fails. 0 disables. default is 1200.",
+    )
+
+
+def pytest_configure(config):
+    framework.RUN_TIMEOUT = config.getoption("--run-timeout")
 
 
 def pytest_collection_modifyitems(config, items):
