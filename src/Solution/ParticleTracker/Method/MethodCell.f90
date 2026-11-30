@@ -250,10 +250,8 @@ contains
     write (warnmsg, '(a,i0,a,i0,a,i0,a,g0,a)') &
       'Particle from release point ', particle%irpt, &
       ' of release package ', particle%iprp, &
-      ' terminated (status 9) in cell ', particle%icu, &
-      ' at time ', particle%ttrack, ': it kept exiting a cell or &
-      &subcell through the same face, too fast to reach the end of the &
-      &time step.'
+      ' stalled (terminated with status 9) in cell ', particle%icu, &
+      ' at time ', particle%ttrack, '.'
     call store_warning(warnmsg)
   end subroutine terminate_stalled
 
