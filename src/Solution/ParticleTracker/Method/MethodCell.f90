@@ -255,12 +255,9 @@ contains
     call store_warning(warnmsg)
   end subroutine terminate_stalled
 
-  !> @brief Check whether the particle is going round a loop too fast
-  !! to reach the end of the time step: it exited the same cell or
-  !! subcell through the same face among its most recent exits in the
-  !! time step, and at the time since the last such exit it would go
-  !! round more than MAX_LAPS times before tmax. If not, record the
-  !! exit, replacing the oldest if the record is full.
+  !> @brief Check whether the particle is cycling: it repeats a recent
+  !! exit fast enough to do so more than MAX_LAPS times before tmax.
+  !! If not, record the exit.
   !<
   function cycles(this, particle, isc, iface, tmax) result(cycling)
     ! dummy
