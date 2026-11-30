@@ -1,15 +1,21 @@
+!> @brief Kinematic-wave routing terms for the SFR Package
+!<
+module GwfSfrCommonModule
+  use KindModule, only: DP
+  use ConstantsModule, only: DHALF, DONE
+  implicit none
+  private
+  public :: kinematic_residual
+  public :: kinematic_storage
+
+contains
+
   !> @brief Kinematic routing equation residual
-    !!
-    !! Method to calculate the kinematic-wave routing
-    !! residual.
-    !!
   !<
-  function kinematic_residual(qa, qb, qc, qd, &
-                              aa, ab, ac, ad, &
-                              qsrc, length, weight, delt, &
-                              courant)
-    use KindModule, only: DP
-    use ConstantsModule, only: DZERO, DHALF, DONE
+  pure function kinematic_residual(qa, qb, qc, qd, &
+                                   aa, ab, ac, ad, &
+                                   qsrc, length, weight, delt, &
+                                   courant)
     ! -- return variable
     real(DP) :: kinematic_residual !< kinematic-wave residual
     ! -- dummy variables
@@ -26,7 +32,7 @@
     real(DP), intent(in) :: weight !< temporal weight
     real(DP), intent(in) :: delt !< time step length
     real(DP), intent(in) :: courant !< courant number
-    ! --local variables
+    ! -- local variables
     real(DP) :: f11
     real(DP) :: f12
 
@@ -42,17 +48,13 @@
   end function kinematic_residual
 
   !> @brief Kinematic routing equation storage term
-    !!
-    !! Method to calculate the kinematic-wave routing
-    !! storage term.
-    !!
+  !!
+  !! Water released from storage is positive, as in the reach budget.
   !<
-  function kinematic_storage(aa, ab, ac, ad, length, delt, courant)
-    use KindModule, only: DP
-    use ConstantsModule, only: DHALF
-
+  pure function kinematic_storage(aa, ab, ac, ad, length, delt, courant)
+    ! -- return variable
     real(DP) :: kinematic_storage !< kinematic-wave storage change
-
+    ! -- dummy variables
     real(DP), intent(in) :: aa !< upstream area at previous time
     real(DP), intent(in) :: ab !< downstream area at previous time
     real(DP), intent(in) :: ac !< upstream area
@@ -64,7 +66,9 @@
     if (courant > DONE) then
       kinematic_storage = (aa - ac) * length / delt
     else
-      kinematic_storage = DHALF * ((ac + ad) - (aa + ab)) * length / delt
+      kinematic_storage = DHALF * ((aa + ab) - (ac + ad)) * length / delt
     end if
 
   end function kinematic_storage
+
+end module GwfSfrCommonModule

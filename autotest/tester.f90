@@ -10,6 +10,7 @@ program tester
   use TestFeatureFlags, only: collect_feature_flags
   use TestGeomUtil, only: collect_geomutil
   use TestGridFileReader, only: collect_gridfilereader
+  use TestGwfSfrCommon, only: collect_gwfsfrcommon
   use TestHashTable, only: collect_hashtable
   use TestImsLinear, only: collect_imslinear
   use TestInputOutput, only: collect_inputoutput
@@ -52,6 +53,7 @@ program tester
                new_testsuite("FeatureFlags", collect_feature_flags), &
                new_testsuite("GeomUtil", collect_geomutil), &
                new_testsuite("GridFileReader", collect_gridfilereader), &
+               new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
                new_testsuite("HashTable", collect_hashtable), &
                new_testsuite("ImsLinear", collect_imslinear), &
                new_testsuite("InputOutput", collect_inputoutput), &

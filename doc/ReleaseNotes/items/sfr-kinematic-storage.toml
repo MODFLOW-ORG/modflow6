@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "With the STORAGE option of the Streamflow Routing (SFR) Package, the reach storage term written to the SFR budget used the expression for a Courant number greater than one in every time step, and the expression for a Courant number of one or less had the wrong sign, so the SFR budget did not close. Simulated flows and stages were not affected."
