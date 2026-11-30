@@ -1,4 +1,8 @@
+import faulthandler
+import os
 import sys
+import threading
+import traceback
 from pathlib import Path
 from warnings import warn
 
@@ -211,10 +215,59 @@ def pytest_addoption(parser):
         help="seconds after which a test framework model run is terminated and "
         "fails. 0 disables. default is 1200.",
     )
+    parser.addoption(
+        "--test-timeout",
+        action="store",
+        type=float,
+        default=2400,
+        help="seconds after which a test aborts its process, reporting the test "
+        "and thread stacks. 0 disables. the timeout marker overrides it. "
+        "default is 2400, above --run-timeout so a hung framework run fails "
+        "with its own message first.",
+    )
+
+
+_stderr = None
 
 
 def pytest_configure(config):
+    global _stderr
     framework.RUN_TIMEOUT = config.getoption("--run-timeout")
+    # pytest redirects fd 2 to capture output, which os._exit discards
+    _stderr = os.fdopen(os.dup(2), "w")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    marker = item.get_closest_marker("timeout")
+    timeout = marker.args[0] if marker else item.config.getoption("--test-timeout")
+    if not timeout:
+        return (yield)
+
+    ident = threading.get_ident()
+
+    def expire():
+        stack = traceback.extract_stack(sys._current_frames()[ident])
+        path = str(item.path)
+        start = next((i for i, f in enumerate(stack) if f.filename == path), 0)
+        _stderr.write(
+            f"\n{item.nodeid} timed out after {timeout:g} s\n"
+            + "".join(traceback.format_list(stack[start:]))
+        )
+        _stderr.flush()
+        os._exit(1)
+
+    # the timer thread runs while the test waits on a subprocess or
+    # a ctypes call. faulthandler's watchdog runs even if it doesn't.
+    timer = threading.Timer(timeout, expire)
+    timer.daemon = True
+    timer.start()
+    faulthandler.dump_traceback_later(timeout + 60, exit=True, file=_stderr)
+    try:
+        return (yield)
+    finally:
+        timer.cancel()
+        faulthandler.cancel_dump_traceback_later()
 
 
 def pytest_collection_modifyitems(config, items):
