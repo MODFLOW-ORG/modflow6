@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "model"
-description = "A PRT particle could pass back and forth between cells or subcells without reaching the end of the time step, causing the simulation to hang. This could happen when flow runs along a subcell edge, or in flow circulating around a vertex. Such a particle is now terminated with status 9 (no exit) and a warning."
+description = "A PRT particle could cycle between cells or subcells without reaching the end of the time step, causing the simulation to hang. This could happen when flow runs along a subcell edge, or in flow circulating around a vertex. Such a particle is now terminated with status 9 (no exit) and a warning. In circulating flow the particle truly has no exit. Along a subcell edge, the termination is a numerical artifact, which a future version may resolve."
