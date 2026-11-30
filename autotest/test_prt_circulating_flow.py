@@ -1,15 +1,20 @@
 """
-A particle caught circling a vertex.
+Particles circling a vertex.
 
 Flow circulates clockwise around the center vertex of a 2x2 grid:
 cell 1 -> 2 -> 4 -> 3 -> 1, the same rate across each internal face.
 A head-driven flow field can't do this, so the GWF model's face flows
-are overwritten in its budget file before PRT reads them. A particle
-released at the center vertex goes round it without reaching the end
-of the time step: with Pollock's method it exits each cell in zero
-time, with the ternary method in a tiny but nonzero time. It is stopped
-when it first exits a cell through a face it already exited in the
-time step.
+are overwritten in its budget file before PRT reads them.
+
+A particle released at the center vertex goes round it without reaching
+the end of the time step: with Pollock's method it exits each cell in
+zero time, with the ternary method in a tiny but nonzero time. It is
+stopped when it first exits a cell or subcell through a face it already
+exited in the time step.
+
+A particle released at a cell center orbits the vertex, a lap taking
+finite time. It is stopped on its second lap only if it would go round
+more than 1000 times before the end of the time step.
 
 Cases run Pollock's method on a DIS grid and a DISV grid, and the
 ternary method on the DISV grid.
@@ -34,13 +39,15 @@ q = 1.0
 CIRCULATION = [(1, 2), (2, 4), (4, 3), (3, 1)]
 CENTER = (1.0, 1.0)
 TIMEOUT = 60  # seconds
+# a lap of the orbit through the cell centers, 4 cells at ln(4) / v
+LAP = 4 * np.log(4) / 10.0
 
 RELEASE, EXIT, TERMINATE = 0, 1, 3
-TERM_NO_EXITS_SUB = 9
+TERM_NO_EXITS_SUB, TERM_TIMEOUT = 9, 10
 
 
-def tdis(sim):
-    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
+def tdis(sim, perlen=1.0):
+    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(perlen, 1, 1.0)])
 
 
 def add_dis(model, grid):
@@ -122,13 +129,13 @@ def circulate(ws, grid):
     bud.write_bytes(bytes(b))
 
 
-def write_prt(ws, gwf_ws, mf6, grid, method):
+def write_prt(ws, gwf_ws, mf6, grid, method, xy=CENTER, perlen=1.0):
     sim = flopy.mf6.MFSimulation(sim_name="prt", exe_name=mf6, sim_ws=ws)
-    tdis(sim)
+    tdis(sim, perlen)
     prt = flopy.mf6.ModflowPrt(sim, modelname="prt")
     add_dis(prt, grid)
     flopy.mf6.ModflowPrtmip(prt, porosity=0.1)
-    x, y = CENTER
+    x, y = xy
     cellid = (0, 0, 0) if grid == "dis" else (0, 0)
     flopy.mf6.ModflowPrtprp(
         prt,
@@ -154,15 +161,12 @@ def write_prt(ws, gwf_ws, mf6, grid, method):
     sim.write_simulation(silent=True)
 
 
-@pytest.mark.parametrize("grid,method", CASES)
-def test_circulating_flow(grid, method, function_tmpdir, targets):
-    mf6 = targets["mf6"]
+def run(function_tmpdir, mf6, grid, method, **kwargs):
     gwf_ws = function_tmpdir / "gwf"
     prt_ws = function_tmpdir / "prt"
     run_gwf(gwf_ws, mf6, grid)
     circulate(gwf_ws, grid)
-    write_prt(prt_ws, gwf_ws, mf6, grid, method)
-
+    write_prt(prt_ws, gwf_ws, mf6, grid, method, **kwargs)
     try:
         proc = subprocess.run(
             [mf6], cwd=prt_ws, capture_output=True, text=True, timeout=TIMEOUT
@@ -170,8 +174,14 @@ def test_circulating_flow(grid, method, function_tmpdir, targets):
     except subprocess.TimeoutExpired:
         pytest.fail(f"PRT didn't finish in {TIMEOUT} s: particle stuck circling")
     assert proc.returncode == 0, proc.stdout
-
     trk = pd.read_csv(prt_ws / "prt.trk.csv")
+    lst = (prt_ws / "mfsim.lst").read_text()
+    return trk, lst
+
+
+@pytest.mark.parametrize("grid,method", CASES)
+def test_circulating_flow(grid, method, function_tmpdir, targets):
+    trk, lst = run(function_tmpdir, targets["mf6"], grid, method)
     assert trk.ireason.iloc[0] == RELEASE
     # it stays at the vertex
     if method == "pollock":
@@ -187,9 +197,29 @@ def test_circulating_flow(grid, method, function_tmpdir, targets):
     expected = [order[(start + i) % len(order)] for i in range(len(exits))]
     assert list(exits.icell) == expected
 
-    # and is stopped at its first repeat cell exit, with a status and a warning.
+    # and is stopped on its second lap, with a status and a warning.
     last = trk.iloc[-1]
     assert last.ireason == TERMINATE and last.istatus == TERM_NO_EXITS_SUB, trk
-    assert len(exits) == len(CIRCULATION) + 1, trk
-    lst = (prt_ws / "mfsim.lst").read_text()
+    assert len(CIRCULATION) <= len(exits) <= len(CIRCULATION) + 1, trk
     assert "status 9" in lst
+
+
+@pytest.mark.parametrize("perlen", [10.0, 1e4])
+@pytest.mark.parametrize("grid,method", CASES)
+def test_circulating_orbit(grid, method, perlen, function_tmpdir, targets):
+    trk, lst = run(
+        function_tmpdir, targets["mf6"], grid, method, xy=(0.5, 1.5), perlen=perlen
+    )
+    exits = trk[trk.ireason == EXIT]
+    last = trk.iloc[-1]
+    assert last.ireason == TERMINATE, trk
+    if perlen / LAP > 1000:
+        # on its second lap
+        assert last.istatus == TERM_NO_EXITS_SUB, trk
+        assert len(CIRCULATION) <= len(exits) <= len(CIRCULATION) + 1, trk
+        assert "status 9" in lst
+    else:
+        # it orbits until the end of the time step
+        assert last.istatus == TERM_TIMEOUT and last.t == perlen, trk
+        assert len(exits) > perlen / LAP * len(CIRCULATION) - 1, trk
+        assert "status 9" not in lst

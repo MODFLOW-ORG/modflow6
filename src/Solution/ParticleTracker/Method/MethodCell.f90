@@ -13,11 +13,16 @@ module MethodCellModule
   private
   public :: MethodCellType
 
+  !> A particle that exits a cell or subcell through a face it already
+  !! exited in the time step is stopped if, at that lap time, it would
+  !! go round more than this many times before the end of the step.
+  integer(I4B), parameter :: MAX_LAPS = 1000
+
   type, abstract, extends(MethodType) :: MethodCellType
   contains
     procedure, public :: assess
     procedure, public :: cellexit
-    procedure, public :: repeats_exit
+    procedure, public :: cycles
     procedure, public :: terminate_stalled
     procedure, public :: get_level
     procedure, public :: try_pass
@@ -33,11 +38,12 @@ contains
   !! exit event. Then, if at a net outflow boundary face,
   !! or top face of a partially saturated cell, terminate.
   !<
-  subroutine try_pass(this, particle, nextlevel, advancing)
+  subroutine try_pass(this, particle, nextlevel, advancing, tmax)
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     logical(LGP) :: advancing
     integer(I4B) :: nextlevel
+    real(DP), intent(in) :: tmax
     ! local
     integer(I4B) :: ic, iboundary, icellface
 
@@ -55,7 +61,7 @@ contains
 
     ! on a cell face, done advancing. raise an exit event
     advancing = .false.
-    call this%cellexit(particle)
+    call this%cellexit(particle, tmax)
     if (.not. particle%advancing) return
 
     ! assigned boundary face with net outflow? terminate
@@ -215,9 +221,10 @@ contains
   end subroutine assess
 
   !> @brief Particle exits a cell.
-  subroutine cellexit(this, particle)
+  subroutine cellexit(this, particle, tmax)
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
+    real(DP), intent(in) :: tmax
     class(ParticleEventType), pointer :: event
 
     allocate (CellExitEventType :: event)
@@ -227,12 +234,12 @@ contains
     end select
     call this%events%broadcast(particle, event)
     deallocate (event)
-    if (this%repeats_exit(particle, 0, particle%iboundary(LEVEL_FEATURE))) &
+    if (this%cycles(particle, 0, particle%iboundary(LEVEL_FEATURE), tmax)) &
       call this%terminate_stalled(particle)
   end subroutine cellexit
 
-  !> @brief Terminate a particle that exited a cell or subcell through
-  !! a face it already exited, without reaching the end of the step.
+  !> @brief Terminate a particle going round a loop of cells or
+  !! subcells too fast to reach the end of the time step.
   subroutine terminate_stalled(this, particle)
     use SimModule, only: store_warning
     use SimVariablesModule, only: warnmsg
@@ -244,48 +251,54 @@ contains
       'Particle from release point ', particle%irpt, &
       ' of release package ', particle%iprp, &
       ' terminated (status 9) in cell ', particle%icu, &
-      ' at time ', particle%ttrack, ': it exited a cell or subcell &
-      &through the same face twice in one time step.'
+      ' at time ', particle%ttrack, ': it kept exiting a cell or &
+      &subcell through the same face, too fast to reach the end of the &
+      &time step.'
     call store_warning(warnmsg)
   end subroutine terminate_stalled
 
-  !> @brief Check whether the particle exited the same cell through
-  !! the same face before, among its most recent exits in the time step,
-  !! or the same subcell through the same face at the same time. If
-  !! not, record the exit, replacing the oldest if the record is full.
-  function repeats_exit(this, particle, isc, iface) result(repeats)
+  !> @brief Check whether the particle is going round a loop too fast
+  !! to reach the end of the time step: it exited the same cell or
+  !! subcell through the same face among its most recent exits in the
+  !! time step, and at the time since the last such exit it would go
+  !! round more than MAX_LAPS times before tmax. If not, record the
+  !! exit, replacing the oldest if the record is full.
+  !<
+  function cycles(this, particle, isc, iface, tmax) result(cycling)
     ! dummy
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     integer(I4B), intent(in) :: isc !< subcell number, 0 for a cell exit
     integer(I4B), intent(in) :: iface !< exit face
-    logical(LGP) :: repeats
+    real(DP), intent(in) :: tmax !< end of the time step
+    logical(LGP) :: cycling
     ! local
     integer(I4B) :: i, n
+    real(DP) :: tlast
 
-    repeats = .false.
+    cycling = .false.
     n = size(particle%exits)
     if (n == 0 .or. iface == 0) return
+    tlast = -huge(DONE)
     do i = 1, min(particle%nexits, n)
       associate (prev => particle%exits(i))
         if (prev%icu == particle%icu .and. &
             prev%ilay == particle%ilay .and. &
             prev%izone == particle%izone .and. &
             prev%isc == isc .and. &
-            prev%iface == iface) then
-          if (isc == 0 .or. prev%ttrack == particle%ttrack) then
-            repeats = .true.
-            return
-          end if
-        end if
+            prev%iface == iface) tlast = max(tlast, prev%ttrack)
       end associate
     end do
+    if (tlast > -huge(DONE)) then
+      cycling = tmax - particle%ttrack >= MAX_LAPS * (particle%ttrack - tlast)
+      if (cycling) return
+    end if
     particle%nexits = particle%nexits + 1
     i = mod(particle%nexits - 1, n) + 1
     particle%exits(i) = ParticleExitType(particle%icu, particle%ilay, &
                                          particle%izone, isc, iface, &
                                          particle%ttrack)
-  end function repeats_exit
+  end function cycles
 
   !> @brief Get the cell method's level.
   function get_level(this) result(level)

@@ -32,9 +32,10 @@ contains
   end subroutine assess
 
   !> @brief Particle exits a subcell.
-  subroutine subcellexit(this, particle)
+  subroutine subcellexit(this, particle, tmax)
     class(MethodSubcellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
+    real(DP), intent(in) :: tmax
     class(ParticleEventType), pointer :: event
 
     allocate (SubCellExitEventType :: event)
@@ -46,8 +47,8 @@ contains
     call this%events%broadcast(particle, event)
     deallocate (event)
     if (.not. this%checks_exits) return
-    if (this%repeats_exit(particle, particle%itrdomain(LEVEL_SUBFEATURE), &
-                          particle%iboundary(LEVEL_SUBFEATURE))) &
+    if (this%cycles(particle, particle%itrdomain(LEVEL_SUBFEATURE), &
+                    particle%iboundary(LEVEL_SUBFEATURE), tmax)) &
       call this%terminate_stalled(particle)
   end subroutine subcellexit
 

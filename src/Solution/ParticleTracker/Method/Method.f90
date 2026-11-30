@@ -158,16 +158,17 @@ contains
     do while (advancing)
       call this%load(particle, nextlevel, submethod)
       call submethod%apply(particle, tmax)
-      call this%try_pass(particle, nextlevel, advancing)
+      call this%try_pass(particle, nextlevel, advancing, tmax)
     end do
   end subroutine track
 
   !> @brief Try passing the particle to the next subdomain.
-  subroutine try_pass(this, particle, nextlevel, advancing)
+  subroutine try_pass(this, particle, nextlevel, advancing, tmax)
     class(MethodType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     integer(I4B) :: nextlevel
     logical(LGP) :: advancing
+    real(DP), intent(in) :: tmax
 
     if (particle%advancing) then
       ! if still advancing, pass to the next subdomain.
