@@ -210,7 +210,8 @@ contains
 
     call this%cfg_dv('X', '', SYNC_NDS, &
                      (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
-    call this%cfg_dv('IBOUND', '', SYNC_NDS, (/STG_BFR_CON_AR/))
+    call this%cfg_dv('IBOUND', '', SYNC_NDS, &
+                     (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
     call this%cfg_dv('TOP', 'DIS', SYNC_NDS, (/STG_BFR_CON_AR/))
     call this%cfg_dv('BOT', 'DIS', SYNC_NDS, (/STG_BFR_CON_AR/))
     call this%cfg_dv('AREA', 'DIS', SYNC_NDS, (/STG_BFR_CON_AR/))
@@ -365,6 +366,10 @@ contains
   !<
   subroutine gwtgwtcon_ad(this)
     class(GwtGwtConnectionType) :: this !< this connection
+
+    ! the interface model does not advance FMI, so mark the cells with zero
+    ! saturation from the synchronized flow-model saturation
+    call this%gwtInterfaceModel%fmi%set_ibdgwfsat0()
 
     ! recalculate dispersion ellipse
     if (this%gwtInterfaceModel%indsp > 0) call this%gwtInterfaceModel%dsp%dsp_ad()

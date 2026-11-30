@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "A GWT-GWT exchange could fail to converge when a flow model cell near the exchange went dry. The exchange used an out-of-date record of which cells had zero saturation, so dispersion to dry cells was not excluded and the concentration assigned to dry cells entered the solution of the neighboring cells. This affected serial and parallel runs. The status of inactive cells is now also passed to the exchange during the simulation for GWT-GWT and GWE-GWE exchanges, instead of only at the start."
