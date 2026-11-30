@@ -1,8 +1,8 @@
 """
-A retried ATS step either ends the period or leaves at least dtmin.
+An ATS step either ends the period or leaves at least dtmin.
 
-Each 1-day period starts with a 1-day step that fails, and dividing it by
-dtfailadj gives a retry that would leave less than dtmin.
+In cases a to e, each 1-day period starts with a 1-day step that fails, and
+dividing it by dtfailadj gives a retry that would leave less than dtmin.
 
 Cases:
   - gwf_ats04a : dtmin = 0.5, the retry is shortened to 0.5 and the run
@@ -13,6 +13,9 @@ Cases:
   - gwf_ats04d : dtmin = 0.1, as gwf_ats04c with the retry ending at 0.9.
   - gwf_ats04e : as gwf_ats04c over two periods, so no time is skipped at the
                  end of either period.
+  - gwf_ats04f : two periods, each starting with a 0.8-day step that
+                 converges and ends at 0.8, which is not exact in binary, and
+                 must not end the period.
 """
 
 import os
@@ -23,15 +26,23 @@ import pytest
 from framework import TestFramework
 from test_gwf_ats03 import build_models
 
-cases = ["gwf_ats04a", "gwf_ats04b", "gwf_ats04c", "gwf_ats04d", "gwf_ats04e"]
+cases = [
+    "gwf_ats04a",
+    "gwf_ats04b",
+    "gwf_ats04c",
+    "gwf_ats04d",
+    "gwf_ats04e",
+    "gwf_ats04f",
+]
 perlen = 1.0
-dt0 = perlen
-dtmin = [0.5, 0.6, 0.2, 0.1, 0.2]
+dt0 = [perlen, perlen, perlen, perlen, perlen, 0.8]
+dtmin = [0.5, 0.6, 0.2, 0.1, 0.2, 0.2]
 dtmax = perlen
 dtadj = 2.0
-dtfailadj = [1.5, 1.5, 1.1, 1.1, 1.1]
-nper = [1, 1, 1, 1, 2]
-xfail = [False, True, False, False, False]
+dtfailadj = [1.5, 1.5, 1.1, 1.1, 1.1, 1.1]
+nper = [1, 1, 1, 1, 2, 2]
+retried = [True, False, True, True, True, False]
+xfail = [False, True, False, False, False, False]
 
 
 def build(idx, test):
@@ -42,7 +53,7 @@ def build(idx, test):
     sim.tdis.ats.maxats.set_data(nper[idx])
     sim.tdis.ats.perioddata.set_data(
         [
-            (kper, dt0, dtmin[idx], dtmax, dtadj, dtfailadj[idx])
+            (kper, dt0[idx], dtmin[idx], dtmax, dtadj, dtfailadj[idx])
             for kper in range(nper[idx])
         ]
     )
@@ -62,7 +73,10 @@ def check_output(idx, test):
         assert "will be retried" not in lst, "first time step was retried"
         assert "convergence failure" in lst.lower(), "expected convergence failure"
         return
-    assert "will be retried" in lst, "first time step was not retried"
+    if retried[idx]:
+        assert "will be retried" in lst, "first time step was not retried"
+    else:
+        assert "will be retried" not in lst, "a time step was retried"
 
     fpth = os.path.join(test.workspace, gwfname + ".cbc")
     rec = flopy.utils.CellBudgetFile(fpth).recordarray
