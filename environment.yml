@@ -35,6 +35,7 @@ dependencies:
   - pytest-benchmark
   - pytest-dotenv
   - pytest-order
+  - pytest-timeout
   - pytest-xdist
   - python
   - rasterio
