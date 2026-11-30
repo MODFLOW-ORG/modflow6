@@ -46,6 +46,7 @@ contains
     ! Create subcell method this method can delegate to
     call create_method_subcell_pollock(method%method_subcell_plck)
     ! The lone subcell is the cell, so the cell exit check covers it.
+    ! Skip the subcell check to halve cycle detection cost per crossing.
     method%method_subcell_plck%checks_exits = .false.
   end subroutine create_method_cell_pollock
 
