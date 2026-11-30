@@ -231,7 +231,8 @@ _stderr = None
 def pytest_configure(config):
     global _stderr
     framework.RUN_TIMEOUT = config.getoption("--run-timeout")
-    # pytest redirects fd 2 to capture output, which os._exit discards
+    # pytest captures fd 2 to a temp file and reads it after the test.
+    # os._exit skips that, so write timeout reports to a copy of fd 2.
     _stderr = os.fdopen(os.dup(2), "w")
 
 
@@ -245,6 +246,7 @@ def pytest_runtest_protocol(item, nextitem):
     ident = threading.get_ident()
 
     def expire():
+        # report the test thread's stack from the test file down
         stack = traceback.extract_stack(sys._current_frames()[ident])
         path = str(item.path)
         start = next((i for i, f in enumerate(stack) if f.filename == path), 0)
@@ -252,6 +254,8 @@ def pytest_runtest_protocol(item, nextitem):
             f"\n{item.nodeid} timed out after {timeout:g} s\n"
             + "".join(traceback.format_list(stack[start:]))
         )
+        # python can't stop another thread, so end the process.
+        # os._exit skips cleanup and buffer flushing, hence the flush.
         _stderr.flush()
         os._exit(1)
 
