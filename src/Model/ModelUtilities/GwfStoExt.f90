@@ -18,6 +18,7 @@ module GwfStoExtModule
     procedure(cq_if), deferred :: cq
     procedure(bd_if), deferred :: bd
     procedure(save_flows_if), deferred :: save_flows
+    procedure(stored_volume_if), deferred :: stored_volume
   end type GwfStoFormulationType
 
   !> @brief Container to allow arrays of polymorphic extension pointers
@@ -73,6 +74,15 @@ module GwfStoExtModule
       integer(I4B), intent(in) :: iprint
       integer(I4B), intent(in) :: ibinun
     end subroutine save_flows_if
+    !> @brief Water held in cell n at head h, relative to an empty cell
+    !<
+    function stored_volume_if(this, n, h) result(vol)
+      import GwfStoFormulationType, I4B, DP
+      class(GwfStoFormulationType), intent(in) :: this
+      integer(I4B), intent(in) :: n !< reduced node number
+      real(DP), intent(in) :: h !< head
+      real(DP) :: vol !< stored volume
+    end function stored_volume_if
   end interface
 
 end module GwfStoExtModule

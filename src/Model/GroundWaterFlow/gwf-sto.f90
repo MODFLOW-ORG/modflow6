@@ -17,7 +17,8 @@ module GwfStoModule
                              sQSaturation, sLinearSaturation
   use BaseDisModule, only: DisBaseType
   use NumericalPackageModule, only: NumericalPackageType
-  use GwfStorageUtilsModule, only: SsCapacity, SyCapacity, SsTerms, SyTerms
+  use GwfStorageUtilsModule, only: SsCapacity, SyCapacity, SsTerms, SyTerms, &
+                                   StoredVolume
   use TvsModule, only: TvsType, tvs_cr
   use MatrixBaseModule
   use GwfStoExtModule, only: GwfStoFormContainerType, &
@@ -69,6 +70,7 @@ module GwfStoModule
     procedure :: sto_da
     procedure :: allocate_scalars
     procedure :: add_sto_formulation
+    procedure :: stored_volume
     ! private
     procedure, private :: allocate_arrays
     procedure, private :: source_options
@@ -78,6 +80,7 @@ module GwfStoModule
     procedure, private :: fc_default_sto
     procedure, private :: fn_default_sto
     procedure, private :: cq_default_sto
+    procedure, private :: stored_volume_default_sto
 
   end type
 
@@ -96,6 +99,7 @@ module GwfStoModule
     procedure :: cq => default_storage_cq
     procedure :: bd => default_storage_bd
     procedure :: save_flows => default_storage_save_flows
+    procedure :: stored_volume => default_storage_stored_volume
   end type DefaultStorageFormulationType
 
 contains
@@ -606,7 +610,7 @@ contains
   !<
   function default_storage_is_active(this, n) result(is_active)
     class(DefaultStorageFormulationType), intent(inout) :: this !< default formulation
-    integer(I4B), intent(in) :: n !< node number
+    integer(I4B), intent(in) :: n !< reduced node number
     logical(LGP) :: is_active !< always false for the default formulation
     is_active = .false.
   end function default_storage_is_active
@@ -627,6 +631,64 @@ contains
     integer(I4B), intent(in) :: iprint !< print flag
     integer(I4B), intent(in) :: ibinun !< cell-by-cell file unit number
   end subroutine default_storage_save_flows
+
+  !> @brief Water held in cell n at head h for the default formulation
+  !<
+  function default_storage_stored_volume(this, n, h) result(vol)
+    class(DefaultStorageFormulationType), intent(in) :: this !< default formulation
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< stored volume
+    vol = this%sto%stored_volume_default_sto(n, h)
+  end function default_storage_stored_volume
+
+  !> @brief Water held in cell n at head h, relative to an empty cell
+  !!
+  !! Calculated by the storage formulation that handles the cell.
+  !<
+  function stored_volume(this, n, h) result(vol)
+    class(GwfStoType), intent(in) :: this !< GwfStoType object
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< stored volume
+    ! local
+    integer(I4B) :: iform
+
+    iform = this%iformulation(n)
+    if (iform == DEFAULT_STORAGE) then
+      vol = this%default_form%stored_volume(n, h)
+    else
+      if (.not. this%sto_formulations(iform)%is_active) then
+        write (errmsg, '(a,i0,a,i0)') 'No storage formulation ', iform, &
+          ' is registered for cell ', n
+        call store_error(errmsg, terminate=.true.)
+      end if
+      vol = this%sto_formulations(iform)%form%stored_volume(n, h)
+    end if
+  end function stored_volume
+
+  !> @brief Water released when the head falls from h to the cell bottom
+  !<
+  function stored_volume_default_sto(this, n, h) result(vol)
+    class(GwfStoType), intent(in) :: this !< GwfStoType object
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< stored volume
+    ! local
+    real(DP) :: tp, bt, sc1, sc2, sn
+
+    tp = this%dis%top(n)
+    bt = this%dis%bot(n)
+    if (this%iconvert(n) == 0) then
+      sn = DONE
+    else
+      sn = sQuadraticSaturation(tp, bt, h, this%satomega)
+    end if
+    sc1 = SsCapacity(this%istor_coef, tp, bt, this%dis%area(n), this%ss(n))
+    sc2 = SyCapacity(this%dis%area(n), this%sy(n))
+    vol = StoredVolume(this%iconvert(n), this%iorig_ss, this%iconf_ss, tp, bt, &
+                       sc1, sc2, sn, h)
+  end function stored_volume_default_sto
 
   !> @brief Standard flow calculation for the storage
   !<
