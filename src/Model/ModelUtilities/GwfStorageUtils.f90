@@ -51,6 +51,7 @@ contains
     real(DP) :: tthk
     real(DP) :: zold
     real(DP) :: znew
+    real(DP) :: zc
     !
     ! -- initialize terms
     aterm = -rho1 * snnew
@@ -78,7 +79,14 @@ contains
         rhsterm = -rho1old * snold * hold
       end if
     else
-      rhsterm = -rho1old * snold * hold
+      ! -- measure a change in specific storage from where a fully saturated
+      !    convertible cell measures it
+      if (iconf_ss == 0) then
+        zc = bot + DHALF * (top - bot)
+      else
+        zc = top
+      end if
+      rhsterm = -rho1old * hold + (rho1old - rho1) * zc
     end if
     !
     ! -- calculate rate
