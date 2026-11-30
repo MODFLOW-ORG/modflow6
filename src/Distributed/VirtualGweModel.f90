@@ -123,7 +123,8 @@ contains
 
       call this%map(this%x%base(), nr_nodes, &
                     (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
-      call this%map(this%ibound%base(), nr_nodes, (/STG_BFR_CON_AR/))
+      call this%map(this%ibound%base(), nr_nodes, &
+                    (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
 
       call this%map(this%fmi_igwfspdis%base(), (/STG_BFR_CON_AR/))
 
