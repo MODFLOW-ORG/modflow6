@@ -1,21 +1,15 @@
 """
 An ATS step either ends the period or leaves at least dtmin.
 
-In cases a to e, each 1-day period starts with a 1-day step that fails, and
-dividing it by dtfailadj gives a retry that would leave less than dtmin.
+1-day periods. In a to e the first step fails and the retry would leave
+less than dtmin.
 
-Cases:
-  - gwf_ats04a : dtmin = 0.5, the retry is shortened to 0.5 and the run
-                 reaches the period end.
-  - gwf_ats04b : dtmin = 0.6, no retry fits, so the simulation fails (xfail).
-  - gwf_ats04c : dtmin = 0.2, the shortened retry ends at 0.8, which is not
-                 exact in binary, and must not end the period.
-  - gwf_ats04d : dtmin = 0.1, as gwf_ats04c with the retry ending at 0.9.
-  - gwf_ats04e : as gwf_ats04c over two periods, so no time is skipped at the
-                 end of either period.
-  - gwf_ats04f : two periods, each starting with a 0.8-day step that
-                 converges and ends at 0.8, which is not exact in binary, and
-                 must not end the period.
+  - a: dtmin 0.5, retry shortened to 0.5.
+  - b: dtmin 0.6, no retry fits, fails to converge.
+  - c: dtmin 0.2, retry ends at 0.8, inexact in binary.
+  - d: dtmin 0.1, retry ends at 0.9.
+  - e: c over two periods.
+  - f: two periods, first step 0.8 converges, no retry.
 """
 
 import os
@@ -80,11 +74,11 @@ def check_output(idx, test):
 
     fpth = os.path.join(test.workspace, gwfname + ".cbc")
     rec = flopy.utils.CellBudgetFile(fpth).recordarray
-    rec = rec[rec["text"] == rec["text"][0]]  # one record per time step
+    rec = rec[rec["text"] == rec["text"][0]]  # one per step
     tol = 1e-12
     assert np.all(rec["delt"] >= dtmin[idx] - tol), f"step below dtmin: {rec['delt']}"
 
-    # no time is skipped: totim is the running sum of the step lengths
+    # no time skipped
     assert np.allclose(rec["totim"], np.cumsum(rec["delt"]), rtol=0.0, atol=tol), (
         f"totim {rec['totim']} differs from the summed steps {np.cumsum(rec['delt'])}"
     )
