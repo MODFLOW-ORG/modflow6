@@ -6,16 +6,6 @@ cell 1 -> 2 -> 4 -> 3 -> 1, the same rate across each internal face.
 A head-driven flow field can't do this, so the GWF model's face flows
 are overwritten in its budget file before PRT reads them.
 
-A particle released at the center vertex goes round it without reaching
-the end of the time step: with Pollock's method it exits each cell in
-zero time, with the ternary method in a tiny but nonzero time. It is
-stopped when it first exits a cell or subcell through a face it already
-exited in the time step.
-
-A particle released at a cell center orbits the vertex, a lap taking
-finite time. It is stopped on its second lap only if it would go round
-more than 1000 times before the end of the time step.
-
 Cases run Pollock's method on a DIS grid and a DISV grid, and the
 ternary method on the DISV grid.
 """
