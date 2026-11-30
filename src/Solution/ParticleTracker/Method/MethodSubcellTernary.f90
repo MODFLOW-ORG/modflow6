@@ -201,7 +201,7 @@ contains
     if (event_code == TIMESTEP) then
       call this%timestep(particle)
     else if (event_code == FEATEXIT) then
-      call this%subcellexit(particle)
+      call this%subcellexit(particle, tmax)
     end if
 
   end subroutine track_subcell

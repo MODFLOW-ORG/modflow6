@@ -68,7 +68,7 @@ contains
     if (particle%ilay == nlay) then
       call this%terminate(particle, status=TERM_NO_EXITS)
     else
-      call this%cellexit(particle)
+      call this%cellexit(particle, tmax)
     end if
   end subroutine apply_ptb
 

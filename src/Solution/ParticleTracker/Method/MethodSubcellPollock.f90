@@ -235,7 +235,7 @@ contains
     particle%z = z * subcell%dz
     particle%ttrack = t
     particle%iboundary(LEVEL_SUBFEATURE) = exit_face
-    call this%subcellexit(particle)
+    call this%subcellexit(particle, tmax)
 
   end subroutine track_subcell
 

@@ -302,7 +302,7 @@ reader urword
 optional true
 mf6internal icycwin
 longname cycle detection window size
-description integer value defining the size of the window (number of consecutive exit events) used for cycle detection. Defaults to 0, disabling cycle detection. With detection enabled, particle pathlines with duplicate cell exit events (i.e., exiting the same cell through the same face twice) will cause the program to terminate with an error. A larger window size provides more robust cycle detection at the cost of more runtime operations per cell exit.
+description integer value defining the size of the window (number of consecutive cell and subcell exit events) used for cyclic pathline detection. Defaults to 50. A particle that repeatedly leaves a cell or subcell through the same face, often enough that it would do so more than 1000 times before the end of the time step, is terminated with status 9. A larger window detects longer cycles at the cost of more runtime operations per exit. A window size of 0 disables cycle detection, in which case a particle caught in a cycle may stall the simulation.
 
 # --------------------- prt prp dimensions ---------------------
 
