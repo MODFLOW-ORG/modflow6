@@ -221,9 +221,7 @@ def pytest_addoption(parser):
         type=float,
         default=2400,
         help="seconds after which a test aborts its process, reporting the test "
-        "and thread stacks. 0 disables. the timeout marker overrides it. "
-        "default is 2400, above --run-timeout so a hung framework run fails "
-        "with its own message first.",
+        "and thread stacks. 0 disables. the timeout marker overrides it.",
     )
 
 
