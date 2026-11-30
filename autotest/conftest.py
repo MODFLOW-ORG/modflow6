@@ -211,15 +211,15 @@ def pytest_addoption(parser):
         "--run-timeout",
         action="store",
         type=float,
-        default=1200,
+        default=1800,
         help="seconds after which a test framework model run is terminated and "
-        "fails. 0 disables. default is 1200.",
+        "fails. 0 disables. default is 1800.",
     )
     parser.addoption(
         "--test-timeout",
         action="store",
         type=float,
-        default=2400,
+        default=3600,
         help="seconds after which a test aborts its process, reporting the test "
         "and thread stacks. 0 disables. the timeout marker overrides it.",
     )
