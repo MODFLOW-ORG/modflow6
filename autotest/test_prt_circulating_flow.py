@@ -10,7 +10,6 @@ Cases run Pollock's method on a DIS grid and a DISV grid, and the
 ternary method on the DISV grid.
 """
 
-import subprocess
 from pathlib import Path
 
 import flopy
@@ -19,6 +18,7 @@ import pandas as pd
 import pytest
 from flopy.mf6.utils import MfGrdFile
 from flopy.utils.gridutil import get_disv_kwargs
+from framework import TestFramework
 
 CASES = [("dis", "pollock"), ("disv", "pollock"), ("disv", "ternary")]
 nrow = ncol = 2
@@ -28,7 +28,6 @@ q = 1.0
 # cells are numbered row by row from the top left
 CIRCULATION = [(1, 2), (2, 4), (4, 3), (3, 1)]
 CENTER = (1.0, 1.0)
-TIMEOUT = 60  # seconds
 # a lap of the orbit through the cell centers, 4 cells at ln(4) / v
 LAP = 4 * np.log(4) / 10.0
 
@@ -119,7 +118,7 @@ def circulate(ws, grid):
     bud.write_bytes(bytes(b))
 
 
-def write_prt(ws, gwf_ws, mf6, grid, method, xy=CENTER, perlen=1.0):
+def build_prt(ws, gwf_ws, mf6, grid, method, xy, perlen):
     sim = flopy.mf6.MFSimulation(sim_name="prt", exe_name=mf6, sim_ws=ws)
     tdis(sim, perlen)
     prt = flopy.mf6.ModflowPrt(sim, modelname="prt")
@@ -148,30 +147,27 @@ def write_prt(ws, gwf_ws, mf6, grid, method, xy=CENTER, perlen=1.0):
     )
     ems = flopy.mf6.ModflowEms(sim, pname="ems", filename="prt.ems")
     sim.register_solution_package(ems, [prt.name])
-    sim.write_simulation(silent=True)
+    return sim
 
 
-def run(function_tmpdir, mf6, grid, method, **kwargs):
-    gwf_ws = function_tmpdir / "gwf"
-    prt_ws = function_tmpdir / "prt"
+def build_models(test, grid, method, xy=CENTER, perlen=1.0):
+    """Run GWF and overwrite its face flows, then build PRT."""
+    mf6 = test.targets["mf6"]
+    gwf_ws = test.workspace / "gwf"
     run_gwf(gwf_ws, mf6, grid)
     circulate(gwf_ws, grid)
-    write_prt(prt_ws, gwf_ws, mf6, grid, method, **kwargs)
-    try:
-        proc = subprocess.run(
-            [mf6], cwd=prt_ws, capture_output=True, text=True, timeout=TIMEOUT
-        )
-    except subprocess.TimeoutExpired:
-        pytest.fail(f"PRT didn't finish in {TIMEOUT} s: particle stuck circling")
-    assert proc.returncode == 0, proc.stdout
+    return build_prt(test.workspace / "prt", gwf_ws, mf6, grid, method, xy, perlen)
+
+
+def load_output(test):
+    prt_ws = test.workspace / "prt"
     trk = pd.read_csv(prt_ws / "prt.trk.csv")
     lst = (prt_ws / "mfsim.lst").read_text()
     return trk, lst
 
 
-@pytest.mark.parametrize("grid,method", CASES)
-def test_circulating_flow(grid, method, function_tmpdir, targets):
-    trk, lst = run(function_tmpdir, targets["mf6"], grid, method)
+def check_flow(test, method):
+    trk, lst = load_output(test)
     assert trk.ireason.iloc[0] == RELEASE
     # it stays at the vertex
     if method == "pollock":
@@ -194,12 +190,8 @@ def test_circulating_flow(grid, method, function_tmpdir, targets):
     assert "status 9" in lst
 
 
-@pytest.mark.parametrize("perlen", [10.0, 1e4])
-@pytest.mark.parametrize("grid,method", CASES)
-def test_circulating_orbit(grid, method, perlen, function_tmpdir, targets):
-    trk, lst = run(
-        function_tmpdir, targets["mf6"], grid, method, xy=(0.5, 1.5), perlen=perlen
-    )
+def check_orbit(test, perlen):
+    trk, lst = load_output(test)
     exits = trk[trk.ireason == EXIT]
     last = trk.iloc[-1]
     assert last.ireason == TERMINATE, trk
@@ -213,3 +205,30 @@ def test_circulating_orbit(grid, method, perlen, function_tmpdir, targets):
         assert last.istatus == TERM_TIMEOUT and last.t == perlen, trk
         assert len(exits) > perlen / LAP * len(CIRCULATION) - 1, trk
         assert "status 9" not in lst
+
+
+@pytest.mark.parametrize("grid,method", CASES)
+def test_circulating_flow(grid, method, function_tmpdir, targets):
+    test = TestFramework(
+        name=f"{grid}-{method}",
+        workspace=function_tmpdir,
+        build=lambda t: build_models(t, grid, method),
+        check=lambda t: check_flow(t, method),
+        targets=targets,
+        compare=None,
+    )
+    test.run()
+
+
+@pytest.mark.parametrize("perlen", [10.0, 1e4])
+@pytest.mark.parametrize("grid,method", CASES)
+def test_circulating_orbit(grid, method, perlen, function_tmpdir, targets):
+    test = TestFramework(
+        name=f"{grid}-{method}",
+        workspace=function_tmpdir,
+        build=lambda t: build_models(t, grid, method, xy=(0.5, 1.5), perlen=perlen),
+        check=lambda t: check_orbit(t, perlen),
+        targets=targets,
+        compare=None,
+    )
+    test.run()
