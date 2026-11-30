@@ -187,11 +187,9 @@ def test_circulating_flow(grid, method, function_tmpdir, targets):
     expected = [order[(start + i) % len(order)] for i in range(len(exits))]
     assert list(exits.icell) == expected
 
-    # and is stopped on its first return, with a status and a warning.
-    # Pollock's method stops it at the subcell exit, before the repeat
-    # cell exit, the ternary method at the repeat cell exit.
+    # and is stopped at its first repeat cell exit, with a status and a warning.
     last = trk.iloc[-1]
     assert last.ireason == TERMINATE and last.istatus == TERM_NO_EXITS_SUB, trk
-    assert len(exits) == len(CIRCULATION) + (method == "ternary"), trk
+    assert len(exits) == len(CIRCULATION) + 1, trk
     lst = (prt_ws / "mfsim.lst").read_text()
     assert "status 9" in lst

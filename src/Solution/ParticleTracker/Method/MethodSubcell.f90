@@ -1,5 +1,5 @@
 module MethodSubcellModule
-  use KindModule, only: DP, I4B
+  use KindModule, only: DP, I4B, LGP
   use MethodModule, only: LEVEL_SUBFEATURE
   use MethodCellModule, only: MethodCellType
   use ParticleModule, only: ParticleType
@@ -12,6 +12,7 @@ module MethodSubcellModule
 
   !> @brief Abstract base type for subcell tracking methods
   type, abstract, extends(MethodCellType) :: MethodSubcellType
+    logical(LGP), public :: checks_exits = .true. !< check subcell exits for cycles
   contains
     procedure, public :: assess
     procedure, public :: subcellexit
@@ -44,6 +45,7 @@ contains
     end select
     call this%events%broadcast(particle, event)
     deallocate (event)
+    if (.not. this%checks_exits) return
     if (this%repeats_exit(particle, particle%itrdomain(LEVEL_SUBFEATURE), &
                           particle%iboundary(LEVEL_SUBFEATURE))) &
       call this%terminate_stalled(particle)
