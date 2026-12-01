@@ -22,7 +22,7 @@ module StorageProviderModule
       class(StorageProviderType), intent(in) :: this
       integer(I4B), intent(in) :: n !< reduced node number
       real(DP), intent(in) :: h !< head
-      real(DP) :: vol !< stored volume
+      real(DP) :: vol
     end function stored_volume_if
   end interface
 
