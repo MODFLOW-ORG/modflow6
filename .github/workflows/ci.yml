@@ -521,7 +521,6 @@ jobs:
       - name: Install executables
         uses: modflowpy/install-modflow-action@v1
 
-      # on PRs, examples run only on linux release; all legs run them after merge
       - name: Test examples
         working-directory: modflow6
         if: runner.os != 'Windows' && (github.event_name != 'pull_request' || (runner.os == 'Linux' && !matrix.debug))
