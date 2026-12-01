@@ -716,6 +716,9 @@ contains
                                                     this%iout, this%filename)
     end if
 
+    ! set number of rows read
+    if (associated(ctx%nbound)) ctx%nbound = nrowsread
+
     ! record which rows of time series capable columns are linked
     call this%alloc_tslink(iblk)
 

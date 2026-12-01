@@ -694,9 +694,11 @@ contains
     use MemoryManagerModule, only: mem_setptr
     use MemoryManagerExtModule, only: memorystore_release
     use GeomUtilModule, only: get_node
+    use SimVariablesModule, only: errmsg
     ! -- dummy variables
     class(GhostNodeType), intent(inout) :: this
     ! -- locals
+    integer(I4B), pointer :: nbound
     integer(I4B), dimension(:, :), pointer, &
       contiguous :: cellidsm, cellidsn, cellidsj
     real(DP), dimension(:, :), pointer, contiguous :: alphasj
@@ -719,6 +721,15 @@ contains
     call mem_setptr(cellidsm, 'CELLIDM', this%input_mempath)
     call mem_setptr(cellidsj, 'CELLIDSJ', this%input_mempath)
     call mem_setptr(alphasj, 'ALPHASJ', this%input_mempath)
+    call mem_setptr(nbound, 'NBOUND', this%input_mempath)
+
+    ! check row count
+    if (nbound < this%nexg) then
+      write (errmsg, '(a,i0,a,i0,a)') &
+        'GNCDATA block has ', nbound, ' rows, but NUMGNC is ', this%nexg, '.'
+      call store_error(errmsg)
+      call store_error_filename(this%input_fname)
+    end if
 
     ! update state
     do n = 1, this%nexg

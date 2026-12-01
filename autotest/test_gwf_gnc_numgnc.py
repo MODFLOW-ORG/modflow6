@@ -16,7 +16,7 @@ cases = {
     "too-low": (
         1,
         [ROW, [(0, 0, 1), (0, 0, 2), (0, 0, 0), 0.25]],
-        "more rows than NUMGNC",
+        "line count exceeds input dimension. Expected rows=1",
     ),
 }
 
