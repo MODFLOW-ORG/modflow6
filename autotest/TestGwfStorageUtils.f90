@@ -40,18 +40,26 @@ contains
                 ]
   end subroutine collect_gwfstorageutils
 
-  !> @brief A confined cell holds the specific storage volume above its bottom
+  !> @brief A confined cell holds the specific storage volume above the cell
+  !! center, or above the cell top with specific storage only when confined
   !<
   subroutine test_stored_volume_confined(error)
     type(error_type), allocatable, intent(out) :: error
-    real(DP) :: h, vol
+    real(DP) :: h, vol, expected
     integer(I4B) :: i
 
     do i = 1, size(HEADS)
       h = HEADS(i)
       vol = StoredVolume(0, 0, 0, TOP, BOT, SC1, SC2, DONE, h)
-      call check(error, is_close(vol, SC1 * (h - BOT)), &
+      expected = SC1 * (h - DHALF * (TOP + BOT))
+      call check(error, is_close(vol, expected), &
                  'confined, head '//to_string(h)//': '//to_string(vol))
+      if (allocated(error)) return
+      vol = StoredVolume(0, 0, 1, TOP, BOT, SC1, SC2, DONE, h)
+      expected = SC1 * (h - TOP)
+      call check(error, is_close(vol, expected), &
+                 'confined, iconf_ss, head '//to_string(h)//': '// &
+                 to_string(vol))
       if (allocated(error)) return
     end do
   end subroutine test_stored_volume_confined
@@ -178,16 +186,14 @@ contains
   end subroutine test_stored_volume_budget
 
   !> @brief With capacities that change over the step, the difference in
-  !! stored volume at the old and new capacities is the storage budget,
-  !! except for a confined cell, whose budget uses heads rather than heads
-  !! above the cell bottom
+  !! stored volume at the old and new capacities is the storage budget
   !<
   subroutine test_stored_volume_budget_tvs(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: SC1OLD = 4.0e-3_DP
     real(DP), parameter :: SC2OLD = 5.0_DP
     integer(I4B) :: iconvert, iorig_ss, iconf_ss, i, j
-    real(DP) :: h0, h1, sn0, sn1, aterm, rhsterm, rate, budget, dvol, offset
+    real(DP) :: h0, h1, sn0, sn1, aterm, rhsterm, rate, budget, dvol
     character(len=80) :: label
 
     do iconvert = 0, 1
@@ -200,11 +206,9 @@ contains
               if (iconvert == 0) then
                 sn0 = DONE
                 sn1 = DONE
-                offset = BOT * (SC1OLD - SC1)
               else
                 sn0 = sQuadraticSaturation(TOP, BOT, h0, OMEGA)
                 sn1 = sQuadraticSaturation(TOP, BOT, h1, OMEGA)
-                offset = DZERO
               end if
               ! -- storage budget for one time step of unit length
               call SsTerms(iconvert, iorig_ss, iconf_ss, TOP, BOT, SC1, &
@@ -221,8 +225,8 @@ contains
                                   SC1, SC2, sn1, h1)
               write (label, '(a,3(i0,1x),a,g0,a,g0)') 'options ', iconvert, &
                 iorig_ss, iconf_ss, 'heads ', h0, ' to ', h1
-              call check(error, abs(dvol + offset - budget) < 1.0e-10_DP, &
-                         trim(label)//': '//to_string(dvol + offset)// &
+              call check(error, abs(dvol - budget) < 1.0e-10_DP, &
+                         trim(label)//': '//to_string(dvol)// &
                          ' /= '//to_string(budget))
               if (allocated(error)) return
             end do
