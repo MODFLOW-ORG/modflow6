@@ -1,15 +1,13 @@
 """
-An ATS step either ends the period or leaves at least dtmin.
+An ATS period ends at the period length, even when a retry leaves less
+than dtmin in the period.
 
-1-day periods. In a to e the first step fails and the retry would leave
-less than dtmin.
+1-day periods. In a and b the first step fails and is retried with the
+step divided by dtfailadj, then a step shorter than dtmin ends the period.
 
-  - a: dtmin 0.5, retry shortened to 0.5.
-  - b: dtmin 0.6, no retry fits, fails to converge.
-  - c: dtmin 0.2, retry ends at 0.8, inexact in binary.
-  - d: dtmin 0.1, retry ends at 0.9.
-  - e: c over two periods.
-  - f: two periods, first step 0.8 converges, no retry.
+  - a: dtmin 0.5, retry 0.667, then 0.333.
+  - b: dtmin 0.2, retry 0.909, then 0.0909, over two periods.
+  - c: two periods, first step 0.8 converges, no retry.
 """
 
 import os
@@ -20,23 +18,15 @@ import pytest
 from framework import TestFramework
 from test_gwf_ats03 import build_models
 
-cases = [
-    "gwf_ats04a",
-    "gwf_ats04b",
-    "gwf_ats04c",
-    "gwf_ats04d",
-    "gwf_ats04e",
-    "gwf_ats04f",
-]
+cases = ["gwf_ats04a", "gwf_ats04b", "gwf_ats04c"]
 perlen = 1.0
-dt0 = [perlen, perlen, perlen, perlen, perlen, 0.8]
-dtmin = [0.5, 0.6, 0.2, 0.1, 0.2, 0.2]
+dt0 = [perlen, perlen, 0.8]
+dtmin = [0.5, 0.2, 0.2]
 dtmax = perlen
 dtadj = 2.0
-dtfailadj = [1.5, 1.5, 1.1, 1.1, 1.1, 1.1]
-nper = [1, 1, 1, 1, 2, 2]
-retried = [True, False, True, True, True, False]
-xfail = [False, True, False, False, False, False]
+dtfailadj = [1.5, 1.1, 1.1]
+nper = [1, 2, 2]
+retried = [True, True, False]
 
 
 def build(idx, test):
@@ -63,10 +53,6 @@ def check_output(idx, test):
     fpth = os.path.join(test.workspace, "mfsim.lst")
     with open(fpth) as f:
         lst = f.read()
-    if xfail[idx]:
-        assert "will be retried" not in lst, "first time step was retried"
-        assert "convergence failure" in lst.lower(), "expected convergence failure"
-        return
     if retried[idx]:
         assert "will be retried" in lst, "first time step was not retried"
     else:
@@ -76,7 +62,13 @@ def check_output(idx, test):
     rec = flopy.utils.CellBudgetFile(fpth).recordarray
     rec = rec[rec["text"] == rec["text"][0]]  # one per step
     tol = 1e-12
-    assert np.all(rec["delt"] >= dtmin[idx] - tol), f"step below dtmin: {rec['delt']}"
+
+    if retried[idx]:
+        retry = perlen / dtfailadj[idx]
+        expected = [retry, perlen - retry]
+        assert np.allclose(rec["delt"][:2], expected, rtol=0.0, atol=tol), (
+            f"first steps {rec['delt'][:2]} should be {expected}"
+        )
 
     # no time skipped
     assert np.allclose(rec["totim"], np.cumsum(rec["delt"]), rtol=0.0, atol=tol), (
@@ -108,6 +100,5 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build(idx, t),
         check=lambda t: check_output(idx, t),
         targets=targets,
-        xfail=xfail[idx],
     )
     test.run()

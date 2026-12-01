@@ -14,7 +14,7 @@ module AdaptiveTimeStepModule
   private
 
   public :: AtsType
-  public :: ats_period_ended, ats_retry_delt
+  public :: ats_period_ended
 
   type :: AtsType
     integer(I4B), pointer :: nper => null() !< set equal to nper
@@ -643,89 +643,53 @@ contains
   !!  did not converge.
   !!
   !<
-  subroutine ats_reset_delt(this, kstp, kper, lastStepFailed, tstart, &
-                            perlencurrent, delt, finishedTrying)
+  subroutine ats_reset_delt(this, kstp, kper, lastStepFailed, &
+                            delt, finishedTrying)
     ! -- modules
     ! -- dummy
     class(AtsType) :: this
     integer(I4B), intent(in) :: kstp
     integer(I4B), intent(in) :: kper
     integer(I4B), intent(in) :: lastStepFailed
-    real(DP), intent(in) :: tstart !< period time at the start of the step
-    real(DP), intent(in) :: perlencurrent !< length of the period
     real(DP), intent(inout) :: delt
     logical, intent(inout) :: finishedTrying
     ! -- local
     integer(I4B) :: n
     real(DP) :: delt_temp
+    real(DP) :: tsfact
     ! -- formats
     character(len=*), parameter :: fmttsi = &
       "(1X, 'Failed solution for step ', i0, ' and period ', i0, &
       &' will be retried using time step of ', G15.7)"
     if (this%isAdaptivePeriod(kper)) then
       if (lastStepFailed /= 0) then
+        delt_temp = delt
         n = this%kperats(kper)
-        if (ats_retry_delt(tstart, delt, perlencurrent, this%dtmin(n), &
-                           this%dtfailadj(n), delt_temp)) then
-          finishedTrying = .false.
-          delt = delt_temp
-          write (iout, fmttsi) kstp, kper, delt
+        tsfact = this%dtfailadj(n)
+        if (tsfact > DONE) then
+          delt_temp = delt / tsfact
+          if (delt_temp >= this%dtmin(n)) then
+            finishedTrying = .false.
+            delt = delt_temp
+            write (iout, fmttsi) kstp, kper, delt
+          end if
         end if
+
       end if
     end if
   end subroutine ats_reset_delt
 
-  !> @brief Time within which a period time is taken to be exact
-  !<
-  pure function ats_time_tol(perlen) result(tol)
-    real(DP), intent(in) :: perlen !< length of the period
-    real(DP) :: tol
-    tol = DSAME * max(DONE, abs(perlen))
-  end function ats_time_tol
-
-  !> @brief Determine if less than dtmin is left in the period
+  !> @brief Determine if the period has ended
   !!
-  !! Times within roundoff of leaving exactly dtmin do not end the period.
+  !! The period ends when the period time is within roundoff of the period
+  !! length.
   !<
-  pure function ats_period_ended(pertim, perlen, dtmin) result(ended)
+  pure function ats_period_ended(pertim, perlen) result(ended)
     real(DP), intent(in) :: pertim !< period time at the end of the step
     real(DP), intent(in) :: perlen !< length of the period
-    real(DP), intent(in) :: dtmin !< minimum time step length
     logical(LGP) :: ended
-    ended = perlen - pertim < dtmin - ats_time_tol(perlen)
+    ended = perlen - pertim < DSAME * max(DONE, abs(perlen))
   end function ats_period_ended
-
-  !> @brief Calculate the time step for retrying a failed step
-  !!
-  !! The retry is the failed step divided by dtfailadj, shortened if needed
-  !! to leave at least dtmin in the period. Return false if no retry of at
-  !! least dtmin fits.
-  !<
-  function ats_retry_delt(tstart, delt, perlen, dtmin, dtfailadj, &
-                          delt_retry) result(retry)
-    real(DP), intent(in) :: tstart !< period time at the start of the step
-    real(DP), intent(in) :: delt !< length of the failed step
-    real(DP), intent(in) :: perlen !< length of the period
-    real(DP), intent(in) :: dtmin !< minimum time step length
-    real(DP), intent(in) :: dtfailadj !< divisor for a failed step
-    real(DP), intent(out) :: delt_retry !< length of the retry
-    logical(LGP) :: retry
-    ! -- local
-    real(DP) :: tmax
-    !
-    retry = .false.
-    delt_retry = delt
-    if (dtfailadj > DONE) then
-      delt_retry = delt / dtfailadj
-      !
-      ! -- shorten the retry so it leaves at least dtmin in the period
-      tmax = perlen - dtmin
-      if (tstart + delt_retry > tmax) then
-        delt_retry = tmax - tstart
-      end if
-      retry = delt_retry >= dtmin - ats_time_tol(perlen)
-    end if
-  end function ats_retry_delt
 
   !> @brief Set end of period indicator
   !!
@@ -740,12 +704,9 @@ contains
     real(DP), intent(inout) :: pertim
     real(DP), intent(in) :: perlencurrent
     logical(LGP), intent(inout) :: endofperiod
-    ! -- local
-    integer(I4B) :: n
     !
     ! -- End of stress period and/or simulation?
-    n = this%kperats(kper)
-    if (ats_period_ended(pertim, perlencurrent, this%dtmin(n))) then
+    if (ats_period_ended(pertim, perlencurrent)) then
       endofperiod = .true.
     end if
   end subroutine ats_set_endofperiod
