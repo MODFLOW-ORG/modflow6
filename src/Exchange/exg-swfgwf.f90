@@ -24,7 +24,6 @@ module SwfGwfExchangeModule
   use GwfModule, only: GwfModelType
   use SwfModule, only: SwfModelType
   use MatrixBaseModule
-  use TableModule, only: TableType, table_cr
 
   implicit none
   private
@@ -56,10 +55,6 @@ module SwfGwfExchangeModule
 
     integer(I4B), pointer :: inobs => null() !< unit number for GWF-GWF observations
     type(ObsType), pointer :: obs => null() !< observation object
-
-    ! -- table objects
-    type(TableType), pointer :: outputtab1 => null()
-    type(TableType), pointer :: outputtab2 => null()
 
   contains
 
