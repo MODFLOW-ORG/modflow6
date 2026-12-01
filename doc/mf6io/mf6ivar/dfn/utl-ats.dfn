@@ -52,7 +52,7 @@ tagged false
 reader urword
 optional false
 longname minimum time step length
-description is the minimum time step length for this period.  This value must be greater than zero and less than dtmax.  A time step that fails to converge is not retried with a step shorter than dtmin.  A small value, such as 1.e-5, is recommended.
+description is the minimum time step length for this period.  This value must be greater than zero and less than dtmax.  A small value, such as 1.e-5, is recommended.
 
 block perioddata
 name dtmax
