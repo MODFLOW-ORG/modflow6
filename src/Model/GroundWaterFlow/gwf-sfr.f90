@@ -2255,6 +2255,10 @@ contains
           this%stage(n) = this%strtop(n)
           v = DZERO
           call this%sfr_update_flows(n, v, v)
+          if (this%istorage == 1) then
+            this%usinflow(n) = DZERO
+            this%storage(n) = DZERO
+          end if
           hhcof = DZERO
           rrhs = DZERO
         end if
@@ -2314,6 +2318,9 @@ contains
     real(DP) :: q1
     real(DP) :: q2
     real(DP) :: hgwf
+    real(DP) :: storage
+    !
+    storage = DZERO
     !
     ! -- Copy package rhs and hcof into solution rhs and amat
     do j = 1, this%nbound
@@ -2327,7 +2334,10 @@ contains
       rterm = this%hcof(i) * this%xnew(n)
       ! -- calculate perturbed head
       hgwf = this%xnew(n) + DEM4
+      ! -- keep the storage term of the unperturbed head for the budget
+      if (this%istorage == 1) storage = this%storage(i)
       call this%sfr_solve(i, hgwf, hcof1, rhs1, update=.false.)
+      if (this%istorage == 1) this%storage(i) = storage
       q1 = rhs1 - hcof1 * hgwf
       ! -- calculate unperturbed head
       q2 = this%rhs(i) - this%hcof(i) * this%xnew(n)
@@ -3545,10 +3555,6 @@ contains
       this%simrunoff(n) = DZERO
       this%dsflow(n) = DZERO
       this%gwflow(n) = DZERO
-      if (this%istorage == 1) then
-        this%usinflow(n) = DZERO
-        this%storage(n) = DZERO
-      end if
     else
       hgwf = h
       d1 = DZERO

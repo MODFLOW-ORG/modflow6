@@ -18,6 +18,11 @@ Cases:
   - sfr-kman-ss : as sfr-kman, with a steady-state period 1 and reaches that
                   start above the steady depth; the first transient step must
                   start from the steady-state solution.
+  - sfr-kman-inact : as sfr-kman, with the last reach inactive in period 2 and
+                     active again in period 3; it must restart empty.
+  - sfr-kman-nr : as sfr-kman, with Newton-Raphson and reaches gaining water
+                  from the aquifer; the storage term must be the one for the
+                  solved head.
 """
 
 import flopy
@@ -25,7 +30,14 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["sfr-kman", "sfr-kman-ts", "sfr-kman-retry", "sfr-kman-ss"]
+cases = [
+    "sfr-kman",
+    "sfr-kman-ts",
+    "sfr-kman-retry",
+    "sfr-kman-ss",
+    "sfr-kman-inact",
+    "sfr-kman-nr",
+]
 
 nreach = 3
 rlen = 1000.0
@@ -34,13 +46,18 @@ slope = 1.0e-3
 man1, man2 = 0.03, 0.06
 inflow = 1.0
 nstp, delt = 10, 100.0
-nper = 2
 rtp = 10.0
 dvclose = 2.0e-3
+rhk = 1.0e-3
+
+
+def number_of_periods(name):
+    return 3 if name.endswith("inact") else 2
 
 
 def build_models(idx, test):
     name = cases[idx]
+    nper = number_of_periods(name)
     sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=test.workspace, exe_name="mf6")
     tdis = flopy.mf6.ModflowTdis(
         sim,
@@ -60,26 +77,40 @@ def build_models(idx, test):
         flopy.mf6.ModflowIms(
             sim, complexity="simple", outer_maximum=1, outer_dvclose=dvclose
         )
+    elif name.endswith("-nr"):
+        flopy.mf6.ModflowIms(sim, linear_acceleration="bicgstab")
     else:
         flopy.mf6.ModflowIms(sim)
-    gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
+    newton = "NEWTON" if name.endswith("-nr") else None
+    gwf = flopy.mf6.ModflowGwf(sim, modelname=name, newtonoptions=newton)
     flopy.mf6.ModflowGwfdis(
         gwf, length_units="meters", nlay=1, nrow=1, ncol=1, top=100.0, botm=0.0
     )
     flopy.mf6.ModflowGwfnpf(gwf, icelltype=0)
-    flopy.mf6.ModflowGwfic(gwf, strt=50.0)
+    # the aquifer head is just above the streambed for the Newton case, so
+    # the reaches gain water through a large conductance
+    haq = 10.3 if name.endswith("-nr") else 50.0
+    flopy.mf6.ModflowGwfic(gwf, strt=haq)
     if name.endswith("-ss"):
         flopy.mf6.ModflowGwfsto(
             gwf, iconvert=0, steady_state={0: True}, transient={1: True}
         )
     else:
         flopy.mf6.ModflowGwfsto(gwf, iconvert=0, transient={0: True})
-    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[((0, 0, 0), 50.0)])
+    if name.endswith("-nr"):
+        # the reaches exchange no water with a constant-head cell
+        flopy.mf6.ModflowGwfghb(gwf, stress_period_data=[((0, 0, 0), haq, 1.0e3)])
+    else:
+        flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[((0, 0, 0), haq)])
 
     # <ifno> <cellid> <rlen> <rwid> <rgrd> <rtp> <rbth> <rhk> <man> <ncon>
     #        <ustrf> <ndv>
+    if name.endswith("-nr"):
+        cellid, k = (0, 0, 0), rhk
+    else:
+        cellid, k = (-1, -1, -1), 0.0
     packagedata = [
-        (n, -1, -1, -1, rlen, rwid, slope, rtp, 1.0, 0.0, man1, 0, 1.0, 0)
+        (n, *cellid, rlen, rwid, slope, rtp, 1.0, k, man1, 0, 1.0, 0)
         for n in range(nreach)
     ]
     for n in range(nreach):
@@ -91,6 +122,9 @@ def build_models(idx, test):
         perioddata[1] = [(n, "manning", "man") for n in range(nreach)]
     else:
         perioddata[1] = [(n, "manning", man2) for n in range(nreach)]
+    if name.endswith("inact"):
+        perioddata[1].append((nreach - 1, "status", "inactive"))
+        perioddata[2] = [(nreach - 1, "status", "active")]
     d0 = area(inflow, man1) / rwid
     if name.endswith("-ss"):
         # the steady-state period removes the excess water
@@ -136,6 +170,12 @@ def roughness(idx, time, dt):
     return man1 if time <= nstp * delt + 1e-6 else man2
 
 
+def inactive(name, n, time):
+    # the last reach of the inact case is inactive in period 2
+    in_period2 = nstp * delt + 1e-6 < time <= 2 * nstp * delt + 1e-6
+    return name.endswith("inact") and n == nreach - 1 and in_period2
+
+
 def area(q, man):
     # wide rectangular channel: q = w d^(5/3) sqrt(s) / n
     d = (q * man / (rwid * np.sqrt(slope))) ** 0.6
@@ -164,6 +204,11 @@ def check_output(idx, test):
             qds = -obs[f"DS{n}"][k]
             aus = area(qus, man)
             ads = area(qds, man)
+            if inactive(name, n, t):
+                # an inactive reach is empty and reports no storage
+                assert storage[k, n] == 0.0, f"reach {n + 1}, time {t}"
+                aold[n], dold[n] = 0.0, 0.0
+                continue
             if ads > 0.0:
                 courant = 5.0 / 3.0 * qds / ads * dt / rlen
                 assert courant < 1.0, f"Courant number {courant} is not below one"
