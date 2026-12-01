@@ -299,6 +299,16 @@ contains
           end if
         end do
         !
+        ! -- Flow from other models, which exchanges add to the
+        !    diagonal, is the residual left by the connections above.
+        q = this%flowja(idiag) + rate
+        rate = rate - q
+        if (q < DZERO) then
+          ratein = ratein - q
+        else
+          rateout = rateout + q
+        end if
+        !
         ! -- For chd, store total flow in rhs so it is available for other
         !    calculations
         this%rhs(i) = -rate
