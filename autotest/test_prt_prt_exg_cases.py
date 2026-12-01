@@ -110,6 +110,14 @@ CASES = {
         "release": (0, (0, 1, 0), (0.5, 0.5, 0.5)),
         "expect": (1, (2.0, 0.5, 0.5)),
     },
+    # three models, particle crosses two exchanges and is
+    # tracked once in each model
+    "chain": {
+        "nmodels": 3,
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "expect": (2, (2.0, 0.5, 0.5)),
+    },
     # model 2 leaves a gap after model 1, the exchange is rejected
     "gap": {
         "heads": (2.0, -1.0),

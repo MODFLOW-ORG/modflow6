@@ -1110,8 +1110,7 @@ contains
           ! to preserve the original model ID and PRP ID.
           call packobj%particles_staging%get(particle, np)
           ! If the particle was transferred to another model, skip
-          if (particle%imdl == this%id .and. particle%transferred) &
-            cycle
+          if (particle%transferred) cycle
           ! If particle is permanently unreleased, cycle.
           ! Raise a termination event if we haven't yet.
           ! TODO: when we have generic dynamic vectors,
