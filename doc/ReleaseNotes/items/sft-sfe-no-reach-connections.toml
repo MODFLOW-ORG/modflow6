@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "A Streamflow Transport (SFT) or Streamflow Energy Transport (SFE) Package simulated for an SFR Package with no reach-to-reach connections (for example, a single reach) would crash at the end of the simulation. The FLOW-JA-FACE budget term is now set up with zero entries, consistent with the SFR Package, and is written to the SFT/SFE budget file."
