@@ -185,12 +185,11 @@ contains
     sc2 = sy * area
   end function SyCapacity
 
-  !> @brief Calculate the water released when the head falls to the cell bottom
+  !> @brief Calculate the water released when the cell drains
   !!
-  !! Uses the specific storage and specific yield terms, so the volume is the
-  !! one the storage budget reports for that change in head with the current
-  !! capacities. It is negative for a confined cell with h below its bottom,
-  !! and measured from elevation zero with the original formulation (iorig_ss).
+  !! The volume the storage budget reports for a fall in head to the cell
+  !! bottom, or for a confined cell to the elevation the confined storage
+  !! change is measured from (cell center, or top with iconf_ss).
   !<
   pure function StoredVolume(iconvert, iorig_ss, iconf_ss, top, bot, sc1, &
                              sc2, sn, h) result(vol)
@@ -207,20 +206,27 @@ contains
     ! -- local variables
     real(DP) :: vol
     real(DP) :: snbot
+    real(DP) :: href
     real(DP) :: aterm
     real(DP) :: rhsterm
     real(DP) :: rate
     !
-    ! -- saturation at the cell bottom
+    ! -- saturation and head when the cell has drained
     if (iconvert /= 0) then
       snbot = DZERO
+      href = bot
     else
       snbot = DONE
+      if (iconf_ss == 0) then
+        href = bot + DHALF * (top - bot)
+      else
+        href = top
+      end if
     end if
     !
     ! -- specific storage, with a time step of one so the rate is a volume
     call SsTerms(iconvert, iorig_ss, iconf_ss, top, bot, sc1, sc1, snbot, sn, &
-                 bot, h, aterm, rhsterm, rate)
+                 href, h, aterm, rhsterm, rate)
     vol = rate
     !
     ! -- specific yield
