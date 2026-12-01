@@ -12,12 +12,12 @@ time step, and base flow is then restored. The surge is shorter than the time
 the wave takes to cross the channel, so the routed pulse is attenuated.
 
 Cases:
-  - sfr-kwsurge01 : storage weight 1.0 (fully implicit, the default).
-  - sfr-kwsurge02 : storage weight 0.5 (Crank-Nicolson).
+  - sfr-kwsurge01 : the standard kinematic-wave scheme.
+  - sfr-kwsurge02 : the TVD scheme (ATS_COURANT).
 
 Both cases verify that the surge raises the Courant number above unity, that
-the package budget closes, that the peak is attenuated and delayed downstream,
-and that the package budget closes.
+the peak is attenuated and delayed downstream, and that the package budget
+closes at base flow and through the surge.
 """
 
 import re
@@ -33,7 +33,7 @@ use_tvd = (False, True)
 
 # per-step budget discrepancy tolerances, in percent
 _tol_steady = 0.1
-_tol_tvd = 0.01
+_tol_surge = 0.01
 
 # channel geometry and hydraulics
 _nreaches = 5
@@ -225,19 +225,12 @@ def check_output(idx, test):
         f"budget discrepancy of {steady:.3f}% at steady base flow exceeds "
         f"{_tol_steady}% before the surge is applied"
     )
-    if use_tvd[idx]:
-        assert surge < _tol_tvd, (
-            f"the TVD scheme should close the budget through the surge, but "
-            f"the discrepancy reached {surge:.3f}%"
-        )
-    else:
-        # the standard scheme is expected to degrade here: the surge drives the
-        # Courant number to about 2 and the storage term is weighted in time
-        assert surge > 1.0, (
-            f"the surge discrepancy of {surge:.3f}% is smaller than expected "
-            "for the standard scheme; if the scheme has been improved, update "
-            "this test and the applicability guidance in the SFR chapter"
-        )
+    # both schemes close the budget through the surge, which drives the
+    # Courant number to about 2
+    assert surge < _tol_surge, (
+        f"the budget should close through the surge, but the discrepancy "
+        f"reached {surge:.3f}%"
+    )
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))

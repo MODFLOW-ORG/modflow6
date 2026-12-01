@@ -8,9 +8,8 @@ single upstream neighbor and the van Leer anti-diffusion correction is
 active.  Results for the downstream reach are compared against the exact
 kinematic-wave solution (pure translation delayed by two travel times).
 
-Two figures are saved:
-  SFRKinematicWaveTVDRouting.pdf -- hydrograph comparison at Cr=0.5 and 0.75
-  SFRKinematicWaveTVDBudget.pdf  -- per-step budget discrepancy at Cr=0.5 and 0.75
+The figure SFRKinematicWaveTVDRouting.pdf compares the hydrographs at Cr=0.5
+and 0.75, and the largest per-step budget discrepancy of each scheme is printed.
 
 Channel parameters match SFR-KinematicWave.py (Example 1):
   L = 500 m per reach, B = 10 m, S0 = 0.001, n = 0.03, Q0 = 5 m^3/s per reach.
@@ -241,7 +240,6 @@ Q_ex_dense = np.where(
 )
 t_norm_dense = t_dense / T_travel
 
-EPS_FLOOR = 1.0e-15
 figpth = "../Figures"
 panel_labels = ["A", "B"]
 
@@ -316,86 +314,7 @@ with styles.USGSPlot():
 fig.savefig(f"{figpth}/SFRKinematicWaveTVDRouting.pdf", dpi=300)
 print(f"Saved {figpth}/SFRKinematicWaveTVDRouting.pdf")
 
-# ---------------------------------------------------------------------------
-# Figure 2: Budget discrepancy
-# ---------------------------------------------------------------------------
-with styles.USGSPlot():
-    fig2, axes2 = plt.subplots(
-        1, 2, figsize=(6.8, 3.2), constrained_layout=True, sharey=True
-    )
-    t_end_norm = t_end / T_travel
-
-    for ax, Cr, letter in zip(axes2, Cr_values, panel_labels):
-        t_std_b, d_std_b = std_budget[Cr]
-        t_tvd_b, d_tvd_b = tvd_budget[Cr]
-
-        d_std_plot = np.where(d_std_b > EPS_FLOOR, d_std_b, EPS_FLOOR)
-        d_tvd_plot = np.where(d_tvd_b > EPS_FLOOR, d_tvd_b, EPS_FLOOR)
-
-        if len(t_std_b) > 0:
-            ax.plot(
-                t_std_b,
-                d_std_plot,
-                color="C1",
-                lw=1.0,
-                ls="-",
-                label=rf"Standard ($C_r = {Cr}$)",
-                zorder=4,
-            )
-        if len(t_tvd_b) > 0:
-            ax.plot(
-                t_tvd_b,
-                d_tvd_plot,
-                color="C0",
-                lw=1.5,
-                ls="-",
-                label=rf"TVD ($C_r = {Cr}$)",
-                zorder=5,
-            )
-            i_ann = len(t_tvd_b) // 3
-            ax.annotate(
-                "TVD: 0.00%\nevery step",
-                xy=(t_tvd_b[i_ann], EPS_FLOOR),
-                xytext=(t_tvd_b[i_ann], 1.0e-9),
-                ha="center",
-                va="bottom",
-                fontsize=5.5,
-                color="C0",
-                arrowprops=dict(arrowstyle="-", color="C0", lw=0.6),
-            )
-
-        ax.axhline(1.0, color="0.45", lw=0.7, ls="--", zorder=1)
-        ax.text(
-            t_end_norm * 0.97,
-            1.0,
-            "1%",
-            ha="right",
-            va="bottom",
-            fontsize=6.5,
-            color="0.4",
-        )
-        ax.set_yscale("log")
-        ax.set_ylim(1.0e-16, 100.0)
-        ax.set_xlim(0, t_end_norm)
-        ax.set_xlabel(r"Normalized time, $t \, / \, T$")
-        ax.tick_params(direction="in", top=True, right=True, which="both")
-        styles.heading(ax=ax, letter=letter)
-        styles.graph_legend(
-            ax=ax,
-            ncols=1,
-            loc="center right",
-            fontsize=7,
-            handlelength=1.4,
-            borderpad=0.5,
-            framealpha=0.9,
-            edgecolor="0.7",
-        )
-
-    axes2[0].set_ylabel("Percent Budget Discrepancy (%)")
-
-fig2.savefig(f"{figpth}/SFRKinematicWaveTVDBudget.pdf", dpi=300)
-print(f"Saved {figpth}/SFRKinematicWaveTVDBudget.pdf")
-
+# per-step SFR budget percent discrepancy reported in the listing file
 for Cr in Cr_values:
     _, d_std = std_budget[Cr]
     _, d_tvd = tvd_budget[Cr]
