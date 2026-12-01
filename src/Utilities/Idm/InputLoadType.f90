@@ -209,6 +209,7 @@ contains
     use SimVariablesModule, only: idm_context
     use CharacterStringModule, only: CharacterStringType
     use SourceCommonModule, only: idm_utl_type
+    use IdmDfnSelectorModule, only: idm_multi_package
     class(SubPackageListType) :: this
     character(len=*), intent(in) :: parent_sctype
     character(len=*), intent(in) :: parent_scname
@@ -219,7 +220,7 @@ contains
     type(CharacterStringType), dimension(:), pointer, contiguous :: mempaths
     character(len=LINELENGTH), pointer :: input_fname
     character(len=LENVARNAME) :: mempath_key
-    character(len=LENVARNAME) :: subpkg_prefix
+    character(len=LINELENGTH) :: subpkg_prefix, subpkg_name
     character(len=LENMEMPATH) :: mempath
     integer(I4B) :: subpkg_inst, n, m
 
@@ -247,9 +248,22 @@ contains
       do m = 1, size(this%pkgtypes)
         if (this%pkgtypes(m) == subptypes(n)) then
           subpkg_inst = subpkg_inst + 1
-          ! set the subpackage name
-          write (this%subcomponent_names(m), '(a,i0)') &
-            trim(subpkg_prefix)//trim(this%subcomponent_types(m)), subpkg_inst
+          ! set the subpackage name, with an instance number if multi
+          if (idm_multi_package(this%component_types(m), &
+                                this%subcomponent_types(m))) then
+            write (subpkg_name, '(a,i0)') &
+              trim(subpkg_prefix)//trim(this%subcomponent_types(m)), subpkg_inst
+          else
+            subpkg_name = trim(subpkg_prefix)//trim(this%subcomponent_types(m))
+          end if
+          if (len_trim(subpkg_name) > LENCOMPONENTNAME) then
+            write (errmsg, '(a,i0,a)') &
+              'Subpackage name "'//trim(subpkg_name)//'" exceeds ', &
+              LENCOMPONENTNAME, ' characters.'
+            call store_error(errmsg)
+            call store_error_filename(modelfname)
+          end if
+          this%subcomponent_names(m) = subpkg_name(1:LENCOMPONENTNAME)
           ! create and set mempath
           mempath = create_mem_path(this%component_name, &
                                     this%subcomponent_names(m), &
@@ -270,7 +284,8 @@ contains
   !!
   !! For single-instance parents (e.g. NPF), prefix is '\<TYPE\>-'.
   !! For multi-instance parents (e.g. WEL), prefix includes the instance
-  !! number: '\<TYPE\>\<N\>-' (e.g. 'WEL1-').  EXG packages return ''.
+  !! number: '\<TYPE\>\<N\>-' (e.g. 'WEL1-').  For exchanges, prefix is the
+  !! exchange name: '\<NAME\>-' (e.g. 'GWFGWF_1-').
   !<
   function build_subpkg_prefix(component_type, component_name, &
                                parent_sctype, parent_scname, &
@@ -287,7 +302,7 @@ contains
     character(len=*), intent(in) :: parent_sctype
     character(len=*), intent(in) :: parent_scname
     character(len=*), intent(in) :: modelfname
-    character(len=LENVARNAME) :: subpkg_prefix
+    character(len=LINELENGTH) :: subpkg_prefix
     type(CharacterStringType), dimension(:), contiguous, pointer :: pnames, ftypes
     character(len=LENVARNAME) :: parent_type, parent_ftype, parent_name
     character(len=LENMEMPATH) :: model_mempath
@@ -296,8 +311,11 @@ contains
 
     subpkg_prefix = ''
 
-    ! EXG (exchange) packages have no model NAM file and don't need a prefix
-    if (component_type == 'EXG') return
+    ! exchanges have no model NAM file; prefix is the exchange name
+    if (component_type == 'EXG') then
+      subpkg_prefix = trim(parent_scname)//'-'
+      return
+    end if
 
     ! resolve definition names to the namefile packages block type name
     select case (parent_sctype)
@@ -429,10 +447,12 @@ contains
   !!
   !<
   subroutine create_subpkg_list(this)
-    use IdmDfnSelectorModule, only: idm_subpackages, idm_integrated
+    use IdmDfnSelectorModule, only: idm_subpackages, idm_integrated, &
+                                    idm_multi_package
     use MemoryManagerModule, only: mem_setptr, get_isize
     use ArrayHandlersModule, only: expandarray
     use CharacterStringModule, only: CharacterStringType
+    use SourceCommonModule, only: filein_fname
     class(StaticPkgLoadType), intent(inout) :: this
     character(len=16), dimension(:), pointer :: subpkgs
     type(CharacterStringType), dimension(:), pointer, &
@@ -461,14 +481,20 @@ contains
           ! construct FILEIN filename tag
           pkgtype = trim(sc_type)//'6'
           tag = trim(pkgtype)//'_FILENAME'
-          call get_isize(tag, this%mf6_input%mempath, isize)
-          if (isize > 0) then
-            ! add all input files of this type to subpackage type list
-            call mem_setptr(fnames, tag, this%mf6_input%mempath)
-            do m = 1, size(fnames)
-              fname = fnames(m)
-              call this%subpkg_list%add(pkgtype, c_type, sc_type, fname)
-            end do
+          if (idm_multi_package(c_type, sc_type)) then
+            call get_isize(tag, this%mf6_input%mempath, isize)
+            if (isize > 0) then
+              ! add all input files of this type to subpackage type list
+              call mem_setptr(fnames, tag, this%mf6_input%mempath)
+              do m = 1, size(fnames)
+                fname = fnames(m)
+                call this%subpkg_list%add(pkgtype, c_type, sc_type, fname)
+              end do
+            end if
+          else if (filein_fname(fname, tag, this%mf6_input%mempath, &
+                                this%input_name)) then
+            ! a single input file of this type is allowed
+            call this%subpkg_list%add(pkgtype, c_type, sc_type, fname)
           end if
         else
           errmsg = 'Identified subpackage is not IDM integrated. Remove dfn &

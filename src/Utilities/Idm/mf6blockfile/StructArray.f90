@@ -379,9 +379,7 @@ contains
         if (this%mf6_input%component_type == 'EXG') then
           call mem_setptr(exgid, 'EXGID', this%mf6_input%mempath)
         else
-          input_mempath = create_mem_path('EXG', &
-                                          this%mf6_input%component_name, &
-                                          idm_context)
+          input_mempath = parent_exg_mempath(this%mf6_input%subcomponent_name)
           call mem_setptr(exgid, 'EXGID', input_mempath)
         end if
 
@@ -431,9 +429,7 @@ contains
       ! array of cellids (e.g. gnc cellidsj); each entry is a cellid of
       ! width NCELLDIM, in model 1
       if (this%mf6_input%load_scope == 'EXCHANGE') then
-        input_mempath = create_mem_path('EXG', &
-                                        this%mf6_input%component_name, &
-                                        idm_context)
+        input_mempath = parent_exg_mempath(this%mf6_input%subcomponent_name)
         call mem_setptr(exgid, 'EXGID', input_mempath)
 
         input_mempath = create_mem_path('SIM', 'NAM', idm_context)
@@ -1668,5 +1664,19 @@ contains
                               nrows, row_addr, 'BND', names, featarr2d, &
                               raw2d)
   end subroutine ts_update_indexed
+
+  !> @brief input mempath of the exchange that owns an exchange subpackage
+  !!
+  !! Exchange subpackage names are '\<EXCHANGE NAME\>-\<TYPE\>'.
+  !<
+  function parent_exg_mempath(subpkg_name) result(mempath)
+    use MemoryHelperModule, only: create_mem_path
+    use SimVariablesModule, only: idm_context
+    character(len=*), intent(in) :: subpkg_name !< exchange subpackage name
+    character(len=LENMEMPATH) :: mempath
+    integer(I4B) :: idx
+    idx = index(subpkg_name, '-')
+    mempath = create_mem_path('EXG', subpkg_name(1:idx - 1), idm_context)
+  end function parent_exg_mempath
 
 end module StructArrayModule

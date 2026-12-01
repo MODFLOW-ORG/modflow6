@@ -33,7 +33,7 @@ contains
   function create_input_loader(component_type, subcomponent_type, &
                                component_name, subcomponent_name, input_type, &
                                load_scope, input_fname, component_fname, &
-                               nc_vars) &
+                               nc_vars, subpkg) &
     result(loader)
     use SourceCommonModule, only: package_source_type, idm_subcomponent_name
     use InputLoadTypeModule, only: StaticPkgLoadBaseType
@@ -46,14 +46,18 @@ contains
     character(len=*), intent(in) :: input_fname
     character(len=*), intent(in) :: component_fname
     type(NCFileVarsType), pointer, optional, intent(in) :: nc_vars
+    logical(LGP), optional, intent(in) :: subpkg !< subcomponent_name is a subpackage name
     class(StaticPkgLoadBaseType), pointer :: loader
     type(ModflowInputType) :: mf6_input
     character(len=LENPACKAGENAME) :: source_type
     character(len=LENPACKAGENAME) :: sc_name
 
-    ! set subcomponent name
+    ! set subcomponent name; subpackage names are already complete
     sc_name = idm_subcomponent_name(component_type, subcomponent_type, &
                                     subcomponent_name)
+    if (present(subpkg)) then
+      if (subpkg) sc_name = subcomponent_name
+    end if
     ! create description of input
     mf6_input = getModflowInput(input_type, component_type, subcomponent_type, &
                                 component_name, sc_name, load_scope, &

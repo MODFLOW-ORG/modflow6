@@ -108,7 +108,7 @@ contains
   !<
   recursive subroutine input_load(component_type, subcomponent_type, modelname, &
                                   pkgname, pkgtype, filename, modelfname, &
-                                  parent_scope, nc_vars, iout)
+                                  parent_scope, nc_vars, iout, subpkg)
     use ModelPackageInputsModule, only: ModelPackageInputsType
     use NCFileVarsModule, only: NCFileVarsType
     use SourceLoadModule, only: create_input_loader
@@ -122,6 +122,7 @@ contains
     character(len=*), intent(in) :: parent_scope !< load_scope of this package, e.g. MODEL or EXCHANGE
     type(NCFileVarsType), pointer, intent(in) :: nc_vars
     integer(I4B), intent(in) :: iout
+    logical(LGP), optional, intent(in) :: subpkg !< pkgname is a subpackage name
     class(StaticPkgLoadBaseType), pointer :: static_loader
     class(DynamicPkgLoadBaseType), pointer :: dynamic_loader
     class(ModelDynamicPkgsType), pointer :: dynamic_model
@@ -130,14 +131,23 @@ contains
     ! create model package loader
     static_loader => &
       create_input_loader(component_type, subcomponent_type, modelname, pkgname, &
-                          pkgtype, parent_scope, filename, modelfname, nc_vars)
+                          pkgtype, parent_scope, filename, modelfname, nc_vars, &
+                          subpkg)
 
     ! load static input and set dynamic loader
     dynamic_loader => static_loader%load(iout)
 
-    if (parent_scope == 'MODEL' .or. associated(dynamic_loader)) then
-      ! set pointer to model dynamic packages list; static exchange
-      ! subpackages (e.g. GNC) are not models and are not registered
+    ! exchange subpackages are not models; period input is not supported
+    if (parent_scope == 'EXCHANGE' .and. associated(dynamic_loader)) then
+      write (errmsg, '(a)') 'Exchange subpackage "'// &
+        trim(static_loader%mf6_input%subcomponent_name)// &
+        '" period input is not supported.'
+      call store_error(errmsg)
+      call store_error_filename(filename)
+    end if
+
+    if (parent_scope == 'MODEL') then
+      ! set pointer to model dynamic packages list
       dynamic_model => &
         dynamic_models(static_loader%mf6_input%component_type, modelname, &
                        static_loader%component_input_name, nc_vars%nc_fname, &
@@ -161,7 +171,7 @@ contains
                       static_loader%subpkg_list%subcomponent_names(n), &
                       static_loader%subpkg_list%pkgtypes(n), &
                       static_loader%subpkg_list%filenames(n), &
-                      modelfname, parent_scope, nc_vars, iout)
+                      modelfname, parent_scope, nc_vars, iout, subpkg=.true.)
     end do
 
     ! cleanup
@@ -433,11 +443,11 @@ contains
           do m = 1, static_loader%subpkg_list%pnum
             call input_load(static_loader%subpkg_list%component_types(m), &
                             static_loader%subpkg_list%subcomponent_types(m), &
-                            sc_name, &
+                            static_loader%mf6_input%component_name, &
                             static_loader%subpkg_list%subcomponent_names(m), &
                             static_loader%subpkg_list%pkgtypes(m), &
                             static_loader%subpkg_list%filenames(m), &
-                            efname, 'EXCHANGE', nc_vars, iout)
+                            efname, 'EXCHANGE', nc_vars, iout, subpkg=.true.)
           end do
 
           call nc_vars%destroy()

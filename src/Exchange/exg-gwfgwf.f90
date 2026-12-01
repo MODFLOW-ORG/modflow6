@@ -11,8 +11,7 @@ module GwfGwfExchangeModule
 
   use KindModule, only: DP, I4B, LGP
   use SimVariablesModule, only: errmsg
-  use SimModule, only: count_errors, store_error, store_error_filename, &
-                       store_error_unit
+  use SimModule, only: count_errors, store_error, store_error_filename
   use BaseModelModule, only: BaseModelType, GetBaseModelFromList
   use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
   use BaseDisModule, only: DisBaseType
@@ -206,15 +205,16 @@ contains
   !<
   subroutine gwf_gwf_df(this)
     ! -- modules
-    use SimVariablesModule, only: iout, idm_context
-    use ConstantsModule, only: LENMEMPATH, LENMODELNAME, LENPACKAGENAME
-    use MemoryHelperModule, only: create_mem_path, split_mem_path
+    use SimVariablesModule, only: iout
+    use ConstantsModule, only: LENMEMPATH
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
     use GhostNodeModule, only: gnc_cr
     ! -- dummy
     class(GwfExchangeType) :: this !<  GwfExchangeType
     ! -- local
-    character(len=LENMODELNAME) :: ecomponent
-    character(len=LENPACKAGENAME) :: ename
+    type(CharacterStringType), dimension(:), pointer, &
+      contiguous :: gnc6_mempaths
     character(len=LENMEMPATH) :: gncmempath
     !
     ! -- log the exchange
@@ -253,8 +253,8 @@ contains
     ! -- Create and read ghost node information
     if (this%ingnc > 0) then
       if (associated(this%gwfmodel1) .and. associated(this%gwfmodel2)) then
-        call split_mem_path(this%input_mempath, ecomponent, ename)
-        gncmempath = create_mem_path(ename, 'GNC', idm_context)
+        call mem_setptr(gnc6_mempaths, 'GNC6_MEMPATH', this%input_mempath)
+        gncmempath = gnc6_mempaths(1)
         call gnc_cr(this%gnc, this%name, gncmempath, this%ingnc, iout)
         call this%read_gnc()
       end if
@@ -1359,13 +1359,13 @@ contains
       call store_error('GNC is explicit, but GWF exchange has active newton.')
       call store_error('Add implicit option to GNC or remove NEWTON from '// &
                        'GWF exchange.')
-      call store_error_unit(this%ingnc)
+      call store_error_filename(this%gnc%input_fname)
     end if
     !
     ! -- Perform checks to ensure GNCs match with GWF-GWF nodes
     if (this%nexg /= this%gnc%nexg) then
       call store_error('Number of exchanges does not match number of GNCs')
-      call store_error_unit(this%ingnc)
+      call store_error_filename(this%gnc%input_fname)
     end if
     !
     ! -- Go through each entry and confirm
@@ -1381,11 +1381,8 @@ contains
       end if
     end do
     if (count_errors() > 0) then
-      call store_error_unit(this%ingnc)
+      call store_error_filename(this%gnc%input_fname)
     end if
-    !
-    ! -- close the file
-    close (this%ingnc)
   end subroutine read_gnc
 
   !> @brief Read mover
