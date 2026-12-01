@@ -46,6 +46,9 @@ delz = 1.0
 top = 1.0
 botm = [0.0]
 
+# the right model's west face meets the left model's east face
+xorigin_right = ncol * delr
+
 head_left = 2.0
 head_right = -1.0
 
@@ -136,7 +139,9 @@ def build_models(idx, test):
     )
     if "disv" in name:
         flopy.mf6.ModflowGwfdisv(
-            gwfr, **get_disv_kwargs(nlay, nrow, ncol, delr, delc, top, botm)
+            gwfr,
+            xorigin=xorigin_right,
+            **get_disv_kwargs(nlay, nrow, ncol, delr, delc, top, botm),
         )
     else:
         flopy.mf6.ModflowGwfdis(
@@ -148,6 +153,7 @@ def build_models(idx, test):
             delc=delc,
             top=top,
             botm=botm,
+            xorigin=xorigin_right,
         )
     flopy.mf6.ModflowGwfic(gwfr, strt=head_right)
     flopy.mf6.ModflowGwfnpf(
@@ -254,7 +260,9 @@ def build_models(idx, test):
     prtr = flopy.mf6.ModflowPrt(sim, modelname=get_model_name(idx, "prtr"))
     if "disv" in name:
         flopy.mf6.ModflowPrtdisv(
-            prtr, **get_disv_kwargs(nlay, nrow, ncol, delr, delc, top, botm)
+            prtr,
+            xorigin=xorigin_right,
+            **get_disv_kwargs(nlay, nrow, ncol, delr, delc, top, botm),
         )
     else:
         flopy.mf6.ModflowPrtdis(
@@ -266,6 +274,7 @@ def build_models(idx, test):
             delc=delc,
             top=top,
             botm=botm,
+            xorigin=xorigin_right,
         )
     flopy.mf6.ModflowPrtmip(prtr, pname="mip", porosity=porosity)
     # right model has no PRP, it just receives particles from left

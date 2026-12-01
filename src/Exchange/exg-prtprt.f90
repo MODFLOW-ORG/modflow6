@@ -4,7 +4,7 @@ module PrtPrtExchangeModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: LENPACKAGENAME, LINELENGTH, LENMEMPATH, &
                              LENMODELNAME, LENBOUNDNAME, LENAUXNAME, &
-                             DZERO, DONE
+                             DZERO, DONE, DEM6, DPIO180
   use ErrorUtilModule, only: pstop
   use ListsModule, only: basemodellist, baseexchangelist
   use SimModule, only: store_error, store_error_filename, count_errors
@@ -22,9 +22,7 @@ module PrtPrtExchangeModule
   use ExplicitModelModule, only: ExplicitModelType
   use MemoryManagerModule, only: mem_allocate, mem_reallocate, mem_deallocate
   use BaseDisModule, only: DisBaseType
-  use DisModule, only: DisType
-  use DisvModule, only: DisvType
-  use GeomUtilModule, only: get_ijk, point_in_polygon
+  use GeomUtilModule, only: transform
   use PrtFmiModule, only: IFLOWFACE_TOP, IFLOWFACE_BOTTOM
   use MethodModule, only: LEVEL_MODEL, LEVEL_FEATURE
 
@@ -78,7 +76,7 @@ module PrtPrtExchangeModule
     procedure, private :: source_data
     procedure, private :: noder
     procedure, private :: get_exchange_faces
-    procedure, private :: transform_particle
+    procedure, private :: check_faces
     procedure, private :: transfer_particle
   end type PrtPrtExchangeType
 
@@ -171,6 +169,8 @@ contains
   !> @brief Allocate and read: load the connected-cell list from IDM.
   subroutine exg_ar(this)
     class(PrtPrtExchangeType) :: this
+
+    call this%check_faces()
   end subroutine exg_ar
 
   !> @brief Deallocate memory.
@@ -564,17 +564,22 @@ contains
     integer(I4B), intent(in) :: iexg
     logical(LGP), intent(in) :: from_m1
     ! local
-    type(PrtModelType), pointer :: prt_dst
+    type(PrtModelType), pointer :: prt_src, prt_dst
     type(ExgPrtPrpType), pointer :: exgprp
     class(BndType), pointer :: exgprp_obj
-    integer(I4B) :: icu_dst, iflowface_src
+    integer(I4B) :: n_dst, if1, if2, iflowface_dst
 
+    call this%get_exchange_faces(iexg, if1, if2)
     if (from_m1) then
+      prt_src => this%prtmodel1
       prt_dst => this%prtmodel2
-      iflowface_src = nint(this%auxvar(this%iflowface1, iexg))
+      n_dst = this%nodem2(iexg)
+      iflowface_dst = if2
     else
+      prt_src => this%prtmodel2
       prt_dst => this%prtmodel1
-      iflowface_src = nint(this%auxvar(this%iflowface2, iexg))
+      n_dst = this%nodem1(iexg)
+      iflowface_dst = if1
     end if
 
     exgprp_obj => GetBndFromList( &
@@ -583,10 +588,12 @@ contains
 
     select type (exgprp_obj)
     type is (ExgPrtPrpType)
-      call this%transform_particle(particle, particle%icu, icu_dst, &
-                                   iflowface_src, from_m1=from_m1)
+      call model_to_world(prt_src%dis, particle%x, particle%y)
+      call world_to_model(prt_dst%dis, particle%x, particle%y)
+      call snap_to_face(prt_dst%dis, n_dst, iflowface_dst, &
+                        particle%x, particle%y, particle%z)
 
-      particle%icu = icu_dst
+      particle%icu = n_dst
       particle%advancing = .true.
       particle%itrdomain(LEVEL_MODEL) = prt_dst%id
       particle%itrdomain(LEVEL_FEATURE) = &
@@ -600,471 +607,140 @@ contains
     end select
   end subroutine transfer_particle
 
-  !> @brief Transform particle coordinates from source to destination cell,
-  !! by way of intermediate transformations via cell-normalized coordinates.
-  !!
-  !! Transforms particle from the source model's coordinate system to coords
-  !! local to the source cell, then to coords local to the destination cell,
-  !! and finally to the destination model's coordinate system.
-  !!
-  !! If the source cell connects to multiple cells in the destination model,
-  !! the destination cells' connecting faces are together assumed to coincide
-  !! with the source cell's connecting face. Coordinates are then computed by
-  !! reference to the extent of the cell in the 2 dimensions parallel to the
-  !! connected faces, and used to determine which among potential destination
-  !! cells the particle should enter.
-  !<
-  subroutine transform_particle(this, particle, n_src, n_dst, f_src, from_m1)
-    class(PrtPrtExchangeType) :: this
-    type(ParticleType), pointer :: particle
-    integer(I4B), intent(in) :: n_src ! source cell
-    integer(I4B), intent(out) :: n_dst ! destination cell
-    integer(I4B), intent(in) :: f_src ! source face (IFLOWFACE numbering)
-    logical(LGP), intent(in) :: from_m1 ! true = m1->m2, false = m2->m1
+  !> @brief Convert a point from model to world coordinates.
+  subroutine model_to_world(dis, x, y)
+    class(DisBaseType), pointer, intent(in) :: dis
+    real(DP), intent(inout) :: x, y
     ! local
-    integer(I4B), allocatable :: iexg_candidates(:)
-    integer(I4B) :: n_candidates
-    integer(I4B) :: f_dst, iexg, i
-    integer(I4B) :: iflowface_src, iflowface_dst
-    real(DP) :: x1min, x1max, y1min, y1max, z1min, z1max
-    real(DP) :: x2min, x2max, y2min, y2max, z2min, z2max
-    real(DP) :: xt, yt, zt ! transformed coordinates
-    real(DP) :: tx, ty, tz ! normalized parameters [0,1]
-    real(DP) :: dx1, dy1, dz1, dx2, dy2, dz2
-    logical :: found
-    class(PrtModelType), pointer :: prt_src, prt_dst
+    real(DP) :: xw, yw, zw, ang
 
-    ! set source/destination model
-    if (from_m1) then
-      prt_src => this%prtmodel1
-      prt_dst => this%prtmodel2
-      iflowface_src = this%iflowface1
-      iflowface_dst = this%iflowface2
-    else
-      prt_src => this%prtmodel2
-      prt_dst => this%prtmodel1
-      iflowface_src = this%iflowface2
-      iflowface_dst = this%iflowface1
-    end if
+    ang = dis%angrot * DPIO180
+    call transform(x, y, DZERO, xw, yw, zw, &
+                   dis%xorigin, dis%yorigin, DZERO, &
+                   sin(ang), cos(ang), invert=.true.)
+    x = xw
+    y = yw
+  end subroutine model_to_world
 
-    ! find candidate connections
-    call get_connections(this, n_src, f_src, iexg_candidates, &
-                         n_candidates, from_m1)
+  !> @brief Convert a point from world to model coordinates.
+  subroutine world_to_model(dis, x, y)
+    class(DisBaseType), pointer, intent(in) :: dis
+    real(DP), intent(inout) :: x, y
+    ! local
+    real(DP) :: xm, ym, zm, ang
 
-    ! compute source face bounds
-    call get_face_bounds(prt_src%dis, n_src, f_src, &
-                         x1min, x1max, y1min, y1max, z1min, z1max)
+    ang = dis%angrot * DPIO180
+    call transform(x, y, DZERO, xm, ym, zm, &
+                   dis%xorigin, dis%yorigin, DZERO, &
+                   sin(ang), cos(ang))
+    x = xm
+    y = ym
+  end subroutine world_to_model
 
-    ! compute destination face bounds
-    call get_consolidated_bounds(this, iexg_candidates, n_candidates, &
-                                 x2min, x2max, y2min, y2max, z2min, z2max, &
-                                 prt_dst%dis, iflowface_dst)
+  !> @brief Get the vertices of a cell face in model coordinates.
+  !!
+  !! A top or bottom face has the cell polygon's vertices. A lateral
+  !! face, along the polygon edge from vertex iflowface to the next,
+  !! has 4 vertices: the edge's ends at the cell bottom, then at the
+  !! cell top in reverse order.
+  !<
+  subroutine get_face_verts(dis, ic, iflowface, verts)
+    class(DisBaseType), pointer, intent(in) :: dis
+    integer(I4B), intent(in) :: ic !< cell number (reduced)
+    integer(I4B), intent(in) :: iflowface !< face number (IFLOWFACE numbering)
+    real(DP), allocatable, intent(out) :: verts(:, :) !< (x, y, z) by vertex
+    ! local
+    real(DP), allocatable :: polyverts(:, :)
+    integer(I4B) :: npolyverts, iv1, iv2
 
-    ! map to cell-local coords
-    dx1 = x1max - x1min
-    dy1 = y1max - y1min
-    dz1 = z1max - z1min
-    if (dx1 > DZERO) then
-      tx = (particle%x - x1min) / dx1
-    else
-      tx = DZERO ! constant dimension
-    end if
-    if (dy1 > DZERO) then
-      ty = (particle%y - y1min) / dy1
-    else
-      ty = DZERO
-    end if
-    if (dz1 > DZERO) then
-      tz = (particle%z - z1min) / dz1
-    else
-      tz = DZERO
-    end if
-
-    ! map to destination model coords
-    dx2 = x2max - x2min
-    dy2 = y2max - y2min
-    dz2 = z2max - z2min
-    if (dx2 > DZERO) then
-      xt = x2min + tx * dx2
-    else
-      xt = x2min
-    end if
-    if (dy2 > DZERO) then
-      yt = y2min + ty * dy2
-    else
-      yt = y2min
-    end if
-    if (dz2 > DZERO) then
-      zt = z2min + tz * dz2
-    else
-      zt = z2min
-    end if
-
-    ! which cell is the particle in?
-    found = .false.
-    do i = 1, n_candidates
-      iexg = iexg_candidates(i)
-      if (from_m1) then
-        n_dst = this%nodem2(iexg)
-        f_dst = nint(this%auxvar(iflowface_dst, iexg))
+    call dis%get_polyverts(ic, polyverts)
+    npolyverts = size(polyverts, 2)
+    if (iflowface == IFLOWFACE_TOP .or. iflowface == IFLOWFACE_BOTTOM) then
+      allocate (verts(3, npolyverts))
+      verts(1:2, :) = polyverts
+      if (iflowface == IFLOWFACE_TOP) then
+        verts(3, :) = dis%top(ic)
       else
-        n_dst = this%nodem1(iexg)
-        f_dst = nint(this%auxvar(iflowface_dst, iexg))
+        verts(3, :) = dis%bot(ic)
       end if
-      if (point_in_face_bounds(prt_dst%dis, n_dst, f_dst, xt, yt, zt)) then
-        particle%x = xt
-        particle%y = yt
-        particle%z = zt
-        found = .true.
-        exit
-      end if
-    end do
-    if (.not. found) then
-      write (errmsg, '(a,i0,a,i0,a,3g15.6,a)') &
-        'Particle transferring from cell ', n_src, ' face ', f_src, &
-        ' at position (', xt, yt, zt, &
-        ') not found in any destination cell'
-      call pstop(1, errmsg)
-    end if
-
-    deallocate (iexg_candidates)
-  end subroutine transform_particle
-
-  !> @brief Find all exchange connections with the same source cell and face
-  subroutine get_connections(this, n_src, f_src, iexg_list, n_found, from_m1)
-    class(PrtPrtExchangeType) :: this
-    integer(I4B), intent(in) :: n_src, f_src
-    integer(I4B), allocatable, intent(out) :: iexg_list(:)
-    integer(I4B), intent(out) :: n_found
-    logical(LGP), intent(in) :: from_m1
-    integer(I4B) :: iexg, f_test, iflowface_src
-    integer(I4B), allocatable :: temp_list(:)
-
-    ! Set up source flowface index based on direction
-    if (from_m1) then
-      iflowface_src = this%iflowface1
     else
-      iflowface_src = this%iflowface2
+      iv1 = iflowface
+      iv2 = mod(iflowface, npolyverts) + 1
+      allocate (verts(3, 4))
+      verts(:, 1) = [polyverts(:, iv1), dis%bot(ic)]
+      verts(:, 2) = [polyverts(:, iv2), dis%bot(ic)]
+      verts(:, 3) = [polyverts(:, iv2), dis%top(ic)]
+      verts(:, 4) = [polyverts(:, iv1), dis%top(ic)]
     end if
+  end subroutine get_face_verts
 
-    ! Allocate temporary array (max size = all connections)
-    allocate (temp_list(this%nexg))
-    n_found = 0
+  !> @brief Move a point onto a cell face: to the nearest point of a
+  !! lateral face, or to the elevation of a top or bottom face.
+  subroutine snap_to_face(dis, ic, iflowface, x, y, z)
+    class(DisBaseType), pointer, intent(in) :: dis
+    integer(I4B), intent(in) :: ic !< cell number (reduced)
+    integer(I4B), intent(in) :: iflowface !< face number (IFLOWFACE numbering)
+    real(DP), intent(inout) :: x, y, z
+    ! local
+    real(DP), allocatable :: verts(:, :)
+    real(DP) :: dx, dy, t
+
+    call get_face_verts(dis, ic, iflowface, verts)
+    if (iflowface == IFLOWFACE_TOP .or. iflowface == IFLOWFACE_BOTTOM) then
+      z = verts(3, 1)
+    else
+      dx = verts(1, 2) - verts(1, 1)
+      dy = verts(2, 2) - verts(2, 1)
+      t = ((x - verts(1, 1)) * dx + (y - verts(2, 1)) * dy) / (dx * dx + dy * dy)
+      t = min(max(t, DZERO), DONE)
+      x = verts(1, 1) + t * dx
+      y = verts(2, 1) + t * dy
+      z = min(max(z, verts(3, 1)), verts(3, 3))
+    end if
+  end subroutine snap_to_face
+
+  !> @brief Check that each connection's two faces coincide in world
+  !! coordinates, within a tolerance relative to the face's size.
+  subroutine check_faces(this)
+    class(PrtPrtExchangeType) :: this
+    ! local
+    real(DP), allocatable :: verts1(:, :), verts2(:, :)
+    integer(I4B) :: iexg, if1, if2, iv, jv
+    real(DP) :: tol
+    logical(LGP) :: coincide
 
     do iexg = 1, this%nexg
-      if (from_m1) then
-        if (this%nodem1(iexg) == n_src) then
-          f_test = nint(this%auxvar(iflowface_src, iexg))
-          if (f_test == f_src) then
-            n_found = n_found + 1
-            temp_list(n_found) = iexg
-          end if
-        end if
-      else
-        if (this%nodem2(iexg) == n_src) then
-          f_test = nint(this%auxvar(iflowface_src, iexg))
-          if (f_test == f_src) then
-            n_found = n_found + 1
-            temp_list(n_found) = iexg
-          end if
-        end if
-      end if
-    end do
-
-    ! Copy to right-sized output array
-    allocate (iexg_list(n_found))
-    iexg_list(1:n_found) = temp_list(1:n_found)
-    deallocate (temp_list)
-  end subroutine get_connections
-
-  !> @brief Get consolidated bounds across multiple destination faces
-  subroutine get_consolidated_bounds(this, iexg_list, n, &
-                                     xmin, xmax, ymin, ymax, zmin, zmax, &
-                                     dis_dst, iflowface_dst)
-    class(PrtPrtExchangeType) :: this
-    integer(I4B), intent(in) :: iexg_list(:), n
-    real(DP), intent(out) :: xmin, xmax, ymin, ymax, zmin, zmax
-    class(DisBaseType), pointer :: dis_dst
-    integer(I4B), intent(in) :: iflowface_dst
-    integer(I4B) :: i, iexg, n_dst, f_dst
-    real(DP) :: x0, x1, y0, y1, z0, z1
-
-    ! Initialize with extreme values
-    xmin = HUGE(DONE)
-    xmax = -HUGE(DONE)
-    ymin = HUGE(DONE)
-    ymax = -HUGE(DONE)
-    zmin = HUGE(DONE)
-    zmax = -HUGE(DONE)
-
-    ! Find min/max across all destination faces
-    do i = 1, n
-      iexg = iexg_list(i)
-      ! Destination depends on which list is being used
-      ! The iexg_list comes from get_connections which already
-      ! filters by source, so all entries have the same source.
-      ! We need to get the destination cell/face from the opposite side.
-      if (iflowface_dst == this%iflowface2) then
-        n_dst = this%nodem2(iexg)
-      else
-        n_dst = this%nodem1(iexg)
-      end if
-      f_dst = nint(this%auxvar(iflowface_dst, iexg))
-
-      call get_face_bounds(dis_dst, n_dst, f_dst, x0, x1, y0, y1, z0, z1)
-
-      xmin = min(xmin, x0)
-      xmax = max(xmax, x1)
-      ymin = min(ymin, y0)
-      ymax = max(ymax, y1)
-      zmin = min(zmin, z0)
-      zmax = max(zmax, z1)
-    end do
-  end subroutine get_consolidated_bounds
-
-  !> @brief Check if point is within face bounds (polymorphic wrapper)
-  function point_in_face_bounds(dis, icell, iface, x, y, z) result(inside)
-    class(DisBaseType), pointer :: dis
-    integer(I4B), intent(in) :: icell, iface
-    real(DP), intent(in) :: x, y, z
-    logical(LGP) :: inside
-
-    select type (dis)
-    type is (DisType)
-      inside = point_in_face_bounds_dis(dis, icell, iface, x, y, z)
-    type is (DisvType)
-      inside = point_in_face_bounds_disv(dis, icell, iface, x, y, z)
-    class default
-      inside = .false.
-    end select
-  end function point_in_face_bounds
-
-  !> @brief Check if point is within DIS face bounds
-  function point_in_face_bounds_dis(dis, icell, iface, x, y, z) result(inside)
-    type(DisType), pointer, intent(in) :: dis
-    integer(I4B), intent(in) :: icell, iface
-    real(DP), intent(in) :: x, y, z
-    logical(LGP) :: inside
-    real(DP) :: xmin, xmax, ymin, ymax, zmin, zmax
-    real(DP), parameter :: TOL = 1.0d-9
-
-    call get_face_bounds_dis(dis, icell, iface, &
-                             xmin, xmax, ymin, ymax, zmin, zmax)
-
-    inside = (x >= xmin - TOL .and. x <= xmax + TOL .and. &
-              y >= ymin - TOL .and. y <= ymax + TOL .and. &
-              z >= zmin - TOL .and. z <= zmax + TOL)
-  end function point_in_face_bounds_dis
-
-  !> @brief Check if point is within DISV face bounds
-  function point_in_face_bounds_disv(dis, icell, iface, x, y, z) result(inside)
-    type(DisvType), pointer, intent(in) :: dis
-    integer(I4B), intent(in) :: icell, iface
-    real(DP), intent(in) :: x, y, z
-    logical(LGP) :: inside
-    integer(I4B) :: k, n2d, m, iv, nvert_cell, iv1, iv2
-    real(DP) :: ztop, zbot, x1, y1, x2, y2
-    real(DP), allocatable :: poly(:, :)
-    real(DP), parameter :: TOL = 1.0d-9
-
-    n2d = mod(icell - 1, dis%ncpl) + 1
-    k = (icell - 1) / dis%ncpl + 1
-
-    if (k == 1) then
-      ztop = dis%top1d(n2d)
-    else
-      ztop = dis%bot2d(n2d, k - 1)
-    end if
-    zbot = dis%bot2d(n2d, k)
-
-    inside = .false.
-
-    if (iface == -1 .or. iface == -2) then
-      ! Top or bottom face - use 2D polygon containment
-      if ((iface == -1 .and. abs(z - ztop) < TOL) .or. &
-          (iface == -2 .and. abs(z - zbot) < TOL)) then
-        ! Build polygon from vertices
-        nvert_cell = dis%iavert(n2d + 1) - dis%iavert(n2d)
-        allocate (poly(2, nvert_cell))
-        do m = 1, nvert_cell
-          iv = dis%javert(dis%iavert(n2d) + m - 1)
-          poly(1, m) = dis%vertices(1, iv)
-          poly(2, m) = dis%vertices(2, iv)
-        end do
-        inside = point_in_polygon(x, y, poly)
-        deallocate (poly)
-      end if
-
-    else
-      ! Lateral face - check z bounds and point on edge
-      if (z < zbot - TOL .or. z > ztop + TOL) return
-
-      ! Check if (x,y) is on the edge
-      nvert_cell = dis%iavert(n2d + 1) - dis%iavert(n2d)
-      iv1 = dis%javert(dis%iavert(n2d) + iface - 1)
-      iv2 = dis%javert(dis%iavert(n2d) + mod(iface, nvert_cell))
-
-      x1 = dis%vertices(1, iv1)
-      y1 = dis%vertices(2, iv1)
-      x2 = dis%vertices(1, iv2)
-      y2 = dis%vertices(2, iv2)
-
-      inside = point_on_line_segment(x, y, x1, y1, x2, y2, TOL)
-    end if
-  end function point_in_face_bounds_disv
-
-  !> @brief Get face bounds (polymorphic wrapper)
-  subroutine get_face_bounds(dis, icell, iface, xmin, xmax, ymin, ymax, &
-                             zmin, zmax)
-    class(DisBaseType), pointer :: dis
-    integer(I4B), intent(in) :: icell, iface
-    real(DP), intent(out) :: xmin, xmax, ymin, ymax, zmin, zmax
-
-    select type (dis)
-    type is (DisType)
-      call get_face_bounds_dis(dis, icell, iface, xmin, xmax, &
-                               ymin, ymax, zmin, zmax)
-    type is (DisvType)
-      call get_face_bounds_disv(dis, icell, iface, xmin, xmax, &
-                                ymin, ymax, zmin, zmax)
-    class default
-      call store_error('Unsupported discretization type for PRT-PRT exchange')
-      call store_error_filename('')
-    end select
-  end subroutine get_face_bounds
-
-  !> @brief Get face bounds for DISV (vertex) grid
-  subroutine get_face_bounds_disv(dis, icell, iface, xmin, xmax, ymin, ymax, &
-                                  zmin, zmax)
-    type(DisvType), pointer, intent(in) :: dis
-    integer(I4B), intent(in) :: icell, iface
-    real(DP), intent(out) :: xmin, xmax, ymin, ymax, zmin, zmax
-    integer(I4B) :: k, n2d, m, iv, nvert_cell, iv1, iv2
-    real(DP) :: ztop, zbot
-
-    ! Get layer and 2D cell index
-    n2d = mod(icell - 1, dis%ncpl) + 1
-    k = (icell - 1) / dis%ncpl + 1
-
-    ! Z bounds
-    if (k == 1) then
-      ztop = dis%top1d(n2d)
-    else
-      ztop = dis%bot2d(n2d, k - 1)
-    end if
-    zbot = dis%bot2d(n2d, k)
-
-    if (iface == -1 .or. iface == -2) then
-      ! Top or bottom face - horizontal polygon
-      ! Get bounding box of polygon vertices
-      xmin = HUGE(DONE)
-      xmax = -HUGE(DONE)
-      ymin = HUGE(DONE)
-      ymax = -HUGE(DONE)
-
-      do m = dis%iavert(n2d), dis%iavert(n2d + 1) - 1
-        iv = dis%javert(m)
-        xmin = min(xmin, dis%vertices(1, iv))
-        xmax = max(xmax, dis%vertices(1, iv))
-        ymin = min(ymin, dis%vertices(2, iv))
-        ymax = max(ymax, dis%vertices(2, iv))
+      call this%get_exchange_faces(iexg, if1, if2)
+      call get_face_verts(this%prtmodel1%dis, this%nodem1(iexg), if1, verts1)
+      call get_face_verts(this%prtmodel2%dis, this%nodem2(iexg), if2, verts2)
+      do iv = 1, size(verts1, 2)
+        call model_to_world(this%prtmodel1%dis, verts1(1, iv), verts1(2, iv))
       end do
-
-      if (iface == -1) then
-        zmin = ztop
-        zmax = ztop
-      else
-        zmin = zbot
-        zmax = zbot
+      do iv = 1, size(verts2, 2)
+        call model_to_world(this%prtmodel2%dis, verts2(1, iv), verts2(2, iv))
+      end do
+      tol = DEM6 * maxval(maxval(verts1, 2) - minval(verts1, 2))
+      coincide = size(verts1, 2) == size(verts2, 2)
+      do iv = 1, size(verts1, 2)
+        if (.not. coincide) exit
+        coincide = .false.
+        do jv = 1, size(verts2, 2)
+          if (maxval(abs(verts1(:, iv) - verts2(:, jv))) <= tol) then
+            coincide = .true.
+            exit
+          end if
+        end do
+      end do
+      if (.not. coincide) then
+        write (errmsg, '(3a,i0,a)') 'PRT-PRT exchange ', trim(this%name), &
+          ' connection ', iexg, ': faces do not coincide.'
+        call store_error(errmsg)
       end if
-
-    else
-      ! Lateral face - vertical rectangle along an edge
-      nvert_cell = dis%iavert(n2d + 1) - dis%iavert(n2d)
-      iv1 = dis%javert(dis%iavert(n2d) + iface - 1)
-      iv2 = dis%javert(dis%iavert(n2d) + mod(iface, nvert_cell))
-
-      xmin = min(dis%vertices(1, iv1), dis%vertices(1, iv2))
-      xmax = max(dis%vertices(1, iv1), dis%vertices(1, iv2))
-      ymin = min(dis%vertices(2, iv1), dis%vertices(2, iv2))
-      ymax = max(dis%vertices(2, iv1), dis%vertices(2, iv2))
-      zmin = zbot
-      zmax = ztop
+    end do
+    if (count_errors() > 0) then
+      call store_error_filename(this%filename)
     end if
-  end subroutine get_face_bounds_disv
-
-  !> @brief Get face bounds for DIS (structured) grid
-  subroutine get_face_bounds_dis(dis, icell, iface, xmin, xmax, ymin, ymax, &
-                                 zmin, zmax)
-    type(DisType), pointer, intent(in) :: dis
-    integer(I4B), intent(in) :: icell, iface
-    real(DP), intent(out) :: xmin, xmax, ymin, ymax, zmin, zmax
-    integer(I4B) :: k, i, j
-    real(DP) :: ztop, zbot
-
-    call get_ijk(icell, dis%nrow, dis%ncol, dis%nlay, i, j, k)
-
-    ! X bounds
-    xmin = dis%xorigin
-    if (j > 1) xmin = xmin + sum(dis%delr(1:j - 1))
-    xmax = xmin + dis%delr(j)
-
-    ! Y bounds (rows numbered north to south)
-    ymax = dis%yorigin + sum(dis%delc)
-    if (i > 1) ymax = ymax - sum(dis%delc(1:i - 1))
-    ymin = ymax - dis%delc(i)
-
-    ! Z bounds
-    if (k == 1) then
-      ztop = dis%top2d(j, i)
-    else
-      ztop = dis%bot3d(j, i, k - 1)
-    end if
-    zbot = dis%bot3d(j, i, k)
-    zmin = zbot
-    zmax = ztop
-
-    ! Constrain to face (set min=max for constant dimension)
-    select case (iface)
-    case (1) ! West face
-      xmax = xmin
-    case (3) ! East face
-      xmin = xmax
-    case (4) ! South face
-      ymax = ymin
-    case (2) ! North face
-      ymin = ymax
-    case (-2) ! Bottom face
-      zmax = zbot
-    case (-1) ! Top face
-      zmin = ztop
-    end select
-
-  end subroutine get_face_bounds_dis
-
-  !> @brief Check if a point lies on a line segment
-  function point_on_line_segment(x, y, x1, y1, x2, y2, tol) result(on_seg)
-    real(DP), intent(in) :: x, y, x1, y1, x2, y2, tol
-    logical(LGP) :: on_seg
-    real(DP) :: dx, dy, dx_seg, dy_seg, cross, dot, len_sq
-
-    dx = x - x1
-    dy = y - y1
-    dx_seg = x2 - x1
-    dy_seg = y2 - y1
-
-    ! Cross product (zero if collinear)
-    cross = abs(dx * dy_seg - dy * dx_seg)
-
-    ! Dot product and length check (within segment)
-    dot = dx * dx_seg + dy * dy_seg
-    len_sq = dx_seg**2 + dy_seg**2
-
-    on_seg = .false.
-    if (cross < tol .and. dot >= -tol .and. dot <= len_sq + tol) then
-      on_seg = .true.
-    end if
-  end function point_on_line_segment
+  end subroutine check_faces
 
   !> @brief Get PRT-PRT exchange from list
   function GetPrtPrtExchangeFromList(list, idx) result(res)

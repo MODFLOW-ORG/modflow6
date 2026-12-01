@@ -2,11 +2,17 @@
 Test PRT-PRT exchange scenarios with one particle each.
 
 Each case links flow and tracking models in a row. Each model
-has one layer, one row and two columns of unit cells. The first
-model has a CHD on the west face of its first cell, the last a
-CHD on the east face of its last cell. Consecutive models are
-connected through the east face of the first model's last cell
-and the west face of the next model's first cell.
+has one layer, one row and two columns of unit cells, and its
+origin is placed so its west face meets the previous model's east
+face. The first model has a CHD on the west face of its first
+cell, the last a CHD on the east face of its last cell.
+Consecutive models are connected through the east face of the
+first model's last cell and the west face of the next model's
+first cell.
+
+Rotated cases turn the last model 180 degrees relative to the one
+before it, so they are connected through both models' east faces,
+and give the models different origins and rotations.
 
 Vertical cases stack single-column, two-layer models instead,
 connected through bottom and top faces, with a CHD on the top
@@ -25,6 +31,18 @@ from framework import TestFramework
 
 simname = "prtprtc"
 porosity = 0.1
+
+
+def rotate(x, y, angrot):
+    a = np.radians(angrot)
+    return x * np.cos(a) - y * np.sin(a), x * np.sin(a) + y * np.cos(a)
+
+
+# origin and rotation of the first model in the rotated cases, and
+# the origin of the second, so that the second model's east face
+# meets the first's
+origin0 = (10.0, 20.0, 30.0)
+origin1 = tuple(np.add(origin0[:2], rotate(4.0, 1.0, origin0[2]))) + (210.0,)
 
 # Each case gives the CHD heads in the first and last model and
 # the release model and point (model coordinates), and expects
@@ -66,6 +84,29 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 3.5)),
         "expect": (1, (0.5, 0.5, 0.0)),
     },
+    # crossing from model 1 to model 2 with different origins and
+    # rotations, a point a quarter along model 1's east face is a
+    # quarter along model 2's east face from the other end
+    "rotated": {
+        "heads": (2.0, -1.0),
+        "origins": [origin0, origin1],
+        "release": (0, (0, 0, 0), (0.5, 0.25, 0.5)),
+        "expect": (1, (0.0, 0.75, 0.5)),
+    },
+    # as above, crossing from model 2 to model 1
+    "rotatedrev": {
+        "heads": (-1.0, 2.0),
+        "origins": [origin0, origin1],
+        "release": (1, (0, 0, 0), (0.5, 0.75, 0.5)),
+        "expect": (0, (0.0, 0.25, 0.5)),
+    },
+    # model 2 leaves a gap after model 1, the exchange is rejected
+    "gap": {
+        "heads": (2.0, -1.0),
+        "origins": [(0.0, 0.0, 0.0), (2.5, 0.0, 0.0)],
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "error": "faces do not coincide",
+    },
 }
 cases = [f"{simname}{k}" for k in CASES]
 
@@ -95,19 +136,34 @@ def build_models(idx, test):
     ems = flopy.mf6.ModflowEms(sim, pname="ems", filename=f"{name}.ems")
 
     # (cellid, iflowface) of the inlet and outlet of each model
-    if vertical:
-        inlet, outlet = ((0, 0, 0), -1), ((1, 0, 0), -2)
-    else:
-        inlet, outlet = ((0, 0, 0), 1), ((0, 0, 1), 3)
+    def ends(i):
+        if vertical:
+            return ((0, 0, 0), -1), ((1, 0, 0), -2)
+        if "origins" in case and i == nmodels - 1 and i > 0:
+            return ((0, 0, 1), 3), ((0, 0, 0), 1)
+        return ((0, 0, 0), 1), ((0, 0, 1), 3)
 
+    origins = [(2.0 * i, 0.0, 0.0) for i in range(nmodels)]
     gwfs, prts = [], []
     for i in range(nmodels):
+        inlet, outlet = ends(i)
         if vertical:
             top = 2.0 * (nmodels - i)
             dis = {"nlay": 2, "ncol": 1, "top": top, "botm": [top - 1, top - 2]}
+            xorigin, yorigin, angrot = 0.0, 0.0, 0.0
         else:
             dis = {"nlay": 1, "ncol": 2, "top": 1.0, "botm": [0.0]}
-        dis.update({"nrow": 1, "delr": 1.0, "delc": 1.0})
+            xorigin, yorigin, angrot = case.get("origins", origins)[i]
+        dis.update(
+            {
+                "nrow": 1,
+                "delr": 1.0,
+                "delc": 1.0,
+                "xorigin": xorigin,
+                "yorigin": yorigin,
+                "angrot": angrot,
+            }
+        )
         gwf = flopy.mf6.ModflowGwf(sim, modelname=mname(name, "gwf", i))
         flopy.mf6.ModflowGwfdis(gwf, **dis)
         flopy.mf6.ModflowGwfic(gwf, strt=0.0)
@@ -153,6 +209,7 @@ def build_models(idx, test):
         prts.append(prt)
 
     for i in range(nmodels - 1):
+        outlet, inlet = ends(i)[1], ends(i + 1)[0]
         flopy.mf6.ModflowGwfgwf(
             sim,
             exgtype="GWF6-GWF6",
@@ -192,6 +249,9 @@ def check_output(idx, test):
     name = cases[idx]
     case = CASES[name[len(simname) :]]
     ws = Path(test.workspace)
+    if "error" in case:
+        assert case["error"] in (ws / "mfsim.lst").read_text()
+        return
     trks = []
     for i in range(case.get("nmodels", 2)):
         trk = pd.read_csv(ws / f"{mname(name, 'prt', i)}.trk.csv")
@@ -217,5 +277,6 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
         compare=None,
+        xfail="error" in CASES[name[len(simname) :]],
     )
     test.run()
