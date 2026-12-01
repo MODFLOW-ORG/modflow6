@@ -26,6 +26,12 @@ porosity = 0.1
 # the release model and point (model coordinates), and expects
 # termination in a given model at a given point.
 CASES = {
+    # flow from model 1 to model 2, particle crosses from 1 to 2
+    "forward": {
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "expect": (1, (2.0, 0.5, 0.5)),
+    },
     # flow from model 2 to model 1, particle in model 1 moves
     # away from the interface and leaves through the west CHD
     "sign": {

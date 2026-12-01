@@ -514,6 +514,7 @@ contains
       end do
       if (should) then
         call exg%transfer_particle(particle, iexg=iexg, from_m1=.true.)
+        transferred = .true.
         return
       end if
 
@@ -528,6 +529,7 @@ contains
       end do
       if (should) then
         call exg%transfer_particle(particle, iexg=iexg, from_m1=.false.)
+        transferred = .true.
         return
       end if
     end select
