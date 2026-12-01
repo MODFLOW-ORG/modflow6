@@ -143,7 +143,7 @@ contains
     thk = TOP - BOT
     sc1 = SS * thk * AREA
     sc2 = SY * AREA
-    expected(1) = sc1 * (h(1) - BOT)
+    expected(1) = sc1 * (h(1) - DHALF * (TOP + BOT))
     sn = sQuadraticSaturation(TOP, BOT, h(2), OMEGA)
     expected(2) = sc1 * sn * (h(2) - (BOT + DHALF * thk * sn)) + sc2 * thk * sn
     expected(3) = sc1 * (h(3) - DHALF * (TOP + BOT)) + sc2 * thk
