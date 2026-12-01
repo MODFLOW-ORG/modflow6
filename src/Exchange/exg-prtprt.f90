@@ -213,6 +213,10 @@ contains
   !! consolidated, so that a coarse cell connected to multiple
   !! refined cells in another model will have as boundary flow
   !! the sum of flows associated with the cells connected to it.
+  !!
+  !! The GWF-GWF simulated flow is positive into model 1, and FMI
+  !! boundary flows are positive into the cell.
+  !<
   subroutine exg_ad(this)
     class(PrtPrtExchangeType) :: this
     integer(I4B) :: iexg, ic1, ic2, if1, if2
@@ -221,10 +225,10 @@ contains
     do iexg = 1, this%nexg
       ic1 = this%nodem1(iexg)
       ic2 = this%nodem2(iexg)
-      q = abs(this%gwfsimvals(iexg))
+      q = this%gwfsimvals(iexg)
       call this%get_exchange_faces(iexg, if1, if2)
-      call this%prtmodel1%fmi%add_boundary_flow(ic1, if1, -q)
-      call this%prtmodel2%fmi%add_boundary_flow(ic2, if2, q)
+      call this%prtmodel1%fmi%add_boundary_flow(ic1, if1, q)
+      call this%prtmodel2%fmi%add_boundary_flow(ic2, if2, -q)
     end do
   end subroutine
 
