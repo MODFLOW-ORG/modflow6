@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "In a simulation with a GWF-GWF exchange connected to a constant-head cell, the constant-head flow reported for that cell left out the flow through the exchange, and transport and particle tracking models linked to the flow model saw the cell's flows as unbalanced. Concentrations in such cells could be wrong. The constant-head flow now includes flow through the exchange, and the exchange budget no longer has a FLOW-JA-FACE-CHD term."
