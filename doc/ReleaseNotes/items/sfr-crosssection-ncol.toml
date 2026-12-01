@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "The Streamflow Routing (SFR) Package read freed memory after loading a cross-section table, which could cause a crash. Simulated results were unaffected."

@@ -1,26 +1,29 @@
 module MethodCellModule
 
   use KindModule, only: DP, I4B, LGP
-  use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DONE, DZERO
   use MethodModule, only: MethodType, LEVEL_FEATURE
-  use ParticleModule, only: ParticleType, ACTIVE, TERM_NO_EXITS, TERM_BOUNDARY
+  use ParticleModule, only: ParticleType, ParticleExitType, ACTIVE, &
+                            TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
   use CellExitEventModule, only: CellExitEventType
-  use SubCellExitEventModule, only: SubCellExitEventType
   use CellDefnModule, only: CellDefnType, SATURATION_DRY
-  use IteratorModule, only: IteratorType
   implicit none
 
   private
   public :: MethodCellType
 
+  !> A particle that exits a cell or subcell through a face it already
+  !! exited in the time step is stopped if, at that lap time, it would
+  !! go round more than this many times before the end of the step.
+  integer(I4B), parameter :: MAX_LAPS = 1000
+
   type, abstract, extends(MethodType) :: MethodCellType
   contains
     procedure, public :: assess
     procedure, public :: cellexit
-    procedure, public :: forms_cycle
-    procedure, public :: store_event
+    procedure, public :: cycles
+    procedure, public :: terminate_stalled
     procedure, public :: get_level
     procedure, public :: try_pass
     procedure :: iboundary_to_icellface
@@ -35,11 +38,12 @@ contains
   !! exit event. Then, if at a net outflow boundary face,
   !! or top face of a partially saturated cell, terminate.
   !<
-  subroutine try_pass(this, particle, nextlevel, advancing)
+  subroutine try_pass(this, particle, nextlevel, advancing, tmax)
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     logical(LGP) :: advancing
     integer(I4B) :: nextlevel
+    real(DP), intent(in) :: tmax
     ! local
     integer(I4B) :: ic, iboundary, icellface
 
@@ -57,7 +61,8 @@ contains
 
     ! on a cell face, done advancing. raise an exit event
     advancing = .false.
-    call this%cellexit(particle)
+    call this%cellexit(particle, tmax)
+    if (.not. particle%advancing) return
 
     ! assigned boundary face with net outflow? terminate
     ic = particle%itrdomain(LEVEL_FEATURE)
@@ -150,6 +155,7 @@ contains
           do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
             t = this%tracktimes%times(i)
             if (t < totimc) cycle
+            if (t <= particle%tusertime) cycle ! already reported
             if (t > tmax) exit
             particle%ttrack = t
             call this%usertime(particle)
@@ -197,6 +203,7 @@ contains
           do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
             t = this%tracktimes%times(i)
             if (t < totimc) cycle
+            if (t <= particle%tusertime) cycle ! already reported
             if (t > tmax) exit
             particle%ttrack = t
             call this%usertime(particle)
@@ -214,13 +221,11 @@ contains
   end subroutine assess
 
   !> @brief Particle exits a cell.
-  subroutine cellexit(this, particle)
+  subroutine cellexit(this, particle, tmax)
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
+    real(DP), intent(in) :: tmax
     class(ParticleEventType), pointer :: event
-    ! local
-    integer(I4B) :: i, nhist
-    class(*), pointer :: prev
 
     allocate (CellExitEventType :: event)
     select type (event)
@@ -228,99 +233,67 @@ contains
       event%exit_face = particle%iboundary(LEVEL_FEATURE)
     end select
     call this%events%broadcast(particle, event)
-    if (particle%icycwin == 0) then
-      deallocate (event)
-      return
-    end if
-    if (this%forms_cycle(particle, event)) then
-      ! print event history
-      print *, "Cyclic pathline detected"
-      nhist = particle%history%Count()
-      do i = 1, nhist
-        prev => particle%history%GetItem(i)
-        select type (prev)
-        class is (ParticleEventType)
-          print *, "Back ", nhist - i + 1, ": ", prev%get_text()
-        end select
-      end do
-      print *, "Current :", event%get_text()
-      call pstop(1, 'Cyclic pathline detected, aborting')
-    else
-      call this%store_event(particle, event)
-    end if
+    deallocate (event)
+    if (this%cycles(particle, 0, particle%iboundary(LEVEL_FEATURE), tmax)) &
+      call this%terminate_stalled(particle)
   end subroutine cellexit
 
-  !> @brief Check if the event forms a cycle in the particle path.
-  function forms_cycle(this, particle, event) result(found_cycle)
+  !> @brief Terminate a particle going round a loop of cells or
+  !! subcells too fast to reach the end of the time step.
+  subroutine terminate_stalled(this, particle)
+    use SimModule, only: store_warning
+    use SimVariablesModule, only: warnmsg
+    class(MethodCellType), intent(inout) :: this
+    type(ParticleType), pointer, intent(inout) :: particle
+
+    call this%terminate(particle, status=TERM_NO_EXITS_SUB)
+    write (warnmsg, '(a,i0,a,i0,a,i0,a,g0,a)') &
+      'Particle from release point ', particle%irpt, &
+      ' of release package ', particle%iprp, &
+      ' stalled (terminated with status 9) in cell ', particle%icu, &
+      ' at time ', particle%ttrack, '.'
+    call store_warning(warnmsg)
+  end subroutine terminate_stalled
+
+  !> @brief Check whether the particle is cycling: it repeats a recent
+  !! exit fast enough to do so more than MAX_LAPS times before tmax.
+  !! If not, record the exit.
+  !<
+  function cycles(this, particle, isc, iface, tmax) result(cycling)
     ! dummy
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
-    class(ParticleEventType), pointer, intent(in) :: event
+    integer(I4B), intent(in) :: isc !< subcell number, 0 for a cell exit
+    integer(I4B), intent(in) :: iface !< exit face
+    real(DP), intent(in) :: tmax !< end of the time step
+    logical(LGP) :: cycling
     ! local
-    class(IteratorType), allocatable :: itr
-    logical(LGP) :: found_cycle
+    integer(I4B) :: i, n
+    real(DP) :: tlast
 
-    found_cycle = .false.
-    select type (event)
-    type is (CellExitEventType)
-      itr = particle%history%Iterator()
-      do while (itr%has_next())
-        call itr%next()
-        select type (prev => itr%value())
-        class is (CellExitEventType)
-          if (event%icu == prev%icu .and. &
-              event%ilay == prev%ilay .and. &
-              event%izone == prev%izone .and. &
-              event%exit_face == prev%exit_face .and. &
-              event%exit_face /= 0) then
-            found_cycle = .true.
-            exit
-          end if
-        end select
-      end do
-    type is (SubCellExitEventType)
-      itr = particle%history%Iterator()
-      do while (itr%has_next())
-        call itr%next()
-        select type (prev => itr%value())
-        class is (SubCellExitEventType)
-          if (event%icu == prev%icu .and. &
-              event%ilay == prev%ilay .and. &
-              event%isc == prev%isc .and. &
-              event%exit_face == prev%exit_face .and. &
-              event%exit_face /= 0) then
-            found_cycle = .true.
-            exit
-          end if
-        end select
-      end do
-    end select
-  end function forms_cycle
-
-  !> @brief Save the event in the particle's history.
-  !! Acts like a queue, the oldest event is removed
-  !! when the event count exceeds the maximum size.
-  subroutine store_event(this, particle, event)
-    ! dummy
-    class(MethodCellType), intent(inout) :: this
-    type(ParticleType), pointer, intent(inout) :: particle
-    class(ParticleEventType), pointer, intent(in) :: event
-    ! local
-    class(*), pointer :: p
-
-    select type (event)
-    type is (CellExitEventType)
-      p => event
-      call particle%history%Add(p)
-      if (particle%history%Count() > particle%icycwin) &
-        call particle%history%RemoveNode(1, .true.)
-    type is (SubCellExitEventType)
-      p => event
-      call particle%history%Add(p)
-      if (particle%history%Count() > particle%icycwin) &
-        call particle%history%RemoveNode(1, .true.)
-    end select
-  end subroutine store_event
+    cycling = .false.
+    n = size(particle%exits)
+    if (n == 0 .or. iface == 0) return
+    tlast = -huge(DONE)
+    do i = 1, min(particle%nexits, n)
+      associate (prev => particle%exits(i))
+        if (prev%icu == particle%icu .and. &
+            prev%ilay == particle%ilay .and. &
+            prev%izone == particle%izone .and. &
+            prev%isc == isc .and. &
+            prev%iface == iface) tlast = max(tlast, prev%ttrack)
+      end associate
+    end do
+    if (tlast > -huge(DONE)) then
+      cycling = tmax - particle%ttrack >= MAX_LAPS * (particle%ttrack - tlast)
+      if (cycling) return
+    end if
+    particle%nexits = particle%nexits + 1
+    i = mod(particle%nexits - 1, n) + 1
+    particle%exits(i) = ParticleExitType(particle%icu, particle%ilay, &
+                                         particle%izone, isc, iface, &
+                                         particle%ttrack)
+  end function cycles
 
   !> @brief Get the cell method's level.
   function get_level(this) result(level)

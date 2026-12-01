@@ -136,6 +136,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -329,27 +330,21 @@ jobs:
       - lint
       - smoke_test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.debug && 150 || 90 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # arm mac, release mode
-          - os: macos-15
-            debug: false
-            xcode-version: '16.4'
-          # arm mac, debug mode
-          - os: macos-15
-            debug: true
-            xcode-version: '16.4'
-          # ubuntu, release mode
-          - os: ubuntu-22.04
-            debug: false
-          # ubuntu, debug mode
-          - os: ubuntu-22.04
-            debug: true
-          # windows, release mode
+        os: [macos-15, ubuntu-22.04, windows-2022]
+        debug: [false, true]
+        exclude:
           - os: windows-2022
-            debug: false
+            debug: true
+          # macOS debug runs only after merge, to save macOS runner slots
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
+            debug: true
+        include:
+          - os: macos-15
+            xcode-version: '16.4'
     defaults:
       run:
         shell: bash
@@ -728,10 +723,14 @@ jobs:
       - lint
       - smoke_test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.os == 'macos-15' && 30 || 360 }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-15, windows-2022]
+        exclude:
+          # macOS runs only after merge, to save macOS runner slots
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
     defaults:
       run:
         shell: bash

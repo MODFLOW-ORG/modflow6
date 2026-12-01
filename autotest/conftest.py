@@ -1,7 +1,12 @@
+import faulthandler
+import os
 import sys
+import threading
+import traceback
 from pathlib import Path
 from warnings import warn
 
+import framework
 import pytest
 from modflow_devtools.ostags import get_binary_suffixes
 
@@ -202,6 +207,69 @@ def pytest_addoption(parser):
         help="namefile pattern to use when indexing models when --models-path is set."
         "does nothing otherwise. default is 'mfsim.nam'.",
     )
+    parser.addoption(
+        "--run-timeout",
+        action="store",
+        type=float,
+        default=1800,
+        help="seconds after which a test framework model run is terminated and "
+        "fails. 0 disables. default is 1800.",
+    )
+    parser.addoption(
+        "--test-timeout",
+        action="store",
+        type=float,
+        default=3600,
+        help="seconds after which a test aborts its process, reporting the test "
+        "and thread stacks. 0 disables. the timeout marker overrides it.",
+    )
+
+
+_stderr = None
+
+
+def pytest_configure(config):
+    global _stderr
+    framework.RUN_TIMEOUT = config.getoption("--run-timeout")
+    # pytest captures fd 2 to a temp file and reads it after the test.
+    # os._exit skips that, so write timeout reports to a copy of fd 2.
+    _stderr = os.fdopen(os.dup(2), "w")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    marker = item.get_closest_marker("timeout")
+    timeout = marker.args[0] if marker else item.config.getoption("--test-timeout")
+    if not timeout:
+        return (yield)
+
+    ident = threading.get_ident()
+
+    def expire():
+        # report the test thread's stack from the test file down
+        stack = traceback.extract_stack(sys._current_frames()[ident])
+        path = str(item.path)
+        start = next((i for i, f in enumerate(stack) if f.filename == path), 0)
+        _stderr.write(
+            f"\n{item.nodeid} timed out after {timeout:g} s\n"
+            + "".join(traceback.format_list(stack[start:]))
+        )
+        # python can't stop another thread, so end the process.
+        # os._exit skips cleanup and buffer flushing, hence the flush.
+        _stderr.flush()
+        os._exit(1)
+
+    # the timer thread runs while the test waits on a subprocess or
+    # a ctypes call. faulthandler's watchdog runs even if it doesn't.
+    timer = threading.Timer(timeout, expire)
+    timer.daemon = True
+    timer.start()
+    faulthandler.dump_traceback_later(timeout + 60, exit=True, file=_stderr)
+    try:
+        return (yield)
+    finally:
+        timer.cancel()
+        faulthandler.cancel_dump_traceback_later()
 
 
 def pytest_collection_modifyitems(config, items):

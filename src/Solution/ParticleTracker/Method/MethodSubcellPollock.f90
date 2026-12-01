@@ -160,6 +160,7 @@ contains
     if (this%tracktimes%any()) then
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
         t = this%tracktimes%times(i)
+        if (t <= particle%tusertime) cycle ! already reported
         if (t < particle%ttrack) cycle
         if (t > texit .or. t > tmax) exit
         dt = t - t0
@@ -234,7 +235,7 @@ contains
     particle%z = z * subcell%dz
     particle%ttrack = t
     particle%iboundary(LEVEL_SUBFEATURE) = exit_face
-    call this%subcellexit(particle)
+    call this%subcellexit(particle, tmax)
 
   end subroutine track_subcell
 
@@ -392,6 +393,7 @@ contains
       x = xL * dx
       if (v1 .gt. zro) dt = (dx - x) / v1
       if (v1 .lt. zrom) dt = -x / v1
+      if (dt < DZERO) dt = DZERO
       dvdx = DZERO
       status = OK_EXIT_CONSTANT
       return
@@ -399,8 +401,16 @@ contains
 
     ! Velocity has a linear variation.
     ! Compute velocity corresponding to particle position.
+    ! Take the face velocity exactly if the particle is on a face,
+    ! rather than rely on the interpolation reproducing it.
     dvdx = dv / dx
-    v = (DONE - xL) * v1 + xL * v2
+    if (xL <= DZERO) then
+      v = v1
+    else if (xL >= DONE) then
+      v = v2
+    else
+      v = (DONE - xL) * v1 + xL * v2
+    end if
 
     ! If flow is into the cell from both sides there is no outflow.
     ! In that case, set status = 3 and return.
@@ -452,7 +462,12 @@ contains
     end if
 
     ! Compute travel time to exit face. Return with status = 0.
-    dt = log(vr) / dvdx
+    ! A particle on the face it's moving towards exits immediately.
+    if ((xL <= DZERO .and. v < DZERO) .or. (xL >= DONE .and. v > DZERO)) then
+      dt = DZERO
+    else
+      dt = max(log(vr) / dvdx, DZERO)
+    end if
     status = OK_EXIT
 
   end function calculate_dt

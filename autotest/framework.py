@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 from itertools import repeat
 from pathlib import Path
 from subprocess import PIPE, STDOUT, Popen
+from threading import Event, Timer
 from traceback import format_exc
 from warnings import warn
 
@@ -23,6 +24,7 @@ from flopy.utils.compare import compare_cell_budget, compare_heads
 from modflow_devtools.misc import get_ostag, is_in_ci
 
 DNODATA = 3.0e30
+RUN_TIMEOUT: float | None = None  # seconds, set from --run-timeout in conftest.py
 EXTTEXT = {
     "hds": "head",
     "hed": "head",
@@ -73,45 +75,58 @@ def get_workspace(sim_or_model) -> Path:
         raise ValueError(f"Unsupported model type: {type(sim_or_model)}")
 
 
-def run_parallel(workspace, target, ncpus) -> tuple[bool, list[str]]:
+def run_command(
+    cmd: list, workspace, nprocs: int = 1, timeout: float | None = None
+) -> tuple[bool, list[str]]:
+    """
+    Run a command in the workspace, printing and collecting its output.
+    The run succeeds if every process reports normal termination. If
+    `timeout` is set, the process is terminated after that many seconds
+    and the run fails.
+    """
+    proc = Popen([str(c) for c in cmd], stdout=PIPE, stderr=STDOUT, cwd=workspace)
+    timed_out = Event()
+
+    def expire():
+        timed_out.set()
+        proc.terminate()
+
+    timer = Timer(timeout, expire) if timeout else None
+    if timer:
+        timer.start()
+
+    nr_success = 0
+    buff = []
+    try:
+        for raw in iter(proc.stdout.readline, b""):
+            line = raw.decode("utf-8").rstrip("\r\n")
+            if "normal termination" in line.lower():
+                nr_success += 1
+            print(line)
+            buff.append(line)
+        proc.wait()
+    finally:
+        if timer:
+            timer.cancel()
+
+    if timed_out.is_set():
+        msg = f"Run timed out after {timeout:g} s"
+        print(msg)
+        buff.append(msg)
+        return False, buff
+    return nr_success >= nprocs, buff
+
+
+def mpiexec_command(workspace, target, ncpus) -> list:
+    if get_ostag() in ["win64"]:
+        return ["mpiexec", "-np", ncpus, target, "-p"]
     if not is_in_ci() and get_ostag() in ["mac"]:
         oversubscribed = ["--hostfile", "localhost"]
         with open(f"{workspace}/localhost", "w") as f:
             f.write(f"localhost slots={ncpus}\n")
     else:
         oversubscribed = ["--oversubscribe"]
-
-    normal_msg = "normal termination"
-    success = False
-    nr_success = 0
-    buff = []
-
-    # parallel commands
-    if get_ostag() in ["win64"]:
-        mpiexec_cmd = ["mpiexec", "-np", str(ncpus), target, "-p"]
-    else:
-        mpiexec_cmd = ["mpiexec"] + oversubscribed + ["-np", str(ncpus), target, "-p"]
-
-    proc = Popen(mpiexec_cmd, stdout=PIPE, stderr=STDOUT, cwd=workspace)
-
-    while True:
-        line = proc.stdout.readline().decode("utf-8")
-        if line == "" and proc.poll() is not None:
-            break
-        if line:
-            # success is when the success message appears
-            # in every process of the parallel simulation
-            if normal_msg in line.lower():
-                nr_success += 1
-                if nr_success == ncpus:
-                    success = True
-            line = line.rstrip("\r\n")
-            print(line)
-            buff.append(line)
-        else:
-            break
-
-    return success, buff
+    return ["mpiexec", *oversubscribed, "-np", ncpus, target, "-p"]
 
 
 def write_input(*sims, overwrite: bool = True, verbose: bool = True):
@@ -221,6 +236,10 @@ class TestFramework:
         Whether to show verbose output
     xfail : bool, optional
         Whether the test is expected to fail
+    timeout : float, optional
+        Seconds after which each model run is terminated and fails.
+        Defaults to `RUN_TIMEOUT`. Zero disables the timeout. Does
+        not apply to `api_func`.
 
     """
 
@@ -245,6 +264,7 @@ class TestFramework:
         verbose: bool = False,
         xfail: bool | list[bool] = False,
         cargs: list | None = None,
+        timeout: float | None = None,
     ):
         # make sure workspace exists
         workspace = Path(workspace).expanduser().absolute()
@@ -269,6 +289,7 @@ class TestFramework:
         self.verbose = verbose
         self.xfail = [xfail] if isinstance(xfail, bool) else xfail
         self.cargs = cargs
+        self.timeout = RUN_TIMEOUT if timeout is None else timeout
 
     def __repr__(self):
         return self.name
@@ -548,17 +569,24 @@ class TestFramework:
             if self.parallel and ncpus > 1:
                 print(f"Parallel test {self.name} on {self.ncpus} processes")
                 success, buff, error = attempt(
-                    lambda: run_parallel(workspace, target, ncpus),
+                    lambda: run_command(
+                        mpiexec_command(workspace, target, ncpus),
+                        workspace,
+                        nprocs=ncpus,
+                        timeout=self.timeout,
+                    ),
                     f"MODFLOW 6 parallel test {self.name}",
                 )
             else:
+                if cargs is None:
+                    cargs = []
+                elif isinstance(cargs, str):
+                    cargs = [cargs]
                 success, buff, error = attempt(
-                    lambda: flopy.run_model(
-                        target,
-                        workspace / "mfsim.nam",
-                        model_ws=workspace,
-                        report=True,
-                        cargs=cargs,
+                    lambda: run_command(
+                        [target, "mfsim.nam", *cargs],
+                        workspace,
+                        timeout=self.timeout,
                     ),
                     f"MODFLOW 6 serial test {self.name}",
                 )
@@ -568,7 +596,9 @@ class TestFramework:
                 nf_ext = ".mpsim" if "mp7" in target.name else ".nam"
                 namefile = next(iter(workspace.glob(f"*{nf_ext}")), None)
                 assert namefile, f"Control file with extension {nf_ext} not found"
-                return flopy.run_model(target, namefile, workspace, report=True)
+                return run_command(
+                    [target, namefile.name], workspace, timeout=self.timeout
+                )
 
             success, buff, error = attempt(run_other, f"{target} model")
 

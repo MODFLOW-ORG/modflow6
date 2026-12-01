@@ -1,6 +1,5 @@
 module MethodSubcellModule
-  use KindModule, only: DP, I4B
-  use ErrorUtilModule, only: pstop
+  use KindModule, only: DP, I4B, LGP
   use MethodModule, only: LEVEL_SUBFEATURE
   use MethodCellModule, only: MethodCellType
   use ParticleModule, only: ParticleType
@@ -13,6 +12,7 @@ module MethodSubcellModule
 
   !> @brief Abstract base type for subcell tracking methods
   type, abstract, extends(MethodCellType) :: MethodSubcellType
+    logical(LGP), public :: checks_exits = .true. !< check subcell exits for cycles
   contains
     procedure, public :: assess
     procedure, public :: subcellexit
@@ -32,13 +32,11 @@ contains
   end subroutine assess
 
   !> @brief Particle exits a subcell.
-  subroutine subcellexit(this, particle)
+  subroutine subcellexit(this, particle, tmax)
     class(MethodSubcellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
+    real(DP), intent(in) :: tmax
     class(ParticleEventType), pointer :: event
-    ! local
-    integer(I4B) :: i, nhist
-    class(*), pointer :: prev
 
     allocate (SubCellExitEventType :: event)
     select type (event)
@@ -47,25 +45,11 @@ contains
       event%exit_face = particle%iboundary(LEVEL_SUBFEATURE)
     end select
     call this%events%broadcast(particle, event)
-    if (particle%icycwin == 0) then
-      deallocate (event)
-      return
-    end if
-    if (this%forms_cycle(particle, event)) then
-      print *, "Cyclic subcell pathline detected"
-      nhist = particle%history%Count()
-      do i = 1, nhist
-        prev => particle%history%GetItem(i)
-        select type (prev)
-        class is (ParticleEventType)
-          print *, "Back ", nhist - i + 1, ": ", prev%get_text()
-        end select
-      end do
-      print *, "Current :", event%get_text()
-      call pstop(1, 'Cyclic subcell pathline detected, aborting')
-    else
-      call this%store_event(particle, event)
-    end if
+    deallocate (event)
+    if (.not. this%checks_exits) return
+    if (this%cycles(particle, particle%itrdomain(LEVEL_SUBFEATURE), &
+                    particle%iboundary(LEVEL_SUBFEATURE), tmax)) &
+      call this%terminate_stalled(particle)
   end subroutine subcellexit
 
   !> @brief Get the subcell method's level.
