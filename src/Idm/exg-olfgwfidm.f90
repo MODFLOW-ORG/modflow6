@@ -15,6 +15,7 @@ module ExgOlfgwfInputModule
   type ExgOlfgwfParamFoundType
     logical :: ipr_input = .false.
     logical :: ipr_flow = .false.
+    logical :: ipakcb = .false.
     logical :: ifixedcond = .false.
     logical :: obs_filerecord = .false.
     logical :: obs6 = .false.
@@ -66,6 +67,25 @@ module ExgOlfgwfInputModule
     'KEYWORD', & ! type
     '', & ! shape
     'keyword to print olfgwf flows to list file', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    exgolfgwf_ipakcb = InputParamDefinitionType &
+    ( &
+    'EXG', & ! component
+    'OLFGWF', & ! subcomponent
+    'OPTIONS', & ! block
+    'SAVE_FLOWS', & ! tag name
+    'IPAKCB', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'keyword to save olfgwf flows', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -269,6 +289,7 @@ module ExgOlfgwfInputModule
     [ &
     exgolfgwf_ipr_input, &
     exgolfgwf_ipr_flow, &
+    exgolfgwf_ipakcb, &
     exgolfgwf_ifixedcond, &
     exgolfgwf_obs_filerecord, &
     exgolfgwf_obs6, &

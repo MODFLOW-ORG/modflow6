@@ -15,6 +15,7 @@ module ExgChfgwfInputModule
   type ExgChfgwfParamFoundType
     logical :: ipr_input = .false.
     logical :: ipr_flow = .false.
+    logical :: ipakcb = .false.
     logical :: ifixedcond = .false.
     logical :: obs_filerecord = .false.
     logical :: obs6 = .false.
@@ -66,6 +67,25 @@ module ExgChfgwfInputModule
     'KEYWORD', & ! type
     '', & ! shape
     'keyword to print chfgwf flows to list file', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    exgchfgwf_ipakcb = InputParamDefinitionType &
+    ( &
+    'EXG', & ! component
+    'CHFGWF', & ! subcomponent
+    'OPTIONS', & ! block
+    'SAVE_FLOWS', & ! tag name
+    'IPAKCB', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'keyword to save chfgwf flows', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -269,6 +289,7 @@ module ExgChfgwfInputModule
     [ &
     exgchfgwf_ipr_input, &
     exgchfgwf_ipr_flow, &
+    exgchfgwf_ipakcb, &
     exgchfgwf_ifixedcond, &
     exgchfgwf_obs_filerecord, &
     exgchfgwf_obs6, &
