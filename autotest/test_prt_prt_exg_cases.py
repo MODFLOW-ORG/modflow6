@@ -10,6 +10,9 @@ Consecutive models are connected through the east face of the
 first model's last cell and the west face of the next model's
 first cell.
 
+Cases with an inactive row add a row north of the flow path and
+make it inactive, so reduced and user node numbers differ.
+
 Rotated cases turn the last model 180 degrees relative to the one
 before it, so they are connected through both models' east faces,
 and give the models different origins and rotations.
@@ -100,6 +103,13 @@ CASES = {
         "release": (1, (0, 0, 0), (0.5, 0.75, 0.5)),
         "expect": (0, (0.0, 0.25, 0.5)),
     },
+    # reduced and user node numbers differ in both models
+    "inactive": {
+        "inactive_row": True,
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 1, 0), (0.5, 0.5, 0.5)),
+        "expect": (1, (2.0, 0.5, 0.5)),
+    },
     # model 2 leaves a gap after model 1, the exchange is rejected
     "gap": {
         "heads": (2.0, -1.0),
@@ -120,6 +130,7 @@ def build_models(idx, test):
     case = CASES[name[len(simname) :]]
     nmodels = case.get("nmodels", 2)
     vertical = case.get("vertical", False)
+    row = 1 if case.get("inactive_row") else 0
     hfirst, hlast = case["heads"]
 
     sim = flopy.mf6.MFSimulation(
@@ -140,8 +151,8 @@ def build_models(idx, test):
         if vertical:
             return ((0, 0, 0), -1), ((1, 0, 0), -2)
         if "origins" in case and i == nmodels - 1 and i > 0:
-            return ((0, 0, 1), 3), ((0, 0, 0), 1)
-        return ((0, 0, 0), 1), ((0, 0, 1), 3)
+            return ((0, row, 1), 3), ((0, row, 0), 1)
+        return ((0, row, 0), 1), ((0, row, 1), 3)
 
     origins = [(2.0 * i, 0.0, 0.0) for i in range(nmodels)]
     gwfs, prts = [], []
@@ -156,7 +167,7 @@ def build_models(idx, test):
             xorigin, yorigin, angrot = case.get("origins", origins)[i]
         dis.update(
             {
-                "nrow": 1,
+                "nrow": row + 1,
                 "delr": 1.0,
                 "delc": 1.0,
                 "xorigin": xorigin,
@@ -164,6 +175,8 @@ def build_models(idx, test):
                 "angrot": angrot,
             }
         )
+        if row > 0:
+            dis["idomain"] = [[[0] * dis["ncol"], [1] * dis["ncol"]]]
         gwf = flopy.mf6.ModflowGwf(sim, modelname=mname(name, "gwf", i))
         flopy.mf6.ModflowGwfdis(gwf, **dis)
         flopy.mf6.ModflowGwfic(gwf, strt=0.0)

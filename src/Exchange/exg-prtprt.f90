@@ -53,8 +53,8 @@ module PrtPrtExchangeModule
     integer(I4B), pointer :: iprflow => null() !< print flag for cell by cell flows
     integer(I4B), pointer :: ipakcb => null() !< save flag for cell by cell flows
     integer(I4B), pointer :: inamedbound => null() !< flag to read boundnames
-    integer(I4B), dimension(:), pointer, contiguous :: nodem1 => null() !< node numbers in model 1
-    integer(I4B), dimension(:), pointer, contiguous :: nodem2 => null() !< node numbers in model 2
+    integer(I4B), dimension(:), pointer, contiguous :: nodem1 => null() !< reduced node numbers in model 1
+    integer(I4B), dimension(:), pointer, contiguous :: nodem2 => null() !< reduced node numbers in model 2
     integer(I4B), dimension(:), pointer, contiguous :: ihc => null() !< horizontal connection indicator array, size: nexg
     character(len=LENMODELNAME) :: gwfmodelname1 = '' !< name of gwf model for prt model 1
     character(len=LENMODELNAME) :: gwfmodelname2 = '' !< name of gwf model for prt model 2
@@ -508,7 +508,7 @@ contains
       if (particle%itrdomain(LEVEL_MODEL) == exg%prtmodel1%id) then
         iflowface = exit_iflowface(exg%prtmodel1%dis, particle)
         do iexg = 1, exg%nexg
-          if (particle%icu == exg%nodem1(iexg) .and. &
+          if (particle%itrdomain(LEVEL_FEATURE) == exg%nodem1(iexg) .and. &
               nint(exg%auxvar(exg%iflowface1, iexg)) == iflowface) then
             call exg%transfer_particle(particle, iexg=iexg, from_m1=.true.)
             transferred = .true.
@@ -521,7 +521,7 @@ contains
       if (particle%itrdomain(LEVEL_MODEL) == exg%prtmodel2%id) then
         iflowface = exit_iflowface(exg%prtmodel2%dis, particle)
         do iexg = 1, exg%nexg
-          if (particle%icu == exg%nodem2(iexg) .and. &
+          if (particle%itrdomain(LEVEL_FEATURE) == exg%nodem2(iexg) .and. &
               nint(exg%auxvar(exg%iflowface2, iexg)) == iflowface) then
             call exg%transfer_particle(particle, iexg=iexg, from_m1=.false.)
             transferred = .true.
@@ -593,11 +593,10 @@ contains
       call snap_to_face(prt_dst%dis, n_dst, iflowface_dst, &
                         particle%x, particle%y, particle%z)
 
-      particle%icu = n_dst
+      particle%icu = prt_dst%dis%get_nodeuser(n_dst)
       particle%advancing = .true.
       particle%itrdomain(LEVEL_MODEL) = prt_dst%id
-      particle%itrdomain(LEVEL_FEATURE) = &
-        prt_dst%dis%get_nodenumber(particle%icu, 1)
+      particle%itrdomain(LEVEL_FEATURE) = n_dst
 
       exgprp => exgprp_obj
       exgprp%has_pending = .true.
