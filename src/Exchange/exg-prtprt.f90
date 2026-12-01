@@ -25,7 +25,7 @@ module PrtPrtExchangeModule
   use DisModule, only: DisType
   use DisvModule, only: DisvType
   use GeomUtilModule, only: get_ijk, point_in_polygon
-  use PrtFmiModule, only: IFLOWFACE_TOP
+  use PrtFmiModule, only: IFLOWFACE_TOP, IFLOWFACE_BOTTOM
   use MethodModule, only: LEVEL_MODEL, LEVEL_FEATURE
 
   implicit none
@@ -227,6 +227,8 @@ contains
       ic2 = this%nodem2(iexg)
       q = this%gwfsimvals(iexg)
       call this%get_exchange_faces(iexg, if1, if2)
+      if1 = this%prtmodel1%fmi%iflowface_to_icellface(if1)
+      if2 = this%prtmodel2%fmi%iflowface_to_icellface(if2)
       call this%prtmodel1%fmi%add_boundary_flow(ic1, if1, q)
       call this%prtmodel2%fmi%add_boundary_flow(ic2, if2, -q)
     end do
@@ -489,8 +491,7 @@ contains
     logical(LGP) :: transferred
     ! local
     type(PrtPrtExchangeType), pointer :: exg
-    logical(LGP) :: should
-    integer(I4B) :: iexg
+    integer(I4B) :: iexg, iflowface
 
     transferred = .false.
 
@@ -504,36 +505,55 @@ contains
     select type (event)
     type is (ModelExitEventType)
       ! model1->model2
-      should = .false.
-      do iexg = 1, exg%nexg
-        if ((particle%itrdomain(LEVEL_MODEL) == exg%prtmodel1%id) .and. &
-            (particle%icu == exg%nodem1(iexg))) then
-          should = .true.
-          exit
-        end if
-      end do
-      if (should) then
-        call exg%transfer_particle(particle, iexg=iexg, from_m1=.true.)
-        transferred = .true.
-        return
+      if (particle%itrdomain(LEVEL_MODEL) == exg%prtmodel1%id) then
+        iflowface = exit_iflowface(exg%prtmodel1%dis, particle)
+        do iexg = 1, exg%nexg
+          if (particle%icu == exg%nodem1(iexg) .and. &
+              nint(exg%auxvar(exg%iflowface1, iexg)) == iflowface) then
+            call exg%transfer_particle(particle, iexg=iexg, from_m1=.true.)
+            transferred = .true.
+            return
+          end if
+        end do
       end if
 
       ! model2->model1
-      should = .false.
-      do iexg = 1, exg%nexg
-        if ((particle%itrdomain(LEVEL_MODEL) == exg%prtmodel2%id) .and. &
-            (particle%icu == exg%nodem2(iexg))) then
-          should = .true.
-          exit
-        end if
-      end do
-      if (should) then
-        call exg%transfer_particle(particle, iexg=iexg, from_m1=.false.)
-        transferred = .true.
-        return
+      if (particle%itrdomain(LEVEL_MODEL) == exg%prtmodel2%id) then
+        iflowface = exit_iflowface(exg%prtmodel2%dis, particle)
+        do iexg = 1, exg%nexg
+          if (particle%icu == exg%nodem2(iexg) .and. &
+              nint(exg%auxvar(exg%iflowface2, iexg)) == iflowface) then
+            call exg%transfer_particle(particle, iexg=iexg, from_m1=.false.)
+            transferred = .true.
+            return
+          end if
+        end do
       end if
     end select
   end function try_transfer_particle
+
+  !> @brief Get the IFLOWFACE number of the face through which the
+  !! particle left its cell. The exit face is numbered as in the cell
+  !! definition: lateral faces, the first lateral face again, bottom, top.
+  function exit_iflowface(dis, particle) result(iflowface)
+    class(DisBaseType), pointer, intent(in) :: dis
+    type(ParticleType), pointer, intent(in) :: particle
+    integer(I4B) :: iflowface
+    ! local
+    integer(I4B) :: iface, npolyverts
+
+    iface = particle%iboundary(LEVEL_FEATURE)
+    npolyverts = dis%get_npolyverts(particle%itrdomain(LEVEL_FEATURE))
+    if (iface <= npolyverts) then
+      iflowface = iface
+    else if (iface == npolyverts + 1) then
+      iflowface = 1
+    else if (iface == npolyverts + 2) then
+      iflowface = IFLOWFACE_BOTTOM
+    else
+      iflowface = IFLOWFACE_TOP
+    end if
+  end function exit_iflowface
 
   !> @brief Transfer the particle from one model to the other through
   !! the given exchange connection.
@@ -547,12 +567,14 @@ contains
     type(PrtModelType), pointer :: prt_dst
     type(ExgPrtPrpType), pointer :: exgprp
     class(BndType), pointer :: exgprp_obj
-    integer(I4B) :: icu_dst
+    integer(I4B) :: icu_dst, iflowface_src
 
     if (from_m1) then
       prt_dst => this%prtmodel2
+      iflowface_src = nint(this%auxvar(this%iflowface1, iexg))
     else
       prt_dst => this%prtmodel1
+      iflowface_src = nint(this%auxvar(this%iflowface2, iexg))
     end if
 
     exgprp_obj => GetBndFromList( &
@@ -562,8 +584,7 @@ contains
     select type (exgprp_obj)
     type is (ExgPrtPrpType)
       call this%transform_particle(particle, particle%icu, icu_dst, &
-                                   nint(this%auxvar(this%iflowface1, iexg)), &
-                                   from_m1=from_m1)
+                                   iflowface_src, from_m1=from_m1)
 
       particle%icu = icu_dst
       particle%advancing = .true.

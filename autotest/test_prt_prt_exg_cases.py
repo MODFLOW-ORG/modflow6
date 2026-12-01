@@ -8,6 +8,10 @@ CHD on the east face of its last cell. Consecutive models are
 connected through the east face of the first model's last cell
 and the west face of the next model's first cell.
 
+Vertical cases stack single-column, two-layer models instead,
+connected through bottom and top faces, with a CHD on the top
+face of the first model and the bottom face of the last.
+
 Each case checks where the particle terminates.
 """
 
@@ -24,7 +28,8 @@ porosity = 0.1
 
 # Each case gives the CHD heads in the first and last model and
 # the release model and point (model coordinates), and expects
-# termination in a given model at a given point.
+# termination in a given model at a given point. A None coordinate
+# is not checked.
 CASES = {
     # flow from model 1 to model 2, particle crosses from 1 to 2
     "forward": {
@@ -39,6 +44,28 @@ CASES = {
         "release": (0, (0, 0, 1), (1.75, 0.5, 0.5)),
         "expect": (0, (0.0, 0.5, 0.5)),
     },
+    # flow from model 2 to model 1, particle crosses from 2 to 1
+    "reverse": {
+        "heads": (-1.0, 2.0),
+        "release": (1, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "expect": (0, (0.0, 0.5, 0.5)),
+    },
+    # a GHB on the north face of model 1's exchange cell takes
+    # all the flow, the particle leaves through the model's
+    # outer boundary there, not through the exchange
+    "outer": {
+        "heads": (2.0, -1.0),
+        "ghb": ((0, 0, 1), -5.0, 100.0, 2),
+        "release": (0, (0, 0, 1), (1.25, 0.5, 0.5)),
+        "expect": (0, (None, 1.0, 0.5)),
+    },
+    # downward flow through stacked models
+    "vertical": {
+        "vertical": True,
+        "heads": (5.0, 3.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 3.5)),
+        "expect": (1, (0.5, 0.5, 0.0)),
+    },
 }
 cases = [f"{simname}{k}" for k in CASES]
 
@@ -51,6 +78,7 @@ def build_models(idx, test):
     name = cases[idx]
     case = CASES[name[len(simname) :]]
     nmodels = case.get("nmodels", 2)
+    vertical = case.get("vertical", False)
     hfirst, hlast = case["heads"]
 
     sim = flopy.mf6.MFSimulation(
@@ -66,29 +94,39 @@ def build_models(idx, test):
     )
     ems = flopy.mf6.ModflowEms(sim, pname="ems", filename=f"{name}.ems")
 
-    dis = {
-        "nlay": 1,
-        "nrow": 1,
-        "ncol": 2,
-        "delr": 1.0,
-        "delc": 1.0,
-        "top": 1.0,
-        "botm": [0.0],
-    }
+    # (cellid, iflowface) of the inlet and outlet of each model
+    if vertical:
+        inlet, outlet = ((0, 0, 0), -1), ((1, 0, 0), -2)
+    else:
+        inlet, outlet = ((0, 0, 0), 1), ((0, 0, 1), 3)
+
     gwfs, prts = [], []
     for i in range(nmodels):
+        if vertical:
+            top = 2.0 * (nmodels - i)
+            dis = {"nlay": 2, "ncol": 1, "top": top, "botm": [top - 1, top - 2]}
+        else:
+            dis = {"nlay": 1, "ncol": 2, "top": 1.0, "botm": [0.0]}
+        dis.update({"nrow": 1, "delr": 1.0, "delc": 1.0})
         gwf = flopy.mf6.ModflowGwf(sim, modelname=mname(name, "gwf", i))
         flopy.mf6.ModflowGwfdis(gwf, **dis)
         flopy.mf6.ModflowGwfic(gwf, strt=0.0)
         flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=1.0)
         chd = []
         if i == 0:
-            chd.append([(0, 0, 0), hfirst, 1])
+            chd.append([inlet[0], hfirst, inlet[1]])
         if i == nmodels - 1:
-            chd.append([(0, 0, 1), hlast, 3])
+            chd.append([outlet[0], hlast, outlet[1]])
         if chd:
             flopy.mf6.ModflowGwfchd(
                 gwf, stress_period_data=chd, auxiliary=["IFLOWFACE"]
+            )
+        if "ghb" in case and i == 0:
+            cellid, head, cond, iflowface = case["ghb"]
+            flopy.mf6.ModflowGwfghb(
+                gwf,
+                stress_period_data=[[cellid, head, cond, iflowface]],
+                auxiliary=["IFLOWFACE"],
             )
         gwfs.append(gwf)
 
@@ -121,7 +159,7 @@ def build_models(idx, test):
             nexg=1,
             exgmnamea=gwfs[i].name,
             exgmnameb=gwfs[i + 1].name,
-            exchangedata=[((0, 0, 1), (0, 0, 0), 1, 0.5, 0.5, 1.0)],
+            exchangedata=[(outlet[0], inlet[0], int(not vertical), 0.5, 0.5, 1.0)],
             filename=f"{name}{i}.gwfgwf",
         )
         flopy.mf6.ModflowPrtprt(
@@ -133,7 +171,15 @@ def build_models(idx, test):
             gwfmodelname1=gwfs[i].name,
             gwfmodelname2=gwfs[i + 1].name,
             auxiliary=["IFLOWFACE1", "IFLOWFACE2"],
-            exchangedata=[((0, 0, 1), (0, 0, 0), 1, 3, 1)],
+            exchangedata=[
+                (
+                    outlet[0],
+                    inlet[0],
+                    int(not vertical),
+                    outlet[1],
+                    inlet[1],
+                )
+            ],
             filename=f"{name}{i}.prtprt",
         )
 
@@ -157,7 +203,9 @@ def check_output(idx, test):
     imdl, xyz = case["expect"]
     term = terms.iloc[0]
     assert term.model == imdl, terms
-    assert np.allclose([term.x, term.y, term.z], xyz), terms
+    for actual, expected in zip([term.x, term.y, term.z], xyz):
+        if expected is not None:
+            assert np.isclose(actual, expected), terms
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))
