@@ -3545,6 +3545,10 @@ contains
       this%simrunoff(n) = DZERO
       this%dsflow(n) = DZERO
       this%gwflow(n) = DZERO
+      if (this%istorage == 1) then
+        this%usinflow(n) = DZERO
+        this%storage(n) = DZERO
+      end if
     else
       hgwf = h
       d1 = DZERO
@@ -3590,6 +3594,13 @@ contains
       ! -- set simulated evaporation and runoff
       this%simevap(n) = qe
       this%simrunoff(n) = qro
+
+      ! -- inflow at the upstream end of the reach for the routing of the
+      !    next time step; storage is set only by the transient methods
+      if (this%istorage == 1) then
+        this%usinflow(n) = qu + qi + qfrommvr
+        this%storage(n) = DZERO
+      end if
 
       ! -- calculate reach flow using appropriate method
       if (this%iboundpak(n) < 0) then

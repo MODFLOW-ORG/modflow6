@@ -15,6 +15,9 @@ Cases:
                      iteration, so that ATS repeats the long time steps after
                      the change with shorter lengths; each repeated step must
                      start from the previous accepted step.
+  - sfr-kman-ss : as sfr-kman, with a steady-state period 1 and reaches that
+                  start above the steady depth; the first transient step must
+                  start from the steady-state solution.
 """
 
 import flopy
@@ -22,7 +25,7 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["sfr-kman", "sfr-kman-ts", "sfr-kman-retry"]
+cases = ["sfr-kman", "sfr-kman-ts", "sfr-kman-retry", "sfr-kman-ss"]
 
 nreach = 3
 rlen = 1000.0
@@ -65,7 +68,12 @@ def build_models(idx, test):
     )
     flopy.mf6.ModflowGwfnpf(gwf, icelltype=0)
     flopy.mf6.ModflowGwfic(gwf, strt=50.0)
-    flopy.mf6.ModflowGwfsto(gwf, iconvert=0, transient={0: True})
+    if name.endswith("-ss"):
+        flopy.mf6.ModflowGwfsto(
+            gwf, iconvert=0, steady_state={0: True}, transient={1: True}
+        )
+    else:
+        flopy.mf6.ModflowGwfsto(gwf, iconvert=0, transient={0: True})
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[((0, 0, 0), 50.0)])
 
     # <ifno> <cellid> <rlen> <rwid> <rgrd> <rtp> <rbth> <rhk> <man> <ncon>
@@ -84,6 +92,9 @@ def build_models(idx, test):
     else:
         perioddata[1] = [(n, "manning", man2) for n in range(nreach)]
     d0 = area(inflow, man1) / rwid
+    if name.endswith("-ss"):
+        # the steady-state period removes the excess water
+        d0 *= 2.0
     sfr = flopy.mf6.ModflowGwfsfr(
         gwf,
         storage=True,
@@ -142,7 +153,7 @@ def check_output(idx, test):
         listing = (test.workspace / "mfsim.lst").read_text()
         assert "Failed solution for step" in listing, "no time step was repeated"
 
-    # the reaches start at the steady depth for the inflow
+    # the reaches start at, or period 1 solves for, the steady depth
     aold = np.full(nreach, area(inflow, man1))
     dold = np.full(nreach, area(inflow, man1))
     for k, t in enumerate(times):

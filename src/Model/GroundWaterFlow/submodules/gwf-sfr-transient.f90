@@ -57,8 +57,6 @@ contains
 
   qlat = qr + qro - qe
 
-  this%usinflow(n) = qu + qi + qfrommvr
-
   qa = this%usinflowold(n)
   qb = this%dsflowold(n)
 
