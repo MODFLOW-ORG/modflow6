@@ -71,7 +71,6 @@ module GweGweConnectionModule
     procedure, private :: setGridExtent
     procedure, private :: validateGweExchange
     procedure, private :: setFlowToExchange
-    procedure, private :: setFlowToModel
 
   end type GweGweConnectionType
 
@@ -481,35 +480,6 @@ contains
     end if
 
   end subroutine setFlowToExchange
-
-  !> @brief Set the flows (flowja from the interface model) to
-  !< the model, for connections computed by the interface model
-  subroutine setFlowToModel(this)
-    class(GweGweConnectionType) :: this !< this connection
-    ! local
-    integer(I4B) :: n, m, ipos, iposLoc
-    integer(I4B) :: nLoc, mLoc
-    type(ConnectionsType), pointer :: imCon !< interface model connections
-    type(GlobalCellType), dimension(:), pointer :: toGlobal !< map interface index to global cell
-
-    imCon => this%gweInterfaceModel%dis%con
-    toGlobal => this%ig_builder%idxToGlobal
-
-    do n = 1, this%neq
-      if (.not. toGlobal(n)%v_model == this%owner) cycle
-      nLoc = toGlobal(n)%index
-
-      do ipos = imCon%ia(n) + 1, imCon%ia(n + 1) - 1
-        if (imCon%mask(ipos) < 1) cycle
-        m = imCon%ja(ipos)
-        if (.not. toGlobal(m)%v_model == this%owner) cycle
-        mLoc = toGlobal(m)%index
-        iposLoc = getCSRIndex(nLoc, mLoc, this%gweModel%ia, this%gweModel%ja)
-        this%gweModel%flowja(iposLoc) = this%gweInterfaceModel%flowja(ipos)
-      end do
-    end do
-
-  end subroutine setFlowToModel
 
   subroutine gwegwecon_bd(this, icnvg, isuppress_output, isolnid)
     ! modules

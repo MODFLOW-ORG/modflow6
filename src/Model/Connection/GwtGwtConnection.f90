@@ -70,7 +70,6 @@ module GwtGwtConnectionModule
     procedure, private :: cfg_dist_vars
     procedure, private :: setGridExtent
     procedure, private :: setFlowToExchange
-    procedure, private :: setFlowToModel
 
   end type GwtGwtConnectionType
 
@@ -453,35 +452,6 @@ contains
     end if
 
   end subroutine setFlowToExchange
-
-  !> @brief Set the flows (flowja from the interface model) to
-  !< the model, for connections computed by the interface model
-  subroutine setFlowToModel(this)
-    class(GwtGwtConnectionType) :: this !< this connection
-    ! local
-    integer(I4B) :: n, m, ipos, iposLoc
-    integer(I4B) :: nLoc, mLoc
-    type(ConnectionsType), pointer :: imCon !< interface model connections
-    type(GlobalCellType), dimension(:), pointer :: toGlobal !< map interface index to global cell
-
-    imCon => this%gwtInterfaceModel%dis%con
-    toGlobal => this%ig_builder%idxToGlobal
-
-    do n = 1, this%neq
-      if (.not. toGlobal(n)%v_model == this%owner) cycle
-      nLoc = toGlobal(n)%index
-
-      do ipos = imCon%ia(n) + 1, imCon%ia(n + 1) - 1
-        if (imCon%mask(ipos) < 1) cycle
-        m = imCon%ja(ipos)
-        if (.not. toGlobal(m)%v_model == this%owner) cycle
-        mLoc = toGlobal(m)%index
-        iposLoc = getCSRIndex(nLoc, mLoc, this%gwtModel%ia, this%gwtModel%ja)
-        this%gwtModel%flowja(iposLoc) = this%gwtInterfaceModel%flowja(ipos)
-      end do
-    end do
-
-  end subroutine setFlowToModel
 
   subroutine gwtgwtcon_bd(this, icnvg, isuppress_output, isolnid)
     use BudgetModule, only: rate_accumulator
