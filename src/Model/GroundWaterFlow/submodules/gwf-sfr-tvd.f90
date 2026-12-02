@@ -31,10 +31,15 @@ contains
   real(DP) :: res
   real(DP) :: delh
   !
-  ! -- old depth from start-of-timestep state; frozen by sfr_ad so the TVD
-  !    update is idempotent across outer Picard iterations
+  ! -- old area and depth from start-of-timestep state; frozen by sfr_ad so
+  !    the TVD update is idempotent across outer Picard iterations. The area
+  !    has the geometry of the previous time step, so a geometry change keeps
+  !    the water in the reach and changes only the depth it implies
+  a_old = this%xsaold(n)
   d_old = max(this%stageold(n) - this%strtop(n), DZERO)
-  a_old = this%calc_area_wet(n, d_old)
+  if (this%calc_area_wet(n, d_old) /= a_old) then
+    d_old = this%calc_depth_wet(n, a_old)
+  end if
   !
   ! -- Manning flow at old depth gives the first-order upwind flux
   call this%sfr_calc_qman(n, d_old, q_out_old)

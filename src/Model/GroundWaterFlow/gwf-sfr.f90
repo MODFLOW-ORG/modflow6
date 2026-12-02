@@ -41,7 +41,8 @@ module SfrModule
                                            get_wetted_topwidth, &
                                            get_wetted_perimeter, &
                                            get_cross_section_area, &
-                                           get_mannings_section, scale_stations
+                                           get_mannings_section, &
+                                           get_depth_for_area, scale_stations
   use dag_module, only: dag
   use MatrixBaseModule
   !
@@ -165,6 +166,8 @@ module SfrModule
     real(DP), dimension(:), pointer, contiguous :: xsads => null() !< wetted area at the downstream flow at the end of the last solve
     real(DP), dimension(:), pointer, contiguous :: xsausold => null() !< wetted area at the upstream inflow for previous time step
     real(DP), dimension(:), pointer, contiguous :: xsadsold => null() !< wetted area at the downstream flow for previous time step
+    real(DP), dimension(:), pointer, contiguous :: xsa => null() !< wetted area at the reach stage at the end of the last solve
+    real(DP), dimension(:), pointer, contiguous :: xsaold => null() !< wetted area at the reach stage for previous time step
     real(DP), pointer :: ats_courant => null() !< target Courant number for ATS time step submission
     integer(I4B), dimension(:), pointer, contiguous :: itvd_upstream => null() !< upstream reach index for TVD limiter (0 = headwater or confluence)
     real(DP), dimension(:), pointer, contiguous :: crmin => null() !< simulation-wide minimum Courant number per reach
@@ -285,6 +288,7 @@ module SfrModule
     procedure, private :: sfr_calc_div
     ! -- geometry
     procedure, private :: calc_area_wet
+    procedure, private :: calc_depth_wet
     procedure, private :: calc_perimeter_wet
     procedure, private :: calc_surface_area
     procedure, private :: calc_surface_area_wet
@@ -576,6 +580,8 @@ contains
                         this%memoryPath)
       call mem_allocate(this%xsadsold, this%maxbound, 'XSADSOLD', &
                         this%memoryPath)
+      call mem_allocate(this%xsa, this%maxbound, 'XSA', this%memoryPath)
+      call mem_allocate(this%xsaold, this%maxbound, 'XSAOLD', this%memoryPath)
       call mem_allocate(this%storage, this%maxbound, 'STORAGE', &
                         this%memoryPath)
       call mem_allocate(this%crmin, this%maxbound, 'CRMIN', this%memoryPath)
@@ -665,6 +671,8 @@ contains
         this%xsads(i) = DZERO
         this%xsausold(i) = DZERO
         this%xsadsold(i) = DZERO
+        this%xsa(i) = DZERO
+        this%xsaold(i) = DZERO
         this%storage(i) = DZERO
         this%crmin(i) = DEP20
         this%crmax(i) = -DEP20
@@ -2095,6 +2103,7 @@ contains
     ! -- modules
     use ConstantsModule, only: LENVARNAME
     use SimVariablesModule, only: iFailedStepRetry
+    use TdisModule, only: kper, kstp
     ! -- dummy
     class(SfrType) :: this !< SfrType object
     ! -- local
@@ -2118,6 +2127,13 @@ contains
         this%dsflowold(n) = this%dsflow(n)
         this%xsausold(n) = this%xsaus(n)
         this%xsadsold(n) = this%xsads(n)
+        ! -- the first time step starts from the initial stage
+        if (kper == 1 .and. kstp == 1) then
+          this%xsaold(n) = &
+            this%calc_area_wet(n, max(this%stage(n) - this%strtop(n), DZERO))
+        else
+          this%xsaold(n) = this%xsa(n)
+        end if
       end do
     end if
     !
@@ -2618,6 +2634,8 @@ contains
         this%xsaus(n) = this%calc_area_wet(n, d)
         call this%sfr_calc_reach_depth(n, this%dsflow(n), d)
         this%xsads(n) = this%calc_area_wet(n, d)
+        d = max(this%stage(n) - this%strtop(n), DZERO)
+        this%xsa(n) = this%calc_area_wet(n, d)
       end do
     end if
     !
@@ -3007,6 +3025,8 @@ contains
       call mem_deallocate(this%xsads)
       call mem_deallocate(this%xsausold)
       call mem_deallocate(this%xsadsold)
+      call mem_deallocate(this%xsa)
+      call mem_deallocate(this%xsaold)
       call mem_deallocate(this%crmin)
       call mem_deallocate(this%crmax)
       call mem_deallocate(this%crsum)
@@ -5739,6 +5759,27 @@ contains
       calc_area_wet = this%station(i0) * depth
     end if
   end function calc_area_wet
+
+  !> @brief Calculate the depth at which a reach has a wetted area
+  !<
+  function calc_depth_wet(this, n, area)
+    ! -- return variable
+    real(DP) :: calc_depth_wet !< reach depth
+    ! -- dummy
+    class(SfrType) :: this !< SfrType object
+    integer(I4B), intent(in) :: n !< reach number
+    real(DP), intent(in) :: area !< wetted area
+    ! -- local
+    integer(I4B) :: npts
+    integer(I4B) :: i0
+    integer(I4B) :: i1
+    !
+    npts = this%ncrosspts(n)
+    i0 = this%iacross(n)
+    i1 = this%iacross(n + 1) - 1
+    calc_depth_wet = get_depth_for_area(npts, this%station(i0:i1), &
+                                        this%xsheight(i0:i1), area)
+  end function calc_depth_wet
 
   !> @brief Calculate wetted perimeter
   !!
