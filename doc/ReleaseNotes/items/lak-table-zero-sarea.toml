@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "In the Lake (LAK) Package, a lake table whose surface area was zero in every row was accepted. A lake using such a table gained no rainfall, and once its stage rose above the top of the table its simulated stage and volume were wrong, the simulation could fail to converge, or with the PRINT_INPUT option the simulation could crash. A lake table whose surface area is not greater than zero in its last row now stops the simulation with an error."
