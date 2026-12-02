@@ -4,6 +4,7 @@ contains
   ! -- documented on the SfrType type-bound procedure in gwf-sfr.f90
   module procedure sfr_calc_tvd
   use TdisModule, only: delt
+  use MathUtilModule, only: is_close
   ! -- local
   integer(I4B) :: igwfconn
   integer(I4B) :: i
@@ -37,7 +38,7 @@ contains
   !    the water in the reach and changes only the depth it implies
   a_old = this%xsaold(n)
   d_old = max(this%stageold(n) - this%strtop(n), DZERO)
-  if (this%calc_area_wet(n, d_old) /= a_old) then
+  if (.not. is_close(this%calc_area_wet(n, d_old), a_old)) then
     d_old = this%calc_depth_wet(n, a_old)
   end if
   !

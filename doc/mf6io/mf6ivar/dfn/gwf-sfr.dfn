@@ -832,7 +832,7 @@ in_record true
 reader urword
 time_series true
 longname reach width
-description real or character value that defines the reach width. WIDTH must be greater than zero. The stations of the reach cross section are scaled by the ratio of the new to the previous width. A CROSS\_SECTION table specified for the reach in the same or a later stress period is scaled by the new width. With the STORAGE option, the water held in the reach is kept through the change, so the stage changes instead. If the Options block includes a TIMESERIESFILE entry (see the ``Time-Variable Input'' section), values can be obtained from a time series by entering the time-series name in place of a numeric value.
+description real or character value that defines the reach width. WIDTH must be greater than zero. The stations of the reach cross section are scaled by the ratio of the new to the previous width. A CROSS\_SECTION table specified for the reach in the same or a later stress period is scaled by the new width. With the STORAGE option, the water held in the reach is kept through the change, so the stage changes instead. Use the STORAGE option with SFT or SFE if the width changes during a simulation, so that solute mass and energy are conserved through the change. If the Options block includes a TIMESERIESFILE entry (see the ``Time-Variable Input'' section), values can be obtained from a time series by entering the time-series name in place of a numeric value.
 
 block period
 name stage
