@@ -31,14 +31,19 @@ Cases:
   - energy        : the LKE Package of a GWE model is not set to hold the
                     energy of a lake that goes dry.
   - lake_restart  : the rise_fall lake is run in two parts, the second
-                    starting from the stage, concentration, and STRANDEDDATA
-                    written by the first, while the lake is partly refilled;
-                    its held mass and concentration match one continuous run.
+                    starting from the stage, concentration, and STRANDED_STATE
+                    file of the first, while the lake is dry (dry) or has
+                    fallen after a partial refill (fallen); its volume,
+                    concentration, and held mass match one continuous run.
+  - reach_restart : the reaches are run in two parts, split while they are dry;
+                    the second matches one continuous run.
+  - state_errors  : a STRANDED_STATE FILEIN file without a record, with the
+                    wrong number of lakes, or with LEGACY_STORAGE is an input
+                    error (xfail).
   - lake_tolerance: a negative STRANDED_TOLERANCE is an input error (xfail).
 """
 
 import re
-import struct
 
 import flopy
 import numpy as np
@@ -81,9 +86,8 @@ def add_gwf(sim, nlay, botm, idomain):
     )
     flopy.mf6.ModflowGwfoc(
         gwf,
-        head_filerecord="gwf.hds",
         budget_filerecord="gwf.cbc",
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("BUDGET", "ALL")],
     )
     return gwf
 
@@ -171,11 +175,17 @@ def lake_model(
     return sim
 
 
-def reach_model(ws, strand=True):
+# the default reach periods: (inflow, inflow concentration)
+reach_periods = [(100.0, cinit), (0.0, cinit), (100.0, 0.0)]
+
+
+def reach_model(ws, strand=True, periods=reach_periods, conc=0.0, sft_kwargs=None):
     """Three reaches whose inflow stops in the second period, so that they go
     dry, and resumes with clean water in the third."""
     sim = flopy.mf6.MFSimulation(sim_name="reach", sim_ws=ws, exe_name="mf6")
-    flopy.mf6.ModflowTdis(sim, nper=3, perioddata=[(5.0, 5, 1.0)] * 3)
+    flopy.mf6.ModflowTdis(
+        sim, nper=len(periods), perioddata=[(5.0, 5, 1.0)] * len(periods)
+    )
     idomain = np.ones((1, 1, 3), dtype=int)
     botm = [0.0]
     gwf = add_gwf(sim, 1, botm, idomain)
@@ -193,23 +203,20 @@ def reach_model(ws, strand=True):
         nreaches=3,
         packagedata=pd,
         connectiondata=[[0, -1], [1, 0, -2], [2, 1]],
-        perioddata={
-            0: [[0, "inflow", 100.0]],
-            1: [[0, "inflow", 0.0]],
-            2: [[0, "inflow", 100.0]],
-        },
+        perioddata={k: [[0, "inflow", p[0]]] for k, p in enumerate(periods)},
         budget_filerecord="gwf.sfr.bud",
     )
     gwt = add_gwt(sim, 1, botm, idomain, legacy=not strand)
     flopy.mf6.ModflowGwtsft(
         gwt,
         flow_package_name="SFR-1",
-        packagedata=[[i, 0.0] for i in range(3)],
-        reachperioddata={0: [[0, "inflow", cinit]], 2: [[0, "inflow", 0.0]]},
+        packagedata=[[i, c] for i, c in enumerate(np.broadcast_to(conc, 3))],
+        reachperioddata={k: [[0, "inflow", p[1]]] for k, p in enumerate(periods)},
         print_flows=True,
         budget_filerecord="gwt.sft.bud",
         concentration_filerecord="gwt.sft.conc",
         pname="SFT-1",
+        **(sft_kwargs or {}),
     )
     return sim
 
@@ -563,57 +570,180 @@ def test_energy(function_tmpdir, targets):
     ).run()
 
 
-def last_records(path):
-    """The last record of each name in a binary file of feature values, which
-    holds several names for each time step."""
-    raw = path.read_bytes()
-    records, pos = {}, 0
-    while pos < len(raw):
-        text = raw[pos + 24 : pos + 40].decode().strip()
-        ncol = struct.unpack("<i", raw[pos + 40 : pos + 44])[0]
-        pos += 52
-        records[text] = np.frombuffer(raw[pos : pos + 8 * ncol], dtype="<f8")
-        pos += 8 * ncol
-    return records
+# records of the STRANDED_STATE file of a LKT or SFT Package, with the name of
+# the auxiliary column that holds the value of each feature
+STATE_RECORDS = {
+    "DATA-STRAND-MASS": "mass",
+    "DATA-STRAND-VOL": "volume",
+    "DATA-LARGEST-VOL": "volume",
+}
 
 
-def test_lake_restart(function_tmpdir, targets):
-    periods = lake_cycles["rise_fall"]
-    # split after the lake has refilled to 2,000 of the 10,000 m3 it held
-    split = 3
-    exe = targets["mf6"]
-    out = {"stranded_filerecord": "gwt.lkt.strand", "stranded_tolerance": 1e-8}
+def last_state(path):
+    """Number of saved times and the last value of each STRANDED_STATE record."""
+    cbc = flopy.utils.CellBudgetFile(path, precision="double")
+    last = {
+        name: cbc.get_data(text=name)[-1][aux] for name, aux in STATE_RECORDS.items()
+    }
+    return len(cbc.get_times()), last
 
-    def run(ws, prds, **kwargs):
-        sim = lake_model(ws, True, periods=prds, **kwargs)
+
+def write_state(path, state, nfeatures=1):
+    """Write a STRANDED_STATE file for one time step; state maps a record name to
+    its values, and a record that is not given is left out."""
+    entry = np.dtype([("id1", "<i4"), ("id2", "<i4"), ("q", "<f8"), ("aux", "<f8")])
+    with open(path, "wb") as f:
+        for name, value in state.items():
+            np.array([1, 1], "<i4").tofile(f)
+            f.write(name.rjust(16).encode())
+            np.array([nfeatures, 1, -1, 6], "<i4").tofile(f)
+            np.array([1.0, 1.0, 1.0], "<f8").tofile(f)
+            for text in ("GWT", "LKT-1", "GWT", "LKT-1"):
+                f.write(text.ljust(16).encode())
+            np.array([2], "<i4").tofile(f)
+            f.write(STATE_RECORDS[name].rjust(16).encode())
+            np.array([nfeatures], "<i4").tofile(f)
+            data = np.zeros(nfeatures, dtype=entry)
+            data["id1"] = data["id2"] = np.arange(1, nfeatures + 1)
+            data["aux"] = value
+            data.tofile(f)
+
+
+def run_restart(ws, exe, model, split, periods, series, start):
+    """Run a model continuously and in two parts split after period split, the
+    second part reading the STRANDED_STATE file of the first."""
+    key = "lkt_kwargs" if model is lake_model else "sft_kwargs"
+    out = {"stranded_state_filerecord": [("gwt.state",)], "stranded_tolerance": 1e-8}
+    if model is lake_model:
+        out["observations"] = None
+
+    def run(path, prds, **kw):
+        sim = model(path, True, periods=prds, **kw)
         sim.exe_name = exe
         sim.write_simulation(silent=True)
         success, _ = sim.run_simulation(silent=True)
-        assert success, f"{ws} did not run"
-        return feature_series(ws, "gwf.lak.bud", "gwt.lkt.bud", "gwt.lkt.conc", True)
+        assert success, f"{path} did not run"
+        return series(path)
 
-    full = run(function_tmpdir / "full", periods, lkt_kwargs=out)
-    first = run(function_tmpdir / "first", periods[:split], lkt_kwargs=out)
-    vol, c, held = (a[-1, 0] for a in first)
-    sf = function_tmpdir / "first" / "gwt.lkt.strand"
-    last = last_records(sf)
-    saved = [last[t][0] for t in ("STRANDED-MASS", "STRANDED-VOLUME", "LARGEST-VOLUME")]
-    assert np.isclose(saved[0], held), f"saved held mass {saved[0]} != {held}"
-    assert np.isclose(saved[1], 10000.0), f"saved volume {saved[1]}"
-    assert np.isclose(saved[2], 2000.0), f"saved largest volume {saved[2]}"
-    # the lake bottom is at 5 m and its area is 10,000 m2
-    second = run(
-        function_tmpdir / "second",
-        periods[split:],
-        stage=5.0 + vol / 10000.0,
-        conc=c,
-        lkt_kwargs={"strandeddata": [[0, *saved]]},
-    )
+    full = run(ws / "full", periods, **{key: out})
+    first = run(ws / "first", periods[:split], **{key: out})
+    nsaved, saved = last_state(ws / "first" / "gwt.state")
+    filein = dict(out)
+    filein.pop("stranded_state_filerecord")
+    filein["stranded_state_fileinrecord"] = [("../first/gwt.state",)]
+    second = run(ws / "second", periods[split:], **start(first), **{key: filein})
+    return full, first, second, nsaved, saved
+
+
+def assert_restart_matches(full, second):
     nsteps = second[0].shape[0]
     for name, a, b in zip(("volume", "concentration", "held"), full, second):
-        assert np.allclose(a[-nsteps:], b, rtol=1e-6, atol=1e-6), (
-            f"{name} after the restart {b[:, 0]} != continuous {a[-nsteps:, 0]}"
+        assert np.allclose(a[-nsteps:], b, rtol=1e-9, atol=1e-6), (
+            f"{name} after the restart {b} != continuous {a[-nsteps:]}"
         )
+
+
+@pytest.mark.parametrize("case", ["dry", "fallen"])
+def test_lake_restart(function_tmpdir, targets, case):
+    periods = lake_cycles["rise_fall"]
+    # split while the lake is dry, or after it has refilled to 2,000 of the
+    # 10,000 m3 it held and fallen to 1,000 m3
+    split = {"dry": 2, "fallen": 4}[case]
+
+    def series(ws):
+        return feature_series(ws, "gwf.lak.bud", "gwt.lkt.bud", "gwt.lkt.conc", True)
+
+    def start(first):
+        # the lake bottom is at 5 m and its area is 10,000 m2
+        vol, c, _ = (a[-1, 0] for a in first)
+        return {"stage": 5.0 + vol / 10000.0, "conc": c}
+
+    full, first, second, nsaved, saved = run_restart(
+        function_tmpdir, targets["mf6"], lake_model, split, periods, series, start
+    )
+    assert nsaved > 1, "the STRANDED_STATE file was saved at only one time step"
+    held = first[2][-1, 0]
+    assert held > 0.0, "the lake holds no mass at the restart"
+    assert np.isclose(saved["DATA-STRAND-MASS"][0], held), (
+        f"saved held mass {saved['DATA-STRAND-MASS'][0]} != {held}"
+    )
+    assert np.isclose(saved["DATA-STRAND-VOL"][0], 10000.0), f"saved {saved}"
+    vmax = {"dry": 0.0, "fallen": 2000.0}[case]
+    assert np.isclose(saved["DATA-LARGEST-VOL"][0], vmax), f"saved {saved}"
+    assert_restart_matches(full, second)
+
+
+def test_reach_restart(function_tmpdir, targets):
+    # split while the reaches are dry
+    split = 2
+
+    def series(ws):
+        return feature_series(ws, "gwf.sfr.bud", "gwt.sft.bud", "gwt.sft.conc", True)
+
+    def start(first):
+        return {"conc": first[1][-1]}
+
+    full, first, second, nsaved, saved = run_restart(
+        function_tmpdir,
+        targets["mf6"],
+        reach_model,
+        split,
+        reach_periods,
+        series,
+        start,
+    )
+    assert nsaved > 1, "the STRANDED_STATE file was saved at only one time step"
+    assert np.all(first[0][-1] == 0.0), "the reaches are not dry at the restart"
+    assert np.all(first[2][-1] > 0.0), "the reaches hold no mass at the restart"
+    assert np.allclose(saved["DATA-STRAND-MASS"], first[2][-1]), f"saved {saved}"
+    assert_restart_matches(full, second)
+
+
+state_errors = {
+    "missing": (
+        {"DATA-STRAND-MASS": 1.0, "DATA-STRAND-VOL": 1.0},
+        1,
+        True,
+        "record DATA-LARGEST-VOL was not found",
+    ),
+    "count": (
+        dict.fromkeys(STATE_RECORDS, 1.0),
+        2,
+        True,
+        "does not have one value for each of the 1 features",
+    ),
+    "legacy": (
+        dict.fromkeys(STATE_RECORDS, 1.0),
+        1,
+        False,
+        "STRANDED_STATE FILEOUT or FILEIN requires stranded mass",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(state_errors))
+def test_state_errors(function_tmpdir, targets, case):
+    state, nfeatures, strand, message = state_errors[case]
+
+    def build(test):
+        write_state(test.workspace / "gwt.state.in", state, nfeatures)
+        kwargs = {"stranded_state_fileinrecord": [("gwt.state.in",)]}
+        if strand:
+            kwargs["observations"] = None
+        return lake_model(test.workspace, strand, lkt_kwargs=kwargs)
+
+    def check(test):
+        text = " ".join((test.workspace / "mfsim.lst").read_text().split())
+        assert message in text, f"no error containing: {message}"
+
+    TestFramework(
+        name="lake",
+        workspace=function_tmpdir,
+        targets=targets,
+        build=build,
+        check=check,
+        xfail=True,
+    ).run()
 
 
 def test_lake_tolerance(function_tmpdir, targets):
