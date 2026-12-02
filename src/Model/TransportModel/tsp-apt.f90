@@ -70,6 +70,12 @@ module TspAptModule
 
   character(len=LENFTYPE) :: ftype = 'APT'
   character(len=LENVARNAME) :: text = '             APT'
+  !
+  ! -- records of the held mass state file
+  integer(I4B), parameter :: NSTRANDSTATE = 3
+  character(len=LENBUDTXT), dimension(NSTRANDSTATE) :: txtstrandstate
+  data txtstrandstate/'DATA-STRAND-MASS', ' DATA-STRAND-VOL', &
+    'DATA-LARGEST-VOL'/
 
   type, extends(BndExtType) :: TspAptType
 
@@ -117,7 +123,8 @@ module TspAptModule
     real(DP), dimension(:, :), pointer, contiguous :: concbudssm => null() !< user specified concentrations (or temperatures) for flow terms
     real(DP), dimension(:), pointer, contiguous :: qmfrommvr => null() !< a mass or energy flow coming from the mover that needs to be added
     integer(I4B), pointer :: istrand => null() !< flag to hold the mass of a feature that goes dry
-    integer(I4B), pointer :: istrandout => null() !< unit number for the held mass output file
+    integer(I4B), pointer :: ioutstrandstate => null() !< unit number for held mass state output
+    integer(I4B), pointer :: instrandstate => null() !< unit number for held mass state input
     real(DP), pointer :: strandtol => null() !< fraction of its volume a feature dries to before it holds its mass
     real(DP), dimension(:), pointer, contiguous :: strandmass => null() !< mass held for each feature
     real(DP), dimension(:), pointer, contiguous :: strandvol => null() !< volume over which the held mass of a feature is spread
@@ -181,7 +188,9 @@ module TspAptModule
     procedure :: source_options => apt_source_options
     procedure :: source_dimensions => apt_source_dimensions
     procedure :: apt_source_cvs
-    procedure :: apt_source_strandeddata
+    procedure, private :: apt_read_strand_state
+    procedure, private :: apt_save_strand_state
+    procedure, private :: strand_state_array
     procedure :: read_initial_attr => apt_read_initial_attr
     procedure :: define_listlabel
     ! -- methods for observations
@@ -1026,15 +1035,9 @@ contains
                   this%ncv, 1, 1, ibinun)
     end if
     !
-    ! -- write the held mass, the volume holding it, and the largest volume
-    !    since dry, which a continuing simulation reads as STRANDEDDATA
-    if (this%istrandout > 0 .and. idvsave /= 0) then
-      call ulasav(this%strandmass, str_pad_left('STRANDED-MASS', LENVARNAME), &
-                  kstp, kper, pertim, totim, this%ncv, 1, 1, this%istrandout)
-      call ulasav(this%strandvol, str_pad_left('STRANDED-VOLUME', LENVARNAME), &
-                  kstp, kper, pertim, totim, this%ncv, 1, 1, this%istrandout)
-      call ulasav(this%strandvmax, str_pad_left('LARGEST-VOLUME', LENVARNAME), &
-                  kstp, kper, pertim, totim, this%ncv, 1, 1, this%istrandout)
+    ! -- save the held mass state, which a later simulation can start from
+    if (this%ioutstrandstate /= 0 .and. idvsave /= 0) then
+      call this%apt_save_strand_state(this%ioutstrandstate)
     end if
     !
     ! -- write apt conc table
@@ -1102,7 +1105,8 @@ contains
     call mem_allocate(this%idxprepak, 'IDXPREPAK', this%memoryPath)
     call mem_allocate(this%idxlastpak, 'IDXLASTPAK', this%memoryPath)
     call mem_allocate(this%istrand, 'ISTRAND', this%memoryPath)
-    call mem_allocate(this%istrandout, 'ISTRANDOUT', this%memoryPath)
+    call mem_allocate(this%ioutstrandstate, 'IOUTSTRANDSTATE', this%memoryPath)
+    call mem_allocate(this%instrandstate, 'INSTRANDSTATE', this%memoryPath)
     call mem_allocate(this%strandtol, 'STRANDTOL', this%memoryPath)
     !
     ! -- Initialize
@@ -1124,7 +1128,8 @@ contains
     this%idxprepak = 0
     this%idxlastpak = 0
     this%istrand = 0
-    this%istrandout = 0
+    this%ioutstrandstate = 0
+    this%instrandstate = 0
     this%strandtol = DEM10
     !
     ! -- set this package as causing asymmetric matrix terms
@@ -1384,7 +1389,8 @@ contains
     call mem_deallocate(this%idxprepak)
     call mem_deallocate(this%idxlastpak)
     call mem_deallocate(this%istrand)
-    call mem_deallocate(this%istrandout)
+    call mem_deallocate(this%ioutstrandstate)
+    call mem_deallocate(this%instrandstate)
     call mem_deallocate(this%strandtol)
     !
     ! -- deallocate scalars in BndExtType
@@ -1408,11 +1414,15 @@ contains
   !> @brief Source OPTIONS block from the input context
   !<
   subroutine apt_source_options(this)
+    ! -- modules
+    use SourceCommonModule, only: filein_fname
     ! -- dummy
     class(TspAptType), intent(inout) :: this
     ! -- local
     character(len=LINELENGTH) :: fname
+    character(len=LINELENGTH) :: infname
     logical :: found
+    logical :: foundfilein
     ! -- formats
     character(len=*), parameter :: fmtaptbin = &
       "(4x, a, 1x, a, 1x, ' WILL BE SAVED TO FILE: ', a, &
@@ -1481,18 +1491,35 @@ contains
         'TOLERANCE FOR HOLDING THE MASS OF A DRY FEATURE:', this%strandtol
     end if
     !
-    ! -- STRANDED FILEOUT
-    call mem_set_value(fname, 'STRANDEDFILE', this%input_mempath, found)
-    if (found) then
-      if (this%istrand == 0) then
-        call store_error('STRANDED FILEOUT requires stranded mass, which &
-                         &LEGACY_STORAGE in the MST Package turns off.')
-      else
-        call assign_iounit(this%istrandout, this%inunit, "STRANDED fileout")
-        call openfile(this%istrandout, this%iout, fname, 'DATA(BINARY)', &
+    ! -- STRANDED_STATE FILEOUT and FILEIN
+    call mem_set_value(fname, 'STRANDOUTFILE', this%input_mempath, found)
+    foundfilein = filein_fname(infname, 'STRANDINFILE', this%input_mempath, &
+                               this%input_fname)
+    if ((found .or. foundfilein) .and. this%istrand == 0) then
+      call store_error('STRANDED_STATE FILEOUT or FILEIN requires stranded &
+                       &mass, which LEGACY_STORAGE in the MST Package turns off.')
+    else
+      if (foundfilein) then
+        if (found .and. infname == fname) then
+          call store_error('STRANDED_STATE FILEIN and STRANDED_STATE FILEOUT &
+                           &cannot be the same file.')
+          call store_error_filename(this%input_fname)
+        end if
+        call assign_iounit(this%instrandstate, this%inunit, &
+                           "STRANDED_STATE filein")
+        call openfile(this%instrandstate, this%iout, infname, 'DATA(BINARY)', &
+                      form, access, 'OLD')
+        write (this%iout, '(4x,a,1x,a,/4x,a,i0)') &
+          trim(adjustl(this%text))//' STRANDED_STATE WILL BE READ FROM FILE:', &
+          trim(infname), 'OPENED ON UNIT: ', this%instrandstate
+      end if
+      if (found) then
+        call assign_iounit(this%ioutstrandstate, this%inunit, &
+                           "STRANDED_STATE fileout")
+        call openfile(this%ioutstrandstate, this%iout, fname, 'DATA(BINARY)', &
                       form, access, 'REPLACE', mode_opt=MNORMAL)
-        write (this%iout, fmtaptbin) trim(adjustl(this%text)), 'STRANDED', &
-          trim(fname), this%istrandout
+        write (this%iout, fmtaptbin) trim(adjustl(this%text)), &
+          'STRANDED_STATE', trim(fname), this%ioutstrandstate
       end if
     end if
     !
@@ -1689,7 +1716,7 @@ contains
     end do
     !
     ! -- held mass at the start of the simulation
-    call this%apt_source_strandeddata()
+    if (this%instrandstate /= 0) call this%apt_read_strand_state()
     !
     ! -- set boundname for each connection
     if (this%inamedbound /= 0) then
@@ -1910,57 +1937,158 @@ contains
     end if
   end subroutine apt_get_volumes
 
-  !> @brief Source the held mass at the start of the simulation (STRANDEDDATA)
+  !> @brief Read the held mass state at the last time step of a file
   !<
-  subroutine apt_source_strandeddata(this)
+  subroutine apt_read_strand_state(this)
     ! -- modules
-    use MemoryManagerModule, only: get_isize
+    use BudgetFileReaderModule, only: BudgetFileReaderType, &
+                                      BudgetFileHeaderType
     ! -- dummy
     class(TspAptType), intent(inout) :: this
     ! -- local
-    integer(I4B), dimension(:), pointer, contiguous :: ifno => null()
-    real(DP), dimension(:), pointer, contiguous :: smass => null()
-    real(DP), dimension(:), pointer, contiguous :: svol => null()
-    real(DP), dimension(:), pointer, contiguous :: svmax => null()
-    integer(I4B), dimension(:), allocatable :: nboundchk
-    integer(I4B) :: i, n, isize
+    type(BudgetFileReaderType) :: bfr
+    integer(I4B) :: i, irec, n
+    integer(I4B) :: kstp, kper
+    logical :: success
+    logical, dimension(NSTRANDSTATE) :: found
+    real(DP), dimension(:), pointer, contiguous :: dst
     !
-    call get_isize('STRAND_IFNO', this%input_mempath, isize)
-    if (isize <= 0) return
-    if (this%istrand == 0) then
-      call store_error('STRANDEDDATA requires stranded mass, which &
-                       &LEGACY_STORAGE in the MST Package turns off.')
-      call store_error_filename(this%input_fname)
+    ! -- keep the records of the last time step in the file
+    kstp = 0
+    kper = 0
+    do i = 1, NSTRANDSTATE
+      found(i) = .false.
+    end do
+    bfr%inunit = this%instrandstate
+    call bfr%rewind()
+    do
+      call bfr%read_record(success)
+      if (.not. success) exit
+      select type (h => bfr%header)
+      type is (BudgetFileHeaderType)
+        if (h%kstp /= kstp .or. h%kper /= kper) then
+          kstp = h%kstp
+          kper = h%kper
+          do i = 1, NSTRANDSTATE
+            found(i) = .false.
+          end do
+        end if
+        irec = 0
+        do i = 1, NSTRANDSTATE
+          if (adjustl(h%budtxt) == adjustl(txtstrandstate(i))) irec = i
+        end do
+        if (irec == 0) cycle
+        if (h%imeth /= 6 .or. h%naux < 1 .or. h%nlist /= this%ncv) then
+          write (errmsg, '(a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+            trim(adjustl(h%budtxt))//' does not have one value for each of &
+            &the ', this%ncv, ' features of the package.'
+          call store_error(errmsg)
+          exit
+        end if
+        dst => this%strand_state_array(irec)
+        do i = 1, h%nlist
+          n = bfr%nodesrc(i)
+          if (n < 1 .or. n > this%ncv) then
+            write (errmsg, '(a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+              trim(adjustl(h%budtxt))//' has a value for feature ', n, &
+              ', which is not a feature of the package.'
+            call store_error(errmsg)
+            exit
+          end if
+          dst(n) = bfr%auxvar(1, i)
+        end do
+        found(irec) = .true.
+      end select
+      if (count_errors() > 0) exit
+    end do
+    call bfr%finalize()
+    this%instrandstate = 0
+    !
+    ! -- every record must be in the last time step
+    if (count_errors() == 0 .and. kper == 0) then
+      call store_error('STRANDED_STATE FILEIN file has no records.')
+    else if (count_errors() == 0) then
+      do i = 1, NSTRANDSTATE
+        if (.not. found(i)) then
+          write (errmsg, '(a,i0,a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+            trim(adjustl(txtstrandstate(i)))//' was not found for the last &
+            &time step in the file (time step ', kstp, ' of stress period ', &
+            kper, ').'
+          call store_error(errmsg)
+        end if
+      end do
     end if
-    call mem_setptr(ifno, 'STRAND_IFNO', this%input_mempath)
-    call mem_setptr(smass, 'STRANDED_MASS', this%input_mempath)
-    call mem_setptr(svol, 'STRANDED_VOLUME', this%input_mempath)
-    call mem_setptr(svmax, 'LARGEST_VOLUME', this%input_mempath)
-    allocate (nboundchk(this%ncv))
-    do n = 1, this%ncv
-      nboundchk(n) = 0
-    end do
-    do i = 1, isize
-      n = this%validate_ifno(ifno(i), this%ncv, nboundchk, 'IFNO', &
-                             trim(adjustl(this%text))//' STRANDEDDATA')
-      if (n == 0) cycle
-      if (smass(i) < DZERO .or. svol(i) < DZERO .or. svmax(i) < DZERO) then
-        write (errmsg, '(a,1x,i0,1x,a)') 'STRANDEDDATA values for feature', &
-          n, 'must not be negative.'
-        call store_error(errmsg)
-        cycle
-      end if
-      this%strandmass(n) = smass(i)
-      this%strandvol(n) = svol(i)
-      this%strandvmax(n) = svmax(i)
-    end do
-    deallocate (nboundchk)
+    !
+    ! -- the held mass and volumes cannot be negative
+    if (count_errors() == 0) then
+      do n = 1, this%ncv
+        if (this%strandmass(n) < DZERO .or. this%strandvol(n) < DZERO .or. &
+            this%strandvmax(n) < DZERO) then
+          write (errmsg, '(a,i0,a)') 'STRANDED_STATE FILEIN gives a negative &
+            &held mass or volume for feature ', n, '.'
+          call store_error(errmsg)
+          exit
+        end if
+      end do
+    end if
     if (count_errors() > 0) then
       call store_error_filename(this%input_fname)
     end if
-    write (this%iout, '(/1x,a,1x,i0,1x,a)') trim(adjustl(this%text))// &
-      ' STRANDEDDATA: HELD MASS GIVEN FOR', isize, 'FEATURES'
-  end subroutine apt_source_strandeddata
+  end subroutine apt_read_strand_state
+
+  !> @brief Return the held mass state array for a record
+  !<
+  function strand_state_array(this, irec) result(arr)
+    ! -- dummy
+    class(TspAptType) :: this
+    integer(I4B), intent(in) :: irec !< held mass state record number
+    ! -- return
+    real(DP), dimension(:), pointer, contiguous :: arr
+    !
+    select case (irec)
+    case (1)
+      arr => this%strandmass
+    case (2)
+      arr => this%strandvol
+    case default
+      arr => this%strandvmax
+    end select
+  end function strand_state_array
+
+  !> @brief Save the held mass state to a budget-format file
+  !<
+  subroutine apt_save_strand_state(this, ibinun)
+    ! -- modules
+    use TdisModule, only: kstp, kper, delt, pertim, totim
+    use InputOutputModule, only: ubdsv06, ubdsvd
+    ! -- dummy
+    class(TspAptType) :: this
+    integer(I4B), intent(in) :: ibinun !< unit number of the held mass state file
+    ! -- local
+    character(len=16), dimension(1) :: auxtxt
+    real(DP), dimension(1) :: a
+    real(DP), dimension(:), pointer, contiguous :: src
+    integer(I4B) :: irec, n
+    integer(I4B) :: naux
+    !
+    naux = 1
+    do irec = 1, NSTRANDSTATE
+      if (irec == 1) then
+        auxtxt(1) = '            mass'
+      else
+        auxtxt(1) = '          volume'
+      end if
+      call ubdsv06(kstp, kper, txtstrandstate(irec), this%name_model, &
+                   this%packName, this%name_model, this%packName, ibinun, &
+                   naux, auxtxt, this%ncv, 1, 1, this%ncv, this%iout, delt, &
+                   pertim, totim)
+      src => this%strand_state_array(irec)
+      do n = 1, this%ncv
+        a(1) = src(n)
+        call ubdsvd(ibinun, n, n, DZERO, naux, a)
+      end do
+    end do
+  end subroutine apt_save_strand_state
 
   !> @brief Hold the mass of a feature that goes dry, as the MST Package does
   !<
