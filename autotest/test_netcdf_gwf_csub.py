@@ -29,13 +29,15 @@ botm = [0.0, -10.0]
 shape3d = (nlay, nrow, ncol)
 ncells = nlay * nrow * ncol
 
-# distinct per-cell values, so a misplaced value or layer shows
+# distinct per-cell values, so a misplaced value or layer shows; SGM and
+# SGS well away from CSUB's defaults (1.7, 2.0), which it uses without
+# error if they aren't read
 frac = np.arange(ncells, dtype=float).reshape(shape3d) / ncells
 csub_arrays = {
     "cg_ske_cr": 1.0e-5 * (1.0 + frac),
     "cg_theta": 0.20 + 0.10 * frac,
-    "sgm": 1.70 + 0.10 * frac,
-    "sgs": 2.00 + 0.10 * frac,
+    "sgm": 1.90 + 0.40 * frac,
+    "sgs": 2.40 + 0.40 * frac,
 }
 
 

@@ -59,6 +59,12 @@ def build_models(idx, test, export, gridded_input):
     gwe.ic.export_array_netcdf = True
     gwe.cnd.export_array_netcdf = True
     gwe.est.export_array_netcdf = True
+    # distinct per-cell decay rates, exported and read back; decay isn't
+    # activated, so the results don't change
+    shape = (gwe.dis.nlay.get_data(), gwe.dis.nrow.get_data(), gwe.dis.ncol.get_data())
+    frac = np.arange(np.prod(shape), dtype=float).reshape(shape) / np.prod(shape)
+    gwe.est.decay_water = 1.0e-3 * (1.0 + frac)
+    gwe.est.decay_solid = 2.0e-3 * (1.0 + frac)
 
     name = "gwe-" + cases[idx]
 
@@ -158,6 +164,8 @@ def check_output(idx, test, export, gridded_input):
             f.write("  porosity  NETCDF\n")
             f.write("  heat_capacity_solid  NETCDF\n")
             f.write("  density_solid  NETCDF\n")
+            f.write("  decay_water  NETCDF\n")
+            f.write("  decay_solid  NETCDF\n")
             f.write("END griddata\n")
 
         success, buff = flopy.run_model(
@@ -169,6 +177,12 @@ def check_output(idx, test, export, gridded_input):
 
         assert success
         test.success = success
+
+        # decay isn't active, so the decay arrays don't change the results:
+        # check they were read
+        lst = (test.workspace / f"{name}.lst").read_text()
+        for array in ("DECAY_WATER", "DECAY_SOLID"):
+            assert f"{array} set from input file" in lst, f"{array} not read"
 
     check(idx, test)
 
@@ -249,6 +263,7 @@ def check_output(idx, test, export, gridded_input):
         assert not v.startswith("dis")
         assert not v.startswith("ic")
         assert not v.startswith("cnd")
+        assert not v.startswith("est")
 
     xds.close()
 
@@ -277,6 +292,8 @@ def check_output(idx, test, export, gridded_input):
         "est_porosity_l",
         "est_heat_capacity_solid_l",
         "est_density_solid_l",
+        "est_decay_water_l",
+        "est_decay_solid_l",
     ]
 
     # Compare NetCDF package input arrays with FloPy arrays
