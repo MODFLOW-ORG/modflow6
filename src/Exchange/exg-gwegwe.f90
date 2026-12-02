@@ -457,7 +457,7 @@ contains
       !
       if (associated(this%gwemodel1)) then
         n = this%nodem1(i)
-        if (this%gwemodel1%ibound(n) > 0) then
+        if (this%gwemodel1%ibound(n) /= 0) then
           idiag = this%gwemodel1%ia(n)
           this%gwemodel1%flowja(idiag) = &
             this%gwemodel1%flowja(idiag) + this%simvals(i)
@@ -466,7 +466,7 @@ contains
       !
       if (associated(this%gwemodel2)) then
         n = this%nodem2(i)
-        if (this%gwemodel2%ibound(n) > 0) then
+        if (this%gwemodel2%ibound(n) /= 0) then
           idiag = this%gwemodel2%ia(n)
           this%gwemodel2%flowja(idiag) = &
             this%gwemodel2%flowja(idiag) - this%simvals(i)

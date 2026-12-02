@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "In a simulation with a GWT-GWT or GWE-GWE exchange connected to a constant-concentration (CNC) or constant-temperature (CTP) cell, the CNC or CTP rate for that cell left out mass or energy arriving through the exchange, so the model budget did not balance. The rate now includes flow through the exchange. Concentrations and temperatures were not affected."

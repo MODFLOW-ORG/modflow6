@@ -453,7 +453,7 @@ contains
       !
       if (associated(this%gwtmodel1)) then
         n = this%nodem1(i)
-        if (this%gwtmodel1%ibound(n) > 0) then
+        if (this%gwtmodel1%ibound(n) /= 0) then
           idiag = this%gwtmodel1%ia(n)
           this%gwtmodel1%flowja(idiag) = &
             this%gwtmodel1%flowja(idiag) + this%simvals(i)
@@ -462,7 +462,7 @@ contains
       !
       if (associated(this%gwtmodel2)) then
         n = this%nodem2(i)
-        if (this%gwtmodel2%ibound(n) > 0) then
+        if (this%gwtmodel2%ibound(n) /= 0) then
           idiag = this%gwtmodel2%ia(n)
           this%gwtmodel2%flowja(idiag) = &
             this%gwtmodel2%flowja(idiag) - this%simvals(i)
