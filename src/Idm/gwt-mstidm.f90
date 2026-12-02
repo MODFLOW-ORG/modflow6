@@ -21,15 +21,12 @@ module GwtMstInputModule
     logical :: stranded_rec = .false.
     logical :: stranded = .false.
     logical :: strandedfile = .false.
-    logical :: strandaq_rec = .false.
-    logical :: stranded_aq = .false.
-    logical :: strandedaqfile = .false.
-    logical :: strandsrb_rec = .false.
-    logical :: stranded_srb = .false.
-    logical :: strandedsrbfile = .false.
-    logical :: strandet_rec = .false.
-    logical :: stranded_et = .false.
-    logical :: strandedetfile = .false.
+    logical :: strandout_rec = .false.
+    logical :: stranded_state = .false.
+    logical :: strandoutfile = .false.
+    logical :: strandin_rec = .false.
+    logical :: filein = .false.
+    logical :: strandinfile = .false.
     logical :: sorbate_rec = .false.
     logical :: sorbate = .false.
     logical :: fileout = .false.
@@ -42,9 +39,6 @@ module GwtMstInputModule
     logical :: bulk_density = .false.
     logical :: distcoef = .false.
     logical :: sp2 = .false.
-    logical :: stranded_aqueous = .false.
-    logical :: stranded_sorbed = .false.
-    logical :: stranded_etsol = .false.
   end type GwtMstParamFoundType
 
   logical :: gwt_mst_multi_package = .false.
@@ -209,14 +203,14 @@ module GwtMstInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwtmst_strandaq_rec = InputParamDefinitionType &
+    gwtmst_strandout_rec = InputParamDefinitionType &
     ( &
     'GWT', & ! component
     'MST', & ! subcomponent
     'OPTIONS', & ! block
-    'STRANDED_AQ_FILERECORD', & ! tag name
-    'STRANDAQ_REC', & ! fortran variable
-    'RECORD STRANDED_AQ FILEOUT STRANDEDAQFILE', & ! type
+    'STRANDED_STATE_FILERECORD', & ! tag name
+    'STRANDOUT_REC', & ! fortran variable
+    'RECORD STRANDED_STATE FILEOUT STRANDOUTFILE', & ! type
     '', & ! shape
     '', & ! longname
     .false., & ! required
@@ -228,16 +222,16 @@ module GwtMstInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwtmst_stranded_aq = InputParamDefinitionType &
+    gwtmst_stranded_state = InputParamDefinitionType &
     ( &
     'GWT', & ! component
     'MST', & ! subcomponent
     'OPTIONS', & ! block
-    'STRANDED_AQ', & ! tag name
-    'STRANDED_AQ', & ! fortran variable
+    'STRANDED_STATE', & ! tag name
+    'STRANDED_STATE', & ! fortran variable
     'KEYWORD', & ! type
     '', & ! shape
-    'stranded_aq keyword', & ! longname
+    'stranded state keyword', & ! longname
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
@@ -247,13 +241,13 @@ module GwtMstInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwtmst_strandedaqfile = InputParamDefinitionType &
+    gwtmst_strandoutfile = InputParamDefinitionType &
     ( &
     'GWT', & ! component
     'MST', & ! subcomponent
     'OPTIONS', & ! block
-    'STRANDEDAQFILE', & ! tag name
-    'STRANDEDAQFILE', & ! fortran variable
+    'STRANDOUTFILE', & ! tag name
+    'STRANDOUTFILE', & ! fortran variable
     'STRING', & ! type
     '', & ! shape
     'file keyword', & ! longname
@@ -266,14 +260,14 @@ module GwtMstInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwtmst_strandsrb_rec = InputParamDefinitionType &
+    gwtmst_strandin_rec = InputParamDefinitionType &
     ( &
     'GWT', & ! component
     'MST', & ! subcomponent
     'OPTIONS', & ! block
-    'STRANDED_SRB_FILERECORD', & ! tag name
-    'STRANDSRB_REC', & ! fortran variable
-    'RECORD STRANDED_SRB FILEOUT STRANDEDSRBFILE', & ! type
+    'STRANDED_STATE_FILEINRECORD', & ! tag name
+    'STRANDIN_REC', & ! fortran variable
+    'RECORD STRANDED_STATE FILEIN STRANDINFILE', & ! type
     '', & ! shape
     '', & ! longname
     .false., & ! required
@@ -285,89 +279,32 @@ module GwtMstInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwtmst_stranded_srb = InputParamDefinitionType &
+    gwtmst_filein = InputParamDefinitionType &
     ( &
     'GWT', & ! component
     'MST', & ! subcomponent
     'OPTIONS', & ! block
-    'STRANDED_SRB', & ! tag name
-    'STRANDED_SRB', & ! fortran variable
+    'FILEIN', & ! tag name
+    'FILEIN', & ! fortran variable
     'KEYWORD', & ! type
-    '', & ! shape
-    'stranded_srb keyword', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    gwtmst_strandedsrbfile = InputParamDefinitionType &
-    ( &
-    'GWT', & ! component
-    'MST', & ! subcomponent
-    'OPTIONS', & ! block
-    'STRANDEDSRBFILE', & ! tag name
-    'STRANDEDSRBFILE', & ! fortran variable
-    'STRING', & ! type
     '', & ! shape
     'file keyword', & ! longname
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
-    .true., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    gwtmst_strandet_rec = InputParamDefinitionType &
-    ( &
-    'GWT', & ! component
-    'MST', & ! subcomponent
-    'OPTIONS', & ! block
-    'STRANDED_ET_FILERECORD', & ! tag name
-    'STRANDET_REC', & ! fortran variable
-    'RECORD STRANDED_ET FILEOUT STRANDEDETFILE', & ! type
-    '', & ! shape
-    '', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwtmst_stranded_et = InputParamDefinitionType &
+    gwtmst_strandinfile = InputParamDefinitionType &
     ( &
     'GWT', & ! component
     'MST', & ! subcomponent
     'OPTIONS', & ! block
-    'STRANDED_ET', & ! tag name
-    'STRANDED_ET', & ! fortran variable
-    'KEYWORD', & ! type
-    '', & ! shape
-    'stranded_et keyword', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    gwtmst_strandedetfile = InputParamDefinitionType &
-    ( &
-    'GWT', & ! component
-    'MST', & ! subcomponent
-    'OPTIONS', & ! block
-    'STRANDEDETFILE', & ! tag name
-    'STRANDEDETFILE', & ! fortran variable
+    'STRANDINFILE', & ! tag name
+    'STRANDINFILE', & ! fortran variable
     'STRING', & ! type
     '', & ! shape
     'file keyword', & ! longname
@@ -608,63 +545,6 @@ module GwtMstInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwtmst_stranded_aqueous = InputParamDefinitionType &
-    ( &
-    'GWT', & ! component
-    'MST', & ! subcomponent
-    'GRIDDATA', & ! block
-    'STRANDED_AQUEOUS', & ! tag name
-    'STRANDED_AQUEOUS', & ! fortran variable
-    'DOUBLE1D', & ! type
-    'NODES', & ! shape
-    'initial stranded aqueous mass', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
-    .false., & ! preserve case
-    .true., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    gwtmst_stranded_sorbed = InputParamDefinitionType &
-    ( &
-    'GWT', & ! component
-    'MST', & ! subcomponent
-    'GRIDDATA', & ! block
-    'STRANDED_SORBED', & ! tag name
-    'STRANDED_SORBED', & ! fortran variable
-    'DOUBLE1D', & ! type
-    'NODES', & ! shape
-    'initial stranded sorbed mass', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
-    .false., & ! preserve case
-    .true., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    gwtmst_stranded_etsol = InputParamDefinitionType &
-    ( &
-    'GWT', & ! component
-    'MST', & ! subcomponent
-    'GRIDDATA', & ! block
-    'STRANDED_ET_SOLUTE', & ! tag name
-    'STRANDED_ETSOL', & ! fortran variable
-    'DOUBLE1D', & ! type
-    'NODES', & ! shape
-    'initial solute deposited by evapotranspiration', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
-    .false., & ! preserve case
-    .true., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
     gwt_mst_param_definitions(*) = &
     [ &
     gwtmst_save_flows, &
@@ -675,15 +555,12 @@ module GwtMstInputModule
     gwtmst_stranded_rec, &
     gwtmst_stranded, &
     gwtmst_strandedfile, &
-    gwtmst_strandaq_rec, &
-    gwtmst_stranded_aq, &
-    gwtmst_strandedaqfile, &
-    gwtmst_strandsrb_rec, &
-    gwtmst_stranded_srb, &
-    gwtmst_strandedsrbfile, &
-    gwtmst_strandet_rec, &
-    gwtmst_stranded_et, &
-    gwtmst_strandedetfile, &
+    gwtmst_strandout_rec, &
+    gwtmst_stranded_state, &
+    gwtmst_strandoutfile, &
+    gwtmst_strandin_rec, &
+    gwtmst_filein, &
+    gwtmst_strandinfile, &
     gwtmst_sorbate_rec, &
     gwtmst_sorbate, &
     gwtmst_fileout, &
@@ -695,10 +572,7 @@ module GwtMstInputModule
     gwtmst_decay_sorbed, &
     gwtmst_bulk_density, &
     gwtmst_distcoef, &
-    gwtmst_sp2, &
-    gwtmst_stranded_aqueous, &
-    gwtmst_stranded_sorbed, &
-    gwtmst_stranded_etsol &
+    gwtmst_sp2 &
     ]
 
   type(InputParamDefinitionType), parameter :: &
