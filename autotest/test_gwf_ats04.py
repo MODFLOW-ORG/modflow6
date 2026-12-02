@@ -8,6 +8,7 @@ step divided by dtfailadj, then a step shorter than dtmin ends the period.
   - a: dtmin 0.5, retry 0.667, then 0.333.
   - b: dtmin 0.2, retry 0.909, then 0.0909, over two periods.
   - c: two periods, first step 0.8 converges, no retry.
+  - d: as b, but dt0 0 in period 2, which starts at dtmin.
 """
 
 import os
@@ -18,15 +19,15 @@ import pytest
 from framework import TestFramework
 from test_gwf_ats03 import build_models
 
-cases = ["gwf_ats04a", "gwf_ats04b", "gwf_ats04c"]
+cases = ["gwf_ats04a", "gwf_ats04b", "gwf_ats04c", "gwf_ats04d"]
 perlen = 1.0
-dt0 = [perlen, perlen, 0.8]
-dtmin = [0.5, 0.2, 0.2]
+dt0 = [[perlen], [perlen, perlen], [0.8, 0.8], [perlen, 0.0]]
+dtmin = [0.5, 0.2, 0.2, 0.2]
 dtmax = perlen
 dtadj = 2.0
-dtfailadj = [1.5, 1.1, 1.1]
-nper = [1, 2, 2]
-retried = [True, True, False]
+dtfailadj = [1.5, 1.1, 1.1, 1.1]
+nper = [1, 2, 2, 2]
+retried = [True, True, False, True]
 
 
 def build(idx, test):
@@ -37,7 +38,7 @@ def build(idx, test):
     sim.tdis.ats.maxats.set_data(nper[idx])
     sim.tdis.ats.perioddata.set_data(
         [
-            (kper, dt0[idx], dtmin[idx], dtmax, dtadj, dtfailadj[idx])
+            (kper, dt0[idx][kper], dtmin[idx], dtmax, dtadj, dtfailadj[idx])
             for kper in range(nper[idx])
         ]
     )
@@ -69,6 +70,14 @@ def check_output(idx, test):
         assert np.allclose(rec["delt"][:2], expected, rtol=0.0, atol=tol), (
             f"first steps {rec['delt'][:2]} should be {expected}"
         )
+
+    # with dt0 0, a period starts with the last step, raised to dtmin
+    for kper in range(1, nper[idx]):
+        if dt0[idx][kper] == 0.0:
+            first = rec["delt"][rec["kper"] == kper + 1][0]
+            assert np.isclose(first, dtmin[idx], rtol=0.0, atol=tol), (
+                f"period {kper + 1} first step {first} should be {dtmin[idx]}"
+            )
 
     # no time skipped
     assert np.allclose(rec["totim"], np.cumsum(rec["delt"]), rtol=0.0, atol=tol), (
