@@ -438,6 +438,11 @@ contains
     call this%gwtInterfaceModel%model_cq(icnvg, isuppress_output)
     call this%setFlowToExchange()
 
+    ! add exchange flows to each model's flowja diagonal
+    if (this%owns_exchange) then
+      call this%gwtExchange%gwt_gwt_add_to_flowja()
+    end if
+
   end subroutine gwtgwtcon_cq
 
   !> @brief Set the flows (flowja from interface model) to the

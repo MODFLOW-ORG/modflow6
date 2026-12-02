@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "In GWT-GWT and GWE-GWE simulations, the diagonal of FLOW-JA-FACE in the budget file, which holds each cell's residual, was off by the exchange flow at every cell connected to an exchange. The residual now includes the exchange flow, as it does for GWF-GWF exchanges. Concentrations, temperatures and budgets were not affected."
