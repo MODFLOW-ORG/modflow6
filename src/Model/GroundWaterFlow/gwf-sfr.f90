@@ -1837,13 +1837,16 @@ contains
   !<
   subroutine sfr_rp(this)
     ! -- modules
-    use ConstantsModule, only: LENVARNAME
+    use ConstantsModule, only: LENVARNAME, LENTIMESERIESNAME
     use TdisModule, only: kper
-    use MemoryManagerModule, only: mem_reallocate
+    use MemoryManagerModule, only: mem_reallocate, mem_setptr, get_isize
     use sfrCrossSectionManager, only: cross_section_cr, SfrCrossSection
     ! -- dummy
     class(SfrType), intent(inout) :: this !< SfrType object
     ! -- local
+    type(CharacterStringType), dimension(:), pointer, contiguous :: &
+      tsnames => null()
+    character(len=LENTIMESERIESNAME) :: tsname
     character(len=LINELENGTH) :: crossfile
     character(len=LINELENGTH) :: str
     real(DP) :: auxvaldbl
@@ -1859,6 +1862,7 @@ contains
     integer(I4B) :: idiv
     integer(I4B) :: ichkustrm
     integer(I4B) :: ncrossptstot
+    integer(I4B) :: isize
     type(SfrCrossSection), pointer :: cross_data => null()
     ! -- formats
     character(len=*), parameter :: fmtlsp = &
@@ -1914,6 +1918,12 @@ contains
         end do
       end if
       !
+      ! -- time series name of each period data entry, blank if none
+      call get_isize('TSLINKNAME_PR', this%input_mempath, isize)
+      if (isize >= 0) then
+        call mem_setptr(tsnames, 'TSLINKNAME_PR', this%input_mempath)
+      end if
+      !
       ! -- process each period data entry
       do i = 1, this%input%nbound
         n = this%input%ifno(i)
@@ -1927,6 +1937,10 @@ contains
         !
         ! -- dispatch key for this row
         setting = this%input%setting(i)
+        tsname = ''
+        if (associated(tsnames)) then
+          if (i <= size(tsnames)) tsname = tsnames(i)
+        end if
         !
         ! -- STATUS
         if (trim(setting) == 'STATUS') then
@@ -1995,7 +2009,8 @@ contains
           end if
         end if
         !
-        ! -- echo row to period data table
+        ! -- echo row to period data table; a value given by a time series
+        !    is echoed as the time series name
         if (this%iprpak /= 0) then
           call this%inputtab%add_term(n)
           if (trim(setting) == 'PERIOD_AUXILIARY') then
@@ -2008,41 +2023,41 @@ contains
             call this%inputtab%add_term(trim(str))
             call this%inputtab%add_term(' ')
           case ('BEDK')
-            call this%inputtab%add_term(this%hk(n))
+            call add_period_value(this%inputtab, this%hk(n), tsname)
             call this%inputtab%add_term(' ')
           case ('MANNING')
-            call this%inputtab%add_term(this%rough(n))
+            call add_period_value(this%inputtab, this%rough(n), tsname)
             call this%inputtab%add_term(' ')
           case ('WIDTH')
-            call this%inputtab%add_term(this%input%width(n))
+            call add_period_value(this%inputtab, this%input%width(n), tsname)
             call this%inputtab%add_term(' ')
           case ('STAGE')
-            call this%inputtab%add_term(this%sstage(n))
+            call add_period_value(this%inputtab, this%sstage(n), tsname)
             call this%inputtab%add_term(' ')
           case ('INFLOW')
-            call this%inputtab%add_term(this%inflow(n))
+            call add_period_value(this%inputtab, this%inflow(n), tsname)
             call this%inputtab%add_term(' ')
           case ('RAINFALL')
-            call this%inputtab%add_term(this%rain(n))
+            call add_period_value(this%inputtab, this%rain(n), tsname)
             call this%inputtab%add_term(' ')
           case ('EVAPORATION')
-            call this%inputtab%add_term(this%evap(n))
+            call add_period_value(this%inputtab, this%evap(n), tsname)
             call this%inputtab%add_term(' ')
           case ('RUNOFF')
-            call this%inputtab%add_term(this%runoff(n))
+            call add_period_value(this%inputtab, this%runoff(n), tsname)
             call this%inputtab%add_term(' ')
           case ('UPSTREAM_FRAC')
-            call this%inputtab%add_term(this%ustrf(n))
+            call add_period_value(this%inputtab, this%ustrf(n), tsname)
             call this%inputtab%add_term(' ')
           case ('DIVERSION')
             call this%inputtab%add_term(idiv)
-            call this%inputtab%add_term(this%divflow(ii))
+            call add_period_value(this%inputtab, this%divflow(ii), tsname)
           case ('CROSS_SECTION')
             call this%inputtab%add_term(trim(crossfile))
             call this%inputtab%add_term(' ')
           case ('PERIOD_AUXILIARY')
             call this%inputtab%add_term(trim(str))
-            call this%inputtab%add_term(auxvaldbl)
+            call add_period_value(this%inputtab, auxvaldbl, tsname)
           case default
             call this%inputtab%add_term(' ')
             call this%inputtab%add_term(' ')
@@ -2096,6 +2111,19 @@ contains
       call store_error_filename(this%input_fname)
     end if
   end subroutine sfr_rp
+
+  !> @brief Add a period value, or its time series name, to a table
+  !<
+  subroutine add_period_value(inputtab, val, tsname)
+    type(TableType), pointer, intent(inout) :: inputtab !< period data table
+    real(DP), intent(in) :: val !< value
+    character(len=*), intent(in) :: tsname !< time series name, blank if none
+    if (len_trim(tsname) > 0) then
+      call inputtab%add_term(trim(tsname))
+    else
+      call inputtab%add_term(val)
+    end if
+  end subroutine add_period_value
 
   !> @brief Advance the package
   !!

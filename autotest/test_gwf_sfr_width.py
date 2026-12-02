@@ -7,8 +7,9 @@ Manning's equation for its current width.
 
 Cases:
   - sfr-width     : PERIOD WIDTH changes the width in period 2 and persists
-                    in period 3.
-  - sfr-width-ts  : PERIOD WIDTH follows a time series.
+                    in period 3; the listing echoes the width.
+  - sfr-width-ts  : PERIOD WIDTH follows a time series; the listing echoes
+                    the time-series name.
   - sfr-rwid-ts   : RWID in PACKAGEDATA follows a time series.
   - sfr-width-ovr : a PERIOD WIDTH in period 2 overrides the RWID time series.
   - sfr-width-xs  : WIDTH and CROSS_SECTION in the same period, in either row
@@ -64,6 +65,18 @@ xs_table = [
 def depth(q, w):
     # wide rectangular channel with the wetted perimeter equal to the width
     return (q * man / (w * np.sqrt(slope))) ** 0.6
+
+
+def width_echo(path, kper):
+    # WIDTH row of the SFR PERIOD echo in the model listing file
+    lines = path.read_text().splitlines()
+    i = next(i for i, s in enumerate(lines) if f"DATA FOR PERIOD{kper:7d}" in s)
+    for line in lines[i + 4 :]:
+        if line.startswith(" ---"):
+            break
+        if "WIDTH" in line:
+            return line.split()[2]
+    return None
 
 
 def build_models(idx, test):
@@ -167,6 +180,11 @@ def check_output(idx, test):
         listing = (test.workspace / "mfsim.lst").read_text()
         assert "Width of reach 1 must be greater than zero" in listing
         return
+    lst = test.workspace / f"{name}.lst"
+    if name == "sfr-width":
+        assert float(width_echo(lst, 2)) == 20.0
+    elif name == "sfr-width-ts":
+        assert width_echo(lst, 1) == "w"
     obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.bsv", isBinary=True).get_data()
     assert obs.size == nper
     if name == "sfr-width-tsxs":
