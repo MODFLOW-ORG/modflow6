@@ -49,7 +49,7 @@ Package input & PRINT\_INPUT in package or name file & stress periods in which i
 Volumetric budget & always written & time steps with PRINT BUDGET in OC, the last time step of each stress period, and time steps that fail to converge \\
 Package flows & PRINT\_FLOWS in package or name file & same time steps as volumetric budget \\
 Advanced package budget & always written & same time steps as volumetric budget \\
-Head & PRINT HEAD in OC & time steps with PRINT HEAD in OC \\
+Head & PRINT HEAD in OC & time steps with PRINT HEAD in OC and time steps that fail to converge \\
 Advanced package stage or head & PRINT\_STAGE or PRINT\_HEAD in package & time steps with PRINT HEAD in OC, the last time step of each stress period, and time steps that fail to converge \\
 \hline
 \multicolumn{3}{l}{Binary output files} \\
@@ -76,13 +76,13 @@ The following behavior is not always apparent from the descriptions of the indiv
 \begin{itemize}
 \item The PRINT\_INPUT, PRINT\_FLOWS, and SAVE\_FLOWS options in the GWF Model Name File apply to all packages in the model.  These options can be specified for an individual package to activate output that is not activated in the Name File, but output that is activated in the Name File cannot be deactivated for an individual package.
 
-\item The volumetric budget, package flows, advanced package budgets, and advanced package stage or head are written to the GWF Model Listing File for the last time step of every stress period, regardless of the PRINT settings in Output Control.  They are also written for any time step that fails to converge, unless the CONTINUE option is specified in the simulation Name File.  Head is printed only for the time steps specified with PRINT HEAD in Output Control.  There is no equivalent behavior for SAVE settings; binary output is written only for the time steps specified in Output Control.
+\item The volumetric budget, package flows, advanced package budgets, and advanced package stage or head are written to the GWF Model Listing File for the last time step of every stress period, regardless of the PRINT settings in Output Control.  These, along with head, are also written for any time step that fails to converge, unless the CONTINUE option is specified in the simulation Name File.  There is no equivalent behavior for SAVE settings; binary output is written only for the time steps specified in Output Control.
 
 \item Advanced package budget files do not require the SAVE\_FLOWS option.  The SAVE\_FLOWS option for an advanced package only determines whether flows between the package and GWF Model cells are written to the GWF Model budget file.
 
 \item If an Output Control file is not specified, head is printed to the GWF Model Listing File at the end of each stress period, and binary head and budget files are not written.  The same default printing applies to stress periods before the first PERIOD block in an Output Control file.
 
-\item SAVE and PRINT settings in an Output Control PERIOD block continue to apply to subsequent stress periods until another PERIOD block is read.  An empty PERIOD block turns off all SAVE and PRINT output beginning with that stress period, except the printing at the end of each stress period described above.
+\item SAVE and PRINT settings in an Output Control PERIOD block continue to apply to subsequent stress periods until another PERIOD block is read.  An empty PERIOD block turns off all SAVE and PRINT output beginning with that stress period, except the printing described above.
 \end{itemize}
 
 \subsection{Other Models}
