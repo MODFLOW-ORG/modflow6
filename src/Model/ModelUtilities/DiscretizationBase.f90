@@ -56,7 +56,7 @@ module BaseDisModule
     type(BlockParserType) :: parser !< object to read blocks
     real(DP), dimension(:), pointer, contiguous :: dbuff => null() !< helper double array of size nodesuser
     integer(I4B), dimension(:), pointer, contiguous :: ibuff => null() !< helper int array of size nodesuser
-    integer(I4B), dimension(:), pointer, contiguous :: nodereduced => null() !< (size:nodesuser)contains reduced nodenumber (size 0 if not reduced); -1 means vertical pass through, 0 is idomain = 0
+    integer(I4B), dimension(:), pointer, contiguous :: nodereduced => null() !< (size:nodesuser)contains reduced nodenumber (size 0 if not reduced); -1 means vertical pass-through, 0 is idomain = 0
     integer(I4B), dimension(:), pointer, contiguous :: nodeuser => null() !< (size:nodes) given a reduced nodenumber, provide the user nodenumber (size 0 if not reduced)
   contains
     procedure :: dis_df
