@@ -482,8 +482,6 @@ contains
   !! This subroutine calls the attached packages' intercell flows (flow ja)
   !<
   subroutine gwe_cq(this, icnvg, isuppress_output)
-    ! -- modules
-    use SparseModule, only: csr_diagsum
     ! -- dummy
     class(GweModelType) :: this
     integer(I4B), intent(in) :: icnvg
@@ -516,11 +514,6 @@ contains
       call packobj%bnd_cf()
       call packobj%bnd_cq(this%x, this%flowja)
     end do
-    !
-    ! -- Finalize calculation of flowja by adding face flows to the diagonal.
-    !    This results in the flow residual being stored in the diagonal
-    !    position for each cell.
-    call csr_diagsum(this%dis%con%ia, this%flowja)
   end subroutine gwe_cq
 
   !> @brief GWE Model Budget
@@ -530,6 +523,8 @@ contains
   !!   - calculates package contributions to the model budget
   !<
   subroutine gwe_bd(this, icnvg, isuppress_output)
+    ! -- modules
+    use SparseModule, only: csr_diagsum
     ! -- dummy
     class(GweModelType) :: this
     integer(I4B), intent(in) :: icnvg
@@ -537,6 +532,11 @@ contains
     ! -- local
     integer(I4B) :: ip
     class(BndType), pointer :: packobj
+    !
+    ! -- Finalize calculation of flowja by adding face flows to the diagonal.
+    !    This results in the flow residual being stored in the diagonal
+    !    position for each cell.
+    call csr_diagsum(this%dis%con%ia, this%flowja)
     !
     ! -- Save the solution convergence flag
     this%icnvg = icnvg

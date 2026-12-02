@@ -437,6 +437,7 @@ contains
 
     call this%gwtInterfaceModel%model_cq(icnvg, isuppress_output)
     call this%setFlowToExchange()
+    call this%setFlowToModel()
 
   end subroutine gwtgwtcon_cq
 

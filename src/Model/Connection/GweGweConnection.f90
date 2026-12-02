@@ -463,6 +463,7 @@ contains
 
     call this%gweInterfaceModel%model_cq(icnvg, isuppress_output)
     call this%setFlowToExchange()
+    call this%setFlowToModel()
 
   end subroutine gwegwecon_cq
 
