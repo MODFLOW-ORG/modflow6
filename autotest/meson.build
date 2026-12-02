@@ -42,6 +42,7 @@ if test_drive.found()
     'Message',
     'PseudoInverse',
     'PtrHashTable',
+    'SfrCrossSectionUtils',
     'Sim',
     'Smoothing',
     'SVD',

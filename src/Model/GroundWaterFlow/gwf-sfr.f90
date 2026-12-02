@@ -41,7 +41,7 @@ module SfrModule
                                            get_wetted_topwidth, &
                                            get_wetted_perimeter, &
                                            get_cross_section_area, &
-                                           get_mannings_section
+                                           get_mannings_section, scale_stations
   use dag_module, only: dag
   use MatrixBaseModule
   !
@@ -64,10 +64,13 @@ module SfrModule
     real(DP), dimension(:), pointer, contiguous :: rhk => null()
     real(DP), dimension(:), pointer, contiguous :: man => null()
     real(DP), dimension(:), pointer, contiguous :: ustrf => null()
+    real(DP), dimension(:), pointer, contiguous :: rwid => null()
     integer(I4B), dimension(:), pointer :: rhk_tslink => null() !< nonzero for RHK rows linked to a time series
     integer(I4B), dimension(:), pointer :: man_tslink => null() !< nonzero for MAN rows linked to a time series
     integer(I4B), dimension(:), pointer :: ustrf_tslink => null() !< nonzero for USTRF rows linked to a time series
+    integer(I4B), dimension(:), pointer :: rwid_tslink => null() !< nonzero for RWID rows linked to a time series
     ! -- period
+    real(DP), dimension(:), pointer, contiguous :: width => null() !< PERIOD WIDTH, indexed by reach
     integer(I4B), pointer :: nbound => null()
     integer(I4B), dimension(:), pointer, contiguous :: ifno => null()
     type(CharacterStringType), dimension(:), pointer, &
@@ -149,6 +152,7 @@ module SfrModule
     real(DP), dimension(:), pointer, contiguous :: ustrf => null() !< upstream flow fraction for upstream connections
     logical(LGP), dimension(:), pointer, contiguous :: bedk_set => null() !< reach has an active PERIOD BEDK override
     logical(LGP), dimension(:), pointer, contiguous :: manning_set => null() !< reach has an active PERIOD MANNING override
+    logical(LGP), dimension(:), pointer, contiguous :: width_set => null() !< reach has an active PERIOD WIDTH override
     logical(LGP), dimension(:), pointer, contiguous :: ustrf_set => null() !< reach has an active PERIOD UPSTREAM_FRACTION override
     real(DP), dimension(:), pointer, contiguous :: ftotnd => null() !< total fraction of connected reaches that are not diversions
     integer(I4B), dimension(:), pointer, contiguous :: ndiv => null() !< number of diversions for each reach
@@ -303,6 +307,8 @@ module SfrModule
     procedure, private :: sfr_check_initialstages
     procedure, private :: sfr_check_ustrf
     procedure, private :: sfr_set_period_value
+    procedure, private :: sfr_set_width
+    procedure, private :: sfr_update_widths
     ! -- budget
     procedure, private :: sfr_setup_budobj
     procedure, private :: sfr_fill_budobj
@@ -536,6 +542,8 @@ contains
                       this%memoryPath)
     call mem_allocate(this%ustrf_set, this%maxbound, 'USTRF_SET', &
                       this%memoryPath)
+    call mem_allocate(this%width_set, this%maxbound, 'WIDTH_SET', &
+                      this%memoryPath)
     this%bedk_set = .false.
     this%manning_set = .false.
     this%ustrf_set = .false.
@@ -628,6 +636,7 @@ contains
       this%igwftopnode(i) = 0
       this%length(i) = DZERO
       this%width(i) = DZERO
+      this%width_set(i) = .false.
       this%strtop(i) = DZERO
       this%bthick(i) = DZERO
       this%hk(i) = DZERO
@@ -1057,7 +1066,6 @@ contains
     integer(I4B), dimension(:), pointer, contiguous :: ifno => null()
     integer(I4B), dimension(:, :), pointer, contiguous :: cellid => null()
     real(DP), dimension(:), pointer, contiguous :: rlen => null()
-    real(DP), dimension(:), pointer, contiguous :: rwid => null()
     real(DP), dimension(:), pointer, contiguous :: rgrd => null()
     real(DP), dimension(:), pointer, contiguous :: rtp => null()
     real(DP), dimension(:), pointer, contiguous :: rbth => null()
@@ -1076,7 +1084,7 @@ contains
     call mem_setptr(ifno, 'PACKAGEDATA_IFNO', this%input_mempath)
     call mem_setptr(cellid, 'CELLID', this%input_mempath)
     call mem_setptr(rlen, 'RLEN', this%input_mempath)
-    call mem_setptr(rwid, 'RWID', this%input_mempath)
+    call mem_setptr(this%input%rwid, 'RWID', this%input_mempath)
     call mem_setptr(rgrd, 'RGRD', this%input_mempath)
     call mem_setptr(rtp, 'RTP', this%input_mempath)
     call mem_setptr(rbth, 'RBTH', this%input_mempath)
@@ -1090,12 +1098,14 @@ contains
       if (tslinkvars(n) == 'RHK') this%input%rhk_tslink => tslink(n, :)
       if (tslinkvars(n) == 'MAN') this%input%man_tslink => tslink(n, :)
       if (tslinkvars(n) == 'USTRF') this%input%ustrf_tslink => tslink(n, :)
+      if (tslinkvars(n) == 'RWID') this%input%rwid_tslink => tslink(n, :)
     end do
     if (.not. (associated(this%input%rhk_tslink) .and. &
                associated(this%input%man_tslink) .and. &
-               associated(this%input%ustrf_tslink))) then
-      call store_error('Time series links for RHK, MAN and USTRF not found &
-                       &in input.')
+               associated(this%input%ustrf_tslink) .and. &
+               associated(this%input%rwid_tslink))) then
+      call store_error('Time series links for RHK, MAN, USTRF, and RWID not &
+                       &found in input.')
       call store_error_filename(this%input_fname)
     end if
     call mem_setptr(ndv, 'NDV', this%input_mempath)
@@ -1132,7 +1142,7 @@ contains
       !
       ! -- scalar reach properties
       this%length(n) = rlen(i)
-      this%width(n) = rwid(i)
+      this%width(n) = this%input%rwid(i)
       this%slope(n) = rgrd(i)
       this%strtop(n) = rtp(i)
       this%bthick(n) = rbth(i)
@@ -1203,10 +1213,9 @@ contains
     end do
     !
     ! -- release input context packagedata memory; PACKAGEDATA_IFNO excluded
-    !    (allocate_featureauxvar); RHK/MAN/USTRF excluded
+    !    (allocate_featureauxvar); RHK/MAN/USTRF/RWID excluded
     call memorystore_release('CELLID', this%input_mempath)
     call memorystore_release('RLEN', this%input_mempath)
-    call memorystore_release('RWID', this%input_mempath)
     call memorystore_release('RGRD', this%input_mempath)
     call memorystore_release('RTP', this%input_mempath)
     call memorystore_release('RBTH', this%input_mempath)
@@ -1856,6 +1865,20 @@ contains
     ! -- check if input context has been updated for this stress period
     if (this%iper == kper) then
       !
+      ! -- apply WIDTH before the cross sections are copied, so that the
+      !    listing shows the new geometry; a value from a time series is not
+      !    evaluated until after this routine and is applied in sfr_ad
+      do i = 1, this%input%nbound
+        n = this%input%ifno(i)
+        if (n < 1 .or. n > this%maxbound) cycle
+        setting = this%input%setting(i)
+        if (trim(setting) /= 'WIDTH') cycle
+        this%width_set(n) = .true.
+        if (this%input%width(n) > DZERO) then
+          call this%sfr_set_width(n, this%input%width(n))
+        end if
+      end do
+      !
       ! -- create and initialize cross-section data
       call cross_section_cr(cross_data, this%iout, this%iprpak, this%maxbound)
       call cross_data%initialize(this%ncrossptstot, this%ncrosspts, &
@@ -1978,6 +2001,9 @@ contains
             call this%inputtab%add_term(' ')
           case ('MANNING')
             call this%inputtab%add_term(this%rough(n))
+            call this%inputtab%add_term(' ')
+          case ('WIDTH')
+            call this%inputtab%add_term(this%input%width(n))
             call this%inputtab%add_term(' ')
           case ('STAGE')
             call this%inputtab%add_term(this%sstage(n))
@@ -2131,6 +2157,10 @@ contains
         end do
       end if
     end if
+    !
+    ! -- apply PERIOD WIDTH and time-series RWID values; after the previous
+    !    values are saved, so the previous-step areas keep the old geometry
+    call this%sfr_update_widths()
     !
     ! -- check upstream fractions (only needed when USTRF may be TS-updated;
     !    sfr_rp already validates ustrf once per period via ichkustrm)
@@ -2952,6 +2982,7 @@ contains
     call mem_deallocate(this%bedk_set)
     call mem_deallocate(this%manning_set)
     call mem_deallocate(this%ustrf_set)
+    call mem_deallocate(this%width_set)
     call mem_deallocate(this%ftotnd)
     call mem_deallocate(this%usflow)
     call mem_deallocate(this%dsflow)
@@ -5060,10 +5091,63 @@ contains
       this%bedk_set(n) = .true.
     case ('MANNING')
       this%manning_set(n) = .true.
+    case ('WIDTH')
+      this%width_set(n) = .true.
     case ('UPSTREAM_FRAC')
       this%ustrf_set(n) = .true.
     end select
   end subroutine sfr_set_period_value
+
+  !> @brief Set the width of a reach and scale its cross-section stations
+  !<
+  subroutine sfr_set_width(this, n, w)
+    ! -- dummy
+    class(SfrType), intent(inout) :: this
+    integer(I4B), intent(in) :: n !< reach number
+    real(DP), intent(in) :: w !< new reach width
+    ! -- local
+    integer(I4B) :: i0
+    integer(I4B) :: i1
+    !
+    if (w <= DZERO) then
+      write (errmsg, '(a,1x,i0,1x,a,g0,a)') &
+        'Width of reach', n, 'must be greater than zero (', w, ').'
+      call store_error(errmsg)
+      return
+    end if
+    if (w == this%width(n)) return
+    !
+    ! -- the stations are the width times the cross-section fractions
+    i0 = this%iacross(n)
+    i1 = this%iacross(n + 1) - 1
+    call scale_stations(this%ncrosspts(n), this%station(i0:i1), &
+                        w / this%width(n))
+    this%width(n) = w
+  end subroutine sfr_set_width
+
+  !> @brief Apply the current PERIOD WIDTH and time-series RWID values
+  !!
+  !! A PERIOD WIDTH takes precedence over a time series on RWID.
+  !<
+  subroutine sfr_update_widths(this)
+    ! -- dummy
+    class(SfrType), intent(inout) :: this
+    ! -- local
+    integer(I4B) :: i
+    integer(I4B) :: n
+    !
+    do i = 1, this%maxbound
+      n = this%pkg_ifno(i)
+      if (this%width_set(n)) then
+        call this%sfr_set_width(n, this%input%width(n))
+      else if (this%input%rwid_tslink(i) /= 0) then
+        call this%sfr_set_width(n, this%input%rwid(i))
+      end if
+    end do
+    if (count_errors() > 0) then
+      call store_error_filename(this%input_fname)
+    end if
+  end subroutine sfr_update_widths
 
   !> @brief Setup budget object for package
   !!
@@ -5929,6 +6013,7 @@ contains
     call mem_setptr(this%status, 'STATUS', mempath)
     call mem_setptr(this%idv, 'IDV', mempath)
     call mem_setptr(this%tab6_filename, 'TAB6_FILENAME', mempath)
+    call mem_setptr(this%width, 'WIDTH', mempath)
     if (naux > 0) then
       call mem_setptr(this%auxname, 'AUXNAME', mempath)
       call mem_setptr(this%auxval, 'AUXVAL', mempath)
@@ -5942,9 +6027,12 @@ contains
     nullify (this%rhk)
     nullify (this%man)
     nullify (this%ustrf)
+    nullify (this%rwid)
     nullify (this%rhk_tslink)
     nullify (this%man_tslink)
     nullify (this%ustrf_tslink)
+    nullify (this%rwid_tslink)
+    nullify (this%width)
     nullify (this%nbound)
     nullify (this%ifno)
     nullify (this%status)

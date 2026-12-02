@@ -27,6 +27,7 @@ program tester
   use TestMessage, only: collect_message
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
+  use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
   use TestSim, only: collect_sim
   use TestSmoothing, only: collect_smoothing
   use TestSVD, only: collect_svd
@@ -72,6 +73,8 @@ program tester
                new_testsuite("Message", collect_message), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
+               new_testsuite("SfrCrossSectionUtils", &
+                             collect_sfrcrosssectionutils), &
                new_testsuite("Sim", collect_sim), &
                new_testsuite("Smoothing", collect_smoothing), &
                new_testsuite("SVD", collect_svd), &
