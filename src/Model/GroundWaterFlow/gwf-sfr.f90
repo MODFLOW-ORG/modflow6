@@ -5558,9 +5558,20 @@ contains
     do n = 1, this%maxbound
       q = DZERO
       if (this%iboundpak(n) /= 0) then
-        d = this%depth(n)
-        a = this%calc_surface_area_wet(n, d)
-        this%qauxcbc(1) = a * d
+        if (this%istorage == 1 .and. this%iboundpak(n) > 0) then
+          ! -- the water held in the reach, from the areas the storage
+          !    term is calculated from
+          if (this%ats_courant /= DNODATA) then
+            a = this%xsa(n)
+          else
+            a = DHALF * (this%xsaus(n) + this%xsads(n))
+          end if
+          this%qauxcbc(1) = a * this%length(n)
+        else
+          d = this%depth(n)
+          a = this%calc_surface_area_wet(n, d)
+          this%qauxcbc(1) = a * d
+        end if
         if (this%gwfiss == 0 .and. this%istorage == 1) then
           q = this%storage(n)
         end if
