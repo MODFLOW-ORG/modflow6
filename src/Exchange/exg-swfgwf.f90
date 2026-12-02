@@ -79,7 +79,6 @@ module SwfGwfExchangeModule
     procedure :: get_cond
     procedure :: get_wetted_perimeter
     procedure :: swf_gwf_add_to_flowja
-    procedure, private :: swf_gwf_chd_bd
     !todo: procedure :: swf_gwf_bdsav_model
     procedure :: swf_gwf_bdsav
     procedure :: connects_model => swf_gwf_connects_model
@@ -595,7 +594,7 @@ contains
       !
       if (associated(this%swfmodel)) then
         n = this%nodeswf(i)
-        if (this%swfmodel%ibound(n) > 0) then
+        if (this%swfmodel%ibound(n) /= 0) then
           flow = this%simvals(i)
           idiag = this%swfmodel%ia(n)
           this%swfmodel%flowja(idiag) = this%swfmodel%flowja(idiag) + flow
@@ -604,7 +603,7 @@ contains
       !
       if (associated(this%gwfmodel)) then
         n = this%nodegwf(i)
-        if (this%gwfmodel%ibound(n) > 0) then
+        if (this%gwfmodel%ibound(n) /= 0) then
           flow = -this%simvals(i)
           idiag = this%gwfmodel%ia(n)
           this%gwfmodel%flowja(idiag) = this%gwfmodel%flowja(idiag) + flow
@@ -651,73 +650,7 @@ contains
       budterm(2, 1) = ratin
       call this%gwfmodel%model_bdentry(budterm, budtxt, this%name)
     end if
-    !
-    ! -- Add any flows from one model into a constant head in another model
-    !    as a separate budget term called FLOW-JA-FACE-CHD
-    call this%swf_gwf_chd_bd()
   end subroutine swf_gwf_bd
-
-  !> @brief swf-gwf-chd-bd
-  !!
-  !! Account for flow from an external model into a chd cell
-  !<
-  subroutine swf_gwf_chd_bd(this)
-    ! -- modules
-    use ConstantsModule, only: DZERO, LENBUDTXT, LENPACKAGENAME
-    ! -- dummy
-    class(SwfGwfExchangeType) :: this !<  GwfExchangeType
-    ! -- local
-    character(len=LENBUDTXT), dimension(1) :: budtxt
-    integer(I4B) :: n
-    integer(I4B) :: i
-    real(DP), dimension(2, 1) :: budterm
-    real(DP) :: ratin, ratout
-    real(DP) :: q
-    !
-    ! -- initialize
-    budtxt(1) = 'FLOW-JA-FACE-CHD'
-    !
-    ! -- Add the constant-head budget terms for flow from model 2 into model 1
-    if (associated(this%swfmodel)) then
-      ratin = DZERO
-      ratout = DZERO
-      do i = 1, this%nexg
-        n = this%nodeswf(i)
-        if (this%swfmodel%ibound(n) < 0) then
-          q = this%simvals(i)
-          if (q > DZERO) then
-            ratout = ratout + q
-          else
-            ratin = ratin - q
-          end if
-        end if
-      end do
-      budterm(1, 1) = ratin
-      budterm(2, 1) = ratout
-      call this%swfmodel%model_bdentry(budterm, budtxt, this%name)
-    end if
-    !
-    ! -- Add the constant-head budget terms for flow from model 1 into model 2
-    if (associated(this%gwfmodel)) then
-      ratin = DZERO
-      ratout = DZERO
-      do i = 1, this%nexg
-        n = this%nodegwf(i)
-        if (this%gwfmodel%ibound(n) < 0) then
-          ! -- flip flow sign as flow is relative to model 1
-          q = -this%simvals(i)
-          if (q > DZERO) then
-            ratout = ratout + q
-          else
-            ratin = ratin - q
-          end if
-        end if
-      end do
-      budterm(1, 1) = ratin
-      budterm(2, 1) = ratout
-      call this%gwfmodel%model_bdentry(budterm, budtxt, this%name)
-    end if
-  end subroutine swf_gwf_chd_bd
 
   !> @brief Budget save
   !!
