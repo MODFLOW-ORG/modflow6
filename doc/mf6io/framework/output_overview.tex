@@ -29,13 +29,12 @@ The following behavior may not be apparent from the descriptions of the individu
 \item Volumetric budget, package flows, dependent variables, advanced package budgets, and advanced package variables are written to the model listing file for the last time step of every stress period, regardless of the PRINT settings in Output Control.  These serve as diagnostic criteria and are also written for any time step that fails to converge, unless the CONTINUE option is specified in the simulation name file.
 
 \item SAVE and PRINT settings in the Output Control PERIOD block continue to apply to subsequent stress periods until another PERIOD block is read.  An empty PERIOD block turns off all SAVE and PRINT output beginning with that stress period, except the unconditional behavior described above.
-\end{itemize}
 
 \item Advanced package budget files do not require the SAVE\_FLOWS option.  The SAVE\_FLOWS option for an advanced package only determines whether flows between the package and GWF model cells are written to the GWF model budget file.
 
 \item If an Output Control file is not specified, no binary output files are written.
+\end{itemize}
 
 \subsection{Other Models}
 GWT and GWE model output is largely analogous to GWF model output. The PRT model's budget output follows the same approach as the other models, but particle track output is handled slightly different, as specified not only in the PRT model's Output Control file but Particle Release Point file(s) as well. 
 
-\fi
