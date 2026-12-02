@@ -99,6 +99,7 @@ module PrtModule
     procedure, private :: create_exg_prp
     procedure, private :: log_namfile_options
     procedure, private :: snap_to_tracktime
+    procedure, private :: snap_sim_end
     procedure, private :: warn_late_tracktimes
 
   end type PrtModelType
@@ -1089,7 +1090,7 @@ contains
     call create_particle(particle)
     ! End of the time step, or, in the final time step, of the simulation.
     tend = totimc + delt
-    if (endofsimulation) tend = this%snap_to_tracktime(tend)
+    if (endofsimulation) tend = this%snap_sim_end(tend)
     ! Loop over PRP packages and particles within them.
     iprp = 0
     do ip = 1, this%bndlist%Count()
@@ -1132,11 +1133,13 @@ contains
                 call this%method%release(particle)
                 ! A stop time from STOPTRAVELTIME is a computed sum, so
                 ! it moves onto a tracking time within roundoff after
-                ! it. Once, at release, so it can't creep onto a later
-                ! tracking time close to that one.
+                ! it, but not past STOPTIME. Once, at release, so it
+                ! can't creep onto a later tracking time close to that
+                ! one.
                 if (packobj%stoptraveltime /= huge(1d0) .and. &
                     particle%tstop /= packobj%stoptime) &
-                  particle%tstop = this%snap_to_tracktime(particle%tstop)
+                  particle%tstop = min(packobj%stoptime, &
+                                       this%snap_to_tracktime(particle%tstop))
               end if
             end if
           end if
@@ -1159,12 +1162,6 @@ contains
             ! methods assume a nonnegative time interval, and calling
             ! apply() with tmax < ttrack sends them a negative one,
             ! which corrupts the tracking method.
-            ! The exception is a release time within roundoff after the
-            ! computed end of the simulation, which PRP keeps: the end
-            ! moves onto it, so the particle is released and terminated
-            ! there.
-            if (endofsimulation .and. tmax < particle%ttrack .and. &
-                is_close(particle%ttrack, tmax)) tmax = particle%ttrack
             if (tmax < particle%ttrack) &
               call pstop(1, 'Programmer error: PRT tracking tmax &
                 &precedes particle%ttrack.')
@@ -1210,19 +1207,52 @@ contains
     class(PrtModelType) :: this
     real(DP), intent(in) :: tend !< computed end of tracking
     real(DP) :: t
-    ! local
-    integer(I4B) :: i
-    real(DP) :: ti
 
     t = tend
-    if (.not. allocated(this%oc%tracktimes%times)) return
-    do i = 1, size(this%oc%tracktimes%times)
-      ti = this%oc%tracktimes%times(i)
-      if (ti <= tend) cycle
-      if (is_close(ti, tend)) t = ti
-      exit
-    end do
+    if (allocated(this%oc%tracktimes%times)) &
+      t = snap_end(tend, this%oc%tracktimes%times)
   end function snap_to_tracktime
+
+  !> @brief Move the computed end of the simulation onto a given time.
+  !!
+  !! As snap_to_tracktime, and also onto a release time in the final
+  !! time step, which PRP keeps when it's within roundoff after the end.
+  !! The end is the same for every particle, so a particle released
+  !! there and the particles still moving all end at the given time.
+  !<
+  function snap_sim_end(this, tsim) result(t)
+    ! dummy
+    class(PrtModelType) :: this
+    real(DP), intent(in) :: tsim !< computed end of the simulation
+    real(DP) :: t
+    ! local
+    integer(I4B) :: ip
+    class(BndType), pointer :: packobj
+
+    t = this%snap_to_tracktime(tsim)
+    do ip = 1, this%bndlist%Count()
+      packobj => GetBndFromList(this%bndlist, ip)
+      select type (packobj)
+      type is (PrtPrpType)
+        t = max(t, snap_end(tsim, packobj%schedule%times))
+      end select
+    end do
+  end function snap_sim_end
+
+  !> @brief The latest of the given times within roundoff after a
+  !! computed end, or the end if there's none.
+  pure function snap_end(tend, times) result(t)
+    real(DP), intent(in) :: tend !< computed end of tracking
+    real(DP), intent(in) :: times(:) !< given times
+    real(DP) :: t
+    ! local
+    integer(I4B) :: i
+
+    t = tend
+    do i = 1, size(times)
+      if (times(i) > t .and. is_close(times(i), tend)) t = times(i)
+    end do
+  end function snap_end
 
   !> @brief Warn about tracking times after the end of the simulation.
   !!

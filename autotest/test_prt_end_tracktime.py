@@ -16,11 +16,15 @@ and run without EXTEND_TRACKING.
               release at 0.35 with travel time 0.1 stops at
               0.44999999999999996; the tracking time 0.45 is reported,
               and the termination follows at the same time.
+    cap:      as stoptt, with STOPTIME 0.45 and a tracking time 1 ulp
+              after it. The stop time from STOPTRAVELTIME moves no
+              further than STOPTIME: the particle terminates at 0.45,
+              and the tracking time isn't reported.
     release:  a release time at the end of the simulation (1.0). It
               isn't skipped: the particle is released and terminated at
               1.0, as it would be if the simulation ended exactly
-              there. A release time well after the end (1.5) is
-              skipped, with a warning.
+              there. The other particle also ends at 1.0. A release
+              time well after the end (1.5) is skipped, with a warning.
 
 In each case the particle is still moving when tracking ends. Each case
 runs on a DIS grid with Pollock's method, and on a DISV grid with
@@ -45,11 +49,13 @@ nper, perlen = 10, 0.1
 PERIODDATA = [(perlen, 1, 1.0)] * nper
 TEND = 1.0  # the end of the simulation, as a user would type it
 TRELEASE, STOPTRAVELTIME, TSTOP = 0.35, 0.1, 0.45
+TLATE = np.nextafter(TSTOP, np.inf)
 CASES = {
-    # case: (release times, tracking times, stop travel time)
-    "end": ([0.0], [0.5, TEND, 1.5], None),
-    "stoptt": ([TRELEASE], [0.4, TSTOP, 0.5], STOPTRAVELTIME),
-    "release": ([0.0, TEND, 1.5], None, None),
+    # case: (release times, tracking times, stop travel time, stop time)
+    "end": ([0.0], [0.5, TEND, 1.5], None, None),
+    "stoptt": ([TRELEASE], [0.4, TSTOP, 0.5], STOPTRAVELTIME, None),
+    "cap": ([TRELEASE], [0.4, TLATE], STOPTRAVELTIME, TSTOP),
+    "release": ([0.0, TEND, 1.5], None, None, None),
 }
 RELEASE_CELL = (0, 2, 2)
 # off the cell center and the grid's line of symmetry, so the particle
@@ -134,7 +140,7 @@ def build_gwf_sim(name, ws, mf6, grid):
 
 
 def build_prt_sim(name, gwf_ws, prt_ws, mf6, grid, case):
-    releasetimes, tracktimes, stoptraveltime = CASES[case]
+    releasetimes, tracktimes, stoptraveltime, stoptime = CASES[case]
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=prt_ws)
     float_exactly(sim)
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=nper, perioddata=PERIODDATA)
@@ -152,6 +158,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, grid, case):
         nreleasetimes=len(releasetimes),
         releasetimes=[(t,) for t in releasetimes],
         stoptraveltime=stoptraveltime,
+        stoptime=stoptime,
         dev_forceternary=GRIDS[grid] == "ternary",
         extend_tracking=False,
     )
@@ -220,6 +227,13 @@ def check_stoptt(trk, test):
     assert (trk.t <= TSTOP).all(), trk.tail(4)
 
 
+def check_cap(trk, test):
+    # the stop time moves onto STOPTIME, not past it to the tracking time
+    assert not ((trk.ireason == USERTIME) & (trk.t == TLATE)).any(), trk.tail(4)
+    last = trk.iloc[-1]
+    assert last.ireason == TERMINATE and last.t == TSTOP, trk.tail(4)
+
+
 def check_release(trk, test):
     # the release at the typed end isn't skipped: the particle is
     # released and terminated there, in the last time step, with a time
@@ -228,10 +242,10 @@ def check_release(trk, test):
     assert list(late.ireason) == [RELEASE, TIMESTEP, TERMINATE], f"\n{late}"
     assert (late.t == TEND).all() and (late.kper == nper).all(), late
 
-    # the first particle ends at the end of the simulation as computed
+    # the first particle also ends at the release time
     first = trk[trk.trelease == 0.0]
     assert first.ireason.iloc[-1] == TERMINATE
-    assert first.t.iloc[-1] == np.nextafter(TEND, -np.inf), first.tail(2)
+    assert first.t.iloc[-1] == TEND, first.tail(2)
 
     # the release well after the end is skipped, with a warning
     assert not (trk.trelease == 1.5).any()
@@ -252,9 +266,13 @@ def check_output(test, grid, case):
     assert trk.ireason.iloc[0] == RELEASE
     for _, p in trk.groupby("trelease"):
         assert (np.diff(p.t) >= 0).all(), f"times decrease:\n{p.tail(6)}"
-    {"end": check_end, "stoptt": check_stoptt, "release": check_release}[case](
-        trk, test
-    )
+    checks = {
+        "end": check_end,
+        "stoptt": check_stoptt,
+        "cap": check_cap,
+        "release": check_release,
+    }
+    checks[case](trk, test)
 
 
 @pytest.mark.parametrize("name", cases)
