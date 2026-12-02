@@ -139,7 +139,7 @@ def build_models(idx, test):
     for n in range(nreach):
         obs += [(f"d{n}", "depth", (n,)), (f"w{n}", "wet-width", (n,))]
     sfr.obs.initialize(
-        filename=f"{name}.sfr.obs", digits=15, continuous={f"{name}.csv": obs}
+        filename=f"{name}.sfr.obs", continuous={(f"{name}.bsv", "binary"): obs}
     )
     return sim, None
 
@@ -150,7 +150,7 @@ def check_output(idx, test):
         listing = (test.workspace / "mfsim.lst").read_text()
         assert "Width of reach 1 must be greater than zero" in listing
         return
-    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.csv").get_data()
+    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.bsv", isBinary=True).get_data()
     assert obs.size == nper
     if name == "sfr-width-tsxs":
         # in period 2 the reach matches the one that started at 20

@@ -144,6 +144,7 @@ def build_models(idx, test):
         budget_filerecord="gwf.sfr.cbc",
         pname="sfr",
     )
+    # package budget files are saved only with a model budget file
     flopy.mf6.ModflowGwfoc(
         gwf, budget_filerecord="gwf.cbc", saverecord=[("BUDGET", "ALL")]
     )
@@ -168,9 +169,10 @@ def build_models(idx, test):
     )
     sft.obs.initialize(
         filename="gwt.sft.obs",
-        digits=15,
         continuous={
-            "gwt.sft.csv": [(f"c{n}", "concentration", (n,)) for n in range(nreach)]
+            ("gwt.sft.bsv", "binary"): [
+                (f"c{n}", "concentration", (n,)) for n in range(nreach)
+            ]
         },
     )
     flopy.mf6.ModflowGwtoc(
@@ -184,7 +186,7 @@ def check_output(idx, test):
     ws = test.workspace
     sfr = flopy.utils.CellBudgetFile(ws / "gwf.sfr.cbc")
     sft = flopy.utils.CellBudgetFile(ws / "gwt.sft.cbc")
-    obs = flopy.utils.Mf6Obs(ws / "gwt.sft.csv").get_data()
+    obs = flopy.utils.Mf6Obs(ws / "gwt.sft.bsv", isBinary=True).get_data()
     times = obs["totim"]
     qsto = np.array([r["q"] for r in sfr.get_data(text="STORAGE")])
     volume = np.array([r["VOLUME"] for r in sfr.get_data(text="STORAGE")])

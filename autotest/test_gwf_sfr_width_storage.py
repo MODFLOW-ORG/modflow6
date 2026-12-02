@@ -77,10 +77,11 @@ def build_models(idx, test):
     if name.endswith("retry"):
         # one outer iteration converges only if the reach stages change by
         # less than the closure, so the time steps after the change fail and
-        # are repeated a quarter as long
+        # are repeated a quarter as long; a dtadj of one keeps the shorter
+        # length instead of reducing it every step
         tdis.ats.initialize(
             maxats=nper,
-            perioddata=[(kper, delt, 1.0, delt, 2.0, 4.0) for kper in range(nper)],
+            perioddata=[(kper, delt, 1.0, delt, 1.0, 4.0) for kper in range(nper)],
             filename=f"{name}.ats",
         )
         flopy.mf6.ModflowIms(
@@ -139,8 +140,9 @@ def build_models(idx, test):
             (f"ds{n}", "downstream-flow", (n,)),
         ]
     sfr.obs.initialize(
-        filename=f"{name}.sfr.obs", digits=15, continuous={f"{name}.csv": obs}
+        filename=f"{name}.sfr.obs", continuous={(f"{name}.bsv", "binary"): obs}
     )
+    # package budget files are saved only with a model budget file
     flopy.mf6.ModflowGwfoc(
         gwf, budget_filerecord=f"{name}.cbc", saverecord=[("BUDGET", "ALL")]
     )
@@ -160,7 +162,7 @@ def area(q, w):
 
 def check_output(idx, test):
     name = cases[idx]
-    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.csv").get_data()
+    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.bsv", isBinary=True).get_data()
     cbc = flopy.utils.CellBudgetFile(test.workspace / f"{name}.sfr.cbc")
     storage = np.array([rec["q"] for rec in cbc.get_data(text="STORAGE")])
     times = obs["totim"]

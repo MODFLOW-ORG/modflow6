@@ -92,6 +92,7 @@ def build_models(idx, test):
         budget_filerecord="gwf.sfr.cbc",
         pname="sfr",
     )
+    # package budget files are saved only with a model budget file
     flopy.mf6.ModflowGwfoc(
         gwf, budget_filerecord="gwf.cbc", saverecord=[("BUDGET", "ALL")]
     )
@@ -125,16 +126,12 @@ def build_models(idx, test):
         flow_package_name="sfr",
         packagedata=[(n, tstrm, ktf, rbthcnd) for n in range(nreach)],
         reachperioddata=[(0, "inflow", tstrm)],
-        budget_filerecord="gwe.sfe.cbc",
     )
     obs = []
     for n in range(nreach):
         obs += [(f"t{n}", "temperature", (n,)), (f"c{n}", "strmbd-cond", (n,))]
     sfe.obs.initialize(
-        filename="gwe.sfe.obs", digits=15, continuous={"gwe.sfe.csv": obs}
-    )
-    flopy.mf6.ModflowGweoc(
-        gwe, budget_filerecord="gwe.cbc", saverecord=[("BUDGET", "ALL")]
+        filename="gwe.sfe.obs", continuous={("gwe.sfe.bsv", "binary"): obs}
     )
     flopy.mf6.ModflowGwfgwe(sim, exgtype="GWF6-GWE6", exgmnamea="gwf", exgmnameb="gwe")
     return sim, None
@@ -148,7 +145,7 @@ def width(time):
 def check_output(idx, test):
     ws = test.workspace
     sfr = flopy.utils.CellBudgetFile(ws / "gwf.sfr.cbc")
-    obs = flopy.utils.Mf6Obs(ws / "gwe.sfe.csv").get_data()
+    obs = flopy.utils.Mf6Obs(ws / "gwe.sfe.bsv", isBinary=True).get_data()
     times = obs["totim"]
     area = np.array([r["FLOW-AREA"] for r in sfr.get_data(text="GWF")])
     assert area.shape == (times.size, nreach)
