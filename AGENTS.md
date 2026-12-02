@@ -86,6 +86,18 @@ the raw Meson/Pytest equivalents, and the Conda workflow.
 - **Test integrity:** do not make a test pass by weakening it. State the reason for any
   added `skip` or `xfail`, loosened tolerance, test excluded from a run, or regenerated
   snapshot, and report such changes when reviewing.
+- **Test output:** save only the output a test's checks read, since every case runs on
+  every CI job. Ways to reduce it:
+  - write observations as BINARY output (`FILEOUT <file> BINARY`; a
+    `(filename, "binary")` key in the flopy `continuous` dictionary) and read them for
+    comparison with `flopy.utils.Mf6Obs(path, isBinary=True)`, which is smaller than CSV
+    output and keeps full precision;
+  - save head and budget files only when a check reads them; a package budget file also
+    requires a model budget file in output control;
+  - keep the number of time steps small, and make sure an ATS setup does not shrink
+    every step to `dtmin` (with an `OUTER_MAXIMUM` of one, use a `dtadj` of one).
+
+  Check the size of a new test's workspace with `--keep` before committing.
 - **Tone:** reserve compliments for genuinely exceptional finds or ideas.
 
 ## Code safety
