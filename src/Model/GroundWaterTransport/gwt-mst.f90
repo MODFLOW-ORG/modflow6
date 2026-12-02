@@ -45,6 +45,13 @@ module GwtMstModule
     '   DECAY-AQUEOUS', '    DECAY-SORBED', '   MOBILE-DOMAIN', &
     '      STORAGE-ET', '        DECAY-ET', '      ET-DEPOSIT', &
     '  RECHARGE-FLUSH'/
+  !
+  ! -- records of the stranded mass state file: masses, then held fractions
+  integer(I4B), parameter :: NSTRANDSTATE = 6
+  character(len=LENBUDTXT), dimension(NSTRANDSTATE) :: txtstrandstate
+  data txtstrandstate/'  DATA-STRAND-AQ', ' DATA-STRAND-SRB', &
+    '  DATA-STRAND-ET', '    DATA-HELD-AQ', '   DATA-HELD-SRB', &
+    '    DATA-HELD-ET'/
 
   !> @brief Enumerator that defines the decay options
   !<
@@ -90,12 +97,11 @@ module GwtMstModule
     ! -- stranded mass
     integer(I4B), pointer :: istrand => null() !< stranded mass active flag
     integer(I4B), pointer :: ioutstranded => null() !< unit number for stranded mass output
-    integer(I4B), pointer :: ioutstrandaq => null() !< unit number for aqueous stranded mass output
-    integer(I4B), pointer :: ioutstrandsrb => null() !< unit number for sorbed stranded mass output
-    integer(I4B), pointer :: ioutstrandet => null() !< unit number for output of the solute deposited by evapotranspiration
+    integer(I4B), pointer :: ioutstrandstate => null() !< unit number for stranded mass state output
+    integer(I4B), pointer :: instrandstate => null() !< unit number for stranded mass state input
     logical :: warned_sy = .false. !< specific yield above the mobile porosity has been reported
     logical :: uzt_active = .false. !< the model has a UZT Package, which turns stranded mass off
-    logical :: held_pending = .false. !< the held fraction of initial stranded mass is set in the first time step
+    logical :: held_pending = .false. !< the initial stranded mass is checked in the first time step
     logical :: warned_firststep = .false. !< a first time step without a stored saturation has been reported
     real(DP), dimension(:), pointer, contiguous :: cstrand => null() !< stranded mass held in each cell
     type(StrandedMassType), pointer :: strand => null() !< stranded mass reservoirs
@@ -130,7 +136,10 @@ module GwtMstModule
     procedure :: mst_cq_strand
     procedure :: mst_ad
     procedure, private :: mst_held_grow
-    procedure, private :: mst_held_initial
+    procedure, private :: mst_check_initial
+    procedure, private :: mst_read_strand_state
+    procedure, private :: mst_save_strand_state
+    procedure, private :: strand_state_array
     procedure :: mst_calc_stranded
     procedure :: mst_ot_bdsummary
     procedure :: mst_calc_csrb
@@ -224,6 +233,9 @@ contains
     ! -- source the data block
     call this%source_data()
     !
+    ! -- stranded mass at the start of the simulation
+    if (this%instrandstate /= 0) call this%mst_read_strand_state()
+    !
     ! -- Create isotherm object if sorption is active
     this%isotherm => create_isotherm(this%isrb, this%distcoef, this%sp2)
     !
@@ -273,11 +285,11 @@ contains
     end if
     !
     ! -- stranded mass output requires stranded mass
-    if (this%ioutstranded /= 0 .or. this%ioutstrandaq /= 0 .or. &
-        this%ioutstrandsrb /= 0 .or. this%ioutstrandet /= 0) then
-      call store_error('STRANDED, STRANDED_AQ, STRANDED_SRB, or STRANDED_ET &
-                       &FILEOUT was specified but stranded mass is not &
-                       &simulated.')
+    if (this%ioutstranded /= 0 .or. this%ioutstrandstate /= 0 .or. &
+        this%instrandstate /= 0) then
+      call store_error('STRANDED FILEOUT, STRANDED_STATE FILEOUT, or &
+                       &STRANDED_STATE FILEIN was specified but stranded mass &
+                       &is not simulated.')
       call store_error_filename(this%input_fname)
     end if
   end subroutine strand_fallback
@@ -351,7 +363,7 @@ contains
     !
     tled = DONE / delt
     call this%mst_solute_free()
-    if (this%held_pending) call this%mst_held_initial()
+    if (this%held_pending) call this%mst_check_initial()
     !
     do n = 1, this%dis%nodes
       !
@@ -429,12 +441,9 @@ contains
     end do
   end subroutine mst_fc_strand
 
-  !> @brief Set the held fraction of the initial stranded mass
-  !!
-  !! Initial stranded mass is held in the part of the cell that is drained at
-  !! the start of the simulation, so it returns as that part resaturates.
+  !> @brief Check the initial stranded mass against the starting saturation
   !<
-  subroutine mst_held_initial(this)
+  subroutine mst_check_initial(this)
     ! -- modules
     use TdisModule, only: delt
     ! -- dummy
@@ -454,24 +463,197 @@ contains
           &simulation, so it has no drained part to hold it in.'
         call store_error(errmsg)
       end if
-      if (this%strand%stranded_aqueous(n) > DZERO) then
-        this%strand%held_aq(n) = max(DONE - sat0, DZERO)
-      end if
-      if (this%strand%stranded_sorbed(n) > DZERO) then
-        this%strand%held_srb(n) = max(DONE - sat0, DZERO)
-      end if
-      if (this%strand%stranded_et(n) > DZERO) then
-        this%strand%held_et(n) = max(DONE - sat0, DZERO)
-      end if
-      this%strand%held_aq0(n) = this%strand%held_aq(n)
-      this%strand%held_srb0(n) = this%strand%held_srb(n)
-      this%strand%held_et0(n) = this%strand%held_et(n)
     end do
     this%held_pending = .false.
     if (count_errors() > 0) then
       call store_error_filename(this%input_fname)
     end if
-  end subroutine mst_held_initial
+  end subroutine mst_check_initial
+
+  !> @brief Read the stranded mass state at the last time step of a file
+  !<
+  subroutine mst_read_strand_state(this)
+    ! -- modules
+    use BudgetFileReaderModule, only: BudgetFileReaderType, &
+                                      BudgetFileHeaderType
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    ! -- local
+    type(BudgetFileReaderType) :: bfr
+    integer(I4B) :: i, irec, n, nu
+    integer(I4B) :: kstp, kper
+    logical :: success
+    logical, dimension(NSTRANDSTATE) :: found
+    real(DP), dimension(:), pointer, contiguous :: dst
+    character(len=LINELENGTH) :: cellid
+    !
+    ! -- keep the records of the last time step in the file
+    kstp = 0
+    kper = 0
+    do i = 1, NSTRANDSTATE
+      found(i) = .false.
+    end do
+    bfr%inunit = this%instrandstate
+    call bfr%rewind()
+    do
+      call bfr%read_record(success)
+      if (.not. success) exit
+      select type (h => bfr%header)
+      type is (BudgetFileHeaderType)
+        if (h%kstp /= kstp .or. h%kper /= kper) then
+          kstp = h%kstp
+          kper = h%kper
+          do i = 1, NSTRANDSTATE
+            found(i) = .false.
+          end do
+        end if
+        irec = 0
+        do i = 1, NSTRANDSTATE
+          if (adjustl(h%budtxt) == adjustl(txtstrandstate(i))) irec = i
+        end do
+        if (irec == 0) cycle
+        if (h%imeth /= 6 .or. h%naux < 1 .or. h%nlist /= this%dis%nodes) then
+          write (errmsg, '(a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+            trim(adjustl(h%budtxt))//' does not have one value for each of &
+            &the ', this%dis%nodes, ' cells of the model.'
+          call store_error(errmsg)
+          exit
+        end if
+        dst => this%strand_state_array(irec)
+        do i = 1, h%nlist
+          nu = bfr%nodesrc(i)
+          n = this%dis%get_nodenumber(nu, 0)
+          if (n <= 0) then
+            write (errmsg, '(a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+              trim(adjustl(h%budtxt))//' has a value for cell ', nu, &
+              ', which is not a cell of the model.'
+            call store_error(errmsg)
+            exit
+          end if
+          dst(n) = bfr%auxvar(1, i)
+        end do
+        found(irec) = .true.
+      end select
+      if (count_errors() > 0) exit
+    end do
+    call bfr%finalize()
+    this%instrandstate = 0
+    !
+    ! -- every record must be in the last time step
+    if (count_errors() == 0 .and. kper == 0) then
+      call store_error('STRANDED_STATE FILEIN file has no records.')
+    else if (count_errors() == 0) then
+      do i = 1, NSTRANDSTATE
+        if (.not. found(i)) then
+          write (errmsg, '(a,i0,a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+            trim(adjustl(txtstrandstate(i)))//' was not found for the last &
+            &time step in the file (time step ', kstp, ' of stress period ', &
+            kper, ').'
+          call store_error(errmsg)
+        end if
+      end do
+    end if
+    !
+    ! -- masses cannot be negative and held fractions are between 0 and 1
+    if (count_errors() == 0) then
+      do n = 1, this%dis%nodes
+        if (this%strand%stranded_aqueous(n) < DZERO .or. &
+            this%strand%stranded_sorbed(n) < DZERO .or. &
+            this%strand%stranded_et(n) < DZERO .or. &
+            this%strand%held_aq(n) < DZERO .or. &
+            this%strand%held_aq(n) > DONE .or. &
+            this%strand%held_srb(n) < DZERO .or. &
+            this%strand%held_srb(n) > DONE .or. &
+            this%strand%held_et(n) < DZERO .or. &
+            this%strand%held_et(n) > DONE) then
+          call this%dis%noder_to_string(n, cellid)
+          write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives a negative &
+            &stranded mass or a held fraction outside 0 to 1 for cell '// &
+            trim(adjustl(cellid))//'.'
+          call store_error(errmsg)
+          exit
+        end if
+      end do
+      if (this%isrb == SORPTION_OFF) then
+        do n = 1, this%dis%nodes
+          if (this%strand%stranded_sorbed(n) > DZERO) then
+            write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives sorbed &
+              &stranded mass but sorption is not active.  Specify SORPTION &
+              &in the OPTIONS block.'
+            call store_error(errmsg)
+            exit
+          end if
+        end do
+      end if
+    end if
+    if (count_errors() > 0) then
+      call store_error_filename(this%input_fname)
+    end if
+    !
+    ! -- the state read is also where the first time step starts from
+    call this%strand%advance()
+    this%held_pending = .true.
+  end subroutine mst_read_strand_state
+
+  !> @brief Return the stranded mass state array for a record
+  !<
+  function strand_state_array(this, irec) result(arr)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: irec !< stranded mass state record number
+    ! -- return
+    real(DP), dimension(:), pointer, contiguous :: arr
+    !
+    select case (irec)
+    case (1)
+      arr => this%strand%stranded_aqueous
+    case (2)
+      arr => this%strand%stranded_sorbed
+    case (3)
+      arr => this%strand%stranded_et
+    case (4)
+      arr => this%strand%held_aq
+    case (5)
+      arr => this%strand%held_srb
+    case default
+      arr => this%strand%held_et
+    end select
+  end function strand_state_array
+
+  !> @brief Save the stranded mass state to a budget-format file
+  !<
+  subroutine mst_save_strand_state(this, ibinun)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: ibinun !< unit number of the stranded mass state file
+    ! -- local
+    character(len=16), dimension(1) :: auxtxt
+    real(DP), dimension(1) :: a
+    real(DP), dimension(:), pointer, contiguous :: src
+    integer(I4B) :: irec, n
+    integer(I4B) :: naux
+    !
+    naux = 1
+    do irec = 1, NSTRANDSTATE
+      if (irec <= 3) then
+        auxtxt(1) = '            mass'
+      else
+        auxtxt(1) = '            held'
+      end if
+      call this%dis%record_srcdst_list_header(txtstrandstate(irec), &
+                                              this%name_model, &
+                                              this%packName, &
+                                              this%name_model, &
+                                              this%packName, naux, auxtxt, &
+                                              ibinun, this%dis%nodes, &
+                                              this%iout)
+      src => this%strand_state_array(irec)
+      do n = 1, this%dis%nodes
+        a(1) = src(n)
+        call this%dis%record_mf6_list_entry(ibinun, n, n, DZERO, naux, a)
+      end do
+    end do
+  end subroutine mst_save_strand_state
 
   !> @brief Water leaving each cell through sinks that carry no solute
   !<
@@ -1626,32 +1808,9 @@ contains
                                  cdatafmp, nvaluesp, nwidthp, editdesc, dinact)
     end if
     !
-    ! -- each reservoir in its own file, so that a later simulation can start
-    !    from them with STRANDED_AQUEOUS, STRANDED_SORBED, and
-    !    STRANDED_ET_SOLUTE
-    if (this%ioutstrandaq /= 0 .and. idvsave /= 0) then
-      iprint = 0
-      dinact = DHNOFLO
-      call this%dis%record_array(this%strand%stranded_aqueous, this%iout, &
-                                 iprint, this%ioutstrandaq, &
-                                 '  STRAND-AQUEOUS', cdatafmp, nvaluesp, &
-                                 nwidthp, editdesc, dinact)
-    end if
-    if (this%ioutstrandsrb /= 0 .and. idvsave /= 0) then
-      iprint = 0
-      dinact = DHNOFLO
-      call this%dis%record_array(this%strand%stranded_sorbed, this%iout, &
-                                 iprint, this%ioutstrandsrb, &
-                                 '   STRAND-SORBED', cdatafmp, nvaluesp, &
-                                 nwidthp, editdesc, dinact)
-    end if
-    if (this%ioutstrandet /= 0 .and. idvsave /= 0) then
-      iprint = 0
-      dinact = DHNOFLO
-      call this%dis%record_array(this%strand%stranded_et, this%iout, &
-                                 iprint, this%ioutstrandet, &
-                                 '       STRAND-ET', cdatafmp, nvaluesp, &
-                                 nwidthp, editdesc, dinact)
+    ! -- save the stranded mass state, which a later simulation can start from
+    if (this%ioutstrandstate /= 0 .and. idvsave /= 0) then
+      call this%mst_save_strand_state(this%ioutstrandstate)
     end if
 
   end subroutine mst_ot_dv
@@ -1729,9 +1888,8 @@ contains
       call mem_deallocate(this%ratedcys)
       call mem_deallocate(this%istrand)
       call mem_deallocate(this%ioutstranded)
-      call mem_deallocate(this%ioutstrandaq)
-      call mem_deallocate(this%ioutstrandsrb)
-      call mem_deallocate(this%ioutstrandet)
+      call mem_deallocate(this%ioutstrandstate)
+      call mem_deallocate(this%instrandstate)
       call mem_deallocate(this%cstrand)
       this%ibound => null()
       this%fmi => null()
@@ -1782,9 +1940,8 @@ contains
     call mem_allocate(this%idcy, 'IDCY', this%memoryPath)
     call mem_allocate(this%istrand, 'ISTRAND', this%memoryPath)
     call mem_allocate(this%ioutstranded, 'IOUTSTRANDED', this%memoryPath)
-    call mem_allocate(this%ioutstrandaq, 'IOUTSTRANDAQ', this%memoryPath)
-    call mem_allocate(this%ioutstrandsrb, 'IOUTSTRANDSRB', this%memoryPath)
-    call mem_allocate(this%ioutstrandet, 'IOUTSTRANDET', this%memoryPath)
+    call mem_allocate(this%ioutstrandstate, 'IOUTSTRANDSTATE', this%memoryPath)
+    call mem_allocate(this%instrandstate, 'INSTRANDSTATE', this%memoryPath)
     !
     ! -- Initialize
     this%isrb = IZERO
@@ -1792,9 +1949,8 @@ contains
     this%idcy = IZERO
     this%istrand = 1
     this%ioutstranded = 0
-    this%ioutstrandaq = 0
-    this%ioutstrandsrb = 0
-    this%ioutstrandet = 0
+    this%ioutstrandstate = 0
+    this%instrandstate = 0
   end subroutine allocate_scalars
 
   !> @brief Allocate arrays for package
@@ -1907,6 +2063,7 @@ contains
     use InputOutputModule, only: getunit, openfile
     use MemoryManagerExtModule, only: mem_set_value
     use GwtMstInputModule, only: GwtMstParamFoundType
+    use SourceCommonModule, only: filein_fname
     ! -- dummy
     class(GwtMstType) :: this
     ! -- locals
@@ -1915,9 +2072,8 @@ contains
       &[character(len=LENVARNAME) :: 'LINEAR', 'FREUNDLICH', 'LANGMUIR']
     character(len=LINELENGTH) :: fname
     character(len=LINELENGTH) :: strandfname
-    character(len=LINELENGTH) :: strandaqfname
-    character(len=LINELENGTH) :: strandsrbfname
-    character(len=LINELENGTH) :: strandetfname
+    character(len=LINELENGTH) :: stateoutfname
+    character(len=LINELENGTH) :: stateinfname
     integer(I4B), pointer :: ilegacy
     !
     ! -- update defaults with memory sourced values
@@ -1938,12 +2094,10 @@ contains
     deallocate (ilegacy)
     call mem_set_value(strandfname, 'STRANDEDFILE', this%input_mempath, &
                        found%strandedfile)
-    call mem_set_value(strandaqfname, 'STRANDEDAQFILE', this%input_mempath, &
-                       found%strandedaqfile)
-    call mem_set_value(strandsrbfname, 'STRANDEDSRBFILE', this%input_mempath, &
-                       found%strandedsrbfile)
-    call mem_set_value(strandetfname, 'STRANDEDETFILE', this%input_mempath, &
-                       found%strandedetfile)
+    call mem_set_value(stateoutfname, 'STRANDOUTFILE', this%input_mempath, &
+                       found%strandoutfile)
+    found%strandinfile = filein_fname(stateinfname, 'STRANDINFILE', &
+                                      this%input_mempath, this%input_fname)
 
     ! -- found side effects
     if (found%save_flows) this%ipakcb = -1
@@ -1972,41 +2126,42 @@ contains
       call openfile(this%ioutstranded, this%iout, strandfname, 'DATA(BINARY)', &
                     form, access, 'REPLACE', mode_opt=MNORMAL)
     end if
-    if (found%strandedaqfile) then
-      this%ioutstrandaq = getunit()
-      call openfile(this%ioutstrandaq, this%iout, strandaqfname, &
-                    'DATA(BINARY)', form, access, 'REPLACE', mode_opt=MNORMAL)
+    if (found%strandinfile) then
+      if (found%strandoutfile) then
+        if (stateinfname == stateoutfname) then
+          call store_error('STRANDED_STATE FILEIN and STRANDED_STATE FILEOUT &
+                           &cannot be the same file.')
+          call store_error_filename(this%input_fname)
+        end if
+      end if
+      this%instrandstate = getunit()
+      call openfile(this%instrandstate, this%iout, stateinfname, &
+                    'DATA(BINARY)', form, access, 'OLD')
     end if
-    if (found%strandedsrbfile) then
-      this%ioutstrandsrb = getunit()
-      call openfile(this%ioutstrandsrb, this%iout, strandsrbfname, &
-                    'DATA(BINARY)', form, access, 'REPLACE', mode_opt=MNORMAL)
-    end if
-    if (found%strandedetfile) then
-      this%ioutstrandet = getunit()
-      call openfile(this%ioutstrandet, this%iout, strandetfname, &
+    if (found%strandoutfile) then
+      this%ioutstrandstate = getunit()
+      call openfile(this%ioutstrandstate, this%iout, stateoutfname, &
                     'DATA(BINARY)', form, access, 'REPLACE', mode_opt=MNORMAL)
     end if
     !
     ! -- log options
     if (this%iout > 0) then
-      call this%log_options(found, fname, strandfname, strandaqfname, &
-                            strandsrbfname, strandetfname)
+      call this%log_options(found, fname, strandfname, stateoutfname, &
+                            stateinfname)
     end if
   end subroutine source_options
 
   !> @brief Log user options to list file
   !<
   subroutine log_options(this, found, sorbate_fname, stranded_fname, &
-                         strandaq_fname, strandsrb_fname, strandet_fname)
+                         stateout_fname, statein_fname)
     use GwtMstInputModule, only: GwtMstParamFoundType
     class(GwTMstType) :: this
     type(GwtMstParamFoundType), intent(in) :: found
     character(len=*), intent(in) :: sorbate_fname
     character(len=*), intent(in) :: stranded_fname
-    character(len=*), intent(in) :: strandaq_fname
-    character(len=*), intent(in) :: strandsrb_fname
-    character(len=*), intent(in) :: strandet_fname
+    character(len=*), intent(in) :: stateout_fname
+    character(len=*), intent(in) :: statein_fname
     ! -- formats
     character(len=*), parameter :: fmtisvflow = &
       "(4x,'CELL-BY-CELL FLOW INFORMATION WILL BE SAVED TO BINARY FILE &
@@ -2058,17 +2213,14 @@ contains
       write (this%iout, fmtfileout) &
         'STRANDED', stranded_fname, this%ioutstranded
     end if
-    if (found%strandedaqfile) then
+    if (found%strandoutfile) then
       write (this%iout, fmtfileout) &
-        'STRANDED_AQ', strandaq_fname, this%ioutstrandaq
+        'STRANDED_STATE', stateout_fname, this%ioutstrandstate
     end if
-    if (found%strandedsrbfile) then
-      write (this%iout, fmtfileout) &
-        'STRANDED_SRB', strandsrb_fname, this%ioutstrandsrb
-    end if
-    if (found%strandedetfile) then
-      write (this%iout, fmtfileout) &
-        'STRANDED_ET', strandet_fname, this%ioutstrandet
+    if (found%strandinfile) then
+      write (this%iout, '(4x,a,1x,a,/4x,a,i7)') &
+        'MST STRANDED_STATE WILL BE READ FROM FILE:', trim(statein_fname), &
+        'OPENED ON UNIT: ', this%instrandstate
     end if
     write (this%iout, '(1x,a)') 'END OF MOBILE STORAGE AND TRANSFER OPTIONS'
   end subroutine log_options
@@ -2134,23 +2286,6 @@ contains
                        found%distcoef)
     call mem_set_value(this%sp2, 'SP2', this%input_mempath, map, &
                        found%sp2)
-    !
-    ! -- initial stranded mass, read into the reservoirs
-    if (this%istrand /= IZERO) then
-      call mem_set_value(this%strand%stranded_aqueous, 'STRANDED_AQUEOUS', &
-                         this%input_mempath, map, found%stranded_aqueous)
-      call mem_set_value(this%strand%stranded_sorbed, 'STRANDED_SORBED', &
-                         this%input_mempath, map, found%stranded_sorbed)
-      call mem_set_value(this%strand%stranded_et, 'STRANDED_ETSOL', &
-                         this%input_mempath, map, found%stranded_etsol)
-    else
-      call get_isize('STRANDED_AQUEOUS', this%input_mempath, asize)
-      found%stranded_aqueous = (asize > 0)
-      call get_isize('STRANDED_SORBED', this%input_mempath, asize)
-      found%stranded_sorbed = (asize > 0)
-      call get_isize('STRANDED_ETSOL', this%input_mempath, asize)
-      found%stranded_etsol = (asize > 0)
-    end if
 
     ! -- log options
     if (this%iout > 0) then
@@ -2246,41 +2381,6 @@ contains
       end if
     end if
 
-    ! -- Check the initial stranded mass
-    if (found%stranded_aqueous .or. found%stranded_sorbed .or. &
-        found%stranded_etsol) then
-      if (this%istrand == IZERO) then
-        write (errmsg, '(a)') 'STRANDED_AQUEOUS, STRANDED_SORBED, or &
-          &STRANDED_ET_SOLUTE was specified but stranded mass is not &
-          &simulated.'
-        call store_error(errmsg)
-      else
-        if (found%stranded_sorbed .and. this%isrb == SORPTION_OFF) then
-          write (errmsg, '(a)') 'STRANDED_SORBED was specified but sorption &
-            &is not active.  Specify SORPTION in the OPTIONS block.'
-          call store_error(errmsg)
-        end if
-        do n = 1, this%dis%nodes
-          if (this%strand%stranded_aqueous(n) < DZERO .or. &
-              this%strand%stranded_sorbed(n) < DZERO .or. &
-              this%strand%stranded_et(n) < DZERO) then
-            write (errmsg, '(a)') 'STRANDED_AQUEOUS, STRANDED_SORBED, and &
-              &STRANDED_ET_SOLUTE cannot be negative.'
-            call store_error(errmsg)
-            exit
-          end if
-        end do
-        !
-        ! -- the initial mass is also where the first time step starts from
-        do n = 1, this%dis%nodes
-          this%strand%stranded_aqueous0(n) = this%strand%stranded_aqueous(n)
-          this%strand%stranded_sorbed0(n) = this%strand%stranded_sorbed(n)
-          this%strand%stranded_et0(n) = this%strand%stranded_et(n)
-        end do
-        this%held_pending = .true.
-      end if
-    end if
-
     ! -- terminate if errors
     if (count_errors() > 0) then
       call store_error_filename(this%input_fname)
@@ -2317,18 +2417,6 @@ contains
     end if
     if (found%sp2) then
       write (this%iout, '(4x,a)') 'SECOND SORPTION PARAM set from input file'
-    end if
-    if (found%stranded_aqueous) then
-      write (this%iout, '(4x,a)') 'INITIAL STRANDED AQUEOUS MASS set from &
-        &input file'
-    end if
-    if (found%stranded_sorbed) then
-      write (this%iout, '(4x,a)') 'INITIAL STRANDED SORBED MASS set from &
-        &input file'
-    end if
-    if (found%stranded_etsol) then
-      write (this%iout, '(4x,a)') 'INITIAL STRANDED ET SOLUTE set from &
-        &input file'
     end if
     write (this%iout, '(1x,a)') 'END PROCESSING GRIDDATA'
   end subroutine log_data
