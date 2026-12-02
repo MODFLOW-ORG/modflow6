@@ -814,9 +814,11 @@ def check_output(idx, test):
         for fjf in flow_ja_face:
             fjf = fjf.flatten()
             res = fjf[ia[:-1]]
+            # exclude the exchange cell, whose residual omits the exchange flow
+            iexg = -1 if mname == "transport1" else 0
+            res = np.delete(res, iexg)
             errmsg = f"min or max flowja residual too large {res.min()} {res.max()}"
-            # TODO: this is not implemented yet:
-            # assert np.allclose(res, 0.0, atol=1.0e-6), errmsg
+            assert np.allclose(res, 0.0, atol=1.0e-6), errmsg
 
 
 @pytest.mark.parametrize(("idx", "name"), cases)
