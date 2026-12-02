@@ -24,6 +24,8 @@ EXCLUDE = [
     "test205_gwtbuy-henrytidal",
     # todo reinstate after 6.9.0 release (embedded lake bottom fix)
     "test045_lake4ss_nr_embedded",
+    # todo reinstate after 6.9.0 release (CHD rate includes exchange flow)
+    "test001i_gwf-gwf",
     # todo reinstate after resolving convergence failure
     "test014_NWTP3Low_dev",
     # todo reinstate after updating models, they use the
