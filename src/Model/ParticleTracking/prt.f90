@@ -830,7 +830,7 @@ contains
     end do
 
     ! save head and print head
-    call this%oc%oc_ot(ipflag)
+    call this%oc%oc_ot(ipflag, 1)
   end subroutine prt_ot_dv
 
   !> @brief Print budget summary
