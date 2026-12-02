@@ -1,12 +1,6 @@
 """
-A particle tracked with the ternary method in exactly uniform flow.
-
-Every cell of a 10x10 DISV grid is a CHD with head linear in x - y, so
-flow runs along the diagonal with the same velocity everywhere. Some
-subcells then have a velocity gradient of exactly zero in one canonical
-direction and a nonzero one in the other. The particle, released at a
-cell center on the diagonal, should travel down the diagonal and leave
-the grid without a floating point exception.
+A ternary particle in uniform flow (every cell a CHD, head linear in x - y)
+travels down the diagonal without a floating point exception.
 """
 
 from pathlib import Path
