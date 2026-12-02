@@ -17,11 +17,11 @@ Cases:
   - et_conc: evapotranspiration at 20 g/m3, balanced by a well injecting clean
              water; only the solute that the mixing of evapotranspiration does
              not carry out of the cell is left behind and deposited.
-  - restart: a simulation started from the concentration and the deposit
-             (STRANDED_ET FILEOUT, STRANDED_ET_SOLUTE) that another wrote at the
-             end of the deposition ends where a single simulation does.
-  - errors : STRANDED_ET_SOLUTE with LEGACY_STORAGE, and a negative deposit,
-             are errors (xfail).
+  - restart: a simulation started from the concentration and the stranded
+             mass state (STRANDED_STATE FILEOUT and FILEIN) that another wrote
+             at the end of the deposition ends where a single simulation does.
+  - errors : STRANDED_STATE FILEIN with LEGACY_STORAGE, and a negative
+             deposit, are errors (xfail).
   - sorption: a cell with linear sorption drains by half, deposits solute
              under evapotranspiration and recharge, and is refilled to 0.9;
              8,000 g of sorbate is stranded, four fifths of the sorbate and of
@@ -29,8 +29,8 @@ Cases:
              did not remove.
   - restart_all: the same with half the specific yield and first-order
              decay, so that all three reservoirs hold mass, started again
-             from the files the first part wrote, ends where a single
-             simulation does.
+             from the stranded mass state the first part wrote, ends where a
+             single simulation does.
   - ats    : evapotranspiration and recharge with a transport solver that
              rejects the first, long time step, so that ATS repeats it; the
              solute of the cell, in the water and deposited, is conserved.
@@ -48,7 +48,9 @@ from test_gwt_mst06_stranded_cell import (
     assert_budget_closes,
     held_mass,
     net_in,
+    state_series,
     strand_budget,
+    write_state,
 )
 
 delr = delc = 10.0
@@ -300,7 +302,7 @@ def test_restart(function_tmpdir, targets):
     exe = str(targets["mf6"])
     deposit = (500.0, 50, et_max, 0.0, q_et / area, 0.0)
     flush = (300.0, 30, 0.0, 0.0, q_et / area, -q_et)
-    dep_out = {"stranded_et_filerecord": [("gwt.et.bin",)]}
+    dep_out = {"stranded_state_filerecord": [("gwt.state.bin",)]}
 
     def run(ws, periods, **kwargs):
         sim = get_model(ws, periods, **kwargs)
@@ -313,7 +315,7 @@ def test_restart(function_tmpdir, targets):
     run(function_tmpdir / "full", [deposit, flush], mst_kwargs=dep_out)
     run(function_tmpdir / "first", [deposit], mst_kwargs=dep_out)
     _, c1 = series(function_tmpdir / "first", "gwt.ucn", "CONCENTRATION")
-    _, d1 = series(function_tmpdir / "first", "gwt.et.bin", "STRAND-ET")
+    _, d1 = state_series(function_tmpdir / "first" / "gwt.state.bin", "STRAND-ET")
     assert d1[-1] > 0.0, f"no solute was deposited {d1}"
 
     # the second half, started from what the first half wrote
@@ -321,7 +323,7 @@ def test_restart(function_tmpdir, targets):
         function_tmpdir / "second",
         [flush],
         c0=c1[-1],
-        mst_kwargs={"stranded_et_solute": d1[-1]},
+        mst_kwargs={"stranded_state_fileinrecord": [("../first/gwt.state.bin",)]},
     )
     for fname, text in (
         ("gwt.ucn", "CONCENTRATION"),
@@ -332,8 +334,8 @@ def test_restart(function_tmpdir, targets):
         assert np.allclose(second[-1], full[-1], rtol=1e-8), (
             f"{text} {second[-1]} after a restart, {full[-1]} without"
         )
-    # the deposit file holds the deposit alone, which is all that is stranded
-    _, dfull = series(function_tmpdir / "full", "gwt.et.bin", "STRAND-ET")
+    # the deposit is all that is stranded
+    _, dfull = state_series(function_tmpdir / "full" / "gwt.state.bin", "STRAND-ET")
     _, sfull = series(function_tmpdir / "full", "gwt.strand.bin", "STRANDED")
     assert np.allclose(dfull, sfull), "the deposit is not the stranded mass"
 
@@ -342,13 +344,12 @@ deposit_errors = {
     "nostrand": (
         False,
         10.0,
-        "STRANDED_AQUEOUS, STRANDED_SORBED, or STRANDED_ET_SOLUTE was specified "
-        "but stranded mass is not simulated",
+        "STRANDED_STATE FILEIN was specified but stranded mass is not simulated",
     ),
     "negative": (
         True,
         -10.0,
-        "STRANDED_AQUEOUS, STRANDED_SORBED, and STRANDED_ET_SOLUTE cannot be negative",
+        "gives a negative stranded mass or a held fraction outside 0 to 1",
     ),
 }
 
@@ -359,11 +360,17 @@ def test_errors(function_tmpdir, targets, case):
     periods = [(10.0, 1, et_max, 0.0, 0.0, q_et)]
 
     def build(test):
+        write_state(
+            test.workspace / "gwt.state.in", {"STRAND-ET": value, "HELD-ET": 0.5}
+        )
         return get_model(
             test.workspace,
             periods,
             strand=strand,
-            mst_kwargs={"stranded_et_solute": value},
+            mst_kwargs={
+                "stranded_filerecord": None,
+                "stranded_state_fileinrecord": [("gwt.state.in",)],
+            },
         )
 
     def check(test):
@@ -455,11 +462,7 @@ def test_restart_all(function_tmpdir, targets):
         "decay": 0.002,
         "decay_sorbed": 0.001,
     }
-    out = {
-        "stranded_aq_filerecord": [("gwt.aq.bin",)],
-        "stranded_srb_filerecord": [("gwt.srb.bin",)],
-        "stranded_et_filerecord": [("gwt.et.bin",)],
-    }
+    out = {"stranded_state_filerecord": [("gwt.state.bin",)]}
 
     def run(ws, periods, **kwargs):
         sim = get_model(ws, periods, sy=sy, newton=True, **kwargs)
@@ -473,12 +476,8 @@ def test_restart_all(function_tmpdir, targets):
     first = function_tmpdir / "first"
     _, c1 = series(first, "gwt.ucn", "CONCENTRATION")
     held = {
-        name: series(first, fname, text)[1][-1]
-        for name, fname, text in (
-            ("stranded_aqueous", "gwt.aq.bin", "STRAND-AQUEOUS"),
-            ("stranded_sorbed", "gwt.srb.bin", "STRAND-SORBED"),
-            ("stranded_et_solute", "gwt.et.bin", "STRAND-ET"),
-        )
+        name: state_series(first / "gwt.state.bin", name)[1][-1]
+        for name in ("STRAND-AQ", "STRAND-SRB", "STRAND-ET")
     }
     assert all(v > 0.0 for v in held.values()), f"held at the restart {held}"
 
@@ -487,7 +486,7 @@ def test_restart_all(function_tmpdir, targets):
         [refill],
         c0=c1[-1],
         h0=strt,
-        mst_kwargs=mst | held,
+        mst_kwargs=mst | {"stranded_state_fileinrecord": [("../first/gwt.state.bin",)]},
     )
     assert_budget_closes(function_tmpdir / "full")
     for fname, text in (

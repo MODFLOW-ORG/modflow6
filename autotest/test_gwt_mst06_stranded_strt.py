@@ -1,11 +1,12 @@
 """
-Tests the initial stranded mass of the MST Package (STRANDED_AQUEOUS and
-STRANDED_SORBED), which holds solute in the part of a cell that is drained at
-the start of the simulation and returns it as that part resaturates.
+Tests the stranded mass state of the MST Package (STRANDED_STATE FILEIN and
+FILEOUT), which gives the stranded masses and the drained fraction of the cell
+that holds each, at the start of a simulation or at its end.
 
 A single cell, 10 m on each side and 10 m thick, starts half saturated with no
 solute in the water. The specific yield equals the porosity, so no water is
-retained against drainage and only the initial stranded mass is held.
+retained against drainage and only the initial stranded mass is held. The
+initial state is written by the test and held in the drained half of the cell.
 
 Cases:
   - refill   : clean water injected at 25 m3/d raises the saturation from 0.5
@@ -17,9 +18,15 @@ Cases:
   - fmi      : the refill case with flows read from a budget file, after a
                first stress period in which the water table does not move,
                gives the same result.
-  - restart  : a simulation started from the concentration and the aqueous
-               stranded mass (STRANDED_AQ FILEOUT) that another wrote halfway
-               through ends where a single simulation over both halves does.
+  - restart  : a simulation started from the concentration and the stranded
+               mass state that another wrote halfway through ends where a
+               single simulation over both halves does.
+  - restart_held : a cell with sorption drains from 0.6 to 0.4, so the mass it
+               holds is held in 0.2 of the cell rather than the 0.6 drained at
+               the restart, and rewets to 0.6; started from the last of the
+               states saved at every time step, the second part matches a
+               single simulation in concentration, stranded mass state, and
+               budget.
   - restart_ss : the restart for a saturated cell with specific storage,
                sorption, and a specific yield less than the porosity that is
                pumped down and partly refilled; the solute in compressible
@@ -28,9 +35,10 @@ Cases:
   - fmi_ss   : the restart_ss cell with flows read from a budget file with the
                storage volumes saved matches the coupled simulation; without
                them, it does not.
-  - errors   : the arrays with LEGACY_STORAGE, STRANDED_SORBED without
-               sorption, a negative mass, and stranded mass in a cell that
-               starts saturated are errors (xfail).
+  - errors   : FILEIN with LEGACY_STORAGE, sorbed mass without sorption, a
+               negative mass, stranded mass in a cell that starts saturated, a
+               missing record, and a record for the wrong number of cells are
+               errors (xfail).
 """
 
 import os
@@ -39,6 +47,7 @@ import flopy
 import numpy as np
 import pytest
 from framework import TestFramework
+from test_gwt_mst06_stranded_cell import state_series, write_state
 
 top, botm = 10.0, 0.0
 delr = delc = 10.0
@@ -50,6 +59,9 @@ mass0 = 1000.0
 qin = 25.0
 # saturation rises by qin / (sy * area * thickness) per day
 dsdt = qin / (porosity * vcell)
+state_in = "gwt.state.in"
+state_out = "gwt.state.bin"
+filein = {"stranded_state_fileinrecord": [(state_in,)]}
 
 
 def add_flow(sim, strt, periods, ss=0.0, sy=porosity, savvol=False):
@@ -115,8 +127,7 @@ def add_transport(sim, add_ims, cinit, mst_kwargs, fmi=None):
         "porosity": porosity,
         "save_flows": True,
         "stranded_filerecord": [("gwt.strand.bin",)],
-        "stranded_aq_filerecord": [("gwt.strandaq.bin",)],
-        "stranded_srb_filerecord": [("gwt.strandsrb.bin",)],
+        "stranded_state_filerecord": [(state_out,)],
     }
     kwargs.update(mst_kwargs)
     flopy.mf6.ModflowGwtmst(gwt, **kwargs)
@@ -171,7 +182,7 @@ def assert_budget_closes(ws):
 def check_refill(ws, t0=0.0):
     """Check the refill that starts at time t0."""
     times, conc = read_array(ws, "gwt.ucn", "CONCENTRATION")
-    _, held = read_array(ws, "gwt.strandaq.bin", "STRAND-AQUEOUS")
+    _, held = state_series(ws / state_out, "STRAND-AQ")
     _, total = read_array(ws, "gwt.strand.bin", "STRANDED")
     keep = times > t0
     times, conc, held, total = times[keep] - t0, conc[keep], held[keep], total[keep]
@@ -188,11 +199,14 @@ def check_refill(ws, t0=0.0):
 
 # inject clean water for 1.8 d, which raises the saturation to 0.95
 refill = [(1.8, qin)]
+# the initial mass, held in the drained half of the cell
+state0 = {"STRAND-AQ": mass0, "HELD-AQ": 0.5}
 
 
 def test_refill(function_tmpdir, targets):
     def build(test):
-        return get_model(test.workspace, refill, 9, {"stranded_aqueous": mass0})
+        write_state(test.workspace / state_in, state0)
+        return get_model(test.workspace, refill, 9, filein)
 
     def check(test):
         assert_budget_closes(test.workspace)
@@ -212,6 +226,10 @@ def test_decay(function_tmpdir, targets):
     msrb0 = 400.0
 
     def build(test):
+        write_state(
+            test.workspace / state_in,
+            {"STRAND-SRB": msrb0, "HELD-SRB": 0.5} | state0,
+        )
         return get_model(
             test.workspace,
             [(10.0, 0.0)],
@@ -223,16 +241,15 @@ def test_decay(function_tmpdir, targets):
                 "first_order_decay": True,
                 "decay": lam_aq,
                 "decay_sorbed": lam_srb,
-                "stranded_aqueous": mass0,
-                "stranded_sorbed": msrb0,
-            },
+            }
+            | filein,
         )
 
     def check(test):
         ws = test.workspace
         assert_budget_closes(ws)
-        times, aq = read_array(ws, "gwt.strandaq.bin", "STRAND-AQUEOUS")
-        _, srb = read_array(ws, "gwt.strandsrb.bin", "STRAND-SORBED")
+        times, aq = state_series(ws / state_out, "STRAND-AQ")
+        _, srb = state_series(ws / state_out, "STRAND-SRB")
         assert np.allclose(aq, mass0 * np.exp(-lam_aq * times), rtol=1e-10), aq
         assert np.allclose(srb, msrb0 * np.exp(-lam_srb * times), rtol=1e-10), srb
 
@@ -265,6 +282,7 @@ def test_fmi(function_tmpdir, targets):
 
         sim = flopy.mf6.MFSimulation(sim_name="cell", sim_ws=ws, exe_name="mf6")
         flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=2, perioddata=tdis)
+        write_state(ws / state_in, state0)
 
         def add_ims(fname):
             return flopy.mf6.ModflowIms(
@@ -280,7 +298,7 @@ def test_fmi(function_tmpdir, targets):
             sim,
             add_ims,
             0.0,
-            {"stranded_aqueous": mass0},
+            filein,
             fmi=[
                 ("GWFHEAD", os.path.join("flow", "gwf.hds")),
                 ("GWFBUDGET", os.path.join("flow", "gwf.cbc")),
@@ -301,44 +319,136 @@ def test_fmi(function_tmpdir, targets):
     ).run()
 
 
+def run(path, periods, nstp, mst_kwargs, exe, strt=strt0, cinit=0.0, **kwargs):
+    """Write and run the single cell, after writing a state file if given."""
+    state = kwargs.pop("state", None)
+    sim = get_model(path, periods, nstp, mst_kwargs, strt=strt, cinit=cinit, **kwargs)
+    sim.exe_name = exe
+    sim.write_simulation(silent=True)
+    if state is not None:
+        write_state(path / state_in, state)
+    success, buff = sim.run_simulation(silent=True)
+    assert success, f"simulation in {path} failed\n{buff}"
+
+
+def restart_state(path):
+    """The stranded mass state at the end of the run in path, as FILEIN reads."""
+    return {
+        name: state_series(path / state_out, name)[1][-1]
+        for name in ("STRAND-AQ", "STRAND-SRB", "STRAND-ET")
+        + ("HELD-AQ", "HELD-SRB", "HELD-ET")
+    }
+
+
 def test_restart(function_tmpdir, targets):
     half = [(0.9, qin)]
     ws = function_tmpdir
-
-    def run(path, periods, mst_kwargs, strt=strt0, cinit=0.0):
-        sim = get_model(path, periods, 9, mst_kwargs, strt=strt, cinit=cinit)
-        sim.exe_name = targets["mf6"]
-        sim.write_simulation(silent=True)
-        success, _ = sim.run_simulation(silent=True)
-        assert success, f"simulation in {path} failed"
+    exe = targets["mf6"]
 
     # one simulation over both halves, and the first half alone
-    run(ws / "full", [half[0], half[0]], {"stranded_aqueous": mass0})
-    run(ws / "first", half, {"stranded_aqueous": mass0})
+    run(ws / "full", [half[0], half[0]], 9, filein, exe, state=state0)
+    run(ws / "first", half, 9, filein, exe, state=state0)
 
     # the second half starts from what the first half wrote
     hf = flopy.utils.HeadFile(ws / "first" / "gwf.hds")
     head = hf.get_data(totim=hf.get_times()[-1]).flatten()[0]
     _, conc = read_array(ws / "first", "gwt.ucn", "CONCENTRATION")
-    _, held = read_array(ws / "first", "gwt.strandaq.bin", "STRAND-AQUEOUS")
-    run(
-        ws / "second",
-        half,
-        {"stranded_aqueous": held[-1]},
-        strt=head,
-        cinit=conc[-1],
-    )
+    second = {"stranded_state_fileinrecord": [(f"../first/{state_out}",)]}
+    run(ws / "second", half, 9, second, exe, strt=head, cinit=conc[-1])
 
     _, cfull = read_array(ws / "full", "gwt.ucn", "CONCENTRATION")
-    _, hfull = read_array(ws / "full", "gwt.strandaq.bin", "STRAND-AQUEOUS")
+    _, hfull = state_series(ws / "full" / state_out, "STRAND-AQ")
     _, csecond = read_array(ws / "second", "gwt.ucn", "CONCENTRATION")
-    _, hsecond = read_array(ws / "second", "gwt.strandaq.bin", "STRAND-AQUEOUS")
+    _, hsecond = state_series(ws / "second" / state_out, "STRAND-AQ")
     assert np.isclose(csecond[-1], cfull[-1], rtol=1e-6), (
         f"concentration {csecond[-1]} expected {cfull[-1]}"
     )
     assert np.isclose(hsecond[-1], hfull[-1], rtol=1e-6), (
         f"stranded mass {hsecond[-1]} expected {hfull[-1]}"
     )
+
+
+# a cell with sorption and half the specific yield drains from 0.6 to 0.4
+# and rewets to 0.6, over four time steps in each period
+held_strt = 6.0
+held_flow = {"sy": 0.5 * porosity}
+held_q = 0.2 * held_flow["sy"] * vcell
+held_periods = [(1.0, -held_q), (1.0, held_q)]
+held_mst = {"sorption": "linear", "bulk_density": rhob, "distcoef": kd}
+
+
+def test_restart_held(function_tmpdir, targets):
+    ws = function_tmpdir
+    exe = targets["mf6"]
+    cinit = 10.0
+
+    run(
+        ws / "full",
+        held_periods,
+        4,
+        held_mst,
+        exe,
+        held_strt,
+        cinit,
+        flow_kwargs=held_flow,
+    )
+    run(
+        ws / "first",
+        held_periods[:1],
+        4,
+        held_mst,
+        exe,
+        held_strt,
+        cinit,
+        flow_kwargs=held_flow,
+    )
+
+    # the mass is held in the 0.2 of the cell that drained, not the 0.6
+    # drained at the restart
+    state = restart_state(ws / "first")
+    for name in ("HELD-AQ", "HELD-SRB"):
+        assert np.isclose(state[name], 0.2, rtol=1e-6), f"{name} {state[name]}"
+    assert state["STRAND-AQ"] > 0.0 and state["STRAND-SRB"] > 0.0, f"{state}"
+    # the state was saved at every time step, and the last is read
+    times, _ = state_series(ws / "first" / state_out, "STRAND-AQ")
+    assert len(times) == 4, f"state saved at {times}"
+
+    _, head = read_array(ws / "first", "gwf.hds", "HEAD")
+    _, conc = read_array(ws / "first", "gwt.ucn", "CONCENTRATION")
+    run(
+        ws / "second",
+        held_periods[1:],
+        4,
+        held_mst | {"stranded_state_fileinrecord": [(f"../first/{state_out}",)]},
+        exe,
+        head[-1],
+        conc[-1],
+        flow_kwargs=held_flow,
+    )
+
+    # the second period of the full simulation and the restarted simulation
+    full, second = ws / "full", ws / "second"
+    _, cfull = read_array(full, "gwt.ucn", "CONCENTRATION")
+    _, csecond = read_array(second, "gwt.ucn", "CONCENTRATION")
+    assert np.allclose(csecond, cfull[4:], rtol=1e-10), f"{csecond} {cfull[4:]}"
+    for name in restart_state(full):
+        _, vfull = state_series(full / state_out, name)
+        _, vsecond = state_series(second / state_out, name)
+        assert np.allclose(vsecond, vfull[4:], rtol=1e-10, atol=1e-12), (
+            f"{name} {vsecond} expected {vfull[4:]}"
+        )
+    # the cell is refilled to 0.6, so all of the stranded mass returns
+    for name in ("STRAND-AQ", "STRAND-SRB"):
+        held = state_series(second / state_out, name)[1][-1]
+        assert np.isclose(held, 0.0, atol=1e-6 * state[name]), f"{name} {held}"
+    bfull = flopy.utils.CellBudgetFile(full / "gwt.cbc", precision="double")
+    bsecond = flopy.utils.CellBudgetFile(second / "gwt.cbc", precision="double")
+    for text in ("STORAGE-AQUEOUS", "STORAGE-SORBED", "STORAGE-STRANDED"):
+        vfull = np.array([d.ravel()[0] for d in bfull.get_data(text=text)])
+        vsecond = np.array([d.ravel()[0] for d in bsecond.get_data(text=text)])
+        assert np.allclose(vsecond, vfull[4:], rtol=1e-10, atol=1e-12), (
+            f"{text} {vsecond} expected {vfull[4:]}"
+        )
 
 
 # a saturated cell with specific storage, sorption, and a specific yield less
@@ -356,15 +466,7 @@ def test_restart_ss(function_tmpdir, targets):
     # saturated
     ss = ss_cell["ss"]
     ws = function_tmpdir
-
-    def run(path, periods, mst_kwargs, strt, cinit):
-        sim = get_model(
-            path, periods, 5, mst_kwargs, strt=strt, cinit=cinit, flow_kwargs=ss_cell
-        )
-        sim.exe_name = targets["mf6"]
-        sim.write_simulation(silent=True)
-        success, _ = sim.run_simulation(silent=True)
-        assert success, f"simulation in {path} failed"
+    exe = targets["mf6"]
 
     def last(path, fname, text):
         return read_array(path, fname, text)[1][-1]
@@ -392,21 +494,31 @@ def test_restart_ss(function_tmpdir, targets):
         return np.cumsum(rate * dt)
 
     # one simulation over both periods, and the first period alone
-    run(ws / "full", ss_periods, ss_sorb, ss_strt, ss_cinit)
-    run(ws / "first", ss_periods[:1], ss_sorb, ss_strt, ss_cinit)
+    run(
+        ws / "full", ss_periods, 5, ss_sorb, exe, ss_strt, ss_cinit, flow_kwargs=ss_cell
+    )
+    run(
+        ws / "first",
+        ss_periods[:1],
+        5,
+        ss_sorb,
+        exe,
+        ss_strt,
+        ss_cinit,
+        flow_kwargs=ss_cell,
+    )
 
     # the second period starts from what the first wrote
     first = ws / "first"
     run(
         ws / "second",
         ss_periods[1:],
-        ss_sorb
-        | {
-            "stranded_aqueous": last(first, "gwt.strandaq.bin", "STRAND-AQUEOUS"),
-            "stranded_sorbed": last(first, "gwt.strandsrb.bin", "STRAND-SORBED"),
-        },
+        5,
+        ss_sorb | {"stranded_state_fileinrecord": [(f"../first/{state_out}",)]},
+        exe,
         last(first, "gwf.hds", "HEAD"),
         last(first, "gwt.ucn", "CONCENTRATION"),
+        flow_kwargs=ss_cell,
     )
 
     # the cell mass changes only by the solute the well removes
@@ -416,14 +528,15 @@ def test_restart_ss(function_tmpdir, targets):
     expected = mass0 + ssm_mass(ws / "full")
     assert np.allclose(mass, expected, rtol=1e-8), f"mass {mass} expected {expected}"
 
-    for fname, text in (
-        ("gwt.ucn", "CONCENTRATION"),
-        ("gwt.strandaq.bin", "STRAND-AQUEOUS"),
-        ("gwt.strandsrb.bin", "STRAND-SORBED"),
-    ):
-        full = last(ws / "full", fname, text)
-        second = last(ws / "second", fname, text)
-        assert np.isclose(second, full, rtol=1e-6), f"{text} {second} expected {full}"
+    full = last(ws / "full", "gwt.ucn", "CONCENTRATION")
+    second = last(ws / "second", "gwt.ucn", "CONCENTRATION")
+    assert np.isclose(second, full, rtol=1e-6), (
+        f"concentration {second} expected {full}"
+    )
+    for name in ("STRAND-AQ", "STRAND-SRB"):
+        full = state_series(ws / "full" / state_out, name)[1][-1]
+        second = state_series(ws / "second" / state_out, name)[1][-1]
+        assert np.isclose(second, full, rtol=1e-6), f"{name} {second} expected {full}"
 
 
 @pytest.mark.parametrize("savvol", [True, False], ids=["stovol", "nostovol"])
@@ -445,27 +558,26 @@ def test_fmi_ss(function_tmpdir, targets, savvol):
 
         return add_ims
 
-    def run(sim):
+    def run_sim(sim):
         sim.write_simulation(silent=True)
         success, _ = sim.run_simulation(silent=True)
         assert success, f"simulation in {sim.sim_path} failed"
 
-    sim = get_model(
+    run(
         ws / "coupled",
         ss_periods,
         5,
         ss_sorb,
-        strt=ss_strt,
-        cinit=ss_cinit,
+        exe,
+        ss_strt,
+        ss_cinit,
         flow_kwargs=ss_cell,
     )
-    sim.exe_name = exe
-    run(sim)
 
     fsim = flopy.mf6.MFSimulation(sim_name="flow", sim_ws=ws / "flow", exe_name=exe)
     flopy.mf6.ModflowTdis(fsim, time_units="DAYS", nper=2, perioddata=tdis)
     add_flow(fsim, ss_strt, ss_periods, savvol=savvol, **ss_cell)
-    run(fsim)
+    run_sim(fsim)
 
     sim = flopy.mf6.MFSimulation(sim_name="cell", sim_ws=ws / "transport", exe_name=exe)
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=2, perioddata=tdis)
@@ -476,16 +588,14 @@ def test_fmi_ss(function_tmpdir, targets, savvol):
         ss_sorb,
         fmi=[("GWFHEAD", "../flow/gwf.hds"), ("GWFBUDGET", "../flow/gwf.cbc")],
     )
-    run(sim)
+    run_sim(sim)
 
-    match = []
-    for fname, text in (
-        ("gwt.ucn", "CONCENTRATION"),
-        ("gwt.strandaq.bin", "STRAND-AQUEOUS"),
-        ("gwt.strandsrb.bin", "STRAND-SORBED"),
-    ):
-        _, ref = read_array(ws / "coupled", fname, text)
-        _, val = read_array(ws / "transport", fname, text)
+    _, ref = read_array(ws / "coupled", "gwt.ucn", "CONCENTRATION")
+    _, val = read_array(ws / "transport", "gwt.ucn", "CONCENTRATION")
+    match = [np.allclose(val, ref, rtol=1e-9)]
+    for name in ("STRAND-AQ", "STRAND-SRB"):
+        _, ref = state_series(ws / "coupled" / state_out, name)
+        _, val = state_series(ws / "transport" / state_out, name)
         match.append(np.allclose(val, ref, rtol=1e-9))
     assert all(match) == savvol, f"{match} with save_storage_volume {savvol}"
 
@@ -495,37 +605,53 @@ error_cases = {
         {
             "legacy_storage": True,
             "stranded_filerecord": None,
-            "stranded_aq_filerecord": None,
-            "stranded_srb_filerecord": None,
-            "stranded_aqueous": mass0,
+            "stranded_state_filerecord": None,
         },
+        state0,
         strt0,
-        "STRANDED_ET_SOLUTE was specified but stranded mass is not simulated",
+        "STRANDED_STATE FILEIN was specified but stranded mass is not simulated",
     ),
     "nosorption": (
-        {"stranded_sorbed": mass0},
+        {},
+        {"STRAND-SRB": mass0, "HELD-SRB": 0.5},
         strt0,
-        "STRANDED_SORBED was specified but sorption is not active",
+        "gives sorbed stranded mass but sorption is not active",
     ),
     "negative": (
-        {"stranded_aqueous": -mass0},
+        {},
+        {"STRAND-AQ": -mass0, "HELD-AQ": 0.5},
         strt0,
-        "cannot be negative",
+        "gives a negative stranded mass or a held fraction outside 0 to 1",
     ),
     "saturated": (
-        {"stranded_aqueous": mass0},
+        {},
+        state0,
         top + 1.0,
         "is fully saturated at the start of the simulation",
+    ),
+    "missing": (
+        {},
+        state0 | {"HELD-ET": None},
+        strt0,
+        "record DATA-HELD-ET was not found for the last time step in the file",
+    ),
+    "nodes": (
+        {},
+        {"nodes": 2},
+        strt0,
+        "record DATA-STRAND-AQ does not have one value for each of the 1 cells",
     ),
 }
 
 
 @pytest.mark.parametrize("case", list(error_cases))
 def test_errors(function_tmpdir, targets, case):
-    mst_kwargs, strt, message = error_cases[case]
+    mst_kwargs, state, strt, message = error_cases[case]
 
     def build(test):
-        return get_model(test.workspace, refill, 9, mst_kwargs, strt=strt)
+        values = {k: v for k, v in state.items() if k != "nodes"}
+        write_state(test.workspace / state_in, values, nodes=state.get("nodes", 1))
+        return get_model(test.workspace, refill, 9, filein | mst_kwargs, strt=strt)
 
     def check(test):
         listing = (test.workspace / "mfsim.lst").read_text()

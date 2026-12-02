@@ -71,7 +71,8 @@ def test_fileout(function_tmpdir, targets):
 
     def check(test):
         assert (
-            "STRANDED_ET FILEOUT was specified but stranded mass is not simulated"
+            "STRANDED FILEOUT, STRANDED_STATE FILEOUT, or STRANDED_STATE FILEIN "
+            "was specified but stranded mass is not simulated"
             in listing_text(test.workspace)
         )
 
