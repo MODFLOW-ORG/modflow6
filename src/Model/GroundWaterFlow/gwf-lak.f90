@@ -1508,6 +1508,15 @@ contains
       end if
     end do
     !
+    ! -- the surface area at the top of the table defines the stage-volume
+    !    relation above the table, so it must be positive
+    if (laketable%tabsarea(nrow) <= DZERO) then
+      write (errmsg, '(a,1x,i0,1x,a)') &
+        'Lake table surface area for lake', ilak, 'must be greater than &
+        &zero in the last row.'
+      call store_error(errmsg)
+    end if
+    !
     if (count_errors() > nerr0) then
       call store_error_filename(tabfname, terminate=.false.)
     end if
