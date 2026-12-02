@@ -229,6 +229,55 @@ def net_in(cum, term):
     return cum[col_in] - cum[f"{term}_OUT"]
 
 
+# records of the STRANDED_STATE file: masses, then the fraction of the cell
+# that holds each reservoir
+STATE_RECORDS = (
+    "STRAND-AQ",
+    "STRAND-SRB",
+    "STRAND-ET",
+    "HELD-AQ",
+    "HELD-SRB",
+    "HELD-ET",
+)
+
+
+def write_state(path, state, nodes=1, kstp=1, kper=1, model="GWT", package="MST"):
+    """Write a STRANDED_STATE file for one time step.
+
+    state maps a record name in STATE_RECORDS to its value in every cell; a
+    record that is not given is zero, and one given as None is left out.
+    """
+    entry = np.dtype([("id1", "<i4"), ("id2", "<i4"), ("q", "<f8"), ("aux", "<f8")])
+    with open(path, "wb") as f:
+        for name in STATE_RECORDS:
+            value = state.get(name, 0.0)
+            if value is None:
+                continue
+            aux = "mass" if name.startswith("STRAND") else "held"
+            np.array([kstp, kper], "<i4").tofile(f)
+            f.write(f"DATA-{name}".rjust(16).encode())
+            np.array([nodes, 1, -1, 6], "<i4").tofile(f)
+            np.array([1.0, 1.0, 1.0], "<f8").tofile(f)
+            for text in (model, package, model, package):
+                f.write(text.ljust(16).encode())
+            np.array([2], "<i4").tofile(f)
+            f.write(aux.rjust(16).encode())
+            np.array([nodes], "<i4").tofile(f)
+            data = np.zeros(nodes, dtype=entry)
+            data["id1"] = data["id2"] = np.arange(1, nodes + 1)
+            data["aux"] = value
+            data.tofile(f)
+
+
+def state_series(path, name):
+    """Times and values of one STRANDED_STATE record in the first cell."""
+    cbc = flopy.utils.CellBudgetFile(path, precision="double")
+    times = np.array(cbc.get_times())
+    aux = "mass" if name.startswith("STRAND") else "held"
+    records = cbc.get_data(text=f"DATA-{name}")
+    return times, np.array([r[aux][0] for r in records])
+
+
 def assert_budget_closes(ws):
     """The transport model budget and the stranded mass budget close.
 
