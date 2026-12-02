@@ -393,6 +393,7 @@ contains
     class(GwfModelType), pointer :: gwfModel2
     type(GwfBuyType), pointer :: buy1, buy2
     logical(LGP) :: compatible
+    integer(I4B) :: inbuy1, inbuy2
 
     gwfEx => this%gwfExchange
 
@@ -408,6 +409,26 @@ contains
       call store_error(errmsg)
     end if
 
+    ! BUY on/off, from virtual models so remote models are included
+    inbuy1 = get_inbuy(gwfEx%v_model1)
+    inbuy2 = get_inbuy(gwfEx%v_model2)
+    if ((inbuy1 > 0 .and. inbuy2 == 0) .or. &
+        (inbuy1 == 0 .and. inbuy2 > 0)) then
+      write (errmsg, '(2a)') 'Buoyancy package should be enabled/disabled '// &
+        'simultaneously in models connected with the '// &
+        'interface model for exchange ', &
+        trim(gwfEx%name)
+      call store_error(errmsg)
+    end if
+
+    ! BUY does not work with XT3D
+    if (inbuy1 > 0 .and. inbuy2 > 0 .and. this%iXt3dOnExchange > 0) then
+      write (errmsg, '(2a)') 'Connecting models with BUY package not '// &
+        'allowed with XT3D enabled on exchange ', &
+        trim(gwfEx%name)
+      call store_error(errmsg)
+    end if
+
     ! we cannot validate the remainder (yet) in parallel mode
     if (.not. gwfEx%v_model1%is_local) return
     if (.not. gwfEx%v_model2%is_local) return
@@ -417,25 +438,7 @@ contains
     modelPtr => this%gwfExchange%model2
     gwfModel2 => CastAsGwfModel(modelPtr)
 
-    if ((gwfModel1%inbuy > 0 .and. gwfModel2%inbuy == 0) .or. &
-        (gwfModel1%inbuy == 0 .and. gwfModel2%inbuy > 0)) then
-      write (errmsg, '(2a)') 'Buoyancy package should be enabled/disabled '// &
-        'simultaneously in models connected with the '// &
-        'interface model for exchange ', &
-        trim(gwfEx%name)
-      call store_error(errmsg)
-
-    end if
-
     if (gwfModel1%inbuy > 0 .and. gwfModel2%inbuy > 0) then
-      ! does not work with XT3D
-      if (this%iXt3dOnExchange > 0) then
-        write (errmsg, '(2a)') 'Connecting models with BUY package not '// &
-          'allowed with XT3D enabled on exchange ', &
-          trim(gwfEx%name)
-        call store_error(errmsg)
-      end if
-
       ! check compatibility of buoyancy
       compatible = .true.
       buy1 => gwfModel1%buy
@@ -462,6 +465,21 @@ contains
     end if
 
   end subroutine validateGwfExchange
+
+  !> @brief BUY unit number of a GWF model, local or remote
+  !<
+  function get_inbuy(v_model) result(inbuy)
+    use VirtualModelModule, only: VirtualModelType
+    use VirtualGwfModelModule, only: VirtualGwfModelType
+    class(VirtualModelType), pointer :: v_model !< virtual GWF model
+    integer(I4B) :: inbuy !< BUY unit number, 0 when BUY is off
+
+    inbuy = 0
+    select type (v_model)
+    class is (VirtualGwfModelType)
+      inbuy = v_model%inbuy%get()
+    end select
+  end function get_inbuy
 
   !> @brief Deallocate all resources
   !<

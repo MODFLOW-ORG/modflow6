@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "In a parallel run, a GWF-GWF exchange between models on different processes was not checked for the Buoyancy (BUY) Package being in only one of the models, or for BUY combined with the exchange XT3D option. Both now stop the simulation with an error, as in a serial run."
