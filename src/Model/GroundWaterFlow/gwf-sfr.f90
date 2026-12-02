@@ -3328,6 +3328,11 @@ contains
     !    for wetted-width observation type.
     call this%obs%StoreObsType('wet-width', .false., indx)
     this%obs%obsData(indx)%ProcessIdPtr => sfr_process_obsID
+    !
+    ! -- Store obs type and assign procedure pointer
+    !    for maximum-width observation type.
+    call this%obs%StoreObsType('max-width', .false., indx)
+    this%obs%obsData(indx)%ProcessIdPtr => sfr_process_obsID
   end subroutine sfr_df_obs
 
   !> @brief Save observations for the package
@@ -3407,6 +3412,8 @@ contains
             v = this%calc_area_wet(n, this%depth(n))
           case ('WET-WIDTH')
             v = this%calc_top_width_wet(n, this%depth(n))
+          case ('MAX-WIDTH')
+            v = this%calc_surface_area(n) / this%length(n)
           case default
             msg = 'Unrecognized observation type: '//trim(obsrv%ObsTypeId)
             call store_error(msg)
@@ -3498,7 +3505,8 @@ contains
             obsrv%ObsTypeId == 'DEPTH' .or. &
             obsrv%ObsTypeId == 'WET-PERIMETER' .or. &
             obsrv%ObsTypeId == 'WET-AREA' .or. &
-            obsrv%ObsTypeId == 'WET-WIDTH') then
+            obsrv%ObsTypeId == 'WET-WIDTH' .or. &
+            obsrv%ObsTypeId == 'MAX-WIDTH') then
           nn1 = obsrv%NodeNumber
           if (nn1 == NAMEDBOUNDFLAG) then
             if (obsrv%indxbnds_count > 1) then

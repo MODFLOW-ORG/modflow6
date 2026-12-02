@@ -16,7 +16,9 @@ Cases:
                     width with the same cross section.
   - sfr-width-tsxs: a WIDTH from a time series and a CROSS_SECTION read in
                     period 2 give the same reach as one that starts at the
-                    time-series width with the same cross section.
+                    time-series width with the same cross section; a dry
+                    reach that reads a table spanning 1.5 times its width
+                    reports that span as its maximum width.
   - sfr-width-err : a WIDTH of zero is an error (xfail).
 """
 
@@ -79,7 +81,7 @@ def build_models(idx, test):
     flopy.mf6.ModflowGwfic(gwf, strt=50.0)
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[((0, 0, 0), 50.0)])
 
-    nreach = {"sfr-width-xs": 3, "sfr-width-tsxs": 2}.get(name, 1)
+    nreach = {"sfr-width-xs": 3, "sfr-width-tsxs": 3}.get(name, 1)
     rwid = "w" if name in ("sfr-rwid-ts", "sfr-width-ovr") else 10.0
     # <ifno> <cellid> <rlen> <rwid> <rgrd> <rtp> <rbth> <rhk> <man> <ncon>
     #        <ustrf> <ndv>
@@ -104,7 +106,18 @@ def build_models(idx, test):
         # reach 2 starts at the time-series width of period 2
         packagedata[1] = packagedata[1][:5] + (20.0,) + packagedata[1][6:]
         perioddata[0] += [(0, "width", "w"), (1, "cross_section", tab)]
-        perioddata[1] = [(0, "cross_section", tab)]
+        # reach 3 is dry and reads a table spanning 1.5 times its width
+        wide = f"{name}.wide.tab"
+        flopy.mf6.ModflowUtlsfrtab(
+            gwf,
+            nrow=len(xs_table),
+            ncol=3,
+            table=[(1.5 * x, h, r) for x, h, r in xs_table],
+            filename=wide,
+            pname="wide",
+        )
+        perioddata[0] = [row for row in perioddata[0] if row[0] != 2]
+        perioddata[1] = [(0, "cross_section", tab), (2, "cross_section", wide)]
     elif name.endswith("-xs"):
         tab = f"{name}.sfr.tab"
         flopy.mf6.ModflowUtlsfrtab(
@@ -137,7 +150,11 @@ def build_models(idx, test):
         )
     obs = []
     for n in range(nreach):
-        obs += [(f"d{n}", "depth", (n,)), (f"w{n}", "wet-width", (n,))]
+        obs += [
+            (f"d{n}", "depth", (n,)),
+            (f"w{n}", "wet-width", (n,)),
+            (f"m{n}", "max-width", (n,)),
+        ]
     sfr.obs.initialize(
         filename=f"{name}.sfr.obs", continuous={(f"{name}.bsv", "binary"): obs}
     )
@@ -153,6 +170,12 @@ def check_output(idx, test):
     obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.bsv", isBinary=True).get_data()
     assert obs.size == nper
     if name == "sfr-width-tsxs":
+        # the table spans the full width, so the top width is the width
+        assert np.allclose(obs["M0"], [10.0, 20.0, 30.0]), f"max width {obs['M0']}"
+        assert np.allclose(obs["M1"], 20.0), f"max width {obs['M1']}"
+        # the dry reach reports the span of its table, not its width
+        assert np.allclose(obs["W2"], 0.0), f"wet width {obs['W2']}"
+        assert np.allclose(obs["M2"], [10.0, 15.0, 15.0]), f"max width {obs['M2']}"
         # in period 2 the reach matches the one that started at 20
         for col in ("D", "W"):
             assert np.isclose(obs[f"{col}0"][1], obs[f"{col}1"][1], rtol=1e-10), (
@@ -168,8 +191,16 @@ def check_output(idx, test):
                 )
         # and differ from period 1, when they were half as wide
         assert not np.isclose(obs["D0"][0], obs["D2"][0])
+        for n in range(2):
+            assert np.allclose(obs[f"M{n}"], [10.0, 20.0, 20.0]), (
+                f"reach {n + 1}: max width {obs[f'M{n}']}"
+            )
+        assert np.allclose(obs["M2"], 20.0), f"max width {obs['M2']}"
         return
     for k, w in enumerate(widths[name]):
+        assert np.isclose(obs["M0"][k], w), (
+            f"period {k + 1}: max width {obs['M0'][k]} /= {w}"
+        )
         assert np.isclose(obs["W0"][k], w), (
             f"period {k + 1}: wet width {obs['W0'][k]} /= {w}"
         )
