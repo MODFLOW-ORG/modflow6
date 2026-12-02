@@ -20,7 +20,7 @@ except:
     raise Exception(msg)
 
 from framework import TestFramework
-from test_gwe_cnd import cases
+from test_gwe_cnd import cases, cpw, rhow
 
 xa = pytest.importorskip("xarray")
 xu = pytest.importorskip("xugrid")
@@ -58,6 +58,7 @@ def build_models(idx, test, export, gridded_input):
     gwe.dis.export_array_netcdf = True
     gwe.ic.export_array_netcdf = True
     gwe.cnd.export_array_netcdf = True
+    gwe.est.export_array_netcdf = True
 
     name = "gwe-" + cases[idx]
 
@@ -145,6 +146,18 @@ def check_output(idx, test, export, gridded_input):
             f.write("  ath1  NETCDF\n")
             f.write("  ktw  NETCDF\n")
             f.write("  kts  NETCDF\n")
+            f.write("END griddata\n")
+
+        with open(test.workspace / f"{name}.est", "w") as f:
+            f.write("BEGIN options\n")
+            f.write("  SAVE_FLOWS\n")
+            f.write(f"  HEAT_CAPACITY_WATER  {cpw}\n")
+            f.write(f"  DENSITY_WATER  {rhow}\n")
+            f.write("END options\n\n")
+            f.write("BEGIN griddata\n")
+            f.write("  porosity  NETCDF\n")
+            f.write("  heat_capacity_solid  NETCDF\n")
+            f.write("  density_solid  NETCDF\n")
             f.write("END griddata\n")
 
         success, buff = flopy.run_model(
@@ -261,6 +274,9 @@ def check_output(idx, test, export, gridded_input):
         "cnd_ath1_l",
         "cnd_ktw_l",
         "cnd_kts_l",
+        "est_porosity_l",
+        "est_heat_capacity_solid_l",
+        "est_density_solid_l",
     ]
 
     # Compare NetCDF package input arrays with FloPy arrays
@@ -268,7 +284,7 @@ def check_output(idx, test, export, gridded_input):
     for i, var in enumerate(vlist):
         tokens = var.split("_", 1)
         package_name = tokens[0]
-        array_name = tokens[1].split("_")[0]
+        array_name = tokens[1].removesuffix("_l")
         package = getattr(gwe, package_name)
         b = getattr(package, array_name).array
         if export == "ugrid":
@@ -282,7 +298,7 @@ def check_output(idx, test, export, gridded_input):
                     f"NetCDF input array comparison failure, variable={var}"
                 )
         elif export == "structured":
-            var = var.replace("_l", "")
+            var = var.removesuffix("_l")
             assert np.allclose(
                 # np.array(b).flatten(), xds[var].data
                 np.array(b),
