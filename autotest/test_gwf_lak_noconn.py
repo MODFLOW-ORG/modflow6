@@ -1,25 +1,15 @@
-"""LAK lakes with no GWF connections (NLAKECONN = 0).
+"""Lakes with no aquifer connections (NLAKECONN = 0) and a lake table.
 
-A lake with no connections to the aquifer (e.g. a reservoir) is supported
-if it has a lake table, which defines its bottom, top, volume and surface
-area. Its stage is determined by its own budget: inflows, outlets,
-rainfall, evaporation, withdrawal and storage.
-
-- lak-noconn: lake 1 is connected to the aquifer and drains through a
-  SPECIFIED outlet into lake 2, which has no connections. Lake 2 also
-  receives rainfall over the table surface area.
-- lak-noconn-imp: as above, with the IMPLICIT formulation.
-- lak-noconn-only: the only lake has no connections, so there is no
-  CONNECTIONDATA block; it is filled by a specified inflow and rainfall.
-- lak-noconn-only-imp: as above, with the IMPLICIT formulation.
+- lak-noconn: connected lake 1 drains through a SPECIFIED outlet to
+  unconnected lake 2, which also gets rainfall.
+- lak-noconn-only: the only lake is unconnected, has no CONNECTIONDATA
+  block, and is filled by inflow and rainfall.
 - lak-noconn-empty: as lak-noconn-only, with an empty CONNECTIONDATA block.
-- lak-noconn-lkt: as lak-noconn-only, with LKT transport. The inflow has a
-  concentration and rainfall has none, so the lake concentration at the end
-  of each time step follows from its mass balance.
+- lak-noconn-lkt: as lak-noconn-only, with LKT.
+- *-imp: as above, with the IMPLICIT formulation.
 
-Lake 2's table has a constant surface area, so its volume is linear in
-stage and its stage at the end of each time step can be computed exactly
-from the cumulative inflow.
+The unconnected lake's table has constant area, so its stage and
+concentration follow exactly from its inflows.
 """
 
 import flopy

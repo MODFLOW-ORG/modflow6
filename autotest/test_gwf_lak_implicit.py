@@ -1333,10 +1333,8 @@ def test_buy_errors(function_tmpdir, targets):
 
 
 def test_connectionless_lake(function_tmpdir, targets):
-    # a lake with no groundwater connections is supported if it has a lake
-    # table, which defines its bottom, volume and surface area. Here evaporation
-    # exceeds rainfall, so the steady-state lake dries to its table bottom with
-    # both formulations (compared against the default formulation in mf6/).
+    # a connectionless lake with a table dries to its table bottom when
+    # evaporation exceeds rainfall, with both formulations.
     def build(test):
         sim_i, _ = _write_implicit(test, _build_drylake)
         _make_connectionless(str(test.workspace / "lk.lak"))

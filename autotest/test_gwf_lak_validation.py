@@ -6,9 +6,8 @@
   checked against NOUTLETS, not NLAKES, in both directions.
 - CONNECTIONDATA's total row count (SUM(NLAKECONN)) is summed across
   lakes with different connection counts, not taken from just one.
-- A lake with no connections (NLAKECONN = 0) and no lake table is
-  rejected, whether or not it is the last lake. (A lake with no
-  connections and a table is supported, see test_gwf_lak_noconn.py.)
+- A lake with no connections and no lake table is rejected, whether or
+  not it is the last lake.
 - A missing CONNECTIONDATA block is rejected if any lake has connections.
 """
 
@@ -191,9 +190,8 @@ def build_nlakeconn_sum(test):
 
 
 def build_nlakeconn_zero(test):
-    # NLAKES=3: lakes 1 and 3 have no connections and no table and must be
-    # rejected, both before another lake and as the last lake; lake 2 has a
-    # connection and must not.
+    # lakes 1 and 3 have no connections or table and are rejected; lake 2
+    # has a connection and is not.
     name = cases[4]
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name="mf6", sim_ws=test.workspace)
     flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
