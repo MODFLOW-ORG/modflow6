@@ -9,8 +9,7 @@
 - A lake with no connections and no lake table is rejected, whether or
   not it is the last lake.
 - A missing CONNECTIONDATA block is rejected if any lake has connections.
-- A lake table whose surface area is zero in every row is rejected, for
-  a lake with connections and for one without.
+- A lake table whose surface area is zero in every row is rejected.
 """
 
 import flopy
