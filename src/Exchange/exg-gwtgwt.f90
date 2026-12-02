@@ -99,6 +99,7 @@ module GwtGwtExchangeModule
     procedure, private :: gwt_gwt_df_obs
     procedure, private :: gwt_gwt_rp_obs
     procedure, public :: gwt_gwt_save_simvals
+    procedure, public :: gwt_gwt_add_to_flowja
     procedure, private :: validate_exchange
   end type GwtExchangeType
 
@@ -436,6 +437,40 @@ contains
     ! -- Call mvt bd routine
     if (this%inmvt > 0) call this%mvt%mvt_bd()
   end subroutine gwt_gwt_bd
+
+  !> @brief Add exchange flow to each model flowja diagonal position so that
+  !! residual is calculated correctly.
+  !<
+  subroutine gwt_gwt_add_to_flowja(this)
+    ! -- dummy
+    class(GwtExchangeType) :: this !<  GwtExchangeType
+    ! -- local
+    integer(I4B) :: i
+    integer(I4B) :: n
+    integer(I4B) :: idiag
+    !
+    do i = 1, this%nexg
+      !
+      if (associated(this%gwtmodel1)) then
+        n = this%nodem1(i)
+        if (this%gwtmodel1%ibound(n) /= 0) then
+          idiag = this%gwtmodel1%ia(n)
+          this%gwtmodel1%flowja(idiag) = &
+            this%gwtmodel1%flowja(idiag) + this%simvals(i)
+        end if
+      end if
+      !
+      if (associated(this%gwtmodel2)) then
+        n = this%nodem2(i)
+        if (this%gwtmodel2%ibound(n) /= 0) then
+          idiag = this%gwtmodel2%ia(n)
+          this%gwtmodel2%flowja(idiag) = &
+            this%gwtmodel2%flowja(idiag) - this%simvals(i)
+        end if
+      end if
+      !
+    end do
+  end subroutine gwt_gwt_add_to_flowja
 
   !> @brief Budget save
   !!

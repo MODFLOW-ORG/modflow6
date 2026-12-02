@@ -101,6 +101,7 @@ module GweGweExchangeModule
     procedure, private :: gwe_gwe_df_obs
     procedure, private :: gwe_gwe_rp_obs
     procedure, public :: gwe_gwe_save_simvals
+    procedure, public :: gwe_gwe_add_to_flowja
     procedure, private :: validate_exchange
   end type GweExchangeType
 
@@ -440,6 +441,40 @@ contains
     ! -- Call mvt bd routine
     if (this%inmvt > 0) call this%mvt%mvt_bd()
   end subroutine gwe_gwe_bd
+
+  !> @brief Add exchange flow to each model flowja diagonal position so that
+  !! residual is calculated correctly.
+  !<
+  subroutine gwe_gwe_add_to_flowja(this)
+    ! -- dummy
+    class(GweExchangeType) :: this !<  GweExchangeType
+    ! -- local
+    integer(I4B) :: i
+    integer(I4B) :: n
+    integer(I4B) :: idiag
+    !
+    do i = 1, this%nexg
+      !
+      if (associated(this%gwemodel1)) then
+        n = this%nodem1(i)
+        if (this%gwemodel1%ibound(n) /= 0) then
+          idiag = this%gwemodel1%ia(n)
+          this%gwemodel1%flowja(idiag) = &
+            this%gwemodel1%flowja(idiag) + this%simvals(i)
+        end if
+      end if
+      !
+      if (associated(this%gwemodel2)) then
+        n = this%nodem2(i)
+        if (this%gwemodel2%ibound(n) /= 0) then
+          idiag = this%gwemodel2%ia(n)
+          this%gwemodel2%flowja(idiag) = &
+            this%gwemodel2%flowja(idiag) - this%simvals(i)
+        end if
+      end if
+      !
+    end do
+  end subroutine gwe_gwe_add_to_flowja
 
   !> @brief Budget save
   !!

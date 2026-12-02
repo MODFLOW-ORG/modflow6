@@ -34,6 +34,7 @@ module GweCtpModule
     procedure :: bnd_fc => ctp_fc
     procedure :: bnd_cq => ctp_cq
     procedure :: bnd_bd => ctp_bd
+    procedure, private :: calc_ctp_rate
     procedure :: bnd_da => ctp_da
     procedure :: allocate_arrays => ctp_allocate_arrays
     procedure :: define_listlabel
@@ -255,6 +256,15 @@ contains
     real(DP), dimension(:), intent(in) :: x
     real(DP), dimension(:), contiguous, intent(inout) :: flowja
     integer(I4B), optional, intent(in) :: iadv
+    !
+    ! -- The rate is calculated in ctp_bd, after exchange flows are known.
+  end subroutine ctp_cq
+
+  !> @brief Calculate the CTP cell rates, after all updates to the
+  !< model flowja are done
+  subroutine calc_ctp_rate(this)
+    ! -- dummy
+    class(GweCtpType), intent(inout) :: this
     ! -- local
     integer(I4B) :: i
     integer(I4B) :: ipos
@@ -279,7 +289,7 @@ contains
         ! -- Calculate the flow rate into the cell.
         do ipos = this%dis%con%ia(node) + 1, &
           this%dis%con%ia(node + 1) - 1
-          q = flowja(ipos)
+          q = this%flowja(ipos)
           rate = rate - q
           ! -- Only accumulate chin and chout for active
           !    connected cells
@@ -293,6 +303,16 @@ contains
           end if
         end do
         !
+        ! -- Flow from other models, which exchanges add to the
+        !    diagonal, is the residual left by the connections above.
+        q = this%flowja(idiag) + rate
+        rate = rate - q
+        if (q < DZERO) then
+          ratein = ratein - q
+        else
+          rateout = rateout + q
+        end if
+        !
         ! -- For CTP, store total flow in rhs so it is available for other
         !    calculations
         this%rhs(i) = -rate
@@ -302,12 +322,12 @@ contains
         this%simvals(i) = rate
         this%ratectpin(i) = ratein
         this%ratectpout(i) = rateout
-        flowja(idiag) = flowja(idiag) + rate
+        this%flowja(idiag) = this%flowja(idiag) + rate
         !
       end do
       !
     end if
-  end subroutine ctp_cq
+  end subroutine calc_ctp_rate
 
   !> @brief Add package ratin/ratout to model budget
   !<
@@ -323,6 +343,10 @@ contains
     real(DP) :: ratout
     real(DP) :: dum
     integer(I4B) :: isuppress_output
+    !
+    ! -- Calculate the rate here, since exchange flows into the cell
+    !    are added to the model flowja after ctp_cq
+    call this%calc_ctp_rate()
     !
     isuppress_output = 0
     call rate_accumulator(this%ratectpin(1:this%nbound), ratin, dum)

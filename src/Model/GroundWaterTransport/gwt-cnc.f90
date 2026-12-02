@@ -34,6 +34,7 @@ module GwtCncModule
     procedure :: bnd_fc => cnc_fc
     procedure :: bnd_cq => cnc_cq
     procedure :: bnd_bd => cnc_bd
+    procedure, private :: calc_cnc_rate
     procedure :: bnd_da => cnc_da
     procedure :: allocate_arrays => cnc_allocate_arrays
     procedure :: define_listlabel
@@ -255,12 +256,20 @@ contains
   !! This method overrides bnd_cq()
   !<
   subroutine cnc_cq(this, x, flowja, iadv)
-    ! -- modules
     ! -- dummy
     class(GwtCncType), intent(inout) :: this
     real(DP), dimension(:), intent(in) :: x
     real(DP), dimension(:), contiguous, intent(inout) :: flowja
     integer(I4B), optional, intent(in) :: iadv
+    !
+    ! -- The rate is calculated in cnc_bd, after exchange flows are known.
+  end subroutine cnc_cq
+
+  !> @brief Calculate the CNC cell rates, after all updates to the
+  !< model flowja are done
+  subroutine calc_cnc_rate(this)
+    ! -- dummy
+    class(GwtCncType), intent(inout) :: this
     ! -- local
     integer(I4B) :: i
     integer(I4B) :: ipos
@@ -285,7 +294,7 @@ contains
         ! -- Calculate the flow rate into the cell.
         do ipos = this%dis%con%ia(node) + 1, &
           this%dis%con%ia(node + 1) - 1
-          q = flowja(ipos)
+          q = this%flowja(ipos)
           rate = rate - q
           ! -- only accumulate chin and chout for active
           !    connected cells
@@ -299,6 +308,16 @@ contains
           end if
         end do
         !
+        ! -- Flow from other models, which exchanges add to the
+        !    diagonal, is the residual left by the connections above.
+        q = this%flowja(idiag) + rate
+        rate = rate - q
+        if (q < DZERO) then
+          ratein = ratein - q
+        else
+          rateout = rateout + q
+        end if
+        !
         ! -- For CNC, store total flow in rhs so it is available for other
         !    calculations
         this%rhs(i) = -rate
@@ -308,12 +327,12 @@ contains
         this%simvals(i) = rate
         this%ratecncin(i) = ratein
         this%ratecncout(i) = rateout
-        flowja(idiag) = flowja(idiag) + rate
+        this%flowja(idiag) = this%flowja(idiag) + rate
         !
       end do
       !
     end if
-  end subroutine cnc_cq
+  end subroutine calc_cnc_rate
 
   !> @brief Add package ratin/ratout to model budget
   !<
@@ -329,6 +348,10 @@ contains
     real(DP) :: ratout
     real(DP) :: dum
     integer(I4B) :: isuppress_output
+    !
+    ! -- Calculate the rate here, since exchange flows into the cell
+    !    are added to the model flowja after cnc_cq
+    call this%calc_cnc_rate()
     !
     isuppress_output = 0
     call rate_accumulator(this%ratecncin(1:this%nbound), ratin, dum)
