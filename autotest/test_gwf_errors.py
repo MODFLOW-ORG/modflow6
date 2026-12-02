@@ -251,10 +251,13 @@ def run_mf6_normalized(ws, exe):
     return returncode, " ".join(" ".join(buff).split())
 
 
+@pytest.mark.parametrize("idomain_value", [0, -1])
 @pytest.mark.parametrize("dis_type", ["dis", "disv"])
-def test_dis_passthrough_thickness_error(function_tmpdir, targets, dis_type):
-    """A cell left with a nonpositive thickness beneath a vertical pass-through
-    cell reports a single, self-explanatory THICKNESS <= 0 error that names the
+def test_dis_excluded_thickness_error(
+    function_tmpdir, targets, dis_type, idomain_value
+):
+    """A cell left with a nonpositive thickness beneath an excluded cell
+    reports a single, self-explanatory THICKNESS <= 0 error that names the
     overlying cell and points at its IDOMAIN status."""
     mf6 = targets["mf6"]
 
@@ -264,10 +267,10 @@ def test_dis_passthrough_thickness_error(function_tmpdir, targets, dis_type):
     botm[0] = 30.0
     botm[1] = 20.0
     botm[2] = 10.0
-    botm[2, 0, 1] = 4.0  # stale BOTM on the pass-through cell, below layer 4
+    botm[2, 0, 1] = 4.0  # stale BOTM on the excluded cell, below layer 4
     botm[3] = 5.0
     idomain = np.ones((nlay, nrow, ncol), dtype=int)
-    idomain[2, 0, 1] = -1  # vertical pass-through at layer 3, column 2
+    idomain[2, 0, 1] = idomain_value  # excluded cell at layer 3, column 2
 
     if dis_type == "dis":
         kwargs = {
