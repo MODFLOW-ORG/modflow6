@@ -25,6 +25,7 @@ if test_drive.found()
     'FeatureFlags',
     'GeomUtil',
     'GridFileReader',
+    'GwfSfrCommon',
     'HashTable',
     'ImsLinear',
     'InputOutput',

@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "With the STORAGE option of the Streamflow Routing (SFR) Package, a change in Manning's roughness during a simulation changed the water held in a reach without a budget entry, because the cross-sectional areas of the previous time step were recalculated with the new roughness. They are now kept from the previous time step, and a time step repeated by adaptive time stepping starts from the previous accepted time step. Results change for models that use STORAGE with time-varying roughness, in the time steps where the roughness changes, and for models whose time steps are repeated. SFT and SFE results change for the same models."

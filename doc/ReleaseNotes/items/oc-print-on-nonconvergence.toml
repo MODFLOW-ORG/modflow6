@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "basic"
+description = "When a time step failed to converge and the CONTINUE option was not specified, head, concentration and temperature were not printed to the listing file for that time step unless Output Control requested them. They are now printed, as the Output Control documentation describes."

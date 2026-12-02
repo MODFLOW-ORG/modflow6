@@ -1000,7 +1000,7 @@ contains
     end do
     !
     ! -- save head and print head
-    call this%oc%oc_ot(ipflag)
+    call this%oc%oc_ot(ipflag, this%icnvg)
   end subroutine gwf_ot_dv
 
   !> @brief Groundwater Flow Model output budget summary
