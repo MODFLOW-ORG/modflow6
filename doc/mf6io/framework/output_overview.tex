@@ -20,9 +20,9 @@ Output that depends on Output Control is written only for time steps in which bo
 
 Output written to CSV files does not depend on the SAVE and PRINT settings in Output Control.  Once a CSV output file is specified, it is written for every time step (or, for solver and package convergence output, for every iteration).
 
-The options that control each type of output are summarized in Table~\ref{table:outputsummary}.
+The options that control each type of output are summarized in Table~\ref{table:outputsummary}.  The PRINT\_INPUT, PRINT\_FLOWS, and SAVE\_FLOWS options shown for a package can also be specified in the GWF Model Name File, as described below.
 
-\begin{longtable}{p{4.5cm} p{5cm} p{5.5cm}}
+\begin{longtable}{>{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}p{5.6cm} >{\raggedright\arraybackslash}p{5.6cm}}
 \caption{Summary of options that control GWF Model output} \tabularnewline
 
 \hline
@@ -43,26 +43,26 @@ The options that control each type of output are summarized in Table~\ref{table:
 \hline
 \endfoot
 
-\multicolumn{3}{l}{GWF Model Listing File} \\
+\multicolumn{3}{l}{Listing file} \\
 \hline
-Package input & PRINT\_INPUT in package or GWF Model Name File & stress periods in which input is read \\
-Volumetric budget & always written & time steps with PRINT BUDGET in Output Control, the last time step of each stress period, and time steps that fail to converge \\
-Package flows & PRINT\_FLOWS in package or GWF Model Name File & same time steps as volumetric budget \\
+Package input & PRINT\_INPUT in package & stress periods in which input is read \\
+Volumetric budget & always written & time steps with PRINT BUDGET in OC, the last time step of each stress period, and time steps that fail to converge \\
+Package flows & PRINT\_FLOWS in package & same time steps as volumetric budget \\
 Advanced package budget & always written & same time steps as volumetric budget \\
-Head & PRINT HEAD in Output Control & time steps with PRINT HEAD in Output Control \\
-Advanced package stage or head & PRINT\_STAGE or PRINT\_HEAD in package & time steps with PRINT HEAD in Output Control, the last time step of each stress period, and time steps that fail to converge \\
+Head & PRINT HEAD in OC & time steps with PRINT HEAD in OC \\
+Advanced package stage or head & PRINT\_STAGE or PRINT\_HEAD in package & time steps with PRINT HEAD in OC, the last time step of each stress period, and time steps that fail to converge \\
 \hline
 \multicolumn{3}{l}{Binary output files} \\
 \hline
-Head & HEAD FILEOUT in Output Control & time steps with SAVE HEAD in Output Control \\
-Cell-by-cell flows & BUDGET FILEOUT in Output Control and SAVE\_FLOWS in package or GWF Model Name File & time steps with SAVE BUDGET in Output Control \\
-Specific discharge and saturation & BUDGET FILEOUT in Output Control and SAVE\_FLOWS and SAVE\_SPECIFIC\_DISCHARGE or SAVE\_SATURATION in NPF Package & time steps with SAVE BUDGET in Output Control \\
-Advanced package stage, head, or water content & STAGE, HEAD, or WATER\_CONTENT FILEOUT in package & time steps with SAVE HEAD in Output Control \\
-Advanced package budget & BUDGET FILEOUT in package & time steps with SAVE BUDGET in Output Control \\
+Head & HEAD FILEOUT in OC & time steps with SAVE HEAD in OC \\
+Cell-by-cell flows & SAVE\_FLOWS in package and BUDGET FILEOUT in OC & time steps with SAVE BUDGET in OC \\
+Specific discharge and saturation & same as cell-by-cell flows, plus SAVE\_SPECIFIC\_DISCHARGE or SAVE\_SATURATION in NPF Package & time steps with SAVE BUDGET in OC \\
+Advanced package stage, head, or water content & STAGE, HEAD, or WATER\_CONTENT FILEOUT in package & time steps with SAVE HEAD in OC \\
+Advanced package budget & BUDGET FILEOUT in package & time steps with SAVE BUDGET in OC \\
 \hline
 \multicolumn{3}{l}{CSV output files} \\
 \hline
-Volumetric budget & BUDGETCSV FILEOUT in Output Control & every time step \\
+Volumetric budget & BUDGETCSV FILEOUT in OC & every time step \\
 Advanced package budget & BUDGETCSV FILEOUT in package & every time step \\
 Observations & OBS6 file & every time step \\
 Package convergence & PACKAGE\_CONVERGENCE FILEOUT in CSUB, LAK, SFR, or UZF Package & every iteration \\
