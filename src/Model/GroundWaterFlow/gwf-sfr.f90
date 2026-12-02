@@ -166,7 +166,8 @@ module SfrModule
     real(DP), dimension(:), pointer, contiguous :: xsads => null() !< wetted area at the downstream flow at the end of the last solve
     real(DP), dimension(:), pointer, contiguous :: xsausold => null() !< wetted area at the upstream inflow for previous time step
     real(DP), dimension(:), pointer, contiguous :: xsadsold => null() !< wetted area at the downstream flow for previous time step
-    real(DP), dimension(:), pointer, contiguous :: xsa => null() !< wetted area at the reach stage at the end of the last solve
+    real(DP), dimension(:), pointer, contiguous :: xsa => null() !< wetted area the reach storage is calculated from at the end of the last solve
+    integer(I4B), dimension(:), pointer, contiguous :: ikinup => null() !< 1 if the kinematic storage term used the upstream area only (Courant number above one)
     real(DP), dimension(:), pointer, contiguous :: xsaold => null() !< wetted area at the reach stage for previous time step
     real(DP), pointer :: ats_courant => null() !< target Courant number for ATS time step submission
     integer(I4B), dimension(:), pointer, contiguous :: itvd_upstream => null() !< upstream reach index for TVD limiter (0 = headwater or confluence)
@@ -581,6 +582,7 @@ contains
       call mem_allocate(this%xsadsold, this%maxbound, 'XSADSOLD', &
                         this%memoryPath)
       call mem_allocate(this%xsa, this%maxbound, 'XSA', this%memoryPath)
+      call mem_allocate(this%ikinup, this%maxbound, 'IKINUP', this%memoryPath)
       call mem_allocate(this%xsaold, this%maxbound, 'XSAOLD', this%memoryPath)
       call mem_allocate(this%storage, this%maxbound, 'STORAGE', &
                         this%memoryPath)
@@ -672,6 +674,7 @@ contains
         this%xsausold(i) = DZERO
         this%xsadsold(i) = DZERO
         this%xsa(i) = DZERO
+        this%ikinup(i) = 0
         this%xsaold(i) = DZERO
         this%storage(i) = DZERO
         this%crmin(i) = DEP20
@@ -2304,6 +2307,7 @@ contains
           if (this%istorage == 1) then
             this%usinflow(n) = DZERO
             this%storage(n) = DZERO
+            this%ikinup(n) = 0
           end if
           hhcof = DZERO
           rrhs = DZERO
@@ -2365,8 +2369,10 @@ contains
     real(DP) :: q2
     real(DP) :: hgwf
     real(DP) :: storage
+    integer(I4B) :: ikinup
     !
     storage = DZERO
+    ikinup = 0
     !
     ! -- Copy package rhs and hcof into solution rhs and amat
     do j = 1, this%nbound
@@ -2381,9 +2387,15 @@ contains
       ! -- calculate perturbed head
       hgwf = this%xnew(n) + DEM4
       ! -- keep the storage term of the unperturbed head for the budget
-      if (this%istorage == 1) storage = this%storage(i)
+      if (this%istorage == 1) then
+        storage = this%storage(i)
+        ikinup = this%ikinup(i)
+      end if
       call this%sfr_solve(i, hgwf, hcof1, rhs1, update=.false.)
-      if (this%istorage == 1) this%storage(i) = storage
+      if (this%istorage == 1) then
+        this%storage(i) = storage
+        this%ikinup(i) = ikinup
+      end if
       q1 = rhs1 - hcof1 * hgwf
       ! -- calculate unperturbed head
       q2 = this%rhs(i) - this%hcof(i) * this%xnew(n)
@@ -2634,8 +2646,16 @@ contains
         this%xsaus(n) = this%calc_area_wet(n, d)
         call this%sfr_calc_reach_depth(n, this%dsflow(n), d)
         this%xsads(n) = this%calc_area_wet(n, d)
-        d = max(this%stage(n) - this%strtop(n), DZERO)
-        this%xsa(n) = this%calc_area_wet(n, d)
+        ! -- the area the reach storage is calculated from: the area at
+        !    the stage for TVD, the end areas for the kinematic wave
+        if (this%ats_courant /= DNODATA) then
+          d = max(this%stage(n) - this%strtop(n), DZERO)
+          this%xsa(n) = this%calc_area_wet(n, d)
+        else if (this%ikinup(n) == 1) then
+          this%xsa(n) = this%xsaus(n)
+        else
+          this%xsa(n) = DHALF * (this%xsaus(n) + this%xsads(n))
+        end if
       end do
     end if
     !
@@ -3026,6 +3046,7 @@ contains
       call mem_deallocate(this%xsausold)
       call mem_deallocate(this%xsadsold)
       call mem_deallocate(this%xsa)
+      call mem_deallocate(this%ikinup)
       call mem_deallocate(this%xsaold)
       call mem_deallocate(this%crmin)
       call mem_deallocate(this%crmax)
@@ -3657,6 +3678,7 @@ contains
       if (this%istorage == 1) then
         this%usinflow(n) = qu + qi + qfrommvr
         this%storage(n) = DZERO
+        this%ikinup(n) = 0
       end if
 
       ! -- calculate reach flow using appropriate method
@@ -5140,8 +5162,12 @@ contains
     ! -- the stations are the width times the cross-section fractions
     i0 = this%iacross(n)
     i1 = this%iacross(n + 1) - 1
-    call scale_stations(this%ncrosspts(n), this%station(i0:i1), &
-                        w / this%width(n))
+    if (this%ncrosspts(n) == 1) then
+      this%station(i0) = w
+    else
+      call scale_stations(this%ncrosspts(n), this%station(i0:i1), &
+                          w / this%width(n))
+    end if
     this%width(n) = w
   end subroutine sfr_set_width
 
@@ -5559,14 +5585,9 @@ contains
       q = DZERO
       if (this%iboundpak(n) /= 0) then
         if (this%istorage == 1 .and. this%iboundpak(n) > 0) then
-          ! -- the water held in the reach, from the areas the storage
+          ! -- the water held in the reach, from the area the storage
           !    term is calculated from
-          if (this%ats_courant /= DNODATA) then
-            a = this%xsa(n)
-          else
-            a = DHALF * (this%xsaus(n) + this%xsads(n))
-          end if
-          this%qauxcbc(1) = a * this%length(n)
+          this%qauxcbc(1) = this%xsa(n) * this%length(n)
         else
           d = this%depth(n)
           a = this%calc_surface_area_wet(n, d)

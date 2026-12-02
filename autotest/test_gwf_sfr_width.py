@@ -14,6 +14,9 @@ Cases:
   - sfr-width-xs  : WIDTH and CROSS_SECTION in the same period, in either row
                     order, give the same reach as one that starts at the new
                     width with the same cross section.
+  - sfr-width-tsxs: a WIDTH from a time series and a CROSS_SECTION read in
+                    period 2 give the same reach as one that starts at the
+                    time-series width with the same cross section.
   - sfr-width-err : a WIDTH of zero is an error (xfail).
 """
 
@@ -28,6 +31,7 @@ cases = [
     "sfr-rwid-ts",
     "sfr-width-ovr",
     "sfr-width-xs",
+    "sfr-width-tsxs",
     "sfr-width-err",
 ]
 
@@ -75,7 +79,7 @@ def build_models(idx, test):
     flopy.mf6.ModflowGwfic(gwf, strt=50.0)
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[((0, 0, 0), 50.0)])
 
-    nreach = 3 if name.endswith("-xs") else 1
+    nreach = {"sfr-width-xs": 3, "sfr-width-tsxs": 2}.get(name, 1)
     rwid = "w" if name in ("sfr-rwid-ts", "sfr-width-ovr") else 10.0
     # <ifno> <cellid> <rlen> <rwid> <rgrd> <rtp> <rbth> <rhk> <man> <ncon>
     #        <ustrf> <ndv>
@@ -92,6 +96,15 @@ def build_models(idx, test):
         perioddata[1] = [(0, "width", 15.0)]
     elif name == "sfr-width-err":
         perioddata[1] = [(0, "width", 0.0)]
+    elif name == "sfr-width-tsxs":
+        tab = f"{name}.sfr.tab"
+        flopy.mf6.ModflowUtlsfrtab(
+            gwf, nrow=len(xs_table), ncol=3, table=xs_table, filename=tab
+        )
+        # reach 2 starts at the time-series width of period 2
+        packagedata[1] = packagedata[1][:5] + (20.0,) + packagedata[1][6:]
+        perioddata[0] += [(0, "width", "w"), (1, "cross_section", tab)]
+        perioddata[1] = [(0, "cross_section", tab)]
     elif name.endswith("-xs"):
         tab = f"{name}.sfr.tab"
         flopy.mf6.ModflowUtlsfrtab(
@@ -115,7 +128,7 @@ def build_models(idx, test):
         connectiondata=[(n,) for n in range(nreach)],
         perioddata=perioddata,
     )
-    if name in ("sfr-width-ts", "sfr-rwid-ts", "sfr-width-ovr"):
+    if name in ("sfr-width-ts", "sfr-rwid-ts", "sfr-width-ovr", "sfr-width-tsxs"):
         sfr.ts.initialize(
             filename=f"{name}.sfr.ts",
             timeseries=[(0.0, 10.0), (1.0, 20.0), (2.0, 30.0), (3.0, 30.0)],
@@ -134,9 +147,18 @@ def build_models(idx, test):
 def check_output(idx, test):
     name = cases[idx]
     if name == "sfr-width-err":
+        listing = (test.workspace / "mfsim.lst").read_text()
+        assert "Width of reach 1 must be greater than zero" in listing
         return
     obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.csv").get_data()
     assert obs.size == nper
+    if name == "sfr-width-tsxs":
+        # in period 2 the reach matches the one that started at 20
+        for col in ("D", "W"):
+            assert np.isclose(obs[f"{col}0"][1], obs[f"{col}1"][1], rtol=1e-10), (
+                f"{col} {obs[f'{col}0'][1]} /= {obs[f'{col}1'][1]}"
+            )
+        return
     if name.endswith("-xs"):
         # in period 2 both row orders match the reach that started at 20
         for col in ("D", "W"):

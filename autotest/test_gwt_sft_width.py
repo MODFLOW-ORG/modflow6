@@ -1,6 +1,6 @@
 """
-Test that a change in reach width does not create or remove solute mass in
-SFT, with the SFR STORAGE option.
+Test that a change in reach width or cross section does not create or remove
+solute mass in SFT, with the SFR STORAGE option.
 
 Three reaches, not connected to the aquifer, start without solute and receive
 an inflow with a concentration of one; the width doubles at the start of
@@ -11,8 +11,14 @@ and the SFT storage term must equal the change in the solute mass of the reach.
 Cases:
   - sft-kwid    : kinematic-wave routing, rectangular reaches.
   - sft-kwid-xs : kinematic-wave routing, reaches with a cross section.
+  - sft-kwid-cr : kinematic-wave routing, rectangular reaches, with time
+                  steps long enough for Courant numbers above one.
   - sft-twid    : TVD scheme, rectangular reaches.
   - sft-twid-xs : TVD scheme, reaches with a cross section.
+  - sft-kwid-tab : kinematic-wave routing; a cross-section table with a wider
+                   channel bottom replaces the first one in period 2 instead
+                   of the width change.
+  - sft-twid-tab : as sft-kwid-tab, with the TVD scheme.
 """
 
 import flopy
@@ -20,7 +26,15 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["sft-kwid", "sft-kwid-xs", "sft-twid", "sft-twid-xs"]
+cases = [
+    "sft-kwid",
+    "sft-kwid-xs",
+    "sft-kwid-cr",
+    "sft-twid",
+    "sft-twid-xs",
+    "sft-kwid-tab",
+    "sft-twid-tab",
+]
 
 nper = 2
 nreach = 3
@@ -30,7 +44,7 @@ slope = 1.0e-3
 man = 0.03
 inflow = 1.0
 cinflow = 1.0
-nstp, delt = 10, 100.0
+nstp = 10
 rtp = 10.0
 d0 = 0.25
 # cross-section fractions of the width and heights
@@ -42,10 +56,26 @@ xs_table = [
     (0.75, 0.25),
     (1.0, 1.0),
 ]
+# the replacement cross section has a wider channel bottom
+xs_table2 = [
+    (0.0, 1.0),
+    (0.1, 0.25),
+    (0.2, 0.0),
+    (0.8, 0.0),
+    (0.9, 0.25),
+    (1.0, 1.0),
+]
+
+
+def time_step(name):
+    # Courant numbers are near 0.07 for the short steps, and above one for
+    # the long steps before and after the width change
+    return 3000.0 if name.endswith("-cr") else 100.0
 
 
 def build_models(idx, test):
     name = cases[idx]
+    delt = time_step(name)
     sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=test.workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(
         sim,
@@ -74,16 +104,31 @@ def build_models(idx, test):
             (n, -1, -1, -1, rlen, wid1, slope, rtp, 1.0, 0.0, man, ncon, 1.0, 0)
         )
     connectiondata = [[0, -1], [1, 0, -2], [2, 1]]
-    perioddata = {
-        0: [(0, "inflow", inflow)],
-        1: [(n, "width", wid2) for n in range(nreach)],
-    }
-    if name.endswith("-xs"):
+    perioddata = {0: [(0, "inflow", inflow)]}
+    if name.endswith("-xs") or name.endswith("-tab"):
         tab = "gwf.sfr.tab"
         flopy.mf6.ModflowUtlsfrtab(
-            gwf, nrow=len(xs_table), ncol=2, table=xs_table, filename=tab
+            gwf,
+            nrow=len(xs_table),
+            ncol=2,
+            table=xs_table,
+            filename=tab,
+            pname="tab1",
         )
         perioddata[0] += [(n, "cross_section", tab) for n in range(nreach)]
+    if name.endswith("-tab"):
+        tab2 = "gwf.sfr2.tab"
+        flopy.mf6.ModflowUtlsfrtab(
+            gwf,
+            nrow=len(xs_table2),
+            ncol=2,
+            table=xs_table2,
+            filename=tab2,
+            pname="tab2",
+        )
+        perioddata[1] = [(n, "cross_section", tab2) for n in range(nreach)]
+    else:
+        perioddata[1] = [(n, "width", wid2) for n in range(nreach)]
     # ATS_COURANT selects the TVD scheme
     ats_courant = 1.0 if "-twid" in name else None
     flopy.mf6.ModflowGwfsfr(
