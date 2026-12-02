@@ -1,9 +1,9 @@
-\mf can write simulation results to a number of output files.  Options that control this output can be found in the model Name File, the Output Control (OC) Package input file, and other package input files.  This section summarizes how these options work together.  The description is given in terms of the GWF Model; the other models follow the same approach, as described at the end of this section.
+\mf can write simulation results to a number of output files.  Options that control this output can be found in the model name file, the Output Control (OC) package input file, and other package input files.  This section summarizes how these options work together.  The description is given in terms of the GWF model; the other models follow the same approach, as described at the end of this section.
 
 \subsection{Types of Output}
 \mf output can be grouped into four general types:
 \begin{enumerate}
-\item The simulation listing File and model listing files, which contain printed tables of dependent variables and budgets, as well as input summaries and solver information.
+\item The simulation listing file and model listing files, which contain printed tables of dependent variables and budgets, as well as input summaries and solver information.
 \item Binary dependent-variable files, which contain simulated head for each model cell or simulated values for advanced package features, such as lake stage or stream stage.
 \item Binary budget files, which contain cell-to-cell flows for a model or flows for advanced package features.
 \item Comma-separated values (CSV) files, which may contain budget summaries, observations, solver convergence information, particle track output, and other time series.
@@ -16,7 +16,7 @@ In general, output is controlled at two levels:
 \item Options in the model name file and package input files determine \emph{what} output can be written.  These include the PRINT\_INPUT, PRINT\_FLOWS, and SAVE\_FLOWS options and the FILEOUT records that specify the names of package output files.
 \item SAVE and PRINT settings in the PERIOD block of the Output Control file determine \emph{when} output is written.
 \end{enumerate}
-In general, output is written only for time steps in which both conditions are met.  For example, cell-by-cell flows for the Well Package are written to the GWF Model budget file only if the SAVE\_FLOWS option is specified for the Well Package (or in the GWF Model Name File) \emph{and} SAVE BUDGET is specified in Output Control for the time step.
+In general, output is written only for time steps in which both conditions are met.  For example, cell-by-cell flows for the Well Package are written to the GWF model budget file only if the SAVE\_FLOWS option is specified for the Well Package (or in the GWF Model Name File) \emph{and} SAVE BUDGET is specified in Output Control for the time step.
 
 Output written to CSV files does not depend on the SAVE and PRINT settings in Output Control.  Once a CSV output file is specified, it is written for every time step (or, for solver and package convergence output, for every iteration).
 
@@ -36,5 +36,5 @@ The following behavior may not be apparent from the descriptions of the individu
 \end{itemize}
 
 \subsection{Other Models}
-GWT and GWE model output is largely analogous to GWF model output. The PRT model's budget output follows the same approach as the other models, but particle track output is handled slightly different, as specified not only in the PRT model's Output Control file but Particle Release Point file(s) as well. 
+GWT and GWE model output is largely analogous to GWF model output. The PRT model's budget output follows the same approach as the other models. Particle track output, binary or CSV, may be specified in the Output Control file, in Particle Release Point files, or both. Like CSV output, it does not depend on SAVE and PRINT settings. The TRACK\_* options in Output Control select which events are written to all track files.
 
