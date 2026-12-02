@@ -139,13 +139,17 @@ contains
   !!
   !! Go through each output control data type and print
   !! and/or save data based on user-specified controls.
+  !! Data are also printed for a time step that failed to
+  !! converge, unless the simulation continues on failure.
   !<
-  subroutine oc_ot(this, ipflg)
+  subroutine oc_ot(this, ipflg, icnvg)
     ! modules
     use TdisModule, only: kstp, endofperiod
+    use SimVariablesModule, only: isimcontinue
     ! dummy
     class(OutputControlType) :: this !< OutputControlType object
     integer(I4B), intent(inout) :: ipflg !< flag indicating if data was printed
+    integer(I4B), intent(in) :: icnvg !< convergence flag
     ! local
     integer(I4B) :: ipos
     type(OutputControlDataType), pointer :: ocdobjptr
@@ -156,7 +160,11 @@ contains
 
     do ipos = 1, size(this%ocds)
       ocdobjptr => this%ocds(ipos)
-      call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout)
+      if (icnvg == 0 .and. isimcontinue == 0) then
+        call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout, iprint_opt=1)
+      else
+        call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout)
+      end if
     end do
   end subroutine oc_ot
 
