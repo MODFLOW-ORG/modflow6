@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "advanced"
-description = "In the Lake (LAK) Package, a lake with NLAKECONN equal to zero was accepted unless the IMPLICIT option was used, but had no bottom elevation, so it gave meaningless results or crashed the simulation. Such a lake now takes its bottom and top from its lake table, and can represent a reservoir that does not exchange water with the aquifer. Without a lake table, the simulation stops with an error. The CONNECTIONDATA block is now optional if no lake has connections."
+description = "In the Lake (LAK) Package, a lake with NLAKECONN equal to zero was accepted when the IMPLICIT option was not used. This gave meaningless results or crashed the simulation. A connection-less lake now takes its bottom and top from its table, if specified. A connection-less lake without a specified table will now stop the simulation with an error. The CONNECTIONDATA block is now optional if no lake has connections."
