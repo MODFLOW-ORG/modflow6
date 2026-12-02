@@ -35,9 +35,6 @@ module GwtGwtConnectionModule
     integer(I4B), pointer :: iIfaceAdvScheme => null() !< the advection scheme at the interface:
                                                        !! 0 = upstream, 1 = central, 2 = TVD
     integer(I4B), pointer :: iIfaceXt3d => null() !< XT3D in the interface DSP package: 0 = no, 1 = lhs, 2 = rhs
-    integer(I4B), pointer :: exgflowSign => null() !< indicates the flow direction of exgflowja
-    real(DP), dimension(:), pointer, contiguous :: exgflowjaGwt => null() !< gwt-flowja at the interface (this is a subset of the GWT
-                                                                          !! interface model flowja's)
 
     real(DP), dimension(:), pointer, contiguous :: gwfflowja => null() !< gwfflowja for the interface model
     real(DP), dimension(:), pointer, contiguous :: gwfsat => null() !< gwfsat for the interface model
@@ -70,7 +67,6 @@ module GwtGwtConnectionModule
 
     ! local stuff
     procedure, private :: allocate_scalars
-    procedure, private :: allocate_arrays
     procedure, private :: cfg_dist_vars
     procedure, private :: setGridExtent
     procedure, private :: setFlowToExchange
@@ -128,7 +124,6 @@ contains
     this%typename = 'GWT-GWT'
     this%iIfaceAdvScheme = 0
     this%iIfaceXt3d = 0
-    this%exgflowSign = 1
 
     allocate (this%gwtInterfaceModel)
     this%interface_model => this%gwtInterfaceModel
@@ -142,7 +137,6 @@ contains
 
     call mem_allocate(this%iIfaceAdvScheme, 'IADVSCHEME', this%memoryPath)
     call mem_allocate(this%iIfaceXt3d, 'IXT3D', this%memoryPath)
-    call mem_allocate(this%exgflowSign, 'EXGFLOWSIGN', this%memoryPath)
 
   end subroutine allocate_scalars
 
@@ -188,7 +182,6 @@ contains
 
     call this%cfg_dist_vars()
 
-    call this%allocate_arrays()
     call this%gwtInterfaceModel%allocate_fmi()
 
     ! connect X, RHS, IBOUND, and flowja
@@ -236,16 +229,6 @@ contains
     end if
 
   end subroutine cfg_dist_vars
-
-  !> @brief Allocate array variables for this connection
-  !<
-  subroutine allocate_arrays(this)
-    class(GwtGwtConnectionType) :: this !< the connection
-
-    call mem_allocate(this%exgflowjaGwt, this%ig_builder%nrOfBoundaryCells, &
-                      'EXGFLOWJAGWT', this%memoryPath)
-
-  end subroutine allocate_arrays
 
   !> @brief Set required extent of the interface grid from
   !< the configuration
@@ -504,10 +487,6 @@ contains
     ! scalars
     call mem_deallocate(this%iIfaceAdvScheme)
     call mem_deallocate(this%iIfaceXt3d)
-    call mem_deallocate(this%exgflowSign)
-
-    ! arrays
-    call mem_deallocate(this%exgflowjaGwt)
 
     ! interface model
     call this%gwtInterfaceModel%model_da()
