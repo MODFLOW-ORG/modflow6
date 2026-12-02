@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "With the ternary tracking method, a debug build of the program could stop with a floating point exception (division by zero), for example in uniform flow. Release builds were not affected."
