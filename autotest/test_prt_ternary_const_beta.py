@@ -1,19 +1,8 @@
 """
-Ternary exit times in subcells where the particle's beta coordinate is
-constant.
-
-Flow runs along a single row of DISV cells, with injection (or extraction)
-wells in the interior cells, so the x velocity changes linearly across each
-cell and the y velocity is zero. In the ternary method, the subcells on the
-top and bottom of each cell then have their outer face parallel to the
-flow, so the particle's beta coordinate stays constant there while its
-alpha velocity varies. Those subcells take a closed-form exit time, which
-had misplaced parentheses and gave a wrong or negative time ("texit is
-negative (unexpected)").
-
-The velocity is linear in x, so Pollock's method is exact. Particles are
-released off the cell's centerline, in the top subcell, and their ternary
-exit times must match Pollock's.
+Ternary exit times where a particle's beta coordinate is constant but its
+alpha velocity varies. Wells along a row of DISV cells make the x velocity
+linear and the y velocity zero, so Pollock's method is exact. Ternary exit
+times for particles released in the top subcell must match Pollock's.
 """
 
 from pathlib import Path
