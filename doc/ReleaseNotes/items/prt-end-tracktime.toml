@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "model"
-description = "PRT could miss a tracking or release time at the end of the simulation, or a tracking time at a particle's STOPTRAVELTIME, because floating point arithmetic can stop tracking just short of the expected time. Stopping times are now computed with a tolerance so that events at these times occur as expected."
+description = "PRT could miss a tracking or release time at the end of the simulation, or a tracking time at a particle's STOPTRAVELTIME, because floating point arithmetic could stop tracking just short of the expected time. Stopping times are now computed with a tolerance so that events at these times occur as expected."
