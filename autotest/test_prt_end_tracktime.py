@@ -1,19 +1,19 @@
 """
 Tracking times and releases at the end of tracking.
 
-Floating point sums can stop tracking just short of the expected time.
-Ten stress periods of 0.1 end at 0.9999999999999999, and a release at
-0.35 with STOPTRAVELTIME 0.1 stops at 0.44999999999999996. Events at
-1.0 and 0.45 should still occur. EXTEND_TRACKING is off.
+Floating point sums can stop tracking just short of the expected time,
+at the end of the simulation or at a particle's STOPTRAVELTIME. Events
+at the expected time should still occur. EXTEND_TRACKING is off.
 
-    end:      a tracking time at 1.0 is reported; one at 1.5 is not,
-              with a warning
-    stoptt:   a tracking time at 0.45 is reported, and the particle
-              terminates there
-    cap:      STOPTIME 0.45 bounds the stop time, so a tracking time
-              just after it is not reported
-    release:  a release at 1.0 happens, and all particles end at 1.0;
-              one at 1.5 is skipped, with a warning
+    end:      a tracking time at the end of the simulation is reported;
+              one after it is not, with a warning
+    stoptt:   a tracking time at STOPTRAVELTIME is reported, and the
+              particle terminates there
+    cap:      STOPTIME bounds the stop time, so a tracking time just
+              after it is not reported
+    release:  a release at the end of the simulation happens, and all
+              particles end there; one after it is skipped, with a
+              warning
 """
 
 from pathlib import Path
