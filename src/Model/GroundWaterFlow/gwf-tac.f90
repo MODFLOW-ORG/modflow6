@@ -13,6 +13,7 @@ module GwfTacModule
   use GwfNpfModule, only: GwfNpfType
   use MemoryManagerModule, only: mem_allocate, mem_deallocate, mem_setptr
   use CharacterStringModule, only: CharacterStringType
+  use StorageProviderModule, only: StorageProviderType
   use TdisModule, only: kper, kstp
 
   implicit none
@@ -51,11 +52,28 @@ module GwfTacModule
     integer(I4B), dimension(:), pointer, contiguous :: pendnodeu => null() !< user node of each change
     integer(I4B), dimension(:), pointer, contiguous :: pendaction => null() !< action of each change
     integer(I4B), dimension(:), pointer, contiguous :: imark => null() !< period a cell was last listed
+    ! -- water account
+    class(StorageProviderType), pointer :: provider => null() !< model storage provider, if STO is active
+    integer(I4B), pointer :: iss => null() !< model steady-state flag
+    integer(I4B), pointer :: nchg => null() !< number of cells changed this time step
+    integer(I4B), pointer :: ncelladd => null() !< cells reactivated this time step
+    integer(I4B), pointer :: ncellrem => null() !< cells deactivated this time step
+    integer(I4B), pointer :: ncumadd => null() !< cells reactivated since the start
+    integer(I4B), pointer :: ncumrem => null() !< cells deactivated since the start
+    real(DP), pointer :: voladd => null() !< water added this time step
+    real(DP), pointer :: volrem => null() !< water removed this time step
+    real(DP), pointer :: cumadd => null() !< water added since the start
+    real(DP), pointer :: cumrem => null() !< water removed since the start
+    integer(I4B), dimension(:), pointer, contiguous :: chgnode => null() !< cells changed this time step
+    real(DP), dimension(:), pointer, contiguous :: chgadd => null() !< water added to each changed cell
+    real(DP), dimension(:), pointer, contiguous :: chgrem => null() !< water removed from each changed cell
   contains
     procedure :: tac_ar
     procedure :: tac_rp
     procedure :: tac_ad
     procedure :: tac_da
+    procedure :: tac_ot_account
+    procedure :: tac_save_model_flows
     procedure :: allocate_scalars => tac_allocate_scalars
     procedure, private :: tac_allocate_arrays
     procedure, private :: source_options
@@ -64,6 +82,8 @@ module GwfTacModule
     procedure, private :: apply_change
     procedure, private :: reactivate
     procedure, private :: fill_neighbors
+    procedure, private :: stored_volume
+    procedure, private :: record_change
   end type GwfTacType
 
 contains
@@ -89,13 +109,14 @@ contains
   !! Called before NPF allocates and reads, so cells inactive at the start
   !! are inactive when NPF processes the starting heads.
   !<
-  subroutine tac_ar(this, dis, ibound, hnew, npf, tacstatus)
+  subroutine tac_ar(this, dis, ibound, hnew, npf, tacstatus, iss)
     class(GwfTacType) :: this !< TAC package object
     class(DisBaseType), pointer, intent(in) :: dis !< model discretization
     integer(I4B), dimension(:), pointer, contiguous :: ibound !< model ibound
     real(DP), dimension(:), pointer, contiguous :: hnew !< model head
     type(GwfNpfType), pointer, intent(in) :: npf !< model NPF package
     integer(I4B), dimension(:), pointer, contiguous :: tacstatus !< model TAC cell status
+    integer(I4B), pointer, intent(in) :: iss !< model steady-state flag
     ! -- local
     integer(I4B) :: n
     !
@@ -108,6 +129,7 @@ contains
     this%hnew => hnew
     this%npf => npf
     this%istatus => tacstatus
+    this%iss => iss
     call this%tac_allocate_arrays(dis%nodes)
     call this%source_options()
     call this%source_griddata()
@@ -218,13 +240,24 @@ contains
   !!
   !! Called before the model copies the head to the previous head, so a
   !! reactivated cell starts the time step from its reactivation head. An
-  !! ATS retry finds no changes waiting.
+  !! ATS retry finds no changes waiting and keeps the water account of the
+  !! first try.
   !<
   subroutine tac_ad(this)
+    use SimVariablesModule, only: iFailedStepRetry
     class(GwfTacType) :: this !< TAC package object
     ! -- local
     integer(I4B) :: i, n, nneighbor
     character(len=LINELENGTH) :: cellstr
+    !
+    ! -- a retried time step keeps the changes, and the account, of the try
+    if (iFailedStepRetry == 0) then
+      this%nchg = 0
+      this%ncelladd = 0
+      this%ncellrem = 0
+      this%voladd = DZERO
+      this%volrem = DZERO
+    end if
     !
     ! -- cells inactive from the start have no saturated thickness
     if (this%iinitsat == 0) then
@@ -285,6 +318,7 @@ contains
     !
     select case (iaction)
     case (TAC_INACTIVE)
+      call this%record_change(n, .false., this%stored_volume(n, this%hnew(n)))
       this%hprevious(n) = this%hnew(n)
       this%satprevious(n) = this%npf%sat(n)
       this%ibound(n) = 0
@@ -323,8 +357,10 @@ contains
     this%hnew(n) = h
     if (h == DHDRY) then
       this%npf%sat(n) = DZERO
+      call this%record_change(n, .true., DZERO)
       return
     end if
+    call this%record_change(n, .true., this%stored_volume(n, h))
     this%ibound(n) = 1
     !
     ! -- the saturation of a confined cell is not recalculated
@@ -438,6 +474,109 @@ contains
     !
     deallocate (targets, unreached, isource, iring, idry, iringdry, xdry)
   end subroutine fill_neighbors
+
+  !> @brief Water held in cell n at head h, relative to an empty cell
+  !!
+  !! Zero without STO and in steady-state periods, which simulate no storage.
+  !<
+  function stored_volume(this, n, h) result(vol)
+    class(GwfTacType) :: this !< TAC package object
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol
+    !
+    vol = DZERO
+    if (.not. associated(this%provider)) return
+    if (this%iss /= 0) return
+    vol = this%provider%stored_volume(n, h)
+  end function stored_volume
+
+  !> @brief Add a change of cell n to the TAC water account
+  !<
+  subroutine record_change(this, n, reactivated, vol)
+    class(GwfTacType) :: this !< TAC package object
+    integer(I4B), intent(in) :: n !< reduced node number
+    logical(LGP), intent(in) :: reactivated !< reactivated, or deactivated
+    real(DP), intent(in) :: vol !< water added or removed
+    !
+    this%nchg = this%nchg + 1
+    this%chgnode(this%nchg) = n
+    if (reactivated) then
+      this%chgrem(this%nchg) = DZERO
+      this%chgadd(this%nchg) = vol
+      this%ncelladd = this%ncelladd + 1
+      this%ncumadd = this%ncumadd + 1
+      this%voladd = this%voladd + vol
+      this%cumadd = this%cumadd + vol
+    else
+      this%chgrem(this%nchg) = vol
+      this%chgadd(this%nchg) = DZERO
+      this%ncellrem = this%ncellrem + 1
+      this%ncumrem = this%ncumrem + 1
+      this%volrem = this%volrem + vol
+      this%cumrem = this%cumrem + vol
+    end if
+  end subroutine record_change
+
+  !> @brief Write the TAC water account to the listing file
+  !<
+  subroutine tac_ot_account(this, ibudfl)
+    class(GwfTacType) :: this !< TAC package object
+    integer(I4B), intent(in) :: ibudfl !< print flag
+    ! -- local
+    character(len=24) :: label
+    ! -- formats
+    character(len=*), parameter :: fmthdr = &
+      "(/,2x,'TAC WATER ACCOUNT FOR TIME STEP ',i0,', STRESS PERIOD ',i0,/,2x,&
+      &64('-'),/,2x,a24,2a20,/,2x,64('-'))"
+    character(len=*), parameter :: fmtvol = "(2x,a24,2(1x,es19.6))"
+    character(len=*), parameter :: fmtcnt = "(2x,a24,2(1x,i19))"
+    !
+    if (ibudfl == 0) return
+    label = 'VOLUME (L**3)'
+    write (this%iout, fmthdr) kstp, kper, label, '      THIS TIME STEP', &
+      '          CUMULATIVE'
+    label = 'ADDED BY REACTIVATION'
+    write (this%iout, fmtvol) label, this%voladd, this%cumadd
+    label = 'REMOVED BY DEACTIVATION'
+    write (this%iout, fmtvol) label, this%volrem, this%cumrem
+    label = 'CELLS REACTIVATED'
+    write (this%iout, fmtcnt) label, this%ncelladd, this%ncumadd
+    label = 'CELLS DEACTIVATED'
+    write (this%iout, fmtcnt) label, this%ncellrem, this%ncumrem
+    write (this%iout, '(2x,64("-"))')
+  end subroutine tac_ot_account
+
+  !> @brief Write the DATA-TAC record of the cells changed this time step
+  !!
+  !! Written in every saved time step, with no entries when nothing changed;
+  !! the flow column is zero and the volumes are auxiliary values.
+  !<
+  subroutine tac_save_model_flows(this, icbcfl, icbcun)
+    class(GwfTacType) :: this !< TAC package object
+    integer(I4B), intent(in) :: icbcfl !< save flag
+    integer(I4B), intent(in) :: icbcun !< budget file unit
+    ! -- local
+    character(len=16) :: text
+    character(len=16), dimension(2) :: auxtxt
+    real(DP), dimension(2) :: a
+    integer(I4B) :: i, n
+    !
+    if (icbcfl == 0 .or. icbcun == 0) return
+    text = '        DATA-TAC'
+    auxtxt(1) = '      VOLREMOVED'
+    auxtxt(2) = '        VOLADDED'
+    call this%dis%record_srcdst_list_header(text, this%name_model, &
+                                            this%packName, this%name_model, &
+                                            this%packName, 2, auxtxt, icbcun, &
+                                            this%nchg, this%iout)
+    do i = 1, this%nchg
+      n = this%chgnode(i)
+      a(1) = this%chgrem(i)
+      a(2) = this%chgadd(i)
+      call this%dis%record_mf6_list_entry(icbcun, n, n, DZERO, 2, a)
+    end do
+  end subroutine tac_save_model_flows
 
   !> @brief Return the action for a PERIOD setting, or 0 if unrecognized
   !<
@@ -555,8 +694,26 @@ contains
     call this%NumericalPackageType%allocate_scalars()
     call mem_allocate(this%npending, 'NPENDING', this%memoryPath)
     call mem_allocate(this%iinitsat, 'IINITSAT', this%memoryPath)
+    call mem_allocate(this%nchg, 'NCHG', this%memoryPath)
+    call mem_allocate(this%ncelladd, 'NCELLADD', this%memoryPath)
+    call mem_allocate(this%ncellrem, 'NCELLREM', this%memoryPath)
+    call mem_allocate(this%ncumadd, 'NCUMADD', this%memoryPath)
+    call mem_allocate(this%ncumrem, 'NCUMREM', this%memoryPath)
+    call mem_allocate(this%voladd, 'VOLADD', this%memoryPath)
+    call mem_allocate(this%volrem, 'VOLREM', this%memoryPath)
+    call mem_allocate(this%cumadd, 'CUMADD', this%memoryPath)
+    call mem_allocate(this%cumrem, 'CUMREM', this%memoryPath)
     this%npending = 0
     this%iinitsat = 0
+    this%nchg = 0
+    this%ncelladd = 0
+    this%ncellrem = 0
+    this%ncumadd = 0
+    this%ncumrem = 0
+    this%voladd = DZERO
+    this%volrem = DZERO
+    this%cumadd = DZERO
+    this%cumrem = DZERO
   end subroutine tac_allocate_scalars
 
   !> @brief Allocate arrays
@@ -573,6 +730,9 @@ contains
     call mem_allocate(this%pendnodeu, nodes, 'PENDNODEU', this%memoryPath)
     call mem_allocate(this%pendaction, nodes, 'PENDACTION', this%memoryPath)
     call mem_allocate(this%imark, nodes, 'IMARK', this%memoryPath)
+    call mem_allocate(this%chgnode, nodes, 'CHGNODE', this%memoryPath)
+    call mem_allocate(this%chgadd, nodes, 'CHGADD', this%memoryPath)
+    call mem_allocate(this%chgrem, nodes, 'CHGREM', this%memoryPath)
     do n = 1, nodes
       this%istatus(n) = 1
       this%hprevious(n) = DNODATA
@@ -581,6 +741,9 @@ contains
       this%pendnodeu(n) = 0
       this%pendaction(n) = 0
       this%imark(n) = 0
+      this%chgnode(n) = 0
+      this%chgadd(n) = DZERO
+      this%chgrem(n) = DZERO
     end do
   end subroutine tac_allocate_arrays
 
@@ -597,12 +760,26 @@ contains
       call mem_deallocate(this%pendnodeu)
       call mem_deallocate(this%pendaction)
       call mem_deallocate(this%imark)
+      call mem_deallocate(this%chgnode)
+      call mem_deallocate(this%chgadd)
+      call mem_deallocate(this%chgrem)
+      this%provider => null()
+      this%iss => null()
       this%ibound => null()
       this%hnew => null()
       this%npf => null()
     end if
     call mem_deallocate(this%npending)
     call mem_deallocate(this%iinitsat)
+    call mem_deallocate(this%nchg)
+    call mem_deallocate(this%ncelladd)
+    call mem_deallocate(this%ncellrem)
+    call mem_deallocate(this%ncumadd)
+    call mem_deallocate(this%ncumrem)
+    call mem_deallocate(this%voladd)
+    call mem_deallocate(this%volrem)
+    call mem_deallocate(this%cumadd)
+    call mem_deallocate(this%cumrem)
     call this%NumericalPackageType%da()
   end subroutine tac_da
 
