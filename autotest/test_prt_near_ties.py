@@ -242,10 +242,10 @@ def check_output(test, grid, case):
 
     if case == "ttime":
         for t in test.tracktimes:
-            # first report of the tracking time: in the cell being left,
+            # the tracking time is reported once, in the cell being left,
             # immediately followed by the exit, at the tracking time
             at = trk.index[(trk.ireason == USERTIME) & (trk.t == t)]
-            assert len(at) >= 1, f"tracking time {t!r} not reported:\n{trk}"
+            assert len(at) == 1, f"tracking time {t!r} reported {len(at)}x:\n{trk}"
             i = at[0]
             nxt = trk.iloc[i + 1]
             assert nxt.ireason == EXIT and nxt.t == t, (
