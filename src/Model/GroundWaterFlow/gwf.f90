@@ -333,7 +333,8 @@ contains
     ! -- Allocate and read modules attached to model
     if (this%inic > 0) call this%ic%ic_ar(this%x)
     if (this%intac > 0) call this%tac%tac_ar(this%dis, this%ibound, this%x, &
-                                             this%npf, this%tacstatus)
+                                             this%npf, this%tacstatus, &
+                                             this%iss)
     if (this%innpf > 0) call this%npf%npf_ar(this%ic, this%vsc, this%ibound, &
                                              this%x)
     if (this%invsc > 0) call this%vsc%vsc_ar(this%ibound)
@@ -343,6 +344,7 @@ contains
     if (this%insto > 0) then
       call this%sto%sto_ar(this%dis, this%ibound)
       call create_sto_storage_provider(this%storage_provider, this%sto)
+      if (this%intac > 0) this%tac%provider => this%storage_provider
     end if
     if (this%incsub > 0) call this%csub%csub_ar(this%dis, this%ibound)
     if (this%inmvr > 0) call this%mvr%mvr_ar()
@@ -957,6 +959,7 @@ contains
       call this%npf%npf_save_model_flows(this%flowja, icbcfl, icbcun)
     end if
     if (this%incsub > 0) call this%csub%csub_save_model_flows(icbcfl, icbcun)
+    if (this%intac > 0) call this%tac%tac_save_model_flows(icbcfl, icbcun)
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       call packobj%bnd_ot_model_flows(icbcfl=icbcfl, ibudfl=0, icbcun=icbcun)
@@ -1050,6 +1053,9 @@ contains
       ipflag = 1
       call this%budget%budget_ot(kstp, kper, this%iout)
     end if
+    !
+    ! -- TAC water account, kept apart from the model budget
+    if (this%intac > 0) call this%tac%tac_ot_account(ibudfl)
 
     ! -- Write to budget csv every time step
     call this%budget%writecsv(totim)
