@@ -492,7 +492,13 @@ contains
       if (iring(n) > 0) then
         call this%reactivate(n, this%hnew(n))
       else if (iringdry(n) > 0 .and. this%npf%icelltype(n) /= 0) then
-        call this%reactivate(n, DHDRY)
+        !
+        ! -- with Newton-Raphson a dry cell stays active at its bottom
+        if (this%npf%inewton /= 0) then
+          call this%reactivate(n, this%dis%bot(n))
+        else
+          call this%reactivate(n, DHDRY)
+        end if
       else
         call this%dis%noder_to_string(n, cellstr)
         write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
