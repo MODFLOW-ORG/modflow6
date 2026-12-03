@@ -93,6 +93,7 @@ module GwfModule
     ! -- private
     procedure :: allocate_scalars
     procedure :: allocate_arrays => gwf_allocate_arrays
+    procedure, private :: tac_check_packages
     procedure :: package_create
     procedure :: ftype_check
     procedure :: gwf_ot_obs
@@ -367,6 +368,9 @@ contains
       if (this%inbuy > 0) call this%buy%buy_ar_bnd(packobj, this%x)
       if (this%invsc > 0) call this%vsc%vsc_ar_bnd(packobj)
     end do
+    !
+    ! -- packages TAC does not yet support
+    if (this%intac > 0) call this%tac_check_packages()
   end subroutine gwf_ar
 
   !> @brief GroundWater Flow Model Read and Prepare
@@ -1179,6 +1183,28 @@ contains
     ! -- NumericalModelType
     call this%NumericalModelType%model_da()
   end subroutine gwf_da
+
+  !> @brief Stop if the model has a package TAC does not yet support
+  !<
+  subroutine tac_check_packages(this)
+    class(GwfModelType) :: this
+    ! -- local
+    class(BndType), pointer :: packobj
+    integer(I4B) :: ip
+    !
+    if (this%incsub > 0) then
+      call store_error('The TAC package cannot yet be used with the CSUB &
+                       &package.')
+    end if
+    do ip = 1, this%bndlist%Count()
+      packobj => GetBndFromList(this%bndlist, ip)
+      if (packobj%filtyp == 'UZF') then
+        call store_error('The TAC package cannot yet be used with the UZF &
+                         &package.')
+      end if
+    end do
+    if (count_errors() > 0) call store_error_filename(this%tac%input_fname)
+  end subroutine tac_check_packages
 
   !> @brief Allocate model arrays, including the TAC cell status
   !!
