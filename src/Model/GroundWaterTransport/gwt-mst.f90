@@ -111,9 +111,9 @@ module GwtMstModule
     integer(I4B), dimension(:), pointer, contiguous :: ibound => null() !< pointer to model ibound
     type(TspFmiType), pointer :: fmi => null() !< pointer to fmi object
     type(TspSsmType), pointer :: ssm => null() !< pointer to ssm object, for sinks that leave solute behind
-    real(DP), dimension(:), allocatable :: qfree !< water leaving each cell through sinks that leave solute behind
-    real(DP), dimension(:), allocatable :: cqfree !< solute that those sinks carry out of each cell
-    real(DP), dimension(:), allocatable :: qrch !< recharge entering each cell
+    real(DP), dimension(:), pointer, contiguous :: qfree => null() !< water leaving each cell through sinks that leave solute behind
+    real(DP), dimension(:), pointer, contiguous :: cqfree => null() !< solute that those sinks carry out of each cell
+    real(DP), dimension(:), pointer, contiguous :: qrch => null() !< recharge entering each cell
 
   contains
 
@@ -663,11 +663,6 @@ contains
     ! -- local
     integer(I4B) :: n
     !
-    if (.not. allocated(this%qfree)) then
-      allocate (this%qfree(this%dis%nodes))
-      allocate (this%cqfree(this%dis%nodes))
-      allocate (this%qrch(this%dis%nodes))
-    end if
     if (associated(this%ssm)) then
       call this%ssm%ssm_solute_free(this%qfree, this%cqfree, this%qrch)
     else
@@ -1894,9 +1889,9 @@ contains
       this%ibound => null()
       this%fmi => null()
       this%ssm => null()
-      if (allocated(this%qfree)) deallocate (this%qfree)
-      if (allocated(this%cqfree)) deallocate (this%cqfree)
-      if (allocated(this%qrch)) deallocate (this%qrch)
+      call mem_deallocate(this%qfree)
+      call mem_deallocate(this%cqfree)
+      call mem_deallocate(this%qrch)
     end if
     !
     ! -- Scalars
@@ -1999,8 +1994,14 @@ contains
     ! -- strand
     if (this%istrand == IZERO) then
       call mem_allocate(this%cstrand, 1, 'CSTRAND', this%memoryPath)
+      call mem_allocate(this%qfree, 1, 'QFREE', this%memoryPath)
+      call mem_allocate(this%cqfree, 1, 'CQFREE', this%memoryPath)
+      call mem_allocate(this%qrch, 1, 'QRCH', this%memoryPath)
     else
       call mem_allocate(this%cstrand, nodes, 'CSTRAND', this%memoryPath)
+      call mem_allocate(this%qfree, nodes, 'QFREE', this%memoryPath)
+      call mem_allocate(this%cqfree, nodes, 'CQFREE', this%memoryPath)
+      call mem_allocate(this%qrch, nodes, 'QRCH', this%memoryPath)
     end if
     !
     ! -- srb
@@ -2049,6 +2050,9 @@ contains
     end do
     do n = 1, size(this%cstrand)
       this%cstrand(n) = DZERO
+      this%qfree(n) = DZERO
+      this%cqfree(n) = DZERO
+      this%qrch(n) = DZERO
     end do
   end subroutine allocate_arrays
 
