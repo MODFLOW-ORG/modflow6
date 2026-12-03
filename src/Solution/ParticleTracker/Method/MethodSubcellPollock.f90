@@ -146,8 +146,7 @@ contains
     ! when the particle starts at the end of the step, though: then
     ! there's no roundoff in texit to absorb, only the question of
     ! whether the crossing takes any time at all.
-    if (t0 /= tmax .and. texit /= tmax .and. is_close(texit, tmax)) &
-      texit = tmax
+    if (t0 /= tmax .and. is_close(texit, tmax)) texit = tmax
 
     ! Terminate if no valid exit solution was found.
     ! MP7 is more nuanced in determining what to do
