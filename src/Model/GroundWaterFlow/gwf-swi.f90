@@ -591,6 +591,23 @@ contains
                          trim(pkgs(i))//' Package.', terminate=.false.)
       end if
     end do
+    ! -- vertical-conductance options the SWI formulation does not apply:
+    !    PERCHED in any mode (SWI computes the vertical faces itself), and
+    !    VARIABLECV and DEWATERED in two-fluid mode, where the vertical
+    !    conductance is the saturated conductance times the buoyancy restriction
+    if (npf%iperched /= 0) then
+      found = .true.
+      call store_error('The SWI Package cannot be used with the PERCHED '// &
+                       'option of the NPF Package.', terminate=.false.)
+    end if
+    if (this%iconfiguration /= FRESHWATER_ONE_FLUID) then
+      if (npf%ivarcv /= 0) then
+        found = .true.
+        call store_error('In a two-fluid (SWI-SWI) simulation, the SWI '// &
+                         'Package cannot be used with the VARIABLECV '// &
+                         'option of the NPF Package.', terminate=.false.)
+      end if
+    end if
     if (found) call store_error_filename(this%input_fname)
   end subroutine check_compatibility
 
@@ -1819,7 +1836,13 @@ contains
     ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
     ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
     !
-    ! -- compressible (Ss) over the salt column, driven by h^s
+    ! -- compressible (Ss) over the salt column, driven by h^s. The saltwater
+    !    zone is always fully saturated, so Ss applies over its whole thickness:
+    !    the confined form for a full cell, scaled by S^s, as for the freshwater
+    !    correction. The rate is then Ss x zone thickness x change in h^s and
+    !    does not depend on the elevation datum; interface movement is carried
+    !    by the Sy term below. SS_CONFINED_ONLY and ORIGINAL_SPECIFIC_STORAGE
+    !    therefore do not apply in the saltwater model.
     sc1 = SsCapacity(sto%istor_coef, tp, bt, sto%dis%area(n), sto%ss(n))
     rho1 = sc1 * tled
     if (sto%integratechanges /= 0) then
@@ -1828,8 +1851,10 @@ contains
     else
       rho1old = rho1
     end if
-    call SsTerms(sto%iconvert(n), sto%iorig_ss, sto%iconf_ss, tp, bt, &
-                 rho1, rho1old, ssnew, ssold, h_new(n), h_old(n), aterm, rhsterm)
+    call SsTerms(0, 0, 0, tp, bt, rho1, rho1old, DONE, DONE, &
+                 h_new(n), h_old(n), aterm, rhsterm)
+    aterm = aterm * ssnew
+    rhsterm = rhsterm * ssnew
     call matrix_sln%add_value_pos(idxglo(idiag), aterm)
     rhs(n) = rhs(n) + rhsterm
     !
@@ -1936,9 +1961,10 @@ contains
     else
       rho1old = rho1
     end if
-    call SsTerms(sto%iconvert(n), sto%iorig_ss, sto%iconf_ss, tp, bt, &
-                 rho1, rho1old, ssnew, ssold, h_new(n), h_old(n), &
-                 aterm, rhsterm, ratess)
+    ! -- same full-zone form as swisto_fc_salt
+    call SsTerms(0, 0, 0, tp, bt, rho1, rho1old, DONE, DONE, &
+                 h_new(n), h_old(n), aterm, rhsterm, ratess)
+    ratess = ratess * ssnew
     !
     ! -- drainable (Sy) rate over the salt column
     sc2 = SyCapacity(sto%dis%area(n), this%swi%sy(n))
