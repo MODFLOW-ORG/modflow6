@@ -28,6 +28,7 @@ if test_drive.found()
     'GridFileReader',
     'GwfSfrCommon',
     'GwfStorageUtils',
+    'GwfTac',
     'HashTable',
     'ImsLinear',
     'InputOutput',
