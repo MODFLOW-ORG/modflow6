@@ -19,9 +19,12 @@ Cases:
   - tac-conv     : as tac-head, with a convertible cell and specific yield.
   - tac-idom     : as tac-head, on a grid whose first row has IDOMAIN 0, so the
                    user and reduced node numbers differ.
+  - tac-xt3d     : as tac-head, with XT3D, whose cached terms for confined
+                   connections must be rebuilt after the reactivation.
   - tac-inact-err: made inactive twice (xfail).
   - tac-act-err  : an active cell reactivated (xfail).
   - tac-prev-err : HEADPREVIOUS for a cell inactive from the start (xfail).
+  - tac-thick-err: a cell inactive from the start that uses THICKSTRT (xfail).
 """
 
 import flopy
@@ -36,9 +39,11 @@ cases = [
     "tac-ts",
     "tac-conv",
     "tac-idom",
+    "tac-xt3d",
     "tac-inact-err",
     "tac-act-err",
     "tac-prev-err",
+    "tac-thick-err",
 ]
 nper = 3
 ncol = 5
@@ -54,6 +59,7 @@ errors = {
     "tac-inact-err": "is made INACTIVE but is already inactive",
     "tac-act-err": "but is already active",
     "tac-prev-err": "has no previous head",
+    "tac-thick-err": "uses THICKSTRT",
 }
 
 
@@ -67,7 +73,7 @@ def tac_input(name, cell):
     nrow = model_row(name) + 1
     istatus = None
     spd = {}
-    if name in ("tac-head", "tac-conv", "tac-idom"):
+    if name in ("tac-head", "tac-conv", "tac-idom", "tac-xt3d"):
         spd[1] = [[cell, "INACTIVE"]]
         spd[2] = [[cell, "HEAD", hreact]]
     elif name == "tac-ts":
@@ -76,10 +82,10 @@ def tac_input(name, cell):
     elif name == "tac-prev":
         spd[1] = [[cell, "INACTIVE"]]
         spd[2] = [[cell, "HEADPREVIOUS"]]
-    elif name in ("tac-istat", "tac-prev-err"):
+    elif name in ("tac-istat", "tac-prev-err", "tac-thick-err"):
         istatus = np.ones((1, nrow, ncol), dtype=int)
         istatus[cell] = 0
-        if name == "tac-istat":
+        if name in ("tac-istat", "tac-thick-err"):
             spd[2] = [[cell, "HEAD", hreact]]
         else:
             spd[1] = [[cell, "HEADPREVIOUS"]]
@@ -99,7 +105,10 @@ def build_models(idx, test):
     conv = name == "tac-conv"
     sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=test.workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(sim, nper=nper, perioddata=[(1.0, 1, 1.0)] * nper)
-    flopy.mf6.ModflowIms(sim, inner_dvclose=1e-10, outer_dvclose=1e-10)
+    accel = "BICGSTAB" if name == "tac-xt3d" else "CG"
+    flopy.mf6.ModflowIms(
+        sim, inner_dvclose=1e-10, outer_dvclose=1e-10, linear_acceleration=accel
+    )
     gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
     idomain = np.ones((1, nrow, ncol), dtype=int)
     idomain[0, :row, :] = 0
@@ -114,8 +123,16 @@ def build_models(idx, test):
         botm=botm,
         idomain=idomain,
     )
+    xt3d = {"xt3doptions": True} if name == "tac-xt3d" else {}
+    thick = name == "tac-thick-err"
     flopy.mf6.ModflowGwfnpf(
-        gwf, icelltype=int(conv), k=1.0, save_flows=True, save_saturation=True
+        gwf,
+        icelltype=-1 if thick else int(conv),
+        thickstrt=thick,
+        k=1.0,
+        save_flows=True,
+        save_saturation=True,
+        **xt3d,
     )
     flopy.mf6.ModflowGwfic(gwf, strt=6.0)
     flopy.mf6.ModflowGwfsto(
