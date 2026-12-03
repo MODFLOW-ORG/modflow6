@@ -1,0 +1,29 @@
+BEGIN OPTIONS
+  PRINT_INPUT
+  CELLSTATUS FILEOUT pit.cellstatus
+END OPTIONS
+
+# a three-layer DIS grid; backfill above the starting land surface
+# (layer 1) is inactive at the start
+BEGIN GRIDDATA
+  ISTATUS LAYERED
+    CONSTANT 0
+    CONSTANT 1
+    CONSTANT 1
+END GRIDDATA
+
+# excavate the first lift of the pit
+BEGIN PERIOD 2
+  2 10 10  INACTIVE
+  2 10 11  INACTIVE
+  2 11 10  INACTIVE
+  2 11 11  INACTIVE
+END PERIOD
+
+# backfill the lift; heads come from the aquifer around it
+BEGIN PERIOD 8
+  2 10 10  HEADNEIGHBOR
+  2 10 11  HEADNEIGHBOR
+  2 11 10  HEADNBR_WEIGHTED
+  2 11 11  HEAD 12.5
+END PERIOD
