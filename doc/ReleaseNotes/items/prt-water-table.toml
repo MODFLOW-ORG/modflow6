@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A particle at the water table, for instance one released at the simulated head, could be a few units in the last place above the cell's computed saturated top. The PRT Model then treated it as dry and applied DRY\\_TRACKING\\_METHOD: it was dropped to the water table, terminated, or kept in place. Such a particle is now tracked like one exactly at the water table."
