@@ -29,6 +29,7 @@ if test_drive.found()
     'GwfConductanceUtils',
     'GwfSfrCommon',
     'GwfStorageUtils',
+    'GwfTac',
     'HashTable',
     'HGeoUtil',
     'ImsLinear',

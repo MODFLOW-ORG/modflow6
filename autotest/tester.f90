@@ -14,6 +14,7 @@ program tester
   use TestGwfConductanceUtils, only: collect_gwfconductanceutils
   use TestGwfSfrCommon, only: collect_gwfsfrcommon
   use TestGwfStorageUtils, only: collect_gwfstorageutils
+  use TestGwfTac, only: collect_gwftac
   use TestHashTable, only: collect_hashtable
   use TestHGeoUtil, only: collect_hgeoutil
   use TestImsLinear, only: collect_imslinear
@@ -66,6 +67,7 @@ program tester
                              collect_gwfconductanceutils), &
                new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
                new_testsuite("GwfStorageUtils", collect_gwfstorageutils), &
+               new_testsuite("GwfTac", collect_gwftac), &
                new_testsuite("HashTable", collect_hashtable), &
                new_testsuite("HGeoUtil", collect_hgeoutil), &
                new_testsuite("ImsLinear", collect_imslinear), &
