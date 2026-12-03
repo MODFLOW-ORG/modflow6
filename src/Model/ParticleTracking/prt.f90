@@ -98,8 +98,7 @@ module PrtModule
     procedure, private :: create_bndpkgs
     procedure, private :: create_exg_prp
     procedure, private :: log_namfile_options
-    procedure, private :: snap_to_tracktime
-    procedure, private :: snap_sim_end
+    procedure, private :: sim_end
     procedure, private :: warn_late_tracktimes
 
   end type PrtModelType
@@ -1090,7 +1089,7 @@ contains
     call create_particle(particle)
     ! End of the time step, or, in the final time step, of the simulation.
     tend = totimc + delt
-    if (endofsimulation) tend = this%snap_sim_end(tend)
+    if (endofsimulation) tend = this%sim_end(tend)
     ! Loop over PRP packages and particles within them.
     iprp = 0
     do ip = 1, this%bndlist%Count()
@@ -1139,7 +1138,8 @@ contains
                 if (packobj%stoptraveltime /= huge(1d0) .and. &
                     particle%tstop /= packobj%stoptime) &
                   particle%tstop = min(packobj%stoptime, &
-                                       this%snap_to_tracktime(particle%tstop))
+                                       given_end(particle%tstop, &
+                                                 this%oc%tracktimes%times))
               end if
             end if
           end if
@@ -1188,39 +1188,13 @@ contains
     deallocate (particle)
   end subroutine prt_solve
 
-  !> @brief Move a computed end of tracking onto a tracking time.
+  !> @brief End of the simulation, as tracked.
   !!
-  !! Times at which tracking ends can be sums computed by PRT, so they
-  !! can come out a few ulps below the time a user would type for them.
-  !! The end of the simulation is a sum of period lengths: ten periods
-  !! of 0.1 end at 0.9999999999999999, not 1.0. A particle's stop time
-  !! from STOPTRAVELTIME is its release time plus the travel time: 0.7
-  !! plus 0.1 is 0.7999999999999999. A tracking time typed at either end
-  !! would then fall just after it and, with no later time step for the
-  !! particle, be dropped. A tracking time within roundoff after such an
-  !! end is the given time, so the end moves onto it, as a computed exit
-  !! time moves onto a given time in the subcell methods. Tracking then
-  !! runs to that time, and the events at the end are reported there.
+  !! The computed end, or a tracking time or a release time in the final
+  !! time step given within roundoff after it. The same for every
+  !! particle, so all end there.
   !<
-  function snap_to_tracktime(this, tend) result(t)
-    ! dummy
-    class(PrtModelType) :: this
-    real(DP), intent(in) :: tend !< computed end of tracking
-    real(DP) :: t
-
-    t = tend
-    if (allocated(this%oc%tracktimes%times)) &
-      t = snap_end(tend, this%oc%tracktimes%times)
-  end function snap_to_tracktime
-
-  !> @brief Move the computed end of the simulation onto a given time.
-  !!
-  !! As snap_to_tracktime, and also onto a release time in the final
-  !! time step, which PRP keeps when it's within roundoff after the end.
-  !! The end is the same for every particle, so a particle released
-  !! there and the particles still moving all end at the given time.
-  !<
-  function snap_sim_end(this, tsim) result(t)
+  function sim_end(this, tsim) result(t)
     ! dummy
     class(PrtModelType) :: this
     real(DP), intent(in) :: tsim !< computed end of the simulation
@@ -1229,19 +1203,25 @@ contains
     integer(I4B) :: ip
     class(BndType), pointer :: packobj
 
-    t = this%snap_to_tracktime(tsim)
+    t = given_end(tsim, this%oc%tracktimes%times)
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
       type is (PrtPrpType)
-        t = max(t, snap_end(tsim, packobj%schedule%times))
+        t = max(t, given_end(tsim, packobj%schedule%times))
       end select
     end do
-  end function snap_sim_end
+  end function sim_end
 
-  !> @brief The latest of the given times within roundoff after a
-  !! computed end, or the end if there's none.
-  pure function snap_end(tend, times) result(t)
+  !> @brief The latest given time within roundoff after a computed end
+  !! of tracking, or the end if there's none.
+  !!
+  !! Ends of tracking can be sums computed by PRT, which can come out
+  !! just below the time a user gives for them: ten periods of 0.1 end
+  !! at 0.9999999999999999. A time given there would be dropped, since
+  !! there's no later time step for the particle.
+  !<
+  pure function given_end(tend, times) result(t)
     real(DP), intent(in) :: tend !< computed end of tracking
     real(DP), intent(in) :: times(:) !< given times
     real(DP) :: t
@@ -1252,7 +1232,7 @@ contains
     do i = 1, size(times)
       if (times(i) > t .and. is_close(times(i), tend)) t = times(i)
     end do
-  end function snap_end
+  end function given_end
 
   !> @brief Warn about tracking times after the end of the simulation.
   !!
