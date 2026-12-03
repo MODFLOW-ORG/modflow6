@@ -1,8 +1,9 @@
 module TernarySolveUtils
 
+  use, intrinsic :: iso_c_binding, only: c_double
   use KindModule, only: I4B, DP, LGP
   use GeomUtilModule, only: skew
-  use ConstantsModule, only: DPREC, DZERO, DONE
+  use ConstantsModule, only: DSAME, DZERO, DONE
   use MathUtilModule, only: f1d, zero_ch, zero_br
   use ErrorUtilModule, only: pstop
 
@@ -21,10 +22,23 @@ module TernarySolveUtils
   public :: alpfun
 
   ! global data
-  real(DP) ca1, ca2, ca3, cb1, cb2 !< Analytical solution coefficients
+  real(DP) alpst, betst !< Start point of the analytical solution
+  real(DP) ualp, ubet !< Velocity at the start point
   real(DP) waa, wab, wba, wbb !< Elements of the "velocity matrix," W
   real(DP) :: cv0(2), cv1(2), cv2(2) !< "Canonical" velocity components at corners of triangular subcell
-  integer(I4B) icase !< Case index for analytical solution
+
+  interface
+    pure function c_expm1(x) bind(c, name="expm1") result(y)
+      import :: c_double
+      real(c_double), value :: x
+      real(c_double) :: y
+    end function c_expm1
+    pure function c_log1p(x) bind(c, name="log1p") result(y)
+      import :: c_double
+      real(c_double), value :: x
+      real(c_double) :: y
+    end function c_log1p
+  end interface
 
 contains
 
@@ -268,104 +282,113 @@ contains
 
   end subroutine
 
-  !> @brief Compute analytical solution coefficients depending on case
+  !> @brief Set up the analytical solution from the start point
+  !!
+  !! The solution of
+  !!   d(alpha)/dt = cv0(1) + waa*alpha + wab*beta
+  !!   d(beta)/dt = cv0(2) + wbb*beta
+  !! is written in terms of the start point, the velocity there, and
+  !! phi1(z) = (exp(z) - 1)/z, which avoids subtracting large terms
+  !! when the gradients are small relative to the velocity.
+  !<
   subroutine solve_coefs(alpi, beti)
     ! dummy
     real(DP) :: alpi
     real(DP) :: beti
     ! local
-    real(DP) :: zerotol
-    real(DP) :: wratv
-    real(DP) :: acoef
-    real(DP) :: bcoef
-    real(DP) :: afact
-    real(DP) :: bfact
-    real(DP) :: vfact
-    real(DP) :: oowaa
+    real(DP) :: vmax
 
-    zerotol = 1d-10 ! todo AMP: consider tolerance
-    if (dabs(wbb) .gt. zerotol) then
-      wratv = (wab / wbb) * cv0(2)
-      acoef = cv0(1) - wratv
-      bcoef = wratv + wab * beti
-      vfact = cv0(2) / wbb
-      ! Coefs for beta do not depend on whether waa = 0 or not
-      cb1 = -vfact ! const term in beta
-      cb2 = vfact + beti ! coef for e(wbb*t) term in beta
-      ! Coefs for alpha
-      if (dabs(waa) .gt. zerotol) then
-        ! Case waa <> 0, wbb <> 0
-        afact = acoef / waa
-        if (dabs(wbb - waa) .gt. zerotol) then
-          ! Subcase wbb <> waa
-          bfact = bcoef / (wbb - waa)
-          ca1 = -afact ! const term in alpha
-          ca2 = alpi + afact - bfact ! coef for exp(waa*t) term in alpha
-          ca3 = bfact ! coef for exp(wbb*t) term in alpha
-          icase = 1
-        else
-          ! Subcase wbb = waa
-          ca1 = -afact ! const term in alpha
-          ca2 = alpi + afact ! coef for exp(waa*t) term in alpha
-          ca3 = bcoef ! coef for t*exp(waa*t) term in alpha
-          icase = -1
-        end if
-      else
-        ! Case waa = 0, wbb <> 0
-        bfact = bcoef / wbb
-        ca1 = alpi - bfact ! const term in alpha
-        ca2 = acoef ! coef for t term in alpha
-        ca3 = bfact ! coef for exp(wbb*t) term in alpha
-        icase = 2
-      end if
-    else
-      ! Coefs for beta do not depend on whether waa = 0 or not
-      cb1 = beti ! const term in beta
-      cb2 = cv0(2) ! coef for t term in beta
-      if (dabs(waa) .gt. zerotol) then
-        ! Case waa <> 0, wbb = 0
-        oowaa = 1d0 / waa
-        vfact = (wab * oowaa) * cv0(2)
-        ca1 = -oowaa * (cv0(1) + wab * beti + vfact) ! const term in alpha
-        ca2 = -vfact ! coef for t term in alpha
-        ca3 = alpi - ca1 ! coef for exp(waa*t) term in alpha
-        icase = 3
-      else
-        ! Case waa = 0, wbb = 0
-        ca1 = alpi ! const term in alpha
-        ca2 = cv0(1) + wab * beti ! coef for t term in alpha
-        ca3 = 5d-1 * wab * cv0(2) ! coef for t^2 term in alpha
-        icase = 4
-      end if
-    end if
+    alpst = alpi
+    betst = beti
+    ualp = cv0(1) + waa * alpi + wab * beti
+    ubet = cv0(2) + wbb * beti
+
+    ! Beta velocity within roundoff of zero means constant beta
+    vmax = max(maxval(abs(cv0)), maxval(abs(cv1)), maxval(abs(cv2)))
+    if (abs(ubet) <= DSAME * vmax) ubet = DZERO
 
   end subroutine
 
-  !> @brief Step (evaluate) analytically depending on case
+  !> @brief Step (evaluate) analytically
   subroutine step_analytical(t, alp, bet)
     ! dummy
     real(DP), intent(in) :: t
     real(DP) :: alp
     real(DP) :: bet
 
-    if (icase .eq. 1) then
-      alp = ca1 + ca2 * dexp(waa * t) + ca3 * dexp(wbb * t)
-      bet = cb1 + cb2 * dexp(wbb * t)
-    else if (icase .eq. -1) then
-      alp = ca1 + (ca2 + ca3 * t) * dexp(waa * t)
-      bet = cb1 + cb2 * dexp(wbb * t)
-    else if (icase .eq. 2) then
-      alp = ca1 + ca2 * t + ca3 * dexp(wbb * t)
-      bet = cb1 + cb2 * dexp(wbb * t)
-    else if (icase .eq. 3) then
-      alp = ca1 + ca2 * t + ca3 * dexp(waa * t)
-      bet = cb1 + cb2 * t
-    else if (icase .eq. 4) then
-      alp = ca1 + (ca2 + ca3 * t) * t
-      bet = cb1 + cb2 * t
-    end if
+    alp = alp_at(t)
+    bet = betst + ubet * t * phi1(wbb * t)
 
   end subroutine
+
+  !> @brief Evaluate alpha at time t
+  pure function alp_at(t) result(alp)
+    real(DP), intent(in) :: t
+    real(DP) :: alp
+
+    alp = alpst + ualp * t * phi1(waa * t) &
+          + wab * ubet * t * t * dphi1(wbb * t, waa * t)
+  end function alp_at
+
+  !> @brief (exp(z) - 1)/z
+  pure function phi1(z)
+    real(DP), intent(in) :: z
+    real(DP) :: phi1
+
+    if (z == DZERO) then
+      phi1 = DONE
+    else
+      phi1 = c_expm1(z) / z
+    end if
+  end function phi1
+
+  !> @brief log(1 + z)/z, the inverse of phi1 in the sense t*phi1(w*t) = s
+  !! when t = s*log1prel(w*s)
+  !<
+  pure function log1prel(z)
+    real(DP), intent(in) :: z
+    real(DP) :: log1prel
+
+    if (z == DZERO) then
+      log1prel = DONE
+    else
+      log1prel = c_log1p(z) / z
+    end if
+  end function log1prel
+
+  !> @brief Divided difference (phi1(x) - phi1(y))/(x - y), and its limit
+  !! phi1'(x) as y approaches x
+  !<
+  pure function dphi1(x, y) result(d)
+    real(DP), intent(in) :: x
+    real(DP), intent(in) :: y
+    real(DP) :: d
+    ! local
+    real(DP) :: lo, hi, hk, yk, fact
+    integer(I4B) :: k
+
+    if (max(abs(x), abs(y)) <= 1.5_DP) then
+      ! phi1(z) = sum_k z^k/(k+1)!, so d = sum_k h(k-1)/(k+1)!, where
+      ! h(k) = sum_j x^j y^(k-j) = x*h(k-1) + y^k
+      hk = DONE
+      yk = DONE
+      fact = 2.0_DP
+      d = 0.5_DP
+      do k = 2, 30
+        yk = yk * y
+        hk = x * hk + yk
+        fact = fact * (k + 1)
+        d = d + hk / fact
+      end do
+    else if (abs(x - y) >= 0.5_DP) then
+      d = (phi1(x) - phi1(y)) / (x - y)
+    else
+      ! x and y share a sign and exceed 1 in magnitude
+      lo = min(x, y)
+      hi = max(x, y)
+      d = (exp(lo) * phi1(hi - lo) - phi1(lo)) / hi
+    end if
+  end function dphi1
 
   !> @brief Find the exit time and location in barycentric coordinates.
   subroutine find_exit_bary(isolv, itriface, itrifaceenter, &
@@ -385,14 +408,12 @@ contains
     real(DP) :: alplo
     real(DP) :: alphi
     real(DP) :: alpt
-    real(DP) :: alplim
     real(DP) :: fax
     real(DP) :: fbx
     real(DP) :: t
     real(DP) :: tlo
     real(DP) :: thi
-    real(DP) :: v0alpstar
-    real(DP) :: valpi
+    real(DP) :: dalp
     real(DP) :: v1n
     real(DP) :: v2n
     real(DP) :: vbeti
@@ -403,9 +424,6 @@ contains
     real(DP) :: betoutlo
     real(DP) :: betouthi
     integer(I4B) :: ibettrend
-    real(DP) :: zerotol
-
-    zerotol = 1d-10 ! todo AMP: consider tolerance
 
     ! Use iterative scheme or numerical integration indicated by isolv.
     if (itriface .eq. 0) then
@@ -473,12 +491,10 @@ contains
             ! recognizing that it will never change sign along the
             ! trajectory (and will not be blocked from zero by an asymptote)
             ! in this special case
-            v0alpstar = cv0(1) + wab * beti
-            valpi = v0alpstar + waa * alpi
-            if ((itriface .eq. 1) .and. (valpi .le. DZERO)) then
+            if ((itriface .eq. 1) .and. (ualp .le. DZERO)) then
               ! Can't exit along gamma = 0.
               texit = huge(DONE)
-            else if ((itriface .eq. 2) .and. (valpi .ge. DZERO)) then
+            else if ((itriface .eq. 2) .and. (ualp .ge. DZERO)) then
               ! Can't exit along alpha = 0.
               texit = huge(DONE)
             else
@@ -489,12 +505,8 @@ contains
                 alpexit = DZERO
               end if
               betexit = beti
-              if (dabs(waa) > zerotol) then
-                alplim = -v0alpstar / waa
-                texit = dlog((alpexit - alplim) / (alpi - alplim)) / waa
-              else
-                texit = (alpexit - alpi) / v0alpstar
-              end if
+              dalp = alpexit - alpi
+              texit = dalp / ualp * log1prel(waa * dalp / ualp)
             end if
           end if
           ! End constant-beta case
@@ -575,60 +587,37 @@ contains
     fb = alpt
   end function
 
-  !> @brief Given beta evaluate t and alpha depending on case
+  !> @brief Given beta evaluate t and alpha
   subroutine get_t_alpt(bet, t, alp)
     ! dummy
     real(DP), intent(in) :: bet
     real(DP) :: t
     real(DP) :: alp
     ! local
-    real(DP) :: term
     real(DP) :: zerotol
-    real(DP) :: waat
-    real(DP) :: coef
+    real(DP) :: dbet
+    real(DP) :: z
     real(DP) :: waatlim
     real(DP) :: ewaatlim
 
-    ! assumes cb2<>0, wbb<>0
+    ! assumes ubet <> 0
     zerotol = 1d-10 ! todo AMP: consider tolerance
-    term = (bet - cb1) / cb2
     waatlim = 50.0_DP
     ewaatlim = 5d+21 ! approx. e^waatlim
 
-    if (icase .eq. 1) then
-      term = max(term, zerotol)
-      t = dlog(term) / wbb
-      waat = waa * t
-      if (waat > waatlim) then
-        alp = sign(ewaatlim, ca2)
-      else
-        alp = ca1 + ca2 * dexp(waat) + ca3 * term
-      end if
-    else if (icase .eq. -1) then
-      term = max(term, zerotol)
-      t = dlog(term) / wbb
-      waat = waa * t
-      coef = ca2 + ca3 * t
-      if (waat > waatlim) then
-        alp = sign(ewaatlim, coef)
-      else
-        alp = ca1 + coef * dexp(waat)
-      end if
-    else if (icase .eq. 2) then
-      term = max(term, zerotol)
-      t = dlog(term) / wbb
-      alp = ca1 + ca2 * t + ca3 * term
-    else if (icase .eq. 3) then
-      t = term
-      waat = waa * t
-      if (waat > waatlim) then
-        alp = sign(ewaatlim, ca3)
-      else
-        alp = ca1 + ca2 * t + ca3 * dexp(waat)
-      end if
-    else if (icase .eq. 4) then
-      t = term
-      alp = ca1 + (ca2 + ca3 * t) * t
+    ! Invert beta{t}: exp(wbb*t) = 1 + z, kept at least zerotol
+    dbet = bet - betst
+    z = wbb * dbet / ubet
+    if (z < zerotol - DONE) then
+      z = zerotol - DONE
+      dbet = z * ubet / wbb
+    end if
+    t = dbet / ubet * log1prel(z)
+
+    if (waa * t > waatlim) then
+      alp = sign(ewaatlim, alp_at(waatlim / waa))
+    else
+      alp = alp_at(t)
     end if
 
   end subroutine
@@ -675,52 +664,27 @@ contains
     real(DP) :: betsollo
     real(DP) :: betsolhi
     integer(I4B), intent(inout) :: ibettrend
-    ! local
-    real(DP) :: betlim
 
-    if (icase > 2) then
-      if (cv0(2) .gt. DZERO) then
-        betsolhi = huge(DONE)
-        betsollo = beti
-        ibettrend = 1
-      else if (cv0(2) .lt. DZERO) then
-        betsolhi = beti
-        betsollo = -huge(DONE)
-        ibettrend = -1
+    ! Beta moves monotonically from beti in the direction of ubet. With
+    ! wbb < 0 it approaches an asymptote; otherwise it is unbounded.
+    if (ubet .gt. DZERO) then
+      betsolhi = huge(DONE)
+      betsollo = beti
+      ibettrend = 1
+    else if (ubet .lt. DZERO) then
+      betsolhi = beti
+      betsollo = -huge(DONE)
+      ibettrend = -1
+    else
+      betsolhi = beti
+      betsollo = beti
+      ibettrend = 0
+    end if
+    if (ibettrend .ne. 0 .and. wbb .lt. DZERO) then
+      if (ibettrend .gt. 0) then
+        betsolhi = beti - ubet / wbb
       else
-        betsolhi = beti
-        betsollo = beti
-        ibettrend = 0
-      end if
-    else if (wbb .gt. DZERO) then
-      betlim = -cv0(2) / wbb
-      if (beti .gt. betlim) then
-        betsolhi = huge(DONE)
-        betsollo = beti
-        ibettrend = 1
-      else if (beti .lt. betlim) then
-        betsolhi = beti
-        betsollo = -huge(DONE)
-        ibettrend = -1
-      else
-        betsolhi = beti
-        betsollo = beti
-        ibettrend = 0
-      end if
-    else if (wbb .lt. DZERO) then
-      betlim = -cv0(2) / wbb
-      if (beti .gt. betlim) then
-        betsolhi = beti
-        betsollo = betlim
-        ibettrend = -1
-      else if (beti .lt. betlim) then
-        betsolhi = betlim
-        betsollo = beti
-        ibettrend = 1
-      else
-        betsolhi = beti
-        betsollo = beti
-        ibettrend = 0
+        betsollo = beti - ubet / wbb
       end if
     end if
 
