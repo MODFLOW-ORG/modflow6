@@ -136,6 +136,9 @@ contains
     end if
     texit = t0 + dtexit
 
+    ! Snap an exit within tolerance of the step end.
+    if (t0 /= tmax .and. is_close(texit, tmax)) texit = tmax
+
     ! Select user tracking times to solve. If this is the last time step
     ! in the simulation, times falling after the simulation end time are
     ! only included if the 'extend' option is on, otherwise only times in
@@ -146,8 +149,11 @@ contains
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < t0) cycle
+        ! Snap the exit to a tracking time within tolerance.
+        if (t > texit .and. t <= tmax .and. is_close(t, texit)) &
+          texit = t
         if (t > texit .or. t > tmax) exit
-        dt = t - t0
+        dt = min(t - t0, dtexit)
         call calculate_xyz_position(dt, &
                                     exit_lateral%rxx, exit_lateral%rxy, &
                                     exit_lateral%ryx, exit_lateral%ryy, &

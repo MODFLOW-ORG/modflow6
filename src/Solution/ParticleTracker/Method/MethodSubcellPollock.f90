@@ -9,6 +9,7 @@ module MethodSubcellPollockModule
   use BaseDisModule, only: DisBaseType
   use CellModule, only: CellType
   use ConstantsModule, only: DZERO, DONE
+  use MathUtilModule, only: is_close
   use DomainModule, only: DomainType
   use SubcellModule, only: SubcellType
   use ListModule, only: ListType
@@ -136,6 +137,9 @@ contains
     end if
     texit = particle%ttrack + dtexit
 
+    ! Snap an exit within tolerance of the step end.
+    if (t0 /= tmax .and. is_close(texit, tmax)) texit = tmax
+
     ! Terminate if no valid exit solution was found.
     ! MP7 is more nuanced in determining what to do
     ! here. It considers whether this stress period
@@ -162,8 +166,11 @@ contains
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < particle%ttrack) cycle
+        ! Snap the exit to a tracking time within tolerance.
+        if (t > texit .and. t <= tmax .and. is_close(t, texit)) &
+          texit = t
         if (t > texit .or. t > tmax) exit
-        dt = t - t0
+        dt = min(t - t0, dtexit)
         x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
                   dt, x0, subcell%dx, exit_x%status == 1)
         y = new_x(exit_y%v, exit_y%dvdx, subcell%vy1, subcell%vy2, &
