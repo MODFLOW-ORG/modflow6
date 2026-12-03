@@ -20,7 +20,7 @@ except:
     raise Exception(msg)
 
 from framework import TestFramework
-from test_gwe_cnd import cases
+from test_gwe_cnd import cases, cpw, rhow
 
 xa = pytest.importorskip("xarray")
 xu = pytest.importorskip("xugrid")
@@ -58,6 +58,13 @@ def build_models(idx, test, export, gridded_input):
     gwe.dis.export_array_netcdf = True
     gwe.ic.export_array_netcdf = True
     gwe.cnd.export_array_netcdf = True
+    gwe.est.export_array_netcdf = True
+    # distinct per-cell decay rates, exported and read back; decay isn't
+    # activated, so the results don't change
+    shape = (gwe.dis.nlay.get_data(), gwe.dis.nrow.get_data(), gwe.dis.ncol.get_data())
+    frac = np.arange(np.prod(shape), dtype=float).reshape(shape) / np.prod(shape)
+    gwe.est.decay_water = 1.0e-3 * (1.0 + frac)
+    gwe.est.decay_solid = 2.0e-3 * (1.0 + frac)
 
     name = "gwe-" + cases[idx]
 
@@ -147,6 +154,20 @@ def check_output(idx, test, export, gridded_input):
             f.write("  kts  NETCDF\n")
             f.write("END griddata\n")
 
+        with open(test.workspace / f"{name}.est", "w") as f:
+            f.write("BEGIN options\n")
+            f.write("  SAVE_FLOWS\n")
+            f.write(f"  HEAT_CAPACITY_WATER  {cpw}\n")
+            f.write(f"  DENSITY_WATER  {rhow}\n")
+            f.write("END options\n\n")
+            f.write("BEGIN griddata\n")
+            f.write("  porosity  NETCDF\n")
+            f.write("  heat_capacity_solid  NETCDF\n")
+            f.write("  density_solid  NETCDF\n")
+            f.write("  decay_water  NETCDF\n")
+            f.write("  decay_solid  NETCDF\n")
+            f.write("END griddata\n")
+
         success, buff = flopy.run_model(
             test.targets["mf6"],
             test.workspace / "mfsim.nam",
@@ -156,6 +177,12 @@ def check_output(idx, test, export, gridded_input):
 
         assert success
         test.success = success
+
+        # decay isn't active, so the decay arrays don't change the results:
+        # check they were read
+        lst = (test.workspace / f"{name}.lst").read_text()
+        for array in ("DECAY_WATER", "DECAY_SOLID"):
+            assert f"{array} set from input file" in lst, f"{array} not read"
 
     check(idx, test)
 
@@ -236,6 +263,7 @@ def check_output(idx, test, export, gridded_input):
         assert not v.startswith("dis")
         assert not v.startswith("ic")
         assert not v.startswith("cnd")
+        assert not v.startswith("est")
 
     xds.close()
 
@@ -261,6 +289,11 @@ def check_output(idx, test, export, gridded_input):
         "cnd_ath1_l",
         "cnd_ktw_l",
         "cnd_kts_l",
+        "est_porosity_l",
+        "est_heat_capacity_solid_l",
+        "est_density_solid_l",
+        "est_decay_water_l",
+        "est_decay_solid_l",
     ]
 
     # Compare NetCDF package input arrays with FloPy arrays
@@ -268,7 +301,7 @@ def check_output(idx, test, export, gridded_input):
     for i, var in enumerate(vlist):
         tokens = var.split("_", 1)
         package_name = tokens[0]
-        array_name = tokens[1].split("_")[0]
+        array_name = tokens[1].removesuffix("_l")
         package = getattr(gwe, package_name)
         b = getattr(package, array_name).array
         if export == "ugrid":
@@ -282,7 +315,7 @@ def check_output(idx, test, export, gridded_input):
                     f"NetCDF input array comparison failure, variable={var}"
                 )
         elif export == "structured":
-            var = var.replace("_l", "")
+            var = var.removesuffix("_l")
             assert np.allclose(
                 # np.array(b).flatten(), xds[var].data
                 np.array(b),
