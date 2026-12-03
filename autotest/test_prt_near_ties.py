@@ -1,28 +1,21 @@
 """
-Near-ties between a particle's cell exit and another event time.
+Near-ties between a particle's cell exit and another event.
 
-A cell exit time computed by PRT can differ in the last bit or two between
-compilers and floating point models. If another event falls within that
-roundoff of the exit, which is reported first should not depend on it:
+Computed exit times can differ by an ulp or two between compilers and
+floating point models. An event within that roundoff of an exit is ordered
+as if tied with it.
 
-    ttime:  tracking times 1, 10 and 40 ulps after (computed) cell exit
-            times. Each is treated as equal to the exit time, so it's
-            reported in the cell being left, just before the exit, as it
-            would be for an exact tie, rather than in the next cell, just
-            after the exit. Only the clock is moved: the tracking time and
-            the exit are reported at the computed exit point, and the path
-            is the same as without tracking times. (A 1-ulp snap moves the
-            particle by less than an ulp of its position, so only the wider
-            ones show it.)
-    tstep:  the end of the first stress period (and time step) 1 ulp before
-            the particle's first cell exit. The exit is treated as happening
-            at the end of the time step, so no time step event is reported
-            in the release cell, and the exit happens at the step end.
+    ttime:  tracking times 1, 10 and 40 ulps after the first three exits.
+            Each is reported in the cell being left, just before the exit,
+            which happens at the tracking time. Only the clock moves: both
+            are reported at the computed exit point.
+    tstep:  the first time step ends 1 ulp before the first exit. The exit
+            happens at the step end, and no time step event is reported in
+            the release cell.
 
-The exit times are found by a preliminary run without tracking times, and
-the flow field is steady, so they are the same in the run being checked.
-Each case runs on a DIS grid with Pollock's method, and on a DISV grid with
-Pollock's method and with the ternary method.
+Exit times come from a preliminary run without near-ties (the flow field is
+steady), and exit points must match it. Each case runs on DIS with Pollock's
+method, and on DISV with Pollock's and the ternary method.
 """
 
 from pathlib import Path
@@ -48,7 +41,9 @@ GRIDS = {"dis": "pollock", "disv": "pollock", "disvt": "ternary"}
 CASES = ["ttime", "tstep"]
 cases = [f"{simname}{case[1]}_{grid}" for case in CASES for grid in GRIDS]
 
-# how far after each exit the tracking times are, all within is_close
+# ulps from each exit to its tracking time, all within is_close. A 1-ulp
+# snap moves the particle by less than an ulp of position, so the wider
+# offsets are what would show a moved position.
 ULPS = (1, 10, 40)
 
 RELEASE, EXIT, TIMESTEP, TERMINATE, USERTIME = 0, 1, 2, 3, 5
@@ -187,10 +182,7 @@ def read_track(ws, name):
 
 
 def exit_times(name, ws, mf6, grid):
-    """
-    Run without tracking times. Return the first few cell exit times,
-    and all the exit records.
-    """
+    """Run without near-ties. Return the first three exit times and all exit records."""
     perioddata = [(perlen, 1, 1.0)]
     gwf_ws = Path(ws) / "pre_gwf"
     gwf_sim = build_gwf_sim(name, gwf_ws, mf6, grid, perioddata)

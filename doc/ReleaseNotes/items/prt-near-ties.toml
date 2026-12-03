@@ -1,3 +1,0 @@
-section = "fixes"
-subsection = "model"
-description = "When a PRT particle's cell exit fell within roundoff of the end of a time step or a user tracking time, the order of the reported events could depend on the compiler's floating point optimizations. Such an exit now happens at exactly that time. The exit is reported before the time step event, and the tracking time is reported just before the exit, in the cell being left."
