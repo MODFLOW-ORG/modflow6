@@ -16,6 +16,8 @@ Cases:
                   heads), and cell 3 is reactivated alone with HEADNEIGHBOR, so
                   its only neighbors are a TAC cell and a dry cell: it starts
                   dry (head HDRY).
+  - tac-nbr-dry-nwt : as tac-nbr-dry, with Newton-Raphson, where cell 3 starts
+                  active with its head at its bottom (0 m) instead.
   - tac-nbr-conf-err : as tac-nbr-dry, with cell 3 confined, which cannot start
                   dry (xfail).
   - tac-nbr-err : only the middle cell is reactivated, and its neighbors stay
@@ -27,7 +29,14 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["tac-nbr", "tac-nbrw", "tac-nbr-dry", "tac-nbr-conf-err", "tac-nbr-err"]
+cases = [
+    "tac-nbr",
+    "tac-nbrw",
+    "tac-nbr-dry",
+    "tac-nbr-dry-nwt",
+    "tac-nbr-conf-err",
+    "tac-nbr-err",
+]
 nper = 3
 ncol = 5
 delr = 100.0
@@ -45,9 +54,13 @@ def build_models(idx, test):
     name = cases[idx]
     sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=test.workspace, exe_name="mf6")
     flopy.mf6.ModflowTdis(sim, nper=nper, perioddata=[(1.0, 1, 1.0)] * nper)
-    flopy.mf6.ModflowIms(sim, inner_dvclose=1e-10, outer_dvclose=1e-10)
-    gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
-    dry = name in ("tac-nbr-dry", "tac-nbr-conf-err")
+    accel = "BICGSTAB" if name == "tac-nbr-dry-nwt" else "CG"
+    flopy.mf6.ModflowIms(
+        sim, inner_dvclose=1e-10, outer_dvclose=1e-10, linear_acceleration=accel
+    )
+    newton = "NEWTON" if name == "tac-nbr-dry-nwt" else None
+    gwf = flopy.mf6.ModflowGwf(sim, modelname=name, newtonoptions=newton)
+    dry = name in ("tac-nbr-dry", "tac-nbr-dry-nwt", "tac-nbr-conf-err")
     botm = [0.0, 0.0, 0.0, 9.5, 0.0] if dry else 0.0
     flopy.mf6.ModflowGwfdis(
         gwf, nlay=1, nrow=1, ncol=ncol, delr=delr, delc=delr, top=thick, botm=botm
@@ -92,6 +105,9 @@ def check_output(idx, test):
     )
     if name == "tac-nbr-dry":
         assert hend[block[1]] == hdry
+        return
+    if name == "tac-nbr-dry-nwt":
+        assert abs(hend[block[1]]) < 1e-6, hend
         return
     cbc = flopy.utils.CellBudgetFile(test.workspace / f"{name}.cbc")
     sto = cbc.get_data(text="STO-SS", kstpkper=(0, 2))[0]
