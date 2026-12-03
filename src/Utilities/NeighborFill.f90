@@ -1,13 +1,10 @@
 !> @brief Fill cell values from the mean of their neighbors, ring by ring
 !!
-!! Each pass (ring) gives every unfilled target with at least one valued
-!! neighbor the mean, or weighted mean, of those neighbors. A neighbor is
-!! valued if it is a source or was filled in an earlier ring, so cells filled
-!! in the same ring do not use each other.
+!! Cells filled in the same ring do not use each other.
 !<
 module NeighborFillModule
   use KindModule, only: DP, I4B
-  use ConstantsModule, only: DZERO
+  use ConstantsModule, only: DZERO, DONE
 
   implicit none
 
@@ -18,9 +15,8 @@ contains
 
   !> @brief Fill target values ring by ring from valued neighbors
   !!
-  !! Connections of cell n are ja(ia(n):ia(n+1)-1); an entry equal to n
-  !! (the diagonal) is skipped. With weights, a neighbor counts only if its
-  !! connection weight is positive.
+  !! The diagonal entry is skipped, and a neighbor with zero weight does not
+  !! count.
   !<
   pure subroutine fill_from_neighbors(ia, ja, isource, targets, x, iring, &
                                       wgt)
@@ -53,7 +49,7 @@ contains
           if (isource(m) == 0) then
             if (iring(m) == 0 .or. iring(m) >= ring) cycle
           end if
-          w = 1.0_DP
+          w = DONE
           if (present(wgt)) w = wgt(ipos)
           if (w <= DZERO) cycle
           wsum = wsum + w

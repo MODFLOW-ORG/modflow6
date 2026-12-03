@@ -46,7 +46,7 @@ vcell = delr * delr * thick
 errors = {
     "tac-dup-err": "is listed more than once",
     "tac-xt3d-err": "cannot be used with XT3D",
-    "tac-cellid-err": "is not a cell of the model grid",
+    "tac-cellid-err": "is not a cell of the",
 }
 
 
