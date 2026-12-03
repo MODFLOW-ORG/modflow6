@@ -26,6 +26,8 @@ module VirtualGwfModelModule
     type(VirtualDbl1dType), pointer :: npf_angle3 => null()
     type(VirtualDbl1dType), pointer :: npf_wetdry => null()
     type(VirtualDbl1dType), pointer :: buy_dense => null()
+    ! TAC
+    type(VirtualInt1dType), pointer :: tacstatus => null()
   contains
     ! public
     procedure :: create => vgwf_create
@@ -90,6 +92,7 @@ contains
     call this%set(this%npf_angle3%base(), 'ANGLE3', 'NPF', MAP_NODE_TYPE)
     call this%set(this%npf_wetdry%base(), 'WETDRY', 'NPF', MAP_NODE_TYPE)
     call this%set(this%buy_dense%base(), 'DENSE', 'BUY', MAP_NODE_TYPE)
+    call this%set(this%tacstatus%base(), 'TACSTATUS', '', MAP_NODE_TYPE)
 
   end subroutine init_virtual_data
 
@@ -120,6 +123,9 @@ contains
                     (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
       call this%map(this%x_old%base(), nr_nodes, &
                     (/STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
+      ! TAC status changes in model advance, so it is synchronized as ibound
+      call this%map(this%tacstatus%base(), nr_nodes, &
+                    (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
       ! NPF
       call this%map(this%npf_icelltype%base(), nr_nodes, (/STG_BFR_CON_AR/))
       call this%map(this%npf_k11%base(), nr_nodes, (/STG_BFR_CON_AR/))
@@ -182,6 +188,7 @@ contains
     allocate (this%npf_angle3)
     allocate (this%npf_wetdry)
     allocate (this%buy_dense)
+    allocate (this%tacstatus)
 
   end subroutine allocate_data
 
@@ -202,6 +209,7 @@ contains
     deallocate (this%npf_angle3)
     deallocate (this%npf_wetdry)
     deallocate (this%buy_dense)
+    deallocate (this%tacstatus)
 
   end subroutine deallocate_data
 

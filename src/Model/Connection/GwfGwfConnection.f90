@@ -208,6 +208,8 @@ contains
     call this%cfg_dv('IBOUND', '', SYNC_NDS, &
                      (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
     call this%cfg_dv('XOLD', '', SYNC_NDS, (/STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
+    call this%cfg_dv('TACSTATUS', '', SYNC_NDS, &
+                     (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
     call this%cfg_dv('ICELLTYPE', 'NPF', SYNC_NDS, (/STG_BFR_CON_AR/))
     call this%cfg_dv('K11', 'NPF', SYNC_NDS, (/STG_BFR_CON_AR/))
     call this%cfg_dv('K22', 'NPF', SYNC_NDS, (/STG_BFR_CON_AR/))
