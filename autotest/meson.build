@@ -52,6 +52,7 @@ if test_drive.found()
     'StorageProvider',
     'SVD',
     'SwfUtils',
+    'TernarySolveUtils',
     'TimeSelect',
     'TimeStepSelect',
     'UzfCellGroup',
