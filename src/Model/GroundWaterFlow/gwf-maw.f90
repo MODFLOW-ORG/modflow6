@@ -2703,8 +2703,8 @@ contains
       end do
       if (nactive == 0) then
         write (errmsg, '(a,1x,i0,1x,a)') 'Every connection of maw well', n, &
-          'is to a cell made inactive by the TAC package. Use STATUS &
-          &INACTIVE to deactivate the well.'
+          'is inactive (to a cell the TAC package holds inactive, or by &
+          &CONNECTION_STATUS). Use STATUS INACTIVE to deactivate the well.'
         call store_error(errmsg)
       end if
     end do

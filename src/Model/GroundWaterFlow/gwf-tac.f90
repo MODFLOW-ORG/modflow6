@@ -111,8 +111,7 @@ contains
 
   !> @brief Allocate and read, and apply the starting status
   !!
-  !! Called before NPF allocates and reads, so cells inactive at the start
-  !! are inactive when NPF processes the starting heads.
+  !! Called before NPF allocates and reads its input.
   !<
   subroutine tac_ar(this, dis, ibound, hnew, npf, tacstatus, iss)
     class(GwfTacType) :: this !< TAC package object
@@ -160,7 +159,8 @@ contains
     integer(I4B), pointer :: iper => null()
     integer(I4B), pointer :: nbound => null()
     type(CharacterStringType), dimension(:), pointer, contiguous :: settings
-    integer(I4B) :: i, n, nodeu, iaction
+    integer(I4B), dimension(:, :), pointer, contiguous :: cellid
+    integer(I4B) :: i, k, n, nodeu, iaction
     character(len=LENVARNAME) :: setting
     character(len=LINELENGTH) :: cellstr
     !
@@ -168,6 +168,7 @@ contains
     if (iper /= kper) return
     call mem_setptr(nbound, 'NBOUND', this%input_mempath)
     call mem_setptr(settings, 'SETTING', this%input_mempath)
+    call mem_setptr(cellid, 'CELLID', this%input_mempath)
     !
     if (this%iprpak /= 0) then
       write (this%iout, '(/,1x,a,i0)') &
@@ -182,8 +183,10 @@ contains
         n = this%dis%get_nodenumber(nodeu, 0)
       end if
       if (n < 1) then
-        write (errmsg, '(a,i0,a)') &
-          'CELLID at PERIOD row ', i, ' is not a cell of the model grid.'
+        write (cellstr, '(*(i0,:,1x))') (cellid(k, i), k=1, this%dis%ndim)
+        write (errmsg, '(a,a,a,i0,a)') 'CELLID (', &
+          trim(cellstr), ') at PERIOD row ', i, ' is not a cell of the &
+          &model grid: it is outside the grid or removed with IDOMAIN.'
         call store_error(errmsg)
         cycle
       end if
@@ -198,17 +201,13 @@ contains
       end if
       this%imark(n) = kper
       !
+      ! -- the input reader accepts only the PERIOD settings
       setting = settings(i)
       iaction = tac_action(setting)
-      if (iaction == 0) then
-        write (errmsg, '(a,a,a)') 'Unrecognized TAC setting "', &
-          trim(setting), '".'
-        call store_error(errmsg)
-        cycle
-      end if
       if (iaction == TAC_INACTIVE .and. this%ibound(n) < 0) then
-        write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
-          ' is made INACTIVE but a CHD package lists it in this period.'
+        write (errmsg, '(a,a,a,i0,a)') 'Cell ', trim(adjustl(cellstr)), &
+          ' is made INACTIVE but a CHD package lists it in stress period ', &
+          kper, '. Remove the cell from the CHD PERIOD data first.'
         call store_error(errmsg)
       end if
       if (iaction == TAC_HEADNBR_WEIGHTED .and. this%npf%ixt3d /= 0) then
@@ -219,16 +218,19 @@ contains
       select case (tac_check_change(this%istatus(n), iaction, &
                                     this%hprevious(n) /= DNODATA))
       case (TAC_ERR_INACTIVE)
-        write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
-          ' is made INACTIVE but is already inactive.'
+        write (errmsg, '(a,a,a,i0,a)') 'Cell ', trim(adjustl(cellstr)), &
+          ' is made INACTIVE but is already inactive in stress period ', &
+          kper, '.'
         call store_error(errmsg)
       case (TAC_ERR_ACTIVE)
-        write (errmsg, '(a,a,a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
-          ' is reactivated with ', trim(setting), ' but is already active.'
+        write (errmsg, '(a,a,a,a,a,i0,a)') 'Cell ', trim(adjustl(cellstr)), &
+          ' is reactivated with ', trim(setting), &
+          ' but is already active in stress period ', kper, '.'
         call store_error(errmsg)
       case (TAC_ERR_NOPREVIOUS)
         write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
-          ' has no previous head because it was inactive from the start.'
+          ' has no previous head because it was inactive from the start. &
+          &Reactivate it with HEAD or HEADNEIGHBOR.'
         call store_error(errmsg)
       end select
       !
@@ -248,10 +250,8 @@ contains
 
   !> @brief Apply the period's changes at the first time step of the period
   !!
-  !! Called before the model copies the head to the previous head, so a
-  !! reactivated cell starts the time step from its reactivation head. An
-  !! ATS retry finds no changes waiting and keeps the water account of the
-  !! first try.
+  !! Called before the head is copied to the previous head; an ATS retry
+  !! finds no changes waiting.
   !<
   subroutine tac_ad(this)
     use SimVariablesModule, only: iFailedStepRetry
@@ -282,7 +282,8 @@ contains
             call this%dis%noder_to_string(n, cellstr)
             write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
               ' is inactive at the start (ISTATUS) and uses THICKSTRT, &
-              &which needs a starting head.'
+              &which needs a starting head. Start the cell active or set &
+              &its ICELLTYPE to be positive.'
             call store_error(errmsg)
           end if
         end if
@@ -307,8 +308,10 @@ contains
       do n = 1, this%dis%nodes
         if (this%istatus(n) == 0 .and. this%ibound(n) < 0) then
           call this%dis%noder_to_string(n, cellstr)
-          write (errmsg, '(a,a,a)') 'A CHD package lists cell ', &
-            trim(adjustl(cellstr)), ', which the TAC package holds inactive.'
+          write (errmsg, '(a,a,a,i0,a)') 'A CHD package lists cell ', &
+            trim(adjustl(cellstr)), ', which the TAC package holds &
+            &inactive, in stress period ', kper, '. Reactivate the cell in &
+            &this stress period or remove it from the CHD PERIOD data.'
           call store_error(errmsg)
         end if
       end do
@@ -393,10 +396,8 @@ contains
 
   !> @brief Reactivate HEADNEIGHBOR cells from their wet active neighbors
   !!
-  !! Cells are filled ring by ring, so a block takes heads from its edge
-  !! inward. A convertible cell the fill cannot reach starts dry if it is
-  !! connected to a dry cell, directly or through other unreached cells; any
-  !! other unreached cell is an error.
+  !! Unreached convertible cells next to a dry cell start dry; others are
+  !! an error.
   !<
   subroutine fill_neighbors(this, nneighbor)
     use NeighborFillModule, only: fill_from_neighbors

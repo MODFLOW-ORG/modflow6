@@ -1211,8 +1211,7 @@ contains
 
   !> @brief Allocate model arrays, including the TAC cell status
   !!
-  !! The status is allocated for every GWF model, so interface models can
-  !! synchronize it whether or not a model has a TAC package.
+  !! Allocated for every GWF model so interface models can synchronize it.
   !<
   subroutine gwf_allocate_arrays(this)
     use MemoryManagerModule, only: mem_allocate

@@ -6,7 +6,7 @@ type keyword
 reader urword
 optional true
 longname print input to listing file
-description keyword to indicate that each change in the status of a cell will be written to the model listing file.
+description keyword to indicate that each PERIOD entry will be written to the model listing file.
 
 block options
 name ts_filerecord
@@ -94,7 +94,7 @@ reader urword
 tagged false
 optional false
 longname file name of cell status output
-description name of the binary output file to write the status of each cell (1 active, 0 inactive), as CELLSTATUS in the format of a head file, at the end of the first time step and of each time step in which the status of a cell changes. Cells removed from the grid with IDOMAIN are written as inactive.
+description name of the binary output file to write the status of each cell (1 active, 0 inactive) as CELLSTATUS, in the format of a head file, when a status changes.
 
 # --------------------- gwf tac griddata ---------------------
 
@@ -190,7 +190,7 @@ shape
 in_record true
 reader urword
 longname reactivate with the mean head of neighbors
-description keyword to make an inactive cell active with the mean head of its wet active neighbors. Cells reactivated together are filled ring by ring from the edge of the group inward, so each takes the mean of neighbors that are active or were filled in an earlier ring. A convertible cell that cannot be reached starts dry if it is connected to a dry cell; any other cell that cannot be reached is an error.
+description keyword to make an inactive cell active with the mean head of its wet active neighbors. Cells reactivated together are filled from the edge of the group inward.
 
 block period
 name headnbr_weighted
@@ -199,4 +199,4 @@ shape
 in_record true
 reader urword
 longname reactivate with the conductance-weighted mean head of neighbors
-description keyword to make an inactive cell active as with HEADNEIGHBOR, with each neighbor head weighted by the saturated conductance of its connection. HEADNBR\_WEIGHTED cannot be used with the XT3D option of the NPF Package.
+description keyword to make an inactive cell active as with HEADNEIGHBOR, with neighbor heads weighted by the saturated conductance of each connection. It cannot be used with XT3D.
