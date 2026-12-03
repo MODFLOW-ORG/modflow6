@@ -59,6 +59,7 @@ module GwfModule
     integer(I4B), pointer :: invsc => null() ! unit number VSC
     integer(I4B), pointer :: insto => null() ! STO enabled flag
     integer(I4B), pointer :: intac => null() ! TAC enabled flag
+    integer(I4B), dimension(:), pointer, contiguous :: tacstatus => null() ! 0 if a TAC package holds the cell inactive
     integer(I4B), pointer :: incsub => null() ! unit number CSUB
     integer(I4B), pointer :: inmvr => null() ! unit number MVR
     integer(I4B), pointer :: inhfb => null() ! unit number HFB
@@ -91,6 +92,7 @@ module GwfModule
     procedure :: get_iasym => gwf_get_iasym
     ! -- private
     procedure :: allocate_scalars
+    procedure :: allocate_arrays => gwf_allocate_arrays
     procedure :: package_create
     procedure :: ftype_check
     procedure :: gwf_ot_obs
@@ -331,7 +333,7 @@ contains
     ! -- Allocate and read modules attached to model
     if (this%inic > 0) call this%ic%ic_ar(this%x)
     if (this%intac > 0) call this%tac%tac_ar(this%dis, this%ibound, this%x, &
-                                             this%npf)
+                                             this%npf, this%tacstatus)
     if (this%innpf > 0) call this%npf%npf_ar(this%ic, this%vsc, this%ibound, &
                                              this%x)
     if (this%invsc > 0) call this%vsc%vsc_ar(this%ibound)
@@ -1166,10 +1168,31 @@ contains
     call mem_deallocate(this%ingnc)
     call mem_deallocate(this%iss)
     call mem_deallocate(this%inewtonur)
+    call mem_deallocate(this%tacstatus)
     !
     ! -- NumericalModelType
     call this%NumericalModelType%model_da()
   end subroutine gwf_da
+
+  !> @brief Allocate model arrays, including the TAC cell status
+  !!
+  !! The status is allocated for every GWF model, so interface models can
+  !! synchronize it whether or not a model has a TAC package.
+  !<
+  subroutine gwf_allocate_arrays(this)
+    use MemoryManagerModule, only: mem_allocate
+    class(GwfModelType) :: this
+    ! -- local
+    integer(I4B) :: n
+    !
+    call this%NumericalModelType%allocate_arrays()
+    call mem_allocate(this%tacstatus, this%dis%nodes, 'TACSTATUS', &
+                      this%memoryPath)
+    do n = 1, this%dis%nodes
+      this%tacstatus(n) = 1
+    end do
+    this%npf%itacstatus => this%tacstatus
+  end subroutine gwf_allocate_arrays
 
   !> @brief GroundWater Flow Model Budget Entry
   !!

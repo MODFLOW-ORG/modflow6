@@ -149,12 +149,14 @@ contains
     call mem_deallocate(this%inbuy)
     call mem_deallocate(this%invsc)
     call mem_deallocate(this%insto)
+    call mem_deallocate(this%intac)
     call mem_deallocate(this%incsub)
     call mem_deallocate(this%inmvr)
     call mem_deallocate(this%inhfb)
     call mem_deallocate(this%ingnc)
     call mem_deallocate(this%iss)
     call mem_deallocate(this%inewtonur)
+    call mem_deallocate(this%tacstatus)
     !
     ! -- NumericalModelType
     call this%NumericalModelType%model_da()
