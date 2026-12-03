@@ -18,6 +18,10 @@ module GwfTacInputModule
     logical :: ts6 = .false.
     logical :: filein = .false.
     logical :: ts6_filename = .false.
+    logical :: cellstatfilerec = .false.
+    logical :: cellstatus = .false.
+    logical :: fileout = .false.
+    logical :: cellstatusfile = .false.
     logical :: istatus = .false.
     logical :: cellid = .false.
     logical :: inactive = .false.
@@ -123,6 +127,82 @@ module GwfTacInputModule
     'STRING', & ! type
     '', & ! shape
     'file name of time series information', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .true., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwftac_cellstatfilerec = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'TAC', & ! subcomponent
+    'OPTIONS', & ! block
+    'CELLSTATUS_FILERECORD', & ! tag name
+    'CELLSTATFILEREC', & ! fortran variable
+    'RECORD CELLSTATUS FILEOUT CELLSTATUSFILE', & ! type
+    '', & ! shape
+    '', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwftac_cellstatus = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'TAC', & ! subcomponent
+    'OPTIONS', & ! block
+    'CELLSTATUS', & ! tag name
+    'CELLSTATUS', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'cell status keyword', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwftac_fileout = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'TAC', & ! subcomponent
+    'OPTIONS', & ! block
+    'FILEOUT', & ! tag name
+    'FILEOUT', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'file keyword', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwftac_cellstatusfile = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'TAC', & ! subcomponent
+    'OPTIONS', & ! block
+    'CELLSTATUSFILE', & ! tag name
+    'CELLSTATUSFILE', & ! fortran variable
+    'STRING', & ! type
+    '', & ! shape
+    'file name of cell status output', & ! longname
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
@@ -273,6 +353,10 @@ module GwfTacInputModule
     gwftac_ts6, &
     gwftac_filein, &
     gwftac_ts6_filename, &
+    gwftac_cellstatfilerec, &
+    gwftac_cellstatus, &
+    gwftac_fileout, &
+    gwftac_cellstatusfile, &
     gwftac_istatus, &
     gwftac_cellid, &
     gwftac_inactive, &

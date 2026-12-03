@@ -51,6 +51,51 @@ tagged false
 longname file name of time series information
 description REPLACE timeseriesfile {}
 
+block options
+name cellstatus_filerecord
+mf6internal cellstatfilerec
+type record cellstatus fileout cellstatusfile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+
+block options
+name cellstatus
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname cell status keyword
+description keyword to specify that record corresponds to the status of each cell.
+
+block options
+name fileout
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname file keyword
+description keyword to specify that an output filename is expected next.
+
+block options
+name cellstatusfile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file name of cell status output
+description name of the binary output file to write the status of each cell (1 active, 0 inactive), as CELLSTATUS in the format of a head file, at the end of the first time step and of each time step in which the status of a cell changes. Cells removed from the grid with IDOMAIN are written as inactive.
+
 # --------------------- gwf tac griddata ---------------------
 
 block griddata
