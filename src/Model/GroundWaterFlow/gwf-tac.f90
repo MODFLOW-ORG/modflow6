@@ -13,7 +13,7 @@ module GwfTacModule
   use GwfNpfModule, only: GwfNpfType
   use MemoryManagerModule, only: mem_allocate, mem_deallocate, mem_setptr
   use CharacterStringModule, only: CharacterStringType
-  use TdisModule, only: kper
+  use TdisModule, only: kper, kstp
 
   implicit none
 
@@ -107,6 +107,9 @@ contains
     this%hnew => hnew
     this%npf => npf
     call this%tac_allocate_arrays(dis%nodes)
+    !
+    ! -- NPF must not rewet a cell TAC holds inactive
+    this%npf%itacstatus => this%istatus
     call this%source_options()
     call this%source_griddata()
     !
@@ -222,6 +225,7 @@ contains
     class(GwfTacType) :: this !< TAC package object
     ! -- local
     integer(I4B) :: i, n, nneighbor
+    character(len=LINELENGTH) :: cellstr
     !
     ! -- cells inactive from the start have no saturated thickness
     if (this%iinitsat == 0) then
@@ -230,6 +234,15 @@ contains
         if (this%istatus(n) == 0) then
           this%satprevious(n) = this%npf%sat(n)
           this%npf%sat(n) = DZERO
+          !
+          ! -- THICKSTRT needs a starting head, which an inactive cell lacks
+          if (this%npf%ithickstartflag(n) /= 0) then
+            call this%dis%noder_to_string(n, cellstr)
+            write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
+              ' is inactive at the start (ISTATUS) and uses THICKSTRT, &
+              &which needs a starting head.'
+            call store_error(errmsg)
+          end if
         end if
       end do
     end if
@@ -246,6 +259,12 @@ contains
                              this%pendaction(i))
     end do
     if (nneighbor > 0) call this%fill_neighbors(nneighbor)
+    !
+    ! -- XT3D caches terms of confined connections between active cells
+    if (this%npending > 0 .and. this%npf%ixt3d /= 0) then
+      this%npf%kchangeper = kper
+      this%npf%kchangestp = kstp
+    end if
     this%npending = 0
     !
     if (count_errors() > 0) then
@@ -292,20 +311,27 @@ contains
   end subroutine apply_change
 
   !> @brief Make an inactive cell active with head h
+  !!
+  !! A head of HDRY leaves the cell dry, as NPF leaves a convertible cell
+  !! that drains.
   !<
   subroutine reactivate(this, n, h)
     class(GwfTacType) :: this !< TAC package object
     integer(I4B), intent(in) :: n !< reduced node number
     real(DP), intent(in) :: h !< reactivation head
     !
-    this%ibound(n) = 1
+    this%istatus(n) = 1
     this%hnew(n) = h
+    if (h == DHDRY) then
+      this%npf%sat(n) = DZERO
+      return
+    end if
+    this%ibound(n) = 1
     !
     ! -- the saturation of a confined cell is not recalculated
     if (this%npf%icelltype(n) == 0) then
       this%npf%sat(n) = this%satprevious(n)
     end if
-    this%istatus(n) = 1
   end subroutine reactivate
 
   !> @brief Reactivate HEADNEIGHBOR cells from their wet active neighbors
@@ -400,11 +426,7 @@ contains
       if (iring(n) > 0) then
         call this%reactivate(n, this%hnew(n))
       else if (iringdry(n) > 0 .and. this%npf%icelltype(n) /= 0) then
-        !
-        ! -- active but dry, as NPF leaves a convertible cell that drains
-        this%istatus(n) = 1
-        this%hnew(n) = DHDRY
-        this%npf%sat(n) = DZERO
+        call this%reactivate(n, DHDRY)
       else
         call this%dis%noder_to_string(n, cellstr)
         write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
