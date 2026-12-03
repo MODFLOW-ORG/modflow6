@@ -12,7 +12,7 @@ from framework import TestFramework
 cases = {
     "par-exg-buy-m1": "Buoyancy package should be enabled/disabled simultaneously",
     "par-exg-buy-xt3d": "Connecting models with BUY package not allowed with XT3D",
-    "par-exg-buy-drhodc": "should be equivalent to construct an",
+    "par-exg-buy-drhodc": "Buoyancy packages in model",
 }
 nrow, ncol = 1, 3
 
@@ -44,8 +44,9 @@ def build_models(name, test):
         exgmnamea=gwf1.name,
         exgmnameb=gwf2.name,
         xt3d=xt3d,
+        auxiliary=["ANGLDEGX"],
         nexg=1,
-        exchangedata=[[(0, 0, ncol - 1), (0, 0, 0), 1, 0.5, 0.5, 1.0]],
+        exchangedata=[[(0, 0, ncol - 1), (0, 0, 0), 1, 0.5, 0.5, 1.0, 0.0]],
     )
     return sim, None
 
