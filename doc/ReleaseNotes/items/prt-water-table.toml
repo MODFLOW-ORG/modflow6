@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "model"
-description = "In the PRT Model, a particle meant to be at the water table, such as one released at the simulated head, could be treated as dry if numerical error put it slightly above the water table. DRY\\_TRACKING\\_METHOD then applied to it. Such a particle is now tracked normally."
+description = "In the PRT Model, a particle meant to be at the water table, such as one released at the simulated head, could be treated as dry if numerical error put it slightly above the water table. DRY\\_TRACKING\\_METHOD then applied to it. Particles whose elevation falls within a small tolerance of the water table are now tracked normally."
