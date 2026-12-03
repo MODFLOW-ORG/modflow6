@@ -1,21 +1,8 @@
 """
 Near-ties between a particle's cell exit and another event.
 
-Computed exit times can differ by an ulp or two between compilers and
-floating point models. An event within that roundoff of an exit is ordered
-as if tied with it.
-
-    ttime:  tracking times 1, 10 and 40 ulps after the first three exits.
-            Each is reported in the cell being left, just before the exit,
-            which happens at the tracking time. Only the clock moves: both
-            are reported at the computed exit point.
-    tstep:  the first time step ends 1 ulp before the first exit. The exit
-            happens at the step end, and no time step event is reported in
-            the release cell.
-
-Exit times come from a preliminary run without near-ties (the flow field is
-steady), and exit points must match it. Each case runs on DIS with Pollock's
-method, and on DISV with Pollock's and the ternary method.
+    ttime: tracking times a few ulps after cell exits
+    tstep: a time step ending 1 ulp before a cell exit
 """
 
 from pathlib import Path
@@ -41,9 +28,7 @@ GRIDS = {"dis": "pollock", "disv": "pollock", "disvt": "ternary"}
 CASES = ["ttime", "tstep"]
 cases = [f"{simname}{case[1]}_{grid}" for case in CASES for grid in GRIDS]
 
-# ulps from each exit to its tracking time, all within is_close. A 1-ulp
-# snap moves the particle by less than an ulp of position, so the wider
-# offsets are what would show a moved position.
+# all within is_close; offsets over 1 ulp would show a moved position
 ULPS = (1, 10, 40)
 
 RELEASE, EXIT, TIMESTEP, TERMINATE, USERTIME = 0, 1, 2, 3, 5
