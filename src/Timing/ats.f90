@@ -8,12 +8,13 @@ module AdaptiveTimeStepModule
   use SimModule, only: store_error, count_errors, store_warning
   use BlockParserModule, only: BlockParserType
   use ConstantsModule, only: DZERO, DONE, LINELENGTH, DNODATA, TABLEFT, &
-                             TABCENTER
+                             TABCENTER, DSAME
 
   implicit none
   private
 
   public :: AtsType
+  public :: ats_period_ended
 
   type :: AtsType
     integer(I4B), pointer :: nper => null() !< set equal to nper
@@ -678,6 +679,18 @@ contains
     end if
   end subroutine ats_reset_delt
 
+  !> @brief Determine if the period has ended
+  !!
+  !! The period ends when the period time is within roundoff of the period
+  !! length.
+  !<
+  pure function ats_period_ended(pertim, perlen) result(ended)
+    real(DP), intent(in) :: pertim !< period time at the end of the step
+    real(DP), intent(in) :: perlen !< length of the period
+    logical(LGP) :: ended
+    ended = perlen - pertim < DSAME * max(DONE, abs(perlen))
+  end function ats_period_ended
+
   !> @brief Set end of period indicator
   !!
   !! Determine if it is the end of the stress period and set the endofperiod
@@ -691,12 +704,9 @@ contains
     real(DP), intent(inout) :: pertim
     real(DP), intent(in) :: perlencurrent
     logical(LGP), intent(inout) :: endofperiod
-    ! -- local
-    integer(I4B) :: n
     !
     ! -- End of stress period and/or simulation?
-    n = this%kperats(kper)
-    if (abs(pertim - perlencurrent) < this%dtmin(n)) then
+    if (ats_period_ended(pertim, perlencurrent)) then
       endofperiod = .true.
     end if
   end subroutine ats_set_endofperiod
