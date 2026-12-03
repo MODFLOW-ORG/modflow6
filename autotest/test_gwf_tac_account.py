@@ -20,6 +20,7 @@ Checks:
   - The water held in the active cells changes, in every step, by the water
     released from storage (STO-SY or STO-SS) plus the water TAC added minus the
     water it removed.
+  - The CELLSTATUS file has the status at the start and after each change.
 """
 
 import flopy
@@ -63,6 +64,7 @@ def build_models(idx, test):
     )
     flopy.mf6.ModflowGwftac(
         gwf,
+        cellstatus_filerecord=f"{name}.cellstatus",
         perioddata={
             1: [[(0, 0, 1), "INACTIVE"], [(0, 0, 2), "INACTIVE"]],
             2: [[(0, 0, 1), "HEAD", hreact]],
@@ -116,6 +118,12 @@ def check_output(idx, test):
                 continue
             total += held_in_cell(name, h[kper, j])
         return total
+
+    status = flopy.utils.HeadFile(
+        test.workspace / f"{name}.cellstatus", text="CELLSTATUS"
+    ).get_alldata()[:, 0, 0, :]
+    expected = [[1, 1, 1, 1, 1], [1, 0, 0, 1, 1], [1, 1, 0, 1, 1], [1, 1, 1, 1, 1]]
+    assert np.array_equal(status, expected), status
 
     for kper in range(1, nper):
         sto = cbc.get_data(text=stotext, kstpkper=(0, kper))[0]
