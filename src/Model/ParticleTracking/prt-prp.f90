@@ -1294,7 +1294,9 @@ contains
     ! and, unless EXTEND_TRACKING is on, times after the end of the
     ! simulation. Deciding here rather than at each time step keeps
     ! the schedule to the releases that actually happen. Options are
-    ! read before dimensions, so EXTEND_TRACKING is known here.
+    ! read before dimensions, so EXTEND_TRACKING is known here. A time
+    ! just after the end is kept, since the end is a computed sum that
+    ! can fall just short of it. The model tracks to such a release.
     allocate (times(0))
     do n = 1, size(time)
       t = time(n)
@@ -1303,7 +1305,8 @@ contains
           'Skipping negative release time (t=', t, ').'
         call store_warning(warnmsg)
         cycle
-      else if (t > totalsimtime .and. .not. this%extend) then
+      else if (t > totalsimtime .and. .not. this%extend .and. &
+               .not. is_close(t, totalsimtime)) then
         write (warnmsg, '(a,g0,a)') &
           'Skipping release time falling after the end of the &
           &simulation (t=', t, '). Enable EXTEND_TRACKING to &
