@@ -848,7 +848,11 @@ contains
       !
       ! -- the same volume that the SsTerms rate changes
       if (this%iconvert(n) == 0) then
-        this%vss(n) = sc1 * (hnew(n) - bt - DHALF * tthk)
+        if (this%iconf_ss /= 0) then
+          this%vss(n) = sc1 * (hnew(n) - tp)
+        else
+          this%vss(n) = sc1 * (hnew(n) - bt - DHALF * tthk)
+        end if
       else
         sn = sQuadraticSaturation(tp, bt, hnew(n), this%satomega)
         if (this%iorig_ss /= 0) then
