@@ -101,7 +101,7 @@ description REPLACE cellid {}
 
 block period
 name tacsetting
-type keystring inactive head headprevious
+type keystring inactive head headprevious headneighbor headnbr_weighted
 shape
 tagged false
 in_record true
@@ -137,3 +137,21 @@ in_record true
 reader urword
 longname reactivate with the previous head
 description keyword to make an inactive cell active with the head it had when it was last made inactive. A cell made inactive by ISTATUS has no previous head.
+
+block period
+name headneighbor
+type keyword
+shape
+in_record true
+reader urword
+longname reactivate with the mean head of neighbors
+description keyword to make an inactive cell active with the mean head of its wet active neighbors. Cells reactivated together are filled ring by ring from the edge of the group inward, so each takes the mean of neighbors that are active or were filled in an earlier ring. A convertible cell that cannot be reached starts dry if it is connected to a dry cell; any other cell that cannot be reached is an error.
+
+block period
+name headnbr_weighted
+type keyword
+shape
+in_record true
+reader urword
+longname reactivate with the conductance-weighted mean head of neighbors
+description keyword to make an inactive cell active as with HEADNEIGHBOR, with each neighbor head weighted by the saturated conductance of its connection. HEADNBR\_WEIGHTED cannot be used with the XT3D option of the NPF Package.
