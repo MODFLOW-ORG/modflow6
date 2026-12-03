@@ -944,6 +944,7 @@
 				<File RelativePath="..\src\Utilities\LongLineReader.f90"/>
 				<File RelativePath="..\src\Utilities\MathUtil.f90"/>
 				<File RelativePath="..\src\Utilities\Message.f90"/>
+				<File RelativePath="..\src\Utilities\NeighborFill.f90"/>
 				<File RelativePath="..\src\Utilities\OpenSpec.f90"/>
 				<File RelativePath="..\src\Utilities\PackageBudget.f90"/>
 				<File RelativePath="..\src\Utilities\PseudoInverse.f90"/>

@@ -23,6 +23,8 @@ module GwfTacInputModule
     logical :: inactive = .false.
     logical :: head = .false.
     logical :: headprevious = .false.
+    logical :: headneighbor = .false.
+    logical :: headnbr_weighted = .false.
   end type GwfTacParamFoundType
 
   logical :: gwf_tac_multi_package = .false.
@@ -225,6 +227,45 @@ module GwfTacInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    gwftac_headneighbor = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'TAC', & ! subcomponent
+    'PERIOD', & ! block
+    'HEADNEIGHBOR', & ! tag name
+    'HEADNEIGHBOR', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'reactivate with the mean head of neighbors', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwftac_headnbr_weighted = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'TAC', & ! subcomponent
+    'PERIOD', & ! block
+    'HEADNBR_WEIGHTED', & ! tag name
+    'HEADNBR_WEIGHTED', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'reactivate with the conductance-weighted mean head of '// &
+    'neighbors', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     gwf_tac_param_definitions(*) = &
     [ &
     gwftac_print_input, &
@@ -236,7 +277,9 @@ module GwfTacInputModule
     gwftac_cellid, &
     gwftac_inactive, &
     gwftac_head, &
-    gwftac_headprevious &
+    gwftac_headprevious, &
+    gwftac_headneighbor, &
+    gwftac_headnbr_weighted &
     ]
 
   type(InputParamDefinitionType), parameter :: &
@@ -266,7 +309,8 @@ module GwfTacInputModule
     'PERIOD', & ! block
     'TACSETTING', & ! tag name
     'TACSETTING', & ! fortran variable
-    'KEYSTRING INACTIVE HEAD HEADPREVIOUS', & ! type
+    'KEYSTRING INACTIVE HEAD HEADPREVIOUS HEADNEIGHBOR '// &
+    'HEADNBR_WEIGHTED', & ! type
     '', & ! shape
     '', & ! longname
     .true., & ! required
