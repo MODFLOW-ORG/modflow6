@@ -247,6 +247,18 @@ contains
   end subroutine track_subcell
 
   !> @brief Pick the exit solution with the shortest travel time
+  !!
+  !! Travel times within roundoff of each other (is_close) are tied,
+  !! and ties go to the first direction: x, then y, then z. A particle
+  !! aimed exactly at a corner or edge reaches its faces at the same
+  !! time, but the travel times are computed from different velocity
+  !! components and can differ in the last few bits, which would let
+  !! roundoff, and so the compiler, decide which neighbor it enters.
+  !! Times that differ by more than roundoff are left to the math:
+  !! a near-corner is genuine sensitivity to the input. Comparisons
+  !! are against the running minimum, so a chain of near-ties isn't
+  !! transitive, but the result is still deterministic.
+  !<
   function pick_exit(exit_solutions) result(exit_soln)
     type(LinearExitSolutionType), intent(in) :: exit_solutions(3)
     integer(I4B) :: exit_soln
@@ -260,15 +272,24 @@ contains
       exit_soln = 1 ! x
       dtmin = exit_solutions(1)%dt
     end if
-    if (exit_solutions(2)%status < 2 .and. &
-        exit_solutions(2)%dt < dtmin) then
+    if (shorter(exit_solutions(2))) then
       exit_soln = 2 ! y
       dtmin = exit_solutions(2)%dt
     end if
-    if (exit_solutions(3)%status < 2 .and. &
-        exit_solutions(3)%dt < dtmin) then
+    if (shorter(exit_solutions(3))) then
       exit_soln = 3 ! z
     end if
+
+  contains
+
+    !> @brief Whether an exit is shorter than the best so far,
+    !! by more than roundoff.
+    logical function shorter(exit_solution)
+      type(LinearExitSolutionType), intent(in) :: exit_solution
+      shorter = exit_solution%status < 2 .and. &
+                exit_solution%dt < dtmin .and. &
+                .not. is_close(exit_solution%dt, dtmin)
+    end function shorter
 
   end function pick_exit
 

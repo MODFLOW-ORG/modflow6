@@ -213,14 +213,24 @@ contains
   end subroutine track_subcell
 
   !> @brief Determine earliest exit face
+  !!
+  !! Travel times within roundoff of each other (is_close) are tied,
+  !! and ties go to the lateral face, as in the Pollock method, where
+  !! z comes last. A particle aimed exactly at an edge between the top
+  !! or bottom and a lateral face reaches both at the same time, but
+  !! the travel times are computed separately and can differ in the
+  !! last few bits, which would let roundoff decide the face.
+  !<
   function pick_exit(exit_solutions) result(exit_soln)
     type(BarycentricExitSolutionType), intent(in) :: exit_solutions(2)
     integer(I4B) :: exit_soln
 
     if (exit_solutions(1)%itopbotexit == 0) then
       exit_soln = 2 ! lateral
-    else if (exit_solutions(2)%itrifaceexit == 0 .or. &
-             exit_solutions(1)%dt < exit_solutions(2)%dt) then
+    else if (exit_solutions(2)%itrifaceexit == 0) then
+      exit_soln = 1 ! top/bottom
+    else if (exit_solutions(1)%dt < exit_solutions(2)%dt .and. &
+             .not. is_close(exit_solutions(1)%dt, exit_solutions(2)%dt)) then
       exit_soln = 1 ! top/bottom
     else
       exit_soln = 2 ! lateral
