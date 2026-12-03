@@ -82,7 +82,7 @@ contains
   !<
   subroutine assess(this, particle, cell_defn, tmax)
     ! modules
-    use TdisModule, only: endofsimulation, totimc, totim
+    use TdisModule, only: endofsimulation
     use ParticleModule, only: TERM_WEAKSINK, TERM_NO_EXITS, &
                               TERM_STOPZONE, TERM_INACTIVE
     use ParticleEventModule, only: TERMINATE, TIMESTEP, WEAKSINK, USERTIME
@@ -94,7 +94,7 @@ contains
     ! local
     logical(LGP) :: dry_cell, dry_particle, no_exit_face, stop_zone, weak_sink
     integer(I4B) :: i
-    real(DP) :: t, ttrackmax
+    real(DP) :: t, t0
 
     dry_cell = cell_defn%isatstat == SATURATION_DRY
     dry_particle = particle%z > cell_defn%top
@@ -136,36 +136,26 @@ contains
         particle%advancing = .false.
         no_exit_face = .false.
 
-        ! we might report tracking times
-        ! out of order here, but we want
-        ! the particle termination event
-        ! (if this is the last time step)
-        ! to have the maximum tracking t,
-        ! so we need to keep tabs on it.
-        ttrackmax = totim
-
-        ! update tracking time to time
-        ! step end time and save record
-        particle%ttrack = totim
-        call this%timestep(particle)
-
-        ! record user tracking times
+        ! report tracking times from the particle's time on
+        t0 = particle%ttrack
         call this%tracktimes%advance()
         if (this%tracktimes%any()) then
           do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
             t = this%tracktimes%times(i)
-            if (t < totimc) cycle
+            if (t < t0) cycle
             if (t <= particle%tusertime) cycle ! already reported
             if (t > tmax) exit
             particle%ttrack = t
             call this%usertime(particle)
-            if (t > ttrackmax) ttrackmax = t
           end do
         end if
 
+        ! then the time step event, when tracking ends
+        particle%ttrack = tmax
+        call this%timestep(particle)
+
         ! terminate if last period/step
         if (endofsimulation) then
-          particle%ttrack = ttrackmax
           call this%terminate(particle, status=TERM_NO_EXITS)
           return
         end if
@@ -184,32 +174,23 @@ contains
         particle%advancing = .false.
         no_exit_face = .false.
 
-        ! we might report tracking times
-        ! out of order here, but we want
-        ! the particle termination event
-        ! (if this is the last time step)
-        ! to have the maximum tracking t,
-        ! so we need to keep tabs on it.
-        ttrackmax = totim
-
-        ! update tracking time to time
-        ! step end time and save record
-        particle%ttrack = totim
-        call this%timestep(particle)
-
-        ! record user tracking times
+        ! report tracking times from the particle's time on
+        t0 = particle%ttrack
         call this%tracktimes%advance()
         if (this%tracktimes%any()) then
           do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
             t = this%tracktimes%times(i)
-            if (t < totimc) cycle
+            if (t < t0) cycle
             if (t <= particle%tusertime) cycle ! already reported
             if (t > tmax) exit
             particle%ttrack = t
             call this%usertime(particle)
-            if (t > ttrackmax) ttrackmax = t
           end do
         end if
+
+        ! then the time step event, when tracking ends
+        particle%ttrack = tmax
+        call this%timestep(particle)
       end if
     end if
 
