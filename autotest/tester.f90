@@ -33,6 +33,7 @@ program tester
   use TestSmoothing, only: collect_smoothing
   use TestSVD, only: collect_svd
   use TestSwfUtils, only: collect_swfutils
+  use TestTernarySolveUtils, only: collect_ternarysolveutils
   use TestTimeSelect, only: collect_timeselect
   use TestTimeStepSelect, only: collect_timestepselect
   use TestUzfCellGroup, only: collect_uzfcellgroup
@@ -81,6 +82,7 @@ program tester
                new_testsuite("Smoothing", collect_smoothing), &
                new_testsuite("SVD", collect_svd), &
                new_testsuite("SwfUtils", collect_swfutils), &
+               new_testsuite("TernarySolveUtils", collect_ternarysolveutils), &
                new_testsuite("TimeSelect", collect_timeselect), &
                new_testsuite("TimeStepSelect", collect_timestepselect), &
                new_testsuite("UzfCellGroup", collect_uzfcellgroup), &
