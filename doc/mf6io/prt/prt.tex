@@ -138,9 +138,17 @@ The IREASON field indicates the reason the particle track record was saved:
 \item \texttt{6}: particle dropped to water table
 \end{description}
 
-By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Because multiple tracking events may coincide (e.g. exiting a cell and exiting a weak sink cell), particle track records may be duplicates except for the ISTATUS and/or IREASON codes.
+By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Several events can happen to a particle at the same time, for instance exiting one cell and entering a weak sink cell. Each event is reported in its own record, so records can have the same time and position and differ only in their IREASON and ISTATUS codes.
+
+A particle's records are written in order of time. Records with the same time are written in the order the events happen to the particle. A release comes first. When the particle enters a cell, at release or after exiting another cell, entering a weak sink cell and dropping to the water table come next, in that order. Then come a tracking time, and then a cell exit or the end of the time step. A termination is always the particle's last record.
 
 Each user-specified tracking time is reported once per particle, at the earliest opportunity. A tracking time equal to a cell exit time is reported in the cell the particle is leaving, before the cell exit record. A tracking time equal to the end of a time step is reported in the time step that is ending, before the time step record. A tracking time equal to the particle's release time is reported after the release record.
+
+A cell exit at the end of a time step belongs to the time step that is ending. The cell exit record comes first, then the time step record, in the cell the particle has entered.
+
+A particle may reach two or more faces of a cell at the same time, at a corner or an edge. It exits through one of them, and may then cross a neighboring cell in zero time, which is reported as a cell exit at the same time as the one before. With Pollock's method the face is chosen by a fixed rule, and a lateral face is chosen over the top or bottom. With the ternary method the choice can depend on roundoff.
+
+Times the PRT Model computes, such as cell exit times, carry roundoff error. A computed time within roundoff of the end of a time step or of a tracking time is treated as equal to it, so events at the same time are ordered as described above.
 
 The binary particle track file contains the same particle track data in a record-based binary format explained in the Particle Track File subsection of the Description of Binary Output Files section.
 
