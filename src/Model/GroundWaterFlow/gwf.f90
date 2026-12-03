@@ -17,6 +17,7 @@ module GwfModule
   use GwfStoModule, only: GwfStoType
   use StorageProviderModule, only: StorageProviderType
   use GwfCsubModule, only: GwfCsubType
+  use GwfTacModule, only: GwfTacType
   use GwfMvrModule, only: GwfMvrType
   use BudgetModule, only: BudgetType
   use GwfOcModule, only: GwfOcType
@@ -44,6 +45,7 @@ module GwfModule
     type(GwfStoType), pointer :: sto => null() ! storage package
     class(StorageProviderType), pointer :: storage_provider => null() ! STO volumes
     type(GwfCsubType), pointer :: csub => null() ! subsidence package
+    type(GwfTacType), pointer :: tac => null() ! transient active cell package
     type(GwfOcType), pointer :: oc => null() ! output control package
     type(GhostNodeType), pointer :: gnc => null() ! ghost node correction package
     type(GwfHfbType), pointer :: hfb => null() ! hydraulic flow barrier package
@@ -56,6 +58,7 @@ module GwfModule
     integer(I4B), pointer :: inbuy => null() ! unit number BUY
     integer(I4B), pointer :: invsc => null() ! unit number VSC
     integer(I4B), pointer :: insto => null() ! STO enabled flag
+    integer(I4B), pointer :: intac => null() ! TAC enabled flag
     integer(I4B), pointer :: incsub => null() ! unit number CSUB
     integer(I4B), pointer :: inmvr => null() ! unit number MVR
     integer(I4B), pointer :: inhfb => null() ! unit number HFB
@@ -110,7 +113,7 @@ module GwfModule
   character(len=LENPACKAGETYPE), dimension(GWF_NBASEPKG) :: GWF_BASEPKG
   data GWF_BASEPKG/'DIS6 ', 'DISV6', 'DISU6', '     ', '     ', & !  5
                   &'NPF6 ', 'BUY6 ', 'VSC6 ', 'GNC6 ', '     ', & ! 10
-                  &'HFB6 ', 'STO6 ', 'IC6  ', 'CSUB6', '     ', & ! 15
+                  &'HFB6 ', 'STO6 ', 'IC6  ', 'CSUB6', 'TAC6 ', & ! 15
                   &'MVR6 ', 'OC6  ', 'OBS6 ', '     ', '     ', & ! 20
                   &30*'     '/ ! 50
 
@@ -327,6 +330,8 @@ contains
     !
     ! -- Allocate and read modules attached to model
     if (this%inic > 0) call this%ic%ic_ar(this%x)
+    if (this%intac > 0) call this%tac%tac_ar(this%dis, this%ibound, this%x, &
+                                             this%npf)
     if (this%innpf > 0) call this%npf%npf_ar(this%ic, this%vsc, this%ibound, &
                                              this%x)
     if (this%invsc > 0) call this%vsc%vsc_ar(this%ibound)
@@ -393,6 +398,9 @@ contains
       call packobj%bnd_rp_obs()
     end do
     !
+    ! -- TAC reads its entries here and applies them in tac_ad
+    if (this%intac > 0) call this%tac%tac_rp()
+    !
     ! -- Check for steady state period
     call this%steady_period_check()
   end subroutine gwf_rp
@@ -411,6 +419,9 @@ contains
     ! -- local
     integer(I4B) :: irestore
     integer(I4B) :: ip, n
+    !
+    ! -- TAC before the head is copied to the previous head
+    if (this%intac > 0) call this%tac%tac_ad()
     !
     ! -- Reset state variable
     irestore = 0
@@ -1109,6 +1120,7 @@ contains
     end if
     call this%sto%sto_da()
     call this%csub%csub_da()
+    call this%tac%tac_da()
     call this%budget%budget_da()
     call this%hfb%hfb_da()
     call this%mvr%mvr_da()
@@ -1125,6 +1137,7 @@ contains
     deallocate (this%gnc)
     deallocate (this%sto)
     deallocate (this%csub)
+    deallocate (this%tac)
     deallocate (this%budget)
     deallocate (this%hfb)
     deallocate (this%mvr)
@@ -1146,6 +1159,7 @@ contains
     call mem_deallocate(this%inbuy)
     call mem_deallocate(this%invsc)
     call mem_deallocate(this%insto)
+    call mem_deallocate(this%intac)
     call mem_deallocate(this%incsub)
     call mem_deallocate(this%inmvr)
     call mem_deallocate(this%inhfb)
@@ -1225,6 +1239,7 @@ contains
     call mem_allocate(this%inbuy, 'INBUY', this%memoryPath)
     call mem_allocate(this%invsc, 'INVSC', this%memoryPath)
     call mem_allocate(this%insto, 'INSTO', this%memoryPath)
+    call mem_allocate(this%intac, 'INTAC', this%memoryPath)
     call mem_allocate(this%incsub, 'INCSUB', this%memoryPath)
     call mem_allocate(this%inmvr, 'INMVR', this%memoryPath)
     call mem_allocate(this%inhfb, 'INHFB', this%memoryPath)
@@ -1239,6 +1254,7 @@ contains
     this%inbuy = 0
     this%invsc = 0
     this%insto = 0
+    this%intac = 0
     this%incsub = 0
     this%inmvr = 0
     this%inhfb = 0
@@ -1464,6 +1480,7 @@ contains
     use GwfVscModule, only: vsc_cr
     use GwfStoModule, only: sto_cr
     use GwfCsubModule, only: csub_cr
+    use GwfTacModule, only: tac_cr
     use GwfMvrModule, only: mvr_cr
     use GwfHfbModule, only: hfb_cr
     use GwfIcModule, only: ic_cr
@@ -1494,6 +1511,7 @@ contains
     character(len=LENMEMPATH) :: mempathnpf = ''
     character(len=LENMEMPATH) :: mempathoc = ''
     character(len=LENMEMPATH) :: mempathsto = ''
+    character(len=LENMEMPATH) :: mempathtac = ''
     character(len=LENMEMPATH) :: mempathvsc = ''
     !
     ! -- set input model memory path
@@ -1544,6 +1562,9 @@ contains
       case ('CSUB6')
         this%incsub = 1
         mempathcsub = mempath
+      case ('TAC6')
+        this%intac = 1
+        mempathtac = mempath
       case ('IC6')
         this%inic = 1
         mempathic = mempath
@@ -1575,6 +1596,7 @@ contains
     call csub_cr(this%csub, this%name, mempathcsub, this%insto, &
                  this%sto%packName, this%incsub, this%iout)
     call ic_cr(this%ic, this%name, mempathic, this%inic, this%iout, this%dis)
+    call tac_cr(this%tac, this%name, mempathtac, this%intac, this%iout)
     call mvr_cr(this%mvr, this%name, this%inmvr, this%iout, this%dis)
     call oc_cr(this%oc, this%name, mempathoc, this%inoc, this%iout)
     call gwf_obs_cr(this%obs, this%inobs)
