@@ -13,6 +13,7 @@ program tester
   use TestGridFileReader, only: collect_gridfilereader
   use TestGwfSfrCommon, only: collect_gwfsfrcommon
   use TestGwfStorageUtils, only: collect_gwfstorageutils
+  use TestGwfTac, only: collect_gwftac
   use TestHashTable, only: collect_hashtable
   use TestImsLinear, only: collect_imslinear
   use TestInputOutput, only: collect_inputoutput
@@ -60,6 +61,7 @@ program tester
                new_testsuite("GridFileReader", collect_gridfilereader), &
                new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
                new_testsuite("GwfStorageUtils", collect_gwfstorageutils), &
+               new_testsuite("GwfTac", collect_gwftac), &
                new_testsuite("HashTable", collect_hashtable), &
                new_testsuite("ImsLinear", collect_imslinear), &
                new_testsuite("InputOutput", collect_inputoutput), &
