@@ -259,7 +259,7 @@ module ChfDfwInputModule
     '', & ! shape
     'use SWR conductance formulation', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

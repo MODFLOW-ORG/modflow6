@@ -119,7 +119,7 @@ module PrtPrpInputModule
     '', & ! shape
     'exit solve method', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -556,7 +556,7 @@ module PrtPrpInputModule
     '', & ! shape
     'force ternary tracking method', & ! longname
     .true., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -632,7 +632,7 @@ module PrtPrpInputModule
     '', & ! shape
     'cycle detection window size', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

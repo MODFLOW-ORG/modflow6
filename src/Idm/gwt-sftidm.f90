@@ -553,7 +553,7 @@ module GwtSftInputModule
     '', & ! shape
     'do not add rows to the solution matrix', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

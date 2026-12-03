@@ -224,7 +224,7 @@ module GwfStoInputModule
     '', & ! shape
     'development option for original specific storage', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -243,7 +243,7 @@ module GwfStoInputModule
     '', & ! shape
     'development option flag for old storage formulation', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
