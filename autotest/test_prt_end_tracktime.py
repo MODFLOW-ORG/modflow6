@@ -1,34 +1,16 @@
 """
-Tracking times and releases at a computed end of tracking.
+Tracking times and releases just after a computed end of tracking.
 
-Some times at which tracking ends are sums computed by PRT, which can
-come out 1 ulp below the time a user would type for them. A given time
-within roundoff after such an end is treated as the end. All cases use
-ten stress periods of 0.1, which end at 0.9999999999999999, not 1.0,
-and run without EXTEND_TRACKING.
+Ten stress periods of 0.1 end at 0.9999999999999999, and a release at
+0.35 with STOPTRAVELTIME 0.1 stops at 0.44999999999999996. Tracking
+should run to the typed time (1.0, 0.45) instead. No EXTEND_TRACKING.
 
-    end:      a tracking time at the end of the simulation (1.0). It's
-              reported once, in the last time step, and the final time
-              step and termination events follow at the same time. A
-              tracking time well after the end (1.5) isn't reported,
-              and a warning says so.
-    stoptt:   a tracking time at the stop time from STOPTRAVELTIME. A
-              release at 0.35 with travel time 0.1 stops at
-              0.44999999999999996; the tracking time 0.45 is reported,
-              and the termination follows at the same time.
-    cap:      as stoptt, with STOPTIME 0.45 and a tracking time 1 ulp
-              after it. The stop time from STOPTRAVELTIME moves no
-              further than STOPTIME: the particle terminates at 0.45,
-              and the tracking time isn't reported.
-    release:  a release time at the end of the simulation (1.0). It
-              isn't skipped: the particle is released and terminated at
-              1.0, as it would be if the simulation ended exactly
-              there. The other particle also ends at 1.0. A release
-              time well after the end (1.5) is skipped, with a warning.
-
-In each case the particle is still moving when tracking ends. Each case
-runs on a DIS grid with Pollock's method, and on a DISV grid with
-Pollock's method and with the ternary method.
+    end:      tracking time 1.0 reported; 1.5 not, with a warning
+    stoptt:   tracking time 0.45 reported, particle terminates there
+    cap:      STOPTIME 0.45 caps the stop time; a tracking time 1 ulp
+              later isn't reported
+    release:  release at 1.0 kept, all particles end at 1.0; release
+              at 1.5 skipped, with a warning
 """
 
 from pathlib import Path
