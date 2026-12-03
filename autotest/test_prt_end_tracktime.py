@@ -1,16 +1,19 @@
 """
-Tracking times and releases just after a computed end of tracking.
+Tracking times and releases at the end of tracking.
 
+Floating point sums can stop tracking just short of the expected time.
 Ten stress periods of 0.1 end at 0.9999999999999999, and a release at
-0.35 with STOPTRAVELTIME 0.1 stops at 0.44999999999999996. Tracking
-should run to the typed time (1.0, 0.45) instead. No EXTEND_TRACKING.
+0.35 with STOPTRAVELTIME 0.1 stops at 0.44999999999999996. Events at
+1.0 and 0.45 should still occur. EXTEND_TRACKING is off.
 
-    end:      tracking time 1.0 reported; 1.5 not, with a warning
-    stoptt:   tracking time 0.45 reported, particle terminates there
-    cap:      STOPTIME 0.45 caps the stop time; a tracking time 1 ulp
-              later isn't reported
-    release:  release at 1.0 kept, all particles end at 1.0; release
-              at 1.5 skipped, with a warning
+    end:      a tracking time at 1.0 is reported; one at 1.5 is not,
+              with a warning
+    stoptt:   a tracking time at 0.45 is reported, and the particle
+              terminates there
+    cap:      STOPTIME 0.45 bounds the stop time, so a tracking time
+              just after it is not reported
+    release:  a release at 1.0 happens, and all particles end at 1.0;
+              one at 1.5 is skipped, with a warning
 """
 
 from pathlib import Path
