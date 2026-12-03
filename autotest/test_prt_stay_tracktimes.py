@@ -1,11 +1,4 @@
-"""
-STAY dry tracking method, particles released partway through a time
-step. Tracking times are reported from the release on, then the time
-step event when tracking ends: at the end of the step, or in `stop`, at
-the particle's stop time.
-
-Period 1 is one time step, [0, 1].
-"""
+"""STAY dry tracking method, particles released partway through a time step."""
 
 import numpy as np
 import pandas as pd
