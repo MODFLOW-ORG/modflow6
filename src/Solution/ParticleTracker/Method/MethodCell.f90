@@ -98,9 +98,8 @@ contains
     real(DP) :: t, ttrackmax
 
     dry_cell = cell_defn%isatstat == SATURATION_DRY
-    ! A particle within roundoff of the water table isn't dry. Its z
-    ! and the cell's saturated top are computed separately, and may
-    ! differ in the last few bits.
+    ! A particle slightly above the saturated top due to
+    ! numerical error is wet.
     dry_particle = particle%z > cell_defn%top .and. &
                    .not. is_close(particle%z, cell_defn%top)
     no_exit_face = cell_defn%inoexitface > 0

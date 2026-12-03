@@ -1,16 +1,6 @@
 """
-Particles at the water table, within roundoff of a convertible cell's
-saturated top.
-
-The saturated top is computed from the cell's elevations and saturation,
-so a particle released at the water table, e.g. at the simulated head,
-may be an ulp or a few above it. Such a particle isn't dry: it's tracked
-like one exactly at the top, whatever the dry tracking method.
-
-A single unconfined row with no vertical flow. One particle per cell is
-released a few ulps above the saturated top, and one well above it, which
-the dry tracking method still applies to: DROP drops it to the water table,
-STOP terminates it, STAY keeps it in its release cell.
+A particle slightly above a cell's saturated top due to numerical error
+is wet. One well above it is dry.
 """
 
 from pathlib import Path
@@ -31,9 +21,7 @@ top, bot = 10.0, 3.0
 hleft, hright = 8.3, 4.1
 perlen = 1.0e4
 porosity = 0.1
-# how far above the saturated top the near particles are, all within
-# is_close. At least 2, so the premise holds if the saturated top is
-# computed with a fused multiply-add.
+# ulps above the saturated top, at least 2 in case it's computed with an FMA
 ULPS = (2, 4, 8, 16, 32)
 FAR = 1.0e-6
 
