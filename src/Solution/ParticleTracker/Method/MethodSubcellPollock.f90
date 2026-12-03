@@ -259,13 +259,6 @@ contains
   end subroutine track_subcell
 
   !> @brief Pick the exit solution with the shortest travel time
-  !!
-  !! Exact ties go to the first direction (x, then y, then z), since
-  !! the comparisons are strict. Near-ties, e.g. a particle heading
-  !! for a corner, can flip with roundoff. That's genuine sensitivity
-  !! to the input (any perturbation moves the particle to one side or
-  !! the other), so no tolerance is applied here.
-  !<
   function pick_exit(exit_solutions) result(exit_soln)
     type(LinearExitSolutionType), intent(in) :: exit_solutions(3)
     integer(I4B) :: exit_soln
