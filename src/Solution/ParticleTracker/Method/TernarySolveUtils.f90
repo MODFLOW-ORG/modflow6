@@ -288,7 +288,6 @@ contains
       wratv = (wab / wbb) * cv0(2)
       acoef = cv0(1) - wratv
       bcoef = wratv + wab * beti
-      afact = acoef / waa
       vfact = cv0(2) / wbb
       ! Coefs for beta do not depend on whether waa = 0 or not
       cb1 = -vfact ! const term in beta
@@ -296,6 +295,7 @@ contains
       ! Coefs for alpha
       if (dabs(waa) .gt. zerotol) then
         ! Case waa <> 0, wbb <> 0
+        afact = acoef / waa
         if (dabs(wbb - waa) .gt. zerotol) then
           ! Subcase wbb <> waa
           bfact = bcoef / (wbb - waa)
