@@ -42,6 +42,9 @@ module GwfTacModule
   type, extends(NumericalPackageType) :: GwfTacType
     integer(I4B), pointer :: npending => null() !< number of changes waiting for advance
     integer(I4B), pointer :: iinitsat => null() !< saturation of starting inactive cells set
+    integer(I4B), pointer :: icellstatusout => null() !< unit of the cell status file
+    integer(I4B), pointer :: iinitstatus => null() !< starting status written
+    real(DP), dimension(:), pointer, contiguous :: dstatus => null() !< cell status written to the file
     integer(I4B), dimension(:), pointer, contiguous :: ibound => null() !< model ibound
     real(DP), dimension(:), pointer, contiguous :: hnew => null() !< model head
     type(GwfNpfType), pointer :: npf => null() !< model NPF package
@@ -74,6 +77,7 @@ module GwfTacModule
     procedure :: tac_da
     procedure :: tac_ot_account
     procedure :: tac_save_model_flows
+    procedure :: tac_ot_cellstatus
     procedure :: allocate_scalars => tac_allocate_scalars
     procedure, private :: tac_allocate_arrays
     procedure, private :: source_options
@@ -84,6 +88,7 @@ module GwfTacModule
     procedure, private :: fill_neighbors
     procedure, private :: stored_volume
     procedure, private :: record_change
+    procedure, private :: write_cellstatus
   end type GwfTacType
 
 contains
@@ -604,6 +609,35 @@ contains
     end do
   end subroutine tac_save_model_flows
 
+  !> @brief Write the cell status file at the end of the first time step and
+  !! of each time step in which a status changed
+  !<
+  subroutine tac_ot_cellstatus(this)
+    class(GwfTacType) :: this !< TAC package object
+    !
+    if (this%icellstatusout == 0) return
+    if (this%iinitstatus /= 0 .and. this%nchg == 0) return
+    this%iinitstatus = 1
+    call this%write_cellstatus()
+  end subroutine tac_ot_cellstatus
+
+  !> @brief Write the status of every cell to the cell status file
+  !!
+  !! Cells removed from the grid (IDOMAIN) are written as inactive.
+  !<
+  subroutine write_cellstatus(this)
+    class(GwfTacType) :: this !< TAC package object
+    ! -- local
+    integer(I4B) :: n
+    !
+    do n = 1, this%dis%nodes
+      this%dstatus(n) = real(this%istatus(n), DP)
+    end do
+    call this%dis%record_array(this%dstatus, this%iout, 0, &
+                               this%icellstatusout, '      CELLSTATUS', &
+                               '(1X,1PG13.5)', 10, 13, 'G', DZERO)
+  end subroutine write_cellstatus
+
   !> @brief Return the action for a PERIOD setting, or 0 if unrecognized
   !<
   pure function tac_action(setting) result(iaction)
@@ -650,14 +684,30 @@ contains
   !<
   subroutine source_options(this)
     use MemoryManagerExtModule, only: mem_set_value
+    use InputOutputModule, only: openfile, assign_iounit
+    use MemoryManagerModule, only: mem_reallocate
+    use ConstantsModule, only: MNORMAL
+    use OpenSpecModule, only: access, form
     class(GwfTacType) :: this !< TAC package object
     ! -- local
     logical(LGP) :: found
+    character(len=LINELENGTH) :: fname
     !
     write (this%iout, '(1x,a)') 'PROCESSING TAC OPTIONS'
     call mem_set_value(this%iprpak, 'PRINT_INPUT', this%input_mempath, found)
     if (found) then
       write (this%iout, '(4x,a)') 'CELL STATUS CHANGES WILL BE PRINTED.'
+    end if
+    call mem_set_value(fname, 'CELLSTATUSFILE', this%input_mempath, found)
+    if (found) then
+      call assign_iounit(this%icellstatusout, this%inunit, &
+                         "CELLSTATUS fileout")
+      call openfile(this%icellstatusout, this%iout, fname, 'DATA(BINARY)', &
+                    form, access, 'REPLACE', mode_opt=MNORMAL)
+      write (this%iout, '(4x,a,1x,a)') 'CELL STATUS WILL BE SAVED TO FILE:', &
+        trim(adjustl(fname))
+      call mem_reallocate(this%dstatus, this%dis%nodes, 'DSTATUS', &
+                          this%memoryPath)
     end if
     write (this%iout, '(1x,a)') 'END OF TAC OPTIONS'
   end subroutine source_options
@@ -720,6 +770,8 @@ contains
     call this%NumericalPackageType%allocate_scalars()
     call mem_allocate(this%npending, 'NPENDING', this%memoryPath)
     call mem_allocate(this%iinitsat, 'IINITSAT', this%memoryPath)
+    call mem_allocate(this%icellstatusout, 'ICELLSTATUSOUT', this%memoryPath)
+    call mem_allocate(this%iinitstatus, 'IINITSTATUS', this%memoryPath)
     call mem_allocate(this%nchg, 'NCHG', this%memoryPath)
     call mem_allocate(this%ncelladd, 'NCELLADD', this%memoryPath)
     call mem_allocate(this%ncellrem, 'NCELLREM', this%memoryPath)
@@ -731,6 +783,8 @@ contains
     call mem_allocate(this%cumrem, 'CUMREM', this%memoryPath)
     this%npending = 0
     this%iinitsat = 0
+    this%icellstatusout = 0
+    this%iinitstatus = 0
     this%nchg = 0
     this%ncelladd = 0
     this%ncellrem = 0
@@ -757,6 +811,7 @@ contains
     call mem_allocate(this%pendaction, nodes, 'PENDACTION', this%memoryPath)
     call mem_allocate(this%imark, nodes, 'IMARK', this%memoryPath)
     call mem_allocate(this%chgnode, nodes, 'CHGNODE', this%memoryPath)
+    call mem_allocate(this%dstatus, 0, 'DSTATUS', this%memoryPath)
     call mem_allocate(this%chgadd, nodes, 'CHGADD', this%memoryPath)
     call mem_allocate(this%chgrem, nodes, 'CHGREM', this%memoryPath)
     do n = 1, nodes
@@ -787,6 +842,7 @@ contains
       call mem_deallocate(this%pendaction)
       call mem_deallocate(this%imark)
       call mem_deallocate(this%chgnode)
+      call mem_deallocate(this%dstatus)
       call mem_deallocate(this%chgadd)
       call mem_deallocate(this%chgrem)
       this%provider => null()
@@ -797,6 +853,9 @@ contains
     end if
     call mem_deallocate(this%npending)
     call mem_deallocate(this%iinitsat)
+    if (this%icellstatusout > 0) close (this%icellstatusout)
+    call mem_deallocate(this%icellstatusout)
+    call mem_deallocate(this%iinitstatus)
     call mem_deallocate(this%nchg)
     call mem_deallocate(this%ncelladd)
     call mem_deallocate(this%ncellrem)
