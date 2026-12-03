@@ -101,6 +101,13 @@ contains
       call store_error(errmsg, terminate=.true.)
     end if
     !
+    ! -- PRT does not yet follow cells a GWF TAC package changes
+    if (gwfmodel%intac > 0) then
+      write (errmsg, '(3a)') 'GWF model ', trim(gwfmodel%name), &
+        ' has a TAC package, which cannot yet be used with a PRT model.'
+      call store_error(errmsg, terminate=.true.)
+    end if
+    !
     ! -- Verify that PRT model is of the correct type
     if (.not. associated(prtmodel)) then
       write (errmsg, '(3a)') 'Problem with GWF-PRT exchange ', trim(this%name), &

@@ -201,6 +201,11 @@ contains
         call store_error(errmsg)
         cycle
       end if
+      if (iaction == TAC_INACTIVE .and. this%ibound(n) < 0) then
+        write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
+          ' is made INACTIVE but a CHD package lists it in this period.'
+        call store_error(errmsg)
+      end if
       if (iaction == TAC_HEADNBR_WEIGHTED .and. this%npf%ixt3d /= 0) then
         write (errmsg, '(a,a,a)') 'HEADNBR_WEIGHTED for cell ', &
           trim(adjustl(cellstr)), ' cannot be used with XT3D.'
@@ -292,6 +297,18 @@ contains
     end do
     if (nneighbor > 0) call this%fill_neighbors(nneighbor)
     !
+    ! -- CHD may not list a cell TAC holds inactive
+    if (kstp == 1 .and. iFailedStepRetry == 0) then
+      do n = 1, this%dis%nodes
+        if (this%istatus(n) == 0 .and. this%ibound(n) < 0) then
+          call this%dis%noder_to_string(n, cellstr)
+          write (errmsg, '(a,a,a)') 'A CHD package lists cell ', &
+            trim(adjustl(cellstr)), ', which the TAC package holds inactive.'
+          call store_error(errmsg)
+        end if
+      end do
+    end if
+    !
     ! -- XT3D caches terms of confined connections between active cells
     if (this%npending > 0 .and. this%npf%ixt3d /= 0) then
       this%npf%kchangeper = kper
@@ -354,6 +371,19 @@ contains
     real(DP), intent(in) :: h !< reactivation head
     !
     this%istatus(n) = 1
+    !
+    ! -- the saturation of a confined cell is not recalculated
+    if (this%npf%icelltype(n) == 0) then
+      this%npf%sat(n) = this%satprevious(n)
+    end if
+    !
+    ! -- a cell CHD starts listing takes the CHD head, set by CHD after TAC,
+    !    and has no storage
+    if (this%ibound(n) < 0) then
+      if (h /= DHDRY) this%hnew(n) = h
+      call this%record_change(n, .true., DZERO)
+      return
+    end if
     this%hnew(n) = h
     if (h == DHDRY) then
       this%npf%sat(n) = DZERO
@@ -362,11 +392,6 @@ contains
     end if
     call this%record_change(n, .true., this%stored_volume(n, h))
     this%ibound(n) = 1
-    !
-    ! -- the saturation of a confined cell is not recalculated
-    if (this%npf%icelltype(n) == 0) then
-      this%npf%sat(n) = this%satprevious(n)
-    end if
   end subroutine reactivate
 
   !> @brief Reactivate HEADNEIGHBOR cells from their wet active neighbors
@@ -404,6 +429,7 @@ contains
     do n = 1, this%dis%nodes
       isource(n) = 0
       if (this%ibound(n) == 0) cycle
+      if (this%istatus(n) == 0) cycle
       if (this%npf%icelltype(n) /= 0 .and. &
           this%hnew(n) <= this%dis%bot(n)) cycle
       isource(n) = 1

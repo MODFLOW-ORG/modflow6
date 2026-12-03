@@ -111,6 +111,13 @@ contains
       call store_error(errmsg, terminate=.true.)
     end if
     !
+    ! -- GWE does not yet follow cells a GWF TAC package changes
+    if (gwfmodel%intac > 0) then
+      write (errmsg, '(3a)') 'GWF model ', trim(gwfmodel%name), &
+        ' has a TAC package, which cannot yet be used with a GWE model.'
+      call store_error(errmsg, terminate=.true.)
+    end if
+    !
     ! -- Verify that gwe model is of the correct type
     if (.not. associated(gwemodel)) then
       write (errmsg, '(3a)') 'Problem with GWF-GWE exchange ', trim(this%name), &
