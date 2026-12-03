@@ -1,3 +1,0 @@
-section = "fixes"
-subsection = "basic"
-description = "Undocumented developer options, whose names start with DEV\\_, now stop a release build with an error, regardless of their type. Previously DEV\\_OMEGA (NPF), DEV\\_STORAGE\\_WEIGHT (SFR), DEV\\_FORCE\\_LEGACY\\_LAKE and DEV\\_MAXIMUM\\_OUTLET\\_DEPTH (LAK), and DEV\\_EXIT\\_SOLVE\\_METHOD and DEV\\_CYCLE\\_DETECTION\\_WINDOW (PRT PRP) were accepted. These options remain available in development builds."
