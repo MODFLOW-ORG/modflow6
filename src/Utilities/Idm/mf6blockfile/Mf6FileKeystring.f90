@@ -14,7 +14,8 @@
 module Mf6FileKeystringModule
 
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: LINELENGTH, LENVARNAME, DZERO, DNODATA
+  use ConstantsModule, only: LINELENGTH, LENVARNAME, LENTIMESERIESNAME, &
+                             DZERO, DNODATA
   use InputDefinitionModule, only: InputParamDefinitionType
   use ModflowInputModule, only: ModflowInputType
   use CharacterStringModule, only: CharacterStringType
@@ -28,7 +29,7 @@ module Mf6FileKeystringModule
   use AsciiInputLoadTypeModule, only: AsciiDynamicPkgLoadBaseType
   use LoadContextModule, only: LoadContextType, is_advanced, &
                                KeystringItemType, ADDR_FEATURE, ADDR_NODE, &
-                               ADDR_SUBINDEX
+                               ADDR_SUBINDEX, tslink_id
   use LoadMf6FileModule, only: LoadMf6FileType
   use BlockParserModule, only: BlockParserType
 
@@ -67,6 +68,7 @@ module Mf6FileKeystringModule
     procedure :: df
     procedure :: ts_advance
     procedure :: rp
+    procedure :: set_tslinkname
     procedure :: allocate_subindex
     procedure :: allocate_permanent_array
     procedure :: allocate_items
@@ -87,7 +89,7 @@ contains
   subroutine ainit(this, mf6_input, component_name, component_input_name, &
                    input_name, iperblock, parser, iout)
     use InputOutputModule, only: getunit
-    use MemoryManagerModule, only: get_isize, mem_setptr
+    use MemoryManagerModule, only: get_isize, mem_setptr, mem_allocate
     use CharacterStringModule, only: CharacterStringType
     use LoadMf6FileModule, only: LoadMf6FileType
     class(KeystringLoadType), intent(inout) :: this
@@ -99,6 +101,7 @@ contains
     type(BlockParserType), pointer, intent(inout) :: parser
     integer(I4B), intent(in) :: iout
     type(CharacterStringType), dimension(:), pointer, contiguous :: ts_fnames
+    type(CharacterStringType), dimension(:), pointer, contiguous :: tsnames
     character(len=LINELENGTH) :: fname
     character(len=LENVARNAME) :: named_bound
     logical(LGP) :: has_named_bound
@@ -161,6 +164,11 @@ contains
 
     ! pre-allocate structarray; reused across all periods
     call this%create_structarray()
+
+    ! time series name of each row, sized to nbound in rp
+    call mem_allocate(tsnames, LENTIMESERIESNAME, 0, &
+                      'TSLINKNAME_'//tslink_id(this%ctx%blockname), &
+                      mf6_input%mempath)
 
   end subroutine ainit
 
@@ -236,6 +244,9 @@ contains
                                                   this%nleading, this%iout, &
                                                   this%input_name)
 
+    ! before the apply routines clear the time series string locations
+    call this%set_tslinkname()
+
     if (this%ctx%is_advanced) call this%apply_auxiliary()
     if (this%ctx%is_advanced) call this%apply_subindex()
     ! apply feature- and node-addressed items
@@ -250,6 +261,52 @@ contains
     call idm_log_close(this%mf6_input%component_name, &
                        this%mf6_input%subcomponent_name, this%iout)
   end subroutine rp
+
+  !> @brief Set the time series name of each row read this period
+  !!
+  !! TSLINKNAME_<id> holds the time series name of a row whose value is
+  !! linked to a time series, and is blank otherwise.
+  !<
+  subroutine set_tslinkname(this)
+    use MemoryManagerModule, only: mem_reallocate
+    use StructVectorModule, only: StructVectorType, TSStringLocType
+    class(KeystringLoadType), intent(inout) :: this
+    type(CharacterStringType), dimension(:), pointer, contiguous :: tsnames
+    type(StructVectorType), pointer :: svect
+    type(TSStringLocType), pointer :: ts_strloc
+    character(len=LENVARNAME) :: varname
+    character(len=LENTIMESERIESNAME) :: tsname
+    integer(I4B) :: m, n, i, isize, nbound
+
+    varname = 'TSLINKNAME_'//tslink_id(this%ctx%blockname)
+    nbound = this%ctx%nbound
+    call get_isize(varname, this%mf6_input%mempath, isize)
+    call mem_setptr(tsnames, varname, this%mf6_input%mempath)
+    if (isize < nbound) then
+      call mem_reallocate(tsnames, LENTIMESERIESNAME, nbound, varname, &
+                          this%mf6_input%mempath)
+      isize = nbound
+    end if
+
+    ! reset
+    tsname = ''
+    do i = 1, isize
+      tsnames(i) = tsname
+    end do
+
+    ! set linked rows
+    do m = 1, this%structarray%count()
+      svect => this%structarray%get(m)
+      if (.not. svect%idt%timeseries) cycle
+      do n = 1, svect%ts_strlocs%count()
+        ts_strloc => svect%get_ts_strloc(n)
+        i = ts_strloc%row
+        if (i < 1 .or. i > nbound) cycle
+        tsname = ts_strloc%token(1:LENTIMESERIESNAME)
+        tsnames(i) = tsname
+      end do
+    end do
+  end subroutine set_tslinkname
 
   !> @brief Allocate ctx%subindex_dependency targets (subindex
   !! params excluded from allocate_items), and cache

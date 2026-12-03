@@ -6,6 +6,10 @@
   checked against NOUTLETS, not NLAKES, in both directions.
 - CONNECTIONDATA's total row count (SUM(NLAKECONN)) is summed across
   lakes with different connection counts, not taken from just one.
+- A lake with no connections and no lake table is rejected, whether or
+  not it is the last lake.
+- A missing CONNECTIONDATA block is rejected if any lake has connections.
+- A lake table whose surface area is zero in every row is rejected.
 """
 
 import flopy
@@ -18,6 +22,9 @@ cases = [
     "lak-noutlets-gt-nlakes",
     "lak-noutlets-lt-nlakes",
     "lak-nlakeconn-sum",
+    "lak-nlakeconn-zero",
+    "lak-conndata-missing",
+    "lak-table-zero-sarea",
 ]
 
 
@@ -184,12 +191,104 @@ def build_nlakeconn_sum(test):
     return sim
 
 
+def build_nlakeconn_zero(test):
+    # lakes 1 and 3 have no connections or table and are rejected; lake 2
+    # has a connection and is not.
+    name = cases[4]
+    sim = flopy.mf6.MFSimulation(sim_name=name, exe_name="mf6", sim_ws=test.workspace)
+    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
+    flopy.mf6.ModflowIms(sim, print_option="NONE")
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="lak-zero", save_flows=True)
+    flopy.mf6.ModflowGwfdis(
+        gwf, nlay=1, nrow=1, ncol=3, delr=100.0, delc=100.0, top=10.0, botm=[0.0]
+    )
+    flopy.mf6.ModflowGwfnpf(gwf, k=1.0)
+    flopy.mf6.ModflowGwfic(gwf, strt=5.0)
+    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[[(0, 0, 0), 5.0]])
+    flopy.mf6.ModflowGwflak(
+        gwf,
+        nlakes=3,
+        packagedata=[(0, 5.0, 0), (1, 5.0, 1), (2, 5.0, 0)],
+        connectiondata=[
+            (1, 0, (0, 0, 1), "horizontal", 0.0, 0.0, 5.0, 10.0, 10.0),
+        ],
+        perioddata={0: [(i, "status", "active") for i in range(3)]},
+        pname="lak-1",
+    )
+    flopy.mf6.ModflowGwfoc(gwf, budget_filerecord=f"{name}.cbc")
+    return sim
+
+
+def build_conndata_missing(test):
+    # lake 1 has a connection but there is no CONNECTIONDATA block
+    name = cases[5]
+    sim = flopy.mf6.MFSimulation(sim_name=name, exe_name="mf6", sim_ws=test.workspace)
+    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
+    flopy.mf6.ModflowIms(sim, print_option="NONE")
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="lak-nocd")
+    flopy.mf6.ModflowGwfdis(
+        gwf, nlay=1, nrow=1, ncol=3, delr=100.0, delc=100.0, top=10.0, botm=[0.0]
+    )
+    flopy.mf6.ModflowGwfnpf(gwf, k=1.0)
+    flopy.mf6.ModflowGwfic(gwf, strt=5.0)
+    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[[(0, 0, 0), 5.0]])
+    flopy.mf6.ModflowGwflak(
+        gwf,
+        nlakes=1,
+        packagedata=[(0, 5.0, 1)],
+        perioddata={0: [(0, "status", "active")]},
+        pname="lak-1",
+    )
+    return sim
+
+
+def build_table_zero_sarea(test):
+    # lake 1 has a connection and lake 2 has none; both tables have zero
+    # surface area in every row
+    name = cases[6]
+    sim = flopy.mf6.MFSimulation(sim_name=name, exe_name="mf6", sim_ws=test.workspace)
+    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
+    flopy.mf6.ModflowIms(sim, print_option="NONE")
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="lak-sa0")
+    flopy.mf6.ModflowGwfdis(
+        gwf, nlay=1, nrow=1, ncol=3, delr=100.0, delc=100.0, top=10.0, botm=[0.0]
+    )
+    flopy.mf6.ModflowGwfnpf(gwf, k=1.0)
+    flopy.mf6.ModflowGwfic(gwf, strt=5.0)
+    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[[(0, 0, 0), 5.0]])
+    lak = flopy.mf6.ModflowGwflak(
+        gwf,
+        nlakes=2,
+        ntables=2,
+        tables=[(0, "lake1.tab"), (1, "lake2.tab")],
+        packagedata=[(0, 4.0, 1), (1, 4.0, 0)],
+        connectiondata=[
+            (0, 0, (0, 0, 1), "horizontal", 0.1, 0.0, 5.0, 10.0, 10.0),
+        ],
+        perioddata={0: [(i, "status", "active") for i in range(2)]},
+        pname="lak-1",
+    )
+    for fname in ("lake1.tab", "lake2.tab"):
+        flopy.mf6.ModflowUtllaktab(
+            gwf,
+            nrow=3,
+            ncol=3,
+            table=[(s, 100.0 * s, 0.0) for s in (0.0, 5.0, 10.0)],
+            filename=fname,
+            parent_file=lak,
+        )
+    return sim
+
+
 def build_models(idx, test):
     return [
         build_ifno_errors,
         build_noutlets_gt,
         build_noutlets_lt,
         build_nlakeconn_sum,
+        build_nlakeconn_zero,
+        build_conndata_missing,
+        build_table_zero_sarea,
     ][idx](test)
 
 
@@ -231,10 +330,45 @@ def check_nlakeconn_sum(test):
     )
 
 
-def check_output(idx, test):
-    [check_ifno_errors, check_noutlets_gt, check_noutlets_lt, check_nlakeconn_sum][idx](
-        test
+def check_nlakeconn_zero(test):
+    with open(test.workspace / "mfsim.lst") as f:
+        lst = f.read()
+    for ilak in (1, 3):
+        assert f"Lake {ilak} has no connections (NLAKECONN = 0) and no lake" in lst, (
+            f"expected lake {ilak} (no connections) to be rejected; got:\n" + lst
+        )
+    assert "Lake 2 has no connections" not in lst, (
+        "lake 2 has a connection and should not have been rejected"
     )
+
+
+def check_conndata_missing(test):
+    with open(test.workspace / "mfsim.lst") as f:
+        lst = f.read()
+    assert "CONNECTIONDATA block not found but SUM(NLAKECONN) is 1" in lst, lst
+
+
+def check_table_zero_sarea(test):
+    with open(test.workspace / "mfsim.lst") as f:
+        lst = f.read()
+    for ilak in (1, 2):
+        assert f"surface area for lake {ilak} must be greater than zero" in lst, (
+            f"expected lake {ilak}'s zero-area table to be rejected; got:\n" + lst
+        )
+    for fname in ("lake1.tab", "lake2.tab"):
+        assert fname in lst, f"expected {fname} to be named; got:\n" + lst
+
+
+def check_output(idx, test):
+    [
+        check_ifno_errors,
+        check_noutlets_gt,
+        check_noutlets_lt,
+        check_nlakeconn_sum,
+        check_nlakeconn_zero,
+        check_conndata_missing,
+        check_table_zero_sarea,
+    ][idx](test)
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))

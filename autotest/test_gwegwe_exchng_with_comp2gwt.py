@@ -990,6 +990,30 @@ def check_output(idx, test):
         "changed. Some investigation required."
     )
 
+    # The residual, stored in the flow-ja-face diagonal, should be
+    # near zero in every cell, including exchange cells. Energy flows
+    # are large, so the tolerance is relative to the largest flow.
+    gwfnames = {
+        gwename_up: gwfname_up,
+        gwename_lo: gwfname_lo,
+        gwtname_up: gwfname_up,
+        gwtname_lo: gwfname_lo,
+    }
+    for mname, gwfname in gwfnames.items():
+        grb = flopy.mf6.utils.MfGrdFile(os.path.join(out_pth, f"{gwfname}.dis.grb"))
+        ia = grb.ia
+        idiag = ia[:-1][ia[1:] > ia[:-1]]
+        cbb = flopy.utils.CellBudgetFile(
+            os.path.join(out_pth, f"{mname}.cbc"), precision="double"
+        )
+        flow_ja_face = cbb.get_data(text="FLOW-JA-FACE")
+        assert len(flow_ja_face) > 0
+        for fjf in flow_ja_face:
+            fjf = fjf.flatten()
+            res = fjf[idiag]
+            errmsg = f"{mname} flowja residual too large {res.min()} {res.max()}"
+            assert np.allclose(res, 0.0, atol=1.0e-12 * np.abs(fjf).max()), errmsg
+
     # Ensure that all 6 models are present within the simulation
     mf6_sim = flopy.mf6.MFSimulation.load(sim_ws=test.workspace)
     models = []

@@ -35,9 +35,6 @@ module GweGweConnectionModule
     integer(I4B), pointer :: iIfaceAdvScheme => null() !< the advection scheme at the interface:
                                                        !! 0 = upstream, 1 = central, 2 = TVD
     integer(I4B), pointer :: iIfaceXt3d => null() !< XT3D in the interface CND package: 0 = no, 1 = lhs, 2 = rhs
-    integer(I4B), pointer :: exgflowSign => null() !< indicates the flow direction of exgflowja
-    real(DP), dimension(:), pointer, contiguous :: exgflowjaGwe => null() !< gwe-flowja at the interface (this is a subset of the GWT
-                                                                          !! interface model flowja's)
 
     real(DP), dimension(:), pointer, contiguous :: gwfflowja => null() !< gwfflowja for the interface model
     real(DP), dimension(:), pointer, contiguous :: gwfsat => null() !< gwfsat for the interface model
@@ -70,7 +67,6 @@ module GweGweConnectionModule
 
     ! local stuff
     procedure, private :: allocate_scalars
-    procedure, private :: allocate_arrays
     procedure, private :: cfg_dist_vars
     procedure, private :: setGridExtent
     procedure, private :: validateGweExchange
@@ -131,7 +127,6 @@ contains
     this%typename = 'GWE-GWE'
     this%iIfaceAdvScheme = 0
     this%iIfaceXt3d = 0
-    this%exgflowSign = 1
 
     allocate (this%gweInterfaceModel)
     this%interface_model => this%gweInterfaceModel
@@ -146,7 +141,6 @@ contains
 
     call mem_allocate(this%iIfaceAdvScheme, 'IADVSCHEME', this%memoryPath)
     call mem_allocate(this%iIfaceXt3d, 'IXT3D', this%memoryPath)
-    call mem_allocate(this%exgflowSign, 'EXGFLOWSIGN', this%memoryPath)
 
   end subroutine allocate_scalars
 
@@ -193,7 +187,6 @@ contains
 
     call this%cfg_dist_vars()
 
-    call this%allocate_arrays()
     call this%gweInterfaceModel%allocate_fmi()
 
     ! connect X, RHS, IBOUND, and flowja
@@ -242,16 +235,6 @@ contains
     end if
 
   end subroutine cfg_dist_vars
-
-  !> @brief Allocate array variables for this connection
-  !<
-  subroutine allocate_arrays(this)
-    class(GweGweConnectionType) :: this !< the connection
-
-    call mem_allocate(this%exgflowjaGwe, this%ig_builder%nrOfBoundaryCells, &
-                      'EXGFLOWJAGWT', this%memoryPath)
-
-  end subroutine allocate_arrays
 
   !> @brief Set required extent of the interface grid from
   !< the configuration
@@ -464,6 +447,11 @@ contains
     call this%gweInterfaceModel%model_cq(icnvg, isuppress_output)
     call this%setFlowToExchange()
 
+    ! add exchange flows to each model's flowja diagonal
+    if (this%owns_exchange) then
+      call this%gweExchange%gwe_gwe_add_to_flowja()
+    end if
+
   end subroutine gwegwecon_cq
 
   !> @brief Set the flows (flowja from interface model) to the
@@ -610,10 +598,6 @@ contains
     ! scalars
     call mem_deallocate(this%iIfaceAdvScheme)
     call mem_deallocate(this%iIfaceXt3d)
-    call mem_deallocate(this%exgflowSign)
-
-    ! arrays
-    call mem_deallocate(this%exgflowjaGwe)
 
     ! interface model
     call this%gweInterfaceModel%model_da()

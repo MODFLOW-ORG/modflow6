@@ -1,7 +1,6 @@
 module ParticleModule
 
   use KindModule, only: DP, I4B, LGP
-  use ListModule, only: ListType
   use SimVariablesModule, only: errmsg
   use ConstantsModule, only: DZERO, DONE, LENMEMPATH, LENBOUNDNAME, &
                              LINELENGTH
@@ -39,6 +38,16 @@ module ParticleModule
     enumerator :: TERM_NO_EXITS_SUB = 9 !< terminated in a subcell with no exit face
     enumerator :: TERM_TIMEOUT = 10 !< terminated at stop time or end of simulation
   end enum
+
+  !> @brief A cell or subcell exit, for cycle detection.
+  type ParticleExitType
+    integer(I4B) :: icu !< user cell number
+    integer(I4B) :: ilay !< grid layer
+    integer(I4B) :: izone !< zone number
+    integer(I4B) :: isc !< subcell number, 0 for a cell exit
+    integer(I4B) :: iface !< exit face
+    real(DP) :: ttrack !< exit time
+  end type ParticleExitType
 
   !> @brief Particle tracked by the PRT model.
   !!
@@ -91,6 +100,7 @@ module ParticleModule
     real(DP), public :: trelease !< release time
     real(DP), public :: tstop !< stop time
     real(DP), public :: ttrack !< time tracked so far
+    real(DP), public :: tusertime !< last user tracking time reported
     real(DP), public :: xorigin !< x origin for coordinate transformation from model to local
     real(DP), public :: yorigin !< y origin for coordinate transformation from model to local
     real(DP), public :: zorigin !< z origin for coordinate transformation from model to local
@@ -98,7 +108,8 @@ module ParticleModule
     real(DP), public :: cosrot !< cosine of rotation angle for coordinate transformation from model to local
     logical(LGP), public :: transformed !< whether coordinates have been transformed from model to local
     logical(LGP), public :: advancing !< whether particle is still being tracked for current time step
-    type(ListType), public, pointer :: history !< history of particle positions (for cycle detection)
+    type(ParticleExitType), allocatable, public :: exits(:) !< most recent exits in the time step, for cycle detection
+    integer(I4B), public :: nexits !< number of exits in the time step
   contains
     procedure, public :: destroy => destroy_particle
     procedure, public :: get_model_coords
@@ -108,6 +119,19 @@ module ParticleModule
   end type ParticleType
 
   !> @brief Structure of arrays to store particles.
+  !!
+  !! Arrays are registered with the memory manager (PL*) and can
+  !! be accessed through the API. They are reallocated as particles
+  !! are added, so API users must re-fetch pointers after each time
+  !! step.
+  !!
+  !! PRP packages keep two stores. The committed store holds the
+  !! particle state as of the last finalized time step, and is the
+  !! one to use through the API. The staging store (memory path
+  !! suffix -STAGING) holds the state of the current solve attempt.
+  !! It is internal: it is reset from the committed store at the
+  !! start of each attempt, and its layout and timing may change.
+  !<
   type ParticleStoreType
     private
     ! identity
@@ -137,6 +161,7 @@ module ParticleModule
     real(DP), dimension(:), pointer, public, contiguous :: trelease !< particle release time
     real(DP), dimension(:), pointer, public, contiguous :: tstop !< particle stop time
     real(DP), dimension(:), pointer, public, contiguous :: ttrack !< current tracking time
+    real(DP), dimension(:), pointer, public, contiguous :: tusertime !< last user tracking time reported
   contains
     procedure, public :: destroy
     procedure, public :: num_stored
@@ -152,7 +177,7 @@ contains
   subroutine create_particle(particle)
     type(ParticleType), pointer :: particle !< particle
     allocate (particle)
-    allocate (particle%history)
+    particle%nexits = 0
   end subroutine create_particle
 
   !> @brief Allocate particle store
@@ -176,6 +201,7 @@ contains
     call mem_allocate(store%trelease, np, 'PLTRELEASE', mempath)
     call mem_allocate(store%tstop, np, 'PLTSTOP', mempath)
     call mem_allocate(store%ttrack, np, 'PLTTRACK', mempath)
+    call mem_allocate(store%tusertime, np, 'PLTUSERTIME', mempath)
     call mem_allocate(store%istopweaksink, np, 'PLISTOPWEAKSINK', mempath)
     call mem_allocate(store%istopzone, np, 'PLISTOPZONE', mempath)
     call mem_allocate(store%idrymeth, np, 'PLIDRYMETH', mempath)
@@ -207,6 +233,7 @@ contains
     call mem_deallocate(this%trelease, 'PLTRELEASE', mempath)
     call mem_deallocate(this%tstop, 'PLTSTOP', mempath)
     call mem_deallocate(this%ttrack, 'PLTTRACK', mempath)
+    call mem_deallocate(this%tusertime, 'PLTUSERTIME', mempath)
     call mem_deallocate(this%istopweaksink, 'PLISTOPWEAKSINK', mempath)
     call mem_deallocate(this%istopzone, 'PLISTOPZONE', mempath)
     call mem_deallocate(this%idrymeth, 'PLIDRYMETH', mempath)
@@ -222,7 +249,7 @@ contains
   !> @brief Destroy a particle after use.
   subroutine destroy_particle(particle)
     class(ParticleType), intent(inout) :: particle !< particle
-    deallocate (particle%history)
+    if (allocated(particle%exits)) deallocate (particle%exits)
   end subroutine destroy_particle
 
   !> @brief Reallocate particle storage to the given size.
@@ -231,6 +258,10 @@ contains
     class(ParticleStoreType), intent(inout) :: this !< particle store
     integer(I4B), intent(in) :: np !< number of particles
     character(*), intent(in) :: mempath !< path to memory
+
+    ! Skip if the size is unchanged, so pointers to the
+    ! store's arrays (e.g. via the API) remain valid.
+    if (np == this%num_stored()) return
 
     call mem_reallocate(this%imdl, np, 'PLIMDL', mempath)
     call mem_reallocate(this%iprp, np, 'PLIPRP', mempath)
@@ -246,6 +277,7 @@ contains
     call mem_reallocate(this%trelease, np, 'PLTRELEASE', mempath)
     call mem_reallocate(this%tstop, np, 'PLTSTOP', mempath)
     call mem_reallocate(this%ttrack, np, 'PLTTRACK', mempath)
+    call mem_reallocate(this%tusertime, np, 'PLTUSERTIME', mempath)
     call mem_reallocate(this%istopweaksink, np, 'PLISTOPWEAKSINK', mempath)
     call mem_reallocate(this%istopzone, np, 'PLISTOPZONE', mempath)
     call mem_reallocate(this%idrymeth, np, 'PLIDRYMETH', mempath)
@@ -271,7 +303,6 @@ contains
     integer(I4B), intent(in) :: ip !< index into the particle list
 
     call particle%reset_transform()
-    call particle%history%Clear()
     particle%imdl = imdl
     particle%iprp = iprp
     particle%irpt = this%irpt(ip)
@@ -290,6 +321,7 @@ contains
     particle%trelease = this%trelease(ip)
     particle%tstop = this%tstop(ip)
     particle%ttrack = this%ttrack(ip)
+    particle%tusertime = this%tusertime(ip)
     particle%advancing = .true.
     particle%itrdomain(1:MAX_LEVEL) = &
       this%itrdomain(ip, 1:MAX_LEVEL)
@@ -301,6 +333,13 @@ contains
     particle%extol = this%extol(ip)
     particle%extend = this%extend(ip)
     particle%icycwin = this%icycwin(ip)
+    if (allocated(particle%exits)) then
+      if (size(particle%exits) /= particle%icycwin) &
+        deallocate (particle%exits)
+    end if
+    if (.not. allocated(particle%exits)) &
+      allocate (particle%exits(particle%icycwin))
+    particle%nexits = 0
   end subroutine get
 
   !> @brief Save a particle's state to the particle store.
@@ -326,6 +365,7 @@ contains
     this%trelease(ip) = particle%trelease
     this%tstop(ip) = particle%tstop
     this%ttrack(ip) = particle%ttrack
+    this%tusertime(ip) = particle%tusertime
     this%itrdomain( &
       ip, &
       1:MAX_LEVEL) = &
@@ -342,7 +382,11 @@ contains
   end subroutine put
 
   !> @brief Copy all particle state from source to this store.
-  !! The two particle stores must already be of the same size.
+  !!
+  !! This store must be at least as large as the source. Particles
+  !! are copied to the first source%num_stored() slots. Any slots
+  !! after that are left as they are.
+  !<
   subroutine copy_from(this, source)
     ! dummy
     class(ParticleStoreType), intent(inout) :: this
@@ -352,37 +396,38 @@ contains
 
     np = source%num_stored()
 
-    if (this%num_stored() /= np) then
+    if (this%num_stored() < np) then
       write (errmsg, '(a,i0,a,i0,a)') &
-        'Cannot copy particle store, size mismatch (source=', np, &
-        ', dest=', this%num_stored(), ')'
+        'Cannot copy particle store, destination too small (source=', &
+        np, ', dest=', this%num_stored(), ')'
       call pstop(1, errmsg)
     end if
 
-    this%name(:) = source%name(:)
-    this%imdl(:) = source%imdl(:)
-    this%iprp(:) = source%iprp(:)
-    this%irpt(:) = source%irpt(:)
-    this%extend(:) = source%extend(:)
-    this%frctrn(:) = source%frctrn(:)
-    this%istopweaksink(:) = source%istopweaksink(:)
-    this%istopzone(:) = source%istopzone(:)
-    this%idrymeth(:) = source%idrymeth(:)
-    this%iexmeth(:) = source%iexmeth(:)
-    this%icycwin(:) = source%icycwin(:)
-    this%extol(:) = source%extol(:)
-    this%itrdomain(:, :) = source%itrdomain(:, :)
-    this%iboundary(:, :) = source%iboundary(:, :)
-    this%icu(:) = source%icu(:)
-    this%ilay(:) = source%ilay(:)
-    this%izone(:) = source%izone(:)
-    this%istatus(:) = source%istatus(:)
-    this%x(:) = source%x(:)
-    this%y(:) = source%y(:)
-    this%z(:) = source%z(:)
-    this%trelease(:) = source%trelease(:)
-    this%tstop(:) = source%tstop(:)
-    this%ttrack(:) = source%ttrack(:)
+    this%name(1:np) = source%name(:)
+    this%imdl(1:np) = source%imdl(:)
+    this%iprp(1:np) = source%iprp(:)
+    this%irpt(1:np) = source%irpt(:)
+    this%extend(1:np) = source%extend(:)
+    this%frctrn(1:np) = source%frctrn(:)
+    this%istopweaksink(1:np) = source%istopweaksink(:)
+    this%istopzone(1:np) = source%istopzone(:)
+    this%idrymeth(1:np) = source%idrymeth(:)
+    this%iexmeth(1:np) = source%iexmeth(:)
+    this%icycwin(1:np) = source%icycwin(:)
+    this%extol(1:np) = source%extol(:)
+    this%itrdomain(1:np, :) = source%itrdomain(:, :)
+    this%iboundary(1:np, :) = source%iboundary(:, :)
+    this%icu(1:np) = source%icu(:)
+    this%ilay(1:np) = source%ilay(:)
+    this%izone(1:np) = source%izone(:)
+    this%istatus(1:np) = source%istatus(:)
+    this%x(1:np) = source%x(:)
+    this%y(1:np) = source%y(:)
+    this%z(1:np) = source%z(:)
+    this%trelease(1:np) = source%trelease(:)
+    this%tstop(1:np) = source%tstop(:)
+    this%ttrack(1:np) = source%ttrack(:)
+    this%tusertime(1:np) = source%tusertime(:)
   end subroutine copy_from
 
   !> @brief Transform particle coordinates.

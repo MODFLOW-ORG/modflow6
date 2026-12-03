@@ -11,7 +11,7 @@ module OutputControlModule
   private
   public OutputControlType, oc_cr
 
-  !> @ brief Controls model output. Overridden for each model type.
+  !> @brief Controls model output. Overridden for each model type.
   type OutputControlType
     character(len=LENMEMPATH) :: memoryPath !< path to data stored in the memory manager
     character(len=LENMEMPATH) :: input_mempath !< input memory path
@@ -53,12 +53,12 @@ contains
     oc%iout = iout
   end subroutine oc_cr
 
-  !> @ brief Define the output control type. Placeholder routine.
+  !> @brief Define the output control type. Placeholder routine.
   subroutine oc_df(this)
     class(OutputControlType) :: this !< this instance
   end subroutine oc_df
 
-  !> @ brief Read period block options and prepare the output control type.
+  !> @brief Read period block options and prepare the output control type.
   subroutine oc_rp(this)
     ! modules
     use TdisModule, only: kper
@@ -135,17 +135,21 @@ contains
     write (this%iout, fmteoc) this%iperoc
   end subroutine oc_rp
 
-  !> @ brief Write output.
+  !> @brief Write output.
   !!
   !! Go through each output control data type and print
   !! and/or save data based on user-specified controls.
+  !! Data are also printed for a time step that failed to
+  !! converge, unless the simulation continues on failure.
   !<
-  subroutine oc_ot(this, ipflg)
+  subroutine oc_ot(this, ipflg, icnvg)
     ! modules
     use TdisModule, only: kstp, endofperiod
+    use SimVariablesModule, only: isimcontinue
     ! dummy
     class(OutputControlType) :: this !< OutputControlType object
     integer(I4B), intent(inout) :: ipflg !< flag indicating if data was printed
+    integer(I4B), intent(in) :: icnvg !< convergence flag
     ! local
     integer(I4B) :: ipos
     type(OutputControlDataType), pointer :: ocdobjptr
@@ -156,11 +160,15 @@ contains
 
     do ipos = 1, size(this%ocds)
       ocdobjptr => this%ocds(ipos)
-      call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout)
+      if (icnvg == 0 .and. isimcontinue == 0) then
+        call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout, iprint_opt=1)
+      else
+        call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout)
+      end if
     end do
   end subroutine oc_ot
 
-  !> @ brief Deallocate method for OutputControlType
+  !> @brief Deallocate method for OutputControlType
   !!
   !!  Deallocate member variables.
   !!
@@ -187,7 +195,7 @@ contains
     call mem_deallocate(this%iocrep)
   end subroutine oc_da
 
-  !> @ brief Allocate variables for the output control object
+  !> @brief Allocate variables for the output control object
   subroutine allocate (this, name_model, input_mempath)
     ! modules
     use MemoryManagerModule, only: mem_allocate
@@ -224,7 +232,7 @@ contains
     end if
   end subroutine allocate
 
-  !> @ brief Read the output control options block
+  !> @brief Read the output control options block
   subroutine source_options(this)
     ! modules
     use MemoryManagerExtModule, only: mem_set_value
@@ -316,7 +324,7 @@ contains
     end if
   end subroutine set_ocfile
 
-  !> @ brief Determine if it is time to save.
+  !> @brief Determine if it is time to save.
   logical function oc_save(this, cname)
     ! modules
     use TdisModule, only: kstp, endofperiod
@@ -342,7 +350,7 @@ contains
     end if
   end function oc_save
 
-  !> @ brief Determine if it is time to print.
+  !> @brief Determine if it is time to print.
   logical function oc_print(this, cname)
     ! modules
     use TdisModule, only: kstp, endofperiod
@@ -368,7 +376,7 @@ contains
     end if
   end function oc_print
 
-  !> @ brief Determine unit number for saving
+  !> @brief Determine unit number for saving
   function oc_save_unit(this, cname)
     ! -- modules
     ! -- return
@@ -395,7 +403,7 @@ contains
     end if
   end function oc_save_unit
 
-  !> @ brief Set the print flag based on convergence and other parameters
+  !> @brief Set the print flag based on convergence and other parameters
   function set_print_flag(this, cname, icnvg, endofperiod) result(iprint_flag)
     ! -- modules
     use SimVariablesModule, only: isimcontinue

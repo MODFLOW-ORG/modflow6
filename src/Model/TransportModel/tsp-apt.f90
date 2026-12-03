@@ -1009,7 +1009,7 @@ contains
     call this%budobj%write_budtable(kstp, kper, iout, ibudfl, totim, delt)
   end subroutine apt_ot_bdsummary
 
-  !> @ brief Allocate scalars
+  !> @brief Allocate scalars
   !!
   !! Allocate scalar variables for an advanced package
   !<
@@ -1065,7 +1065,7 @@ contains
     this%iasym = 1
   end subroutine allocate_scalars
 
-  !> @ brief Allocate index arrays
+  !> @brief Allocate index arrays
   !!
   !! Allocate arrays that map to locations in the numerical solution
   !<
@@ -1122,7 +1122,7 @@ contains
     end if
   end subroutine apt_allocate_index_arrays
 
-  !> @ brief Allocate arrays
+  !> @brief Allocate arrays
   !!
   !! Allocate advanced package transport arrays
   !<
@@ -1213,7 +1213,7 @@ contains
     end if
   end subroutine apt_checkin_deprecated_names
 
-  !> @ brief Deallocate memory
+  !> @brief Deallocate memory
   !!
   !! Deallocate memory associated with this package
   !<
@@ -1802,7 +1802,6 @@ contains
     class(TspAptType) :: this
     ! -- local
     integer(I4B) :: nbudterm
-    integer(I4B) :: nlen
     integer(I4B) :: n, n1, n2
     integer(I4B) :: maxlist, naux
     integer(I4B) :: idx
@@ -1814,12 +1813,6 @@ contains
     !
     ! -- initialize nbudterm
     nbudterm = 0
-    !
-    ! -- Determine if there are flow-ja-face terms
-    nlen = 0
-    if (this%idxbudfjf /= 0) then
-      nlen = this%flowbudptr%budterm(this%idxbudfjf)%maxlist
-    end if
     !
     ! -- Determine the number of budget terms associated with apt.
     !    These are fixed for the simulation and cannot change
@@ -1846,8 +1839,10 @@ contains
                                      bddim_opt=bddim_opt, ibudcsv=this%ibudcsv)
     idx = 0
     !
-    ! -- Go through and set up each budget term
-    if (nlen > 0) then
+    ! -- Go through and set up each budget term.  Flow-ja-face is set up
+    !    even if there are no connections (e.g., a single reach) so that
+    !    the header is written to the budget file with zero entries.
+    if (this%idxbudfjf /= 0) then
       text = '    FLOW-JA-FACE'
       idx = idx + 1
       maxlist = this%flowbudptr%budterm(this%idxbudfjf)%maxlist
@@ -2009,7 +2004,6 @@ contains
     real(DP), dimension(:), allocatable :: auxvartmp
     integer(I4B) :: i, j, n1, n2
     integer(I4B) :: idx
-    integer(I4B) :: nlen
     integer(I4B) :: nlist
     integer(I4B) :: igwfnode
     real(DP) :: q
@@ -2029,11 +2023,7 @@ contains
     end do
     !
     ! -- FLOW JA FACE
-    nlen = 0
     if (this%idxbudfjf /= 0) then
-      nlen = this%flowbudptr%budterm(this%idxbudfjf)%maxlist
-    end if
-    if (nlen > 0) then
       idx = idx + 1
       nlist = this%flowbudptr%budterm(this%idxbudfjf)%maxlist
       call this%budobj%budterm(idx)%reset(nlist)
@@ -2377,8 +2367,8 @@ contains
       end if
     else
       !
-      ! -- ensure nn1 is > 0 and < ncv
-      if (nn1 < 0 .or. nn1 > this%ncv) then
+      ! -- ensure nn1 is > 0 and <= ncv
+      if (nn1 < 1 .or. nn1 > this%ncv) then
         write (errmsg, '(7a, i0, a, i0, a)') &
           'Observation ', trim(obsrv%Name), ' of type ', &
           trim(adjustl(obsrv%ObsTypeId)), ' in package ', &
@@ -2425,8 +2415,8 @@ contains
       end if
     else
       !
-      ! -- ensure nn1 is > 0 and < ncv
-      if (nn1 < 0 .or. nn1 > this%ncv) then
+      ! -- ensure nn1 is > 0 and <= ncv
+      if (nn1 < 1 .or. nn1 > this%ncv) then
         write (errmsg, '(7a, i0, a, i0, a)') &
           'Observation ', trim(obsrv%Name), ' of type ', &
           trim(adjustl(obsrv%ObsTypeId)), ' in package ', &
@@ -2435,6 +2425,8 @@ contains
         call store_error(errmsg)
       end if
       iconn = obsrv%NodeNumber2
+      ! -- idx stays 0 if the feature has no rows in this budget term
+      idx = 0
       do j = 1, budterm%nlist
         if (budterm%id1(j) == nn1) then
           ! -- Look for the first occurrence of nn1, then set indxbnds
@@ -2496,8 +2488,8 @@ contains
       end if
     else
       !
-      ! -- ensure nn1 is > 0 and < ncv
-      if (nn1 < 0 .or. nn1 > this%ncv) then
+      ! -- ensure nn1 is > 0 and <= ncv
+      if (nn1 < 1 .or. nn1 > this%ncv) then
         write (errmsg, '(7a, i0, a, i0, a)') &
           'Observation ', trim(obsrv%Name), ' of type ', &
           trim(adjustl(obsrv%ObsTypeId)), ' in package ', &
@@ -2507,8 +2499,8 @@ contains
       end if
       nn2 = obsrv%NodeNumber2
       !
-      ! -- ensure nn2 is > 0 and < ncv
-      if (nn2 < 0 .or. nn2 > this%ncv) then
+      ! -- ensure nn2 is > 0 and <= ncv
+      if (nn2 < 1 .or. nn2 > this%ncv) then
         write (errmsg, '(7a, i0, a, i0, a)') &
           'Observation ', trim(obsrv%Name), ' of type ', &
           trim(adjustl(obsrv%ObsTypeId)), ' in package ', &

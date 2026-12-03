@@ -431,7 +431,6 @@ contains
                 end if
               end if
               !
-              if (associated(gwfEx%model2, gwfModel)) gweConn%exgflowSign = -1
               gweConn%gweInterfaceModel%fmi%flows_from_file = .false.
               !
               exit gwfloopexg
@@ -463,7 +462,6 @@ contains
     class(GweGweConnectionType), pointer :: gweConn !< GWE connection
     class(GwfGwfConnectionType), pointer :: gwfConn !< GWF connection
     !
-    !gweConn%exgflowja => gwfConn%exgflowja
     if (gweConn%owns_exchange) then
       gweConn%gweExchange%gwfsimvals => gwfConn%gwfExchange%simvals
       call mem_checkin(gweConn%gweExchange%gwfsimvals, &
@@ -478,10 +476,6 @@ contains
         call gweConn%gweExchange%mvt%set_pointer_mvrbudobj( &
           gwfConn%gwfExchange%mvr%budobj)
       end if
-    end if
-    !
-    if (associated(gwfConn%gwfExchange%model2, gwfConn%owner)) then
-      gweConn%exgflowSign = -1
     end if
     !
     ! fmi flows are not read from file

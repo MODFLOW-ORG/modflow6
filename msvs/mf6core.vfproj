@@ -353,13 +353,24 @@
 				</Filter>
 				<Filter Name="GroundWaterFlow">
 					<Filter Name="submodules">
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-budget.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-coarse.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-delay.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-input.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-memory.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-nodelay.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-obs.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-output.f90"/>
+						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-csub-stress.f90"/>
 						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-lak-implicit.f90"/>
 						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-sfr-constant.f90"/>
 						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-sfr-steady.f90"/>
 						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-sfr-transient.f90"/>
 						<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-sfr-tvd.f90"/>
+					<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-uzf-input.f90"/>
+					<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-uzf-obs.f90"/>
+					<File RelativePath="..\src\Model\GroundWaterFlow\submodules\gwf-uzf-budget.f90"/>
 					</Filter>
-					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-api.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-buy.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-chd.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-csub.f90"/>
@@ -400,6 +411,7 @@
 					<File RelativePath="..\src\Model\GroundWaterTransport\gwt.f90"/>
 				</Filter>
 				<Filter Name="ModelUtilities">
+					<File RelativePath="..\src\Model\ModelUtilities\ApiPackage.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\BoundaryPackage.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\BoundaryPackageExt.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\Connections.f90"/>
@@ -433,6 +445,8 @@
 					<File RelativePath="..\src\Model\ModelUtilities\TspSpc.f90"/>
 				<File RelativePath="..\src\Model\ModelUtilities\UtlTvg.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\UzfCellGroup.f90"/>
+					<File RelativePath="..\src\Model\ModelUtilities\submodules\uzf-waves.f90"/>
+					<File RelativePath="..\src\Model\ModelUtilities\submodules\uzf-et.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\UzfEtUtil.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\VectorInterpolation.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\Xt3dAlgorithm.f90"/>
@@ -478,6 +492,7 @@
 					</Filter>
 					<File RelativePath="..\src\Model\TransportModel\tsp-adv.f90"/>
 					<File RelativePath="..\src\Model\TransportModel\tsp-apt.f90"/>
+					<File RelativePath="..\src\Model\TransportModel\TspDispersionUtils.f90"/>
 					<File RelativePath="..\src\Model\TransportModel\tsp-fmi.f90"/>
 					<File RelativePath="..\src\Model\TransportModel\tsp-ic.f90"/>
 					<File RelativePath="..\src\Model\TransportModel\tsp-mvt.f90"/>
@@ -878,6 +893,7 @@
 				<File RelativePath="..\src\Utilities\BudgetTerm.f90"/>
 				<File RelativePath="..\src\Utilities\CharString.f90"/>
 				<File RelativePath="..\src\Utilities\comarg.f90"/>
+				<File RelativePath="..\src\Utilities\CompactionUtil.f90"/>
 				<File RelativePath="..\src\Utilities\compilerversion.F90">
 					<FileConfiguration Name="Debug|Win32">
 						<Tool Name="VFFortranCompilerTool" Preprocess="preprocessYes"/>

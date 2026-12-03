@@ -43,7 +43,6 @@ dependencies:
   - scipy
   - shapely
   - syrupy<5
-  - test-drive
   - xarray
   - xugrid
   

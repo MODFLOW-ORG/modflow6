@@ -5,7 +5,7 @@ module MethodModule
   use ConstantsModule, only: DZERO
   use ErrorUtilModule, only: pstop
   use SubcellModule, only: SubcellType
-  use ParticleModule, only: ParticleType
+  use ParticleModule, only: ParticleType, ACTIVE
   use ParticleEventsModule, only: ParticleEventDispatcherType
   use ParticleEventModule, only: ParticleEventType
   use ReleaseEventModule, only: ReleaseEventType
@@ -158,16 +158,17 @@ contains
     do while (advancing)
       call this%load(particle, nextlevel, submethod)
       call submethod%apply(particle, tmax)
-      call this%try_pass(particle, nextlevel, advancing)
+      call this%try_pass(particle, nextlevel, advancing, tmax)
     end do
   end subroutine track
 
   !> @brief Try passing the particle to the next subdomain.
-  subroutine try_pass(this, particle, nextlevel, advancing)
+  subroutine try_pass(this, particle, nextlevel, advancing, tmax)
     class(MethodType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     integer(I4B) :: nextlevel
     logical(LGP) :: advancing
+    real(DP), intent(in) :: tmax
 
     if (particle%advancing) then
       ! if still advancing, pass to the next subdomain.
@@ -212,6 +213,7 @@ contains
     class(MethodType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     class(ParticleEventType), pointer :: event
+    particle%istatus = ACTIVE
     allocate (ReleaseEventType :: event)
     call this%events%broadcast(particle, event)
     deallocate (event)
@@ -251,10 +253,17 @@ contains
   end subroutine weaksink
 
   !> @brief A user-defined tracking time occurs.
+  !!
+  !! The caller sets particle%ttrack to the tracking time. It's remembered
+  !! as particle%tusertime, so callers can skip any time not strictly after
+  !! it. A tracking time can then be reported only once per particle, even
+  !! when it coincides with a boundary between cells, subcells or time
+  !! steps that adjacent selection loops both include.
   subroutine usertime(this, particle)
     class(MethodType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     class(ParticleEventType), pointer :: event
+    particle%tusertime = particle%ttrack
     allocate (UserTimeEventType :: event)
     call this%events%broadcast(particle, event)
     deallocate (event)

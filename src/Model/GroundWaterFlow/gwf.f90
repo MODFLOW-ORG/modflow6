@@ -533,6 +533,10 @@ contains
     if (this%innpf > 0) then
       if (inwt /= 0) then
         call this%npf%npf_fn(kiter, matrix_sln, this%idxglo, this%rhs, this%x)
+        if (this%inbuy > 0) then
+          call this%buy%buy_fn(kiter, matrix_sln, this%idxglo, this%rhs, &
+                               this%x)
+        end if
       end if
     end if
     !
@@ -684,8 +688,8 @@ contains
       do n = 1, this%dis%nodes
         if (this%npf%ibound(n) < 1) cycle
         !
-        ! -- get the maximum volume of the cell (head at top of cell)
-        v = this%dis%get_cell_volume(n, this%dis%top(n))
+        ! -- get the volume of the cell
+        v = this%dis%get_cell_volume(n)
         !
         ! -- set the residual
         resid = vec_residual%get_value_local(n + ioffset)
@@ -1019,7 +1023,7 @@ contains
     end do
     !
     ! -- save head and print head
-    call this%oc%oc_ot(ipflag)
+    call this%oc%oc_ot(ipflag, this%icnvg)
   end subroutine gwf_ot_dv
 
   !> @brief Groundwater Flow Model output budget summary

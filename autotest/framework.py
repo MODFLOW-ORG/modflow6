@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 from itertools import repeat
 from pathlib import Path
 from subprocess import PIPE, STDOUT, Popen
+from threading import Event, Timer
 from traceback import format_exc
 from warnings import warn
 
@@ -23,6 +24,7 @@ from flopy.utils.compare import compare_cell_budget, compare_heads
 from modflow_devtools.misc import get_ostag, is_in_ci
 
 DNODATA = 3.0e30
+RUN_TIMEOUT: float | None = None  # seconds, set from --run-timeout in conftest.py
 EXTTEXT = {
     "hds": "head",
     "hed": "head",
@@ -73,45 +75,58 @@ def get_workspace(sim_or_model) -> Path:
         raise ValueError(f"Unsupported model type: {type(sim_or_model)}")
 
 
-def run_parallel(workspace, target, ncpus) -> tuple[bool, list[str]]:
+def run_command(
+    cmd: list, workspace, nprocs: int = 1, timeout: float | None = None
+) -> tuple[bool, list[str]]:
+    """
+    Run a command in the workspace, printing and collecting its output.
+    The run succeeds if every process reports normal termination. If
+    `timeout` is set, the process is terminated after that many seconds
+    and the run fails.
+    """
+    proc = Popen([str(c) for c in cmd], stdout=PIPE, stderr=STDOUT, cwd=workspace)
+    timed_out = Event()
+
+    def expire():
+        timed_out.set()
+        proc.terminate()
+
+    timer = Timer(timeout, expire) if timeout else None
+    if timer:
+        timer.start()
+
+    nr_success = 0
+    buff = []
+    try:
+        for raw in iter(proc.stdout.readline, b""):
+            line = raw.decode("utf-8").rstrip("\r\n")
+            if "normal termination" in line.lower():
+                nr_success += 1
+            print(line)
+            buff.append(line)
+        proc.wait()
+    finally:
+        if timer:
+            timer.cancel()
+
+    if timed_out.is_set():
+        msg = f"Run timed out after {timeout:g} s"
+        print(msg)
+        buff.append(msg)
+        return False, buff
+    return nr_success >= nprocs, buff
+
+
+def mpiexec_command(workspace, target, ncpus) -> list:
+    if get_ostag() in ["win64"]:
+        return ["mpiexec", "-np", ncpus, target, "-p"]
     if not is_in_ci() and get_ostag() in ["mac"]:
         oversubscribed = ["--hostfile", "localhost"]
         with open(f"{workspace}/localhost", "w") as f:
             f.write(f"localhost slots={ncpus}\n")
     else:
         oversubscribed = ["--oversubscribe"]
-
-    normal_msg = "normal termination"
-    success = False
-    nr_success = 0
-    buff = []
-
-    # parallel commands
-    if get_ostag() in ["win64"]:
-        mpiexec_cmd = ["mpiexec", "-np", str(ncpus), target, "-p"]
-    else:
-        mpiexec_cmd = ["mpiexec"] + oversubscribed + ["-np", str(ncpus), target, "-p"]
-
-    proc = Popen(mpiexec_cmd, stdout=PIPE, stderr=STDOUT, cwd=workspace)
-
-    while True:
-        line = proc.stdout.readline().decode("utf-8")
-        if line == "" and proc.poll() is not None:
-            break
-        if line:
-            # success is when the success message appears
-            # in every process of the parallel simulation
-            if normal_msg in line.lower():
-                nr_success += 1
-                if nr_success == ncpus:
-                    success = True
-            line = line.rstrip("\r\n")
-            print(line)
-            buff.append(line)
-        else:
-            break
-
-    return success, buff
+    return ["mpiexec", *oversubscribed, "-np", ncpus, target, "-p"]
 
 
 def write_input(*sims, overwrite: bool = True, verbose: bool = True):
@@ -221,6 +236,10 @@ class TestFramework:
         Whether to show verbose output
     xfail : bool, optional
         Whether the test is expected to fail
+    timeout : float, optional
+        Seconds after which each model run is terminated and fails.
+        Defaults to `RUN_TIMEOUT`. Zero disables the timeout. Does
+        not apply to `api_func`.
 
     """
 
@@ -245,6 +264,7 @@ class TestFramework:
         verbose: bool = False,
         xfail: bool | list[bool] = False,
         cargs: list | None = None,
+        timeout: float | None = None,
     ):
         # make sure workspace exists
         workspace = Path(workspace).expanduser().absolute()
@@ -269,6 +289,7 @@ class TestFramework:
         self.verbose = verbose
         self.xfail = [xfail] if isinstance(xfail, bool) else xfail
         self.cargs = cargs
+        self.timeout = RUN_TIMEOUT if timeout is None else timeout
 
     def __repr__(self):
         return self.name
@@ -470,9 +491,12 @@ class TestFramework:
         xfail: bool = False,
         cargs: str | None = None,
         ncpus: int = 1,
-    ) -> tuple[bool, list[str]]:
+    ) -> tuple[bool, list[str], str | None]:
         """
         Run a simulation or model with FloPy.
+
+        Returns whether the run succeeded (or, if `xfail`, failed), the
+        model output, and the traceback if running raised an exception.
 
         workspace : str or path-like
             The simulation or model workspace
@@ -512,67 +536,80 @@ class TestFramework:
             else None
         )
 
+        def attempt(run, desc):
+            """
+            Run a callable returning (success, buff). If it raises, return
+            (False, [], traceback) instead, and warn with the traceback.
+            """
+            try:
+                success, buff = run()
+                return success, buff, None
+            except Exception:
+                error = format_exc()
+                warn(f"{desc} failed with error:\n{error}")
+                return False, [], error
+
         # run the model
-        try:
-            # via MODFLOW API
-            if "libmf6" in target.name and self.api_func:
+        if "libmf6" in target.name and self.api_func:
+            # via MODFLOW API. assertions in api_func are test failures,
+            # not model failures, so let them propagate unless the run is
+            # expected to fail
+            try:
                 success, buff = self.api_func(target, workspace)
-            # via MF6 executable
-            elif "mf6" in target.name:
-                # parallel test if configured
-                if self.parallel and ncpus > 1:
-                    print(f"Parallel test {self.name} on {self.ncpus} processes")
-                    try:
-                        success, buff = run_parallel(workspace, target, ncpus)
-                    except Exception:
-                        warn(
-                            "MODFLOW 6 parallel test",
-                            self.name,
-                            f"failed with error:\n{format_exc()}",
-                        )
-                        success = False
-                else:
-                    # otherwise serial run
-                    try:
-                        success, buff = flopy.run_model(
-                            target,
-                            workspace / "mfsim.nam",
-                            model_ws=workspace,
-                            report=True,
-                            cargs=cargs,
-                        )
-                    except Exception:
-                        warn(
-                            "MODFLOW 6 serial test",
-                            self.name,
-                            f"failed with error:\n{format_exc()}",
-                        )
-                        success = False
+                error = None
+            except AssertionError:
+                if not xfail:
+                    raise
+                success, buff, error = False, [], format_exc()
+            except Exception:
+                error = format_exc()
+                warn(f"MODFLOW API test {self.name} failed with error:\n{error}")
+                success, buff = False, []
+        elif "mf6" in target.name:
+            if self.parallel and ncpus > 1:
+                print(f"Parallel test {self.name} on {self.ncpus} processes")
+                success, buff, error = attempt(
+                    lambda: run_command(
+                        mpiexec_command(workspace, target, ncpus),
+                        workspace,
+                        nprocs=ncpus,
+                        timeout=self.timeout,
+                    ),
+                    f"MODFLOW 6 parallel test {self.name}",
+                )
             else:
-                # non-MF6 model
-                try:
-                    nf_ext = ".mpsim" if "mp7" in target.name else ".nam"
-                    namefile = next(iter(workspace.glob(f"*{nf_ext}")), None)
-                    assert namefile, f"Control file with extension {nf_ext} not found"
-                    success, buff = flopy.run_model(
-                        target, namefile, workspace, report=True
-                    )
-                except Exception:
-                    warn(f"{target} model failed:\n{format_exc()}")
-                    success = False
+                if cargs is None:
+                    cargs = []
+                elif isinstance(cargs, str):
+                    cargs = [cargs]
+                success, buff, error = attempt(
+                    lambda: run_command(
+                        [target, "mfsim.nam", *cargs],
+                        workspace,
+                        timeout=self.timeout,
+                    ),
+                    f"MODFLOW 6 serial test {self.name}",
+                )
+        else:
+            # non-MF6 model
+            def run_other():
+                nf_ext = ".mpsim" if "mp7" in target.name else ".nam"
+                namefile = next(iter(workspace.glob(f"*{nf_ext}")), None)
+                assert namefile, f"Control file with extension {nf_ext} not found"
+                return run_command(
+                    [target, namefile.name], workspace, timeout=self.timeout
+                )
 
-            if xfail:
-                if success:
-                    warn("MODFLOW 6 model should have failed!")
-                    success = False
-                else:
-                    success = True
+            success, buff, error = attempt(run_other, f"{target} model")
 
-        except Exception:
-            success = False
-            warn(f"Unhandled error in comparison model {self.name}:\n{format_exc()}")
+        if xfail:
+            if success:
+                warn("MODFLOW 6 model should have failed!")
+                success = False
+            else:
+                success = True
 
-        return success, buff
+        return success, buff, error
 
     # public
 
@@ -626,11 +663,12 @@ class TestFramework:
             xfail = self.xfail[i]
             cargs = self.cargs[i] if self.cargs is not None else None
             ncpus = self.ncpus[i]
-            success, buff = self._run(workspace, target, xfail, cargs, ncpus)
+            success, buff, error = self._run(workspace, target, xfail, cargs, ncpus)
             self.buffs[i] = buff  # store model output for assertions later
             assert success, (
                 f"{'Simulation' if 'mf6' in str(target) else 'Model'} "
                 f"{'should have failed' if xfail else 'failed'}: {workspace}"
+                + (f"\n{error}" if error else "")
             )
 
         # setup and run comparison model(s), if enabled
@@ -672,11 +710,13 @@ class TestFramework:
                     # test case simulation workspace, set & access simulation
                     # workspaces directly
                     workspace = self.workspace / self.compare.value
-                    success, _ = self._run(
+                    success, _, error = self._run(
                         workspace,
                         self.targets.get(self.compare.value, self.targets["mf6"]),
                     )
-                    assert success, f"Comparison model failed: {workspace}"
+                    assert success, f"Comparison model failed: {workspace}" + (
+                        f"\n{error}" if error else ""
+                    )
 
                 # compare model results, if enabled
                 if self.verbose and self.compare.value in self.targets:

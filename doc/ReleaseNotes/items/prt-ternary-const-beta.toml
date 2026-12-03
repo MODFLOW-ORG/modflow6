@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "In a Particle Tracking (PRT) Model, particles in non-rectangular DISV cells could get wrong travel times, or the simulation could stop with an error, where flow runs parallel to a cell face and speeds up or slows down along it. Travel times in such cells are now correct."
