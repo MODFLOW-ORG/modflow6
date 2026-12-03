@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from flopy.utils.gridutil import get_disv_kwargs
 from framework import TestFramework
-from prt_test_utils import get_model_name
+from prt_test_utils import get_model_name, get_track_dtype
 
 simname = "nties"
 nrow = ncol = 10
@@ -144,7 +144,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, grid, perioddata, tracktimes):
     flopy.mf6.ModflowPrtoc(
         prt,
         pname="oc",
-        trackcsv_filerecord=[f"{prtname}.trk.csv"],
+        track_filerecord=[f"{prtname}.trk"],
         ntracktimes=len(tracktimes) if tracktimes else None,
         tracktimes=[(t,) for t in tracktimes] if tracktimes else None,
     )
@@ -162,8 +162,10 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, grid, perioddata, tracktimes):
 
 
 def read_track(ws, name):
-    prtname = get_model_name(name, "prt")
-    return pd.read_csv(Path(ws) / f"{prtname}.trk.csv")
+    # binary, since CSV output may not round-trip times exactly
+    trk = Path(ws) / f"{get_model_name(name, 'prt')}.trk"
+    dtype = get_track_dtype(trk.with_suffix(".trk.hdr"))
+    return pd.DataFrame(np.fromfile(trk, dtype=dtype))
 
 
 def exit_times(name, ws, mf6, grid):
