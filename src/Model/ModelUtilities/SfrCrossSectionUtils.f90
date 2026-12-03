@@ -21,6 +21,8 @@ module GwfSfrCrossSectionUtilsModule
   public :: get_cross_section_area
   public :: get_hydraulic_radius
   public :: get_mannings_section
+  public :: get_depth_for_area
+  public :: scale_stations
 
 contains
 
@@ -167,6 +169,72 @@ contains
       a = a + areas(n)
     end do
   end function get_cross_section_area
+
+  !> @brief Calculate the depth at which a reach has a cross-sectional area
+  !!
+  !! Invert get_cross_section_area by bisection; the inverse of the area of
+  !! a single-station (rectangular) reach is direct.
+  !!
+  !! @return      d               depth
+  !<
+  function get_depth_for_area(npts, stations, heights, a) result(d)
+    ! -- dummy variables
+    integer(I4B), intent(in) :: npts !< number of station-height data for a reach
+    real(DP), dimension(npts), intent(in) :: stations !< cross-section station distances (x-distance)
+    real(DP), dimension(npts), intent(in) :: heights !< cross-section height data
+    real(DP), intent(in) :: a !< cross-sectional area
+    ! -- local variables
+    integer(I4B), parameter :: MAXITER = 200
+    integer(I4B) :: iter
+    real(DP) :: d
+    real(DP) :: dlo
+    real(DP) :: dhi
+    !
+    ! -- no water, or a rectangular reach
+    d = DZERO
+    if (a <= DZERO) return
+    if (npts < 2) then
+      if (stations(1) > DZERO) d = a / stations(1)
+      return
+    end if
+    !
+    ! -- bracket the depth; the area grows without bound above the highest
+    !    station, so doubling the upper bound ends
+    dlo = DZERO
+    dhi = DONE
+    do iter = 1, MAXITER
+      if (get_cross_section_area(npts, stations, heights, dhi) >= a) exit
+      dlo = dhi
+      dhi = DTWO * dhi
+    end do
+    !
+    ! -- bisect until the bracket cannot be narrowed
+    do iter = 1, MAXITER
+      d = DHALF * (dlo + dhi)
+      if (d <= dlo .or. d >= dhi) exit
+      if (get_cross_section_area(npts, stations, heights, d) < a) then
+        dlo = d
+      else
+        dhi = d
+      end if
+    end do
+    d = DHALF * (dlo + dhi)
+  end function get_depth_for_area
+
+  !> @brief Scale the cross-section stations of a reach by a factor
+  !<
+  pure subroutine scale_stations(npts, stations, factor)
+    ! -- dummy variables
+    integer(I4B), intent(in) :: npts !< number of station-height data for a reach
+    real(DP), dimension(npts), intent(inout) :: stations !< cross-section station distances (x-distance)
+    real(DP), intent(in) :: factor !< ratio of the new to the previous width
+    ! -- local variables
+    integer(I4B) :: n
+    !
+    do n = 1, npts
+      stations(n) = stations(n) * factor
+    end do
+  end subroutine scale_stations
 
   !> @brief Calculate the hydraulic radius for a reach
   !!

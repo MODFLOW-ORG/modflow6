@@ -118,6 +118,7 @@ module LakModule
     integer(I4B), pointer :: iimplicit => NULL() !< flag: solve lake stage in the gwf matrix
     integer(I4B), pointer :: iforceleg => NULL() !< flag (dev): force every active lake onto the legacy solver
     integer(I4B), pointer :: iforceleglak => NULL() !< lake (dev) forced onto the legacy solver, 0 if none
+    integer(I4B), pointer :: moffset => NULL() !< solution matrix offset of the model
     ! -- for budgets
     integer(I4B), pointer :: bditems => NULL()
     ! -- vectors
@@ -190,6 +191,7 @@ module LakModule
     integer(I4B), dimension(:), pointer, contiguous :: idxoffdglo => null() !< position of lake-row -> gwf column (per connection)
     integer(I4B), dimension(:), pointer, contiguous :: idxsymdglo => null() !< position of gwf-row diagonal (per connection)
     integer(I4B), dimension(:), pointer, contiguous :: idxsymoffdglo => null() !< position of gwf-row -> lake column (per connection)
+    integer(I4B), dimension(:), pointer, contiguous :: idxcellid => null() !< cell the matrix positions were found for (per connection)
     !
     ! -- lake connection data
     integer(I4B), dimension(:), pointer, contiguous :: imap => null()
@@ -285,7 +287,36 @@ module LakModule
     procedure :: bnd_fn => lak_fn
     procedure :: bnd_nur => lak_nur
     procedure :: bnd_cc => lak_cc
+    !> @brief Switch a stalled IMPLICIT lake back to the legacy solver
+    !!
+    !! Under the IMPLICIT option a weakly connected or disconnected lake (one with
+    !! a small lakebed conductance) gives a poorly conditioned lake-stage equation
+    !! that the coupled solver may be unable to advance. Such a lake is the
+    !! convergence bottleneck: its stage keeps changing by much more than its
+    !! connected aquifer heads, which have settled. A well-connected lake, by
+    !! contrast, changes its stage in step with its aquifer. When the stage change
+    !! exceeds the connected-head change by a large factor for several outer
+    !! iterations (see the inline criterion), the lake is flagged (ilegacy), and
+    !! lak_fc_implicit then solves and assembles it with the robust substitution
+    !! solver instead. A lake that changes in step with its aquifer is never
+    !! switched. The flag and the per-lake tracking are cleared at the start of
+    !! each time step, so a lake switched in one time step is reconsidered for the
+    !! implicit formulation in the next, where transient storage or different
+    !! stresses may make its stage equation better conditioned.
+    !<
     procedure, private :: lak_set_legacy
+    !> @brief Warn when a legacy-solved lake still prevents IMPLICIT convergence
+    !!
+    !! Called on the last outer iteration of a solution that did not converge. By
+    !! this point any stalled lake has already been switched to the legacy
+    !! substitution solver (lak_set_legacy). If at least one lake is on it and the
+    !! solution still did not converge, the implicit formulation needed more outer
+    !! iterations than were allowed; a one-time warning reports this and points
+    !! the user to the remedies, including the default formulation, which
+    !! converges this kind of lake in far fewer outer iterations. No warning is
+    !! issued when no lake was switched, because then the lake is not the cause of
+    !! the failure.
+    !<
     procedure, private :: lak_check_disconnected
     procedure :: bnd_cq => lak_cq
     procedure :: bnd_ot_model_flows => lak_ot_model_flows
@@ -305,6 +336,8 @@ module LakModule
     procedure, private :: lak_source_outlets
     procedure, private :: lak_source_tables
     procedure, private :: lak_source_table
+    procedure, private :: lak_is_embedded
+    procedure, private :: lak_check_tables_for_unconnected
     procedure, private :: lak_check_valid
     procedure, private :: lak_set_nonneg_value
     procedure, private :: lak_set_attribute_error
@@ -340,7 +373,46 @@ module LakModule
     procedure, private :: lak_solve
     procedure, private :: lak_solve_single
     procedure, private :: lak_estimate_seepage_single
+    !> @brief Assemble the lake equations into the groundwater flow matrix
+    !!
+    !! Implicit formulation. For each active lake the water-balance equation is
+    !! assembled directly into the matrix:
+    !!   - the lakebed seepage to each connected cell is a conductance coupling
+    !!     between the lake-stage row and the cell row. In the seepage, the lake
+    !!     stage and the connected-cell head are each kept at or above the lake
+    !!     bottom (the same wet/dry cutoff as the default formulation), so a wet
+    !!     connection couples both stage and head, while a perched connection
+    !!     keeps the stage coupling (a non-zero lake-stage diagonal) but drops the
+    !!     head coupling, and
+    !!   - the remaining (non-seepage) budget terms -- rainfall, evaporation,
+    !!     withdrawal, runoff, specified and external inflow, outlet inflow and
+    !!     outflow, and transient storage -- are linearized in stage with a finite
+    !!     difference (lak_budget_nogwf) and added to the diagonal and right-hand
+    !!     side. This captures the stage-dependent surface area and the storage
+    !!     term.
+    !! The implicit lake-aquifer coupling is asymmetric (a perched connection
+    !! couples the lake to the cell but not the reverse), so the coefficient
+    !! matrix is asymmetric and the BICGSTAB linear acceleration is required.
+    !! Lake-to-lake outlet routing is lagged one outer iteration through
+    !! simoutrate. A constant-stage lake holds its row at the specified stage; an
+    !! inactive lake is disconnected from the aquifer. A lake row whose diagonal
+    !! is still (near) zero (no wet connections and no storage) is kept solvable
+    !! with a small diagonal term that holds the stage at its current value and
+    !! becomes zero at convergence. A lake flagged for the legacy solver
+    !! (lak_set_legacy) is instead solved by the default substitution solver and
+    !! assembled like a constant-stage lake at that solved stage.
+    !<
     procedure, private :: lak_fc_implicit
+    !> @brief Sum the non-seepage lake budget terms at a given stage
+    !!
+    !! Returns B(stage), the sum of every lake-budget term except the groundwater
+    !! seepage: rainfall + runoff + specified and external inflow + outlet inflow
+    !! and outflow - evaporation - withdrawal + transient storage. The
+    !! stage-driven losses are ramped to zero as the stage approaches the lake
+    !! bottom (over the surfdep interval) so a drying lake cannot remove more
+    !! water than it holds. lak_fc_implicit calls this routine at two stages to
+    !! finite-difference the lake-row diagonal and right-hand side.
+    !<
     procedure, private :: lak_budget_nogwf
     procedure, private :: lak_outlet_outflow_rate
     procedure, private :: lak_bisection
@@ -363,24 +435,24 @@ module LakModule
   !    submodule (submodules/gwf-lak-implicit.f90)
   interface
     module subroutine lak_budget_nogwf(this, n, stage, b)
-      class(LakType), intent(inout) :: this
-      integer(I4B), intent(in) :: n
-      real(DP), intent(in) :: stage
-      real(DP), intent(inout) :: b
+      class(LakType), intent(inout) :: this !< LakType object
+      integer(I4B), intent(in) :: n !< lake number
+      real(DP), intent(in) :: stage !< lake stage
+      real(DP), intent(inout) :: b !< sum of the non-seepage budget terms
     end subroutine
   end interface
 
   interface
     module subroutine lak_fc_implicit(this, rhs, matrix_sln)
-      class(LakType) :: this
-      real(DP), dimension(:), intent(inout) :: rhs
-      class(MatrixBaseType), pointer :: matrix_sln
+      class(LakType) :: this !< LakType object
+      real(DP), dimension(:), intent(inout) :: rhs !< right-hand side vector
+      class(MatrixBaseType), pointer :: matrix_sln !< solution coefficient matrix
     end subroutine
   end interface
 
   interface
     module subroutine lak_set_legacy(this, kiter, icnvgmod)
-      class(LakType), intent(inout) :: this
+      class(LakType), intent(inout) :: this !< LakType object
       integer(I4B), intent(in) :: kiter !< outer (Picard) iteration number
       integer(I4B), intent(in) :: icnvgmod !< 0 if the model has not converged
     end subroutine
@@ -388,7 +460,7 @@ module LakModule
 
   interface
     module subroutine lak_check_disconnected(this)
-      class(LakType), intent(inout) :: this
+      class(LakType), intent(inout) :: this !< LakType object
     end subroutine
   end interface
 
@@ -467,6 +539,7 @@ contains
     call mem_allocate(this%iimplicit, 'IIMPLICIT', this%memoryPath)
     call mem_allocate(this%iforceleg, 'IFORCELEG', this%memoryPath)
     call mem_allocate(this%iforceleglak, 'IFORCELEGLAK', this%memoryPath)
+    call mem_allocate(this%moffset, 'MOFFSET', this%memoryPath)
     call mem_allocate(this%bditems, 'BDITEMS', this%memoryPath)
     call mem_allocate(this%cbcauxitems, 'CBCAUXITEMS', this%memoryPath)
     call mem_allocate(this%idense, 'IDENSE', this%memoryPath)
@@ -492,6 +565,7 @@ contains
     this%iimplicit = 0
     this%iforceleg = 0
     this%iforceleglak = 0
+    this%moffset = 0
     this%bditems = 11
     this%cbcauxitems = 1
     this%idense = 0
@@ -777,18 +851,11 @@ contains
       this%strt(ilak) = strt(n)
       !
       ! -- nlakeconn
+      ! -- a lake with no connections is allowed if it has a lake table,
+      !    which is checked once the tables have been read
       if (nlakeconn(n) < 0) then
-        write (errmsg, '(a,1x,i0)') 'nlakeconn MUST BE >= 0 for lake ', ilak
-        call store_error(errmsg)
-      end if
-      !
-      ! -- the IMPLICIT formulation solves the lake stage as a matrix unknown,
-      !    which requires at least one groundwater connection to give the lake
-      !    row a non-zero diagonal; a lake with no connections is not supported
-      if (this%iimplicit /= 0 .and. nlakeconn(n) == 0) then
         write (errmsg, '(a,1x,i0,1x,a)') &
-          'lake', ilak, 'has no connections; the IMPLICIT option requires &
-          &each lake to have at least one GWF connection.'
+          'NLAKECONN for lake', ilak, 'must be greater than or equal to zero.'
         call store_error(errmsg)
       end if
       !
@@ -851,6 +918,7 @@ contains
     integer(I4B) :: n, j, ipos, nn
     integer(I4B) :: ilak, iconn
     integer(I4B) :: ipos0, icellid0, icellid, nn2
+    integer(I4B) :: isize
     logical(LGP) :: is_lake_bed
     character(len=LINELENGTH) :: cellid_str
     character(len=LINELENGTH) :: ctypenm
@@ -887,6 +955,20 @@ contains
     call mem_allocate(this%satcond, this%MAXBOUND, 'SATCOND', this%memoryPath)
     call mem_allocate(this%simcond, this%MAXBOUND, 'SIMCOND', this%memoryPath)
     call mem_allocate(this%simlakgw, this%MAXBOUND, 'SIMLAKGW', this%memoryPath)
+    !
+    ! -- the CONNECTIONDATA block is only required if a lake has connections
+    call get_isize('CONNDATA_IFNO', this%input_mempath, isize)
+    if (isize < 0) then
+      if (this%MAXBOUND > 0) then
+        write (errmsg, '(a,1x,i0,a)') &
+          'CONNECTIONDATA block not found but SUM(NLAKECONN) is', &
+          this%MAXBOUND, '. CONNECTIONDATA is required if any lake has &
+          &connections.'
+        call store_error(errmsg)
+        call store_error_filename(this%input_fname)
+      end if
+      return
+    end if
     !
     write (this%iout, '(/1x,a)') 'PROCESSING '//trim(adjustl(this%text))// &
       ' CONNECTIONDATA'
@@ -1046,9 +1128,9 @@ contains
     ! -- check that an embedded lake is not in the same cell as a lake
     !   with a vertical connection
     do n = 1, this%nlakes
+      if (.not. this%lak_is_embedded(n)) cycle
       ipos0 = this%idxlakeconn(n)
       icellid0 = this%gwfconn(ipos0)
-      if (this%ictype(ipos0) /= 2 .and. this%ictype(ipos0) /= 3) cycle
       do nn2 = 1, this%nlakes
         if (nn2 == n) cycle
         j = 0
@@ -1152,7 +1234,7 @@ contains
     class(LakType), intent(inout) :: this
     ! -- local
     integer(I4B) :: n, ntabs
-    integer(I4B) :: ilak, iconn
+    integer(I4B) :: ilak
     character(len=LENMEMPATH) :: mempath
     integer(I4B), dimension(:), pointer, contiguous :: ifno => null()
     type(CharacterStringType), dimension(:), pointer, contiguous :: &
@@ -1227,8 +1309,7 @@ contains
         deallocate (laketables(n)%tabstage)
         deallocate (laketables(n)%tabvolume)
         deallocate (laketables(n)%tabsarea)
-        iconn = this%idxlakeconn(n)
-        if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+        if (associated(laketables(n)%tabwarea)) then
           deallocate (laketables(n)%tabwarea)
         end if
       end if
@@ -1246,7 +1327,6 @@ contains
     integer(I4B) :: ntabrows
     integer(I4B) :: j
     integer(I4B) :: ipos
-    integer(I4B) :: iconn
     !
     ! -- allocate index array for lak tables
     call mem_allocate(this%ialaktab, this%nlakes + 1, 'IALAKTAB', this%memoryPath)
@@ -1272,8 +1352,7 @@ contains
         this%tabstage(ipos) = laketables(n)%tabstage(j)
         this%tabvolume(ipos) = laketables(n)%tabvolume(j)
         this%tabsarea(ipos) = laketables(n)%tabsarea(j)
-        iconn = this%idxlakeconn(n)
-        if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+        if (this%lak_is_embedded(n)) then
           !
           ! -- tabwarea only filled for ictype 2 and 3
           this%tabwarea(ipos) = laketables(n)%tabwarea(j)
@@ -1302,6 +1381,7 @@ contains
     real(DP), dimension(:), pointer, contiguous :: barea => null()
     character(len=:), pointer :: tabfname => null()
     integer(I4B) :: jmin, iconn, n, nerr0
+    logical(LGP) :: embedded
     real(DP) :: vol, sa, wa, v, v0
     ! -- formats
     character(len=*), parameter :: fmttaberr = &
@@ -1321,8 +1401,8 @@ contains
       call store_error(errmsg)
     end if
     !
-    iconn = this%idxlakeconn(ilak)
-    if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+    embedded = this%lak_is_embedded(ilak)
+    if (embedded) then
       jmin = 4
     else
       jmin = 3
@@ -1351,14 +1431,22 @@ contains
     laketable%tabstage = stage
     laketable%tabvolume = volume
     laketable%tabsarea = sarea
-    if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+    if (embedded) then
       allocate (laketable%tabwarea(nrow))
       call mem_setptr(barea, 'BAREA', mempath)
       laketable%tabwarea = barea
     end if
     !
+    ! -- set lake bottom and top from the table if the lake has no
+    !    connections to define them
+    if (this%nlakeconn(ilak) == 0) then
+      this%lakebot(ilak) = laketable%tabstage(1)
+      this%laketop(ilak) = laketable%tabstage(nrow)
+    end if
+    !
     ! -- set lake bottom based on table if it is an embedded lake
-    if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+    if (embedded) then
+      iconn = this%idxlakeconn(ilak)
       do n = 1, this%ntabrow(ilak)
         vol = laketable%tabvolume(n)
         sa = laketable%tabsarea(n)
@@ -1368,7 +1456,7 @@ contains
         if (vol > DZERO) exit
         ! -- set lake bottom
         this%lakebot(ilak) = laketable%tabstage(n)
-        this%belev(ilak) = laketable%tabstage(n)
+        this%belev(iconn) = laketable%tabstage(n)
       end do
       ! -- set maximum surface area for rainfall
       n = this%ntabrow(ilak)
@@ -1406,7 +1494,7 @@ contains
           n - 1, '(', laketable%tabsarea(n - 1), ')'
         call store_error(errmsg)
       end if
-      if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+      if (embedded) then
         v = laketable%tabwarea(n)
         v0 = laketable%tabwarea(n - 1)
         if (v < v0) then
@@ -1420,6 +1508,15 @@ contains
       end if
     end do
     !
+    ! -- the surface area at the top of the table defines the stage-volume
+    !    relation above the table, so it must be positive
+    if (laketable%tabsarea(nrow) <= DZERO) then
+      write (errmsg, '(a,1x,i0,1x,a)') &
+        'Lake table surface area for lake', ilak, 'must be greater than &
+        &zero in the last row.'
+      call store_error(errmsg)
+    end if
+    !
     if (count_errors() > nerr0) then
       call store_error_filename(tabfname, terminate=.false.)
     end if
@@ -1430,11 +1527,51 @@ contains
     call memorystore_release('STAGE', mempath)
     call memorystore_release('VOLUME', mempath)
     call memorystore_release('SAREA', mempath)
-    if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+    if (embedded) then
       call memorystore_release('BAREA', mempath)
     end if
     call memorystore_release('INPUT_FNAME', mempath)
   end subroutine lak_source_table
+
+  !> @brief Check if a lake is embedded
+  !!
+  !! A lake is embedded if its first (and only) connection is an embedded
+  !! connection. A lake with no connections is not embedded.
+  !<
+  function lak_is_embedded(this, ilak) result(embedded)
+    class(LakType), intent(in) :: this
+    integer(I4B), intent(in) :: ilak
+    logical(LGP) :: embedded
+    integer(I4B) :: iconn
+    !
+    embedded = .false.
+    if (this%nlakeconn(ilak) < 1) return
+    iconn = this%idxlakeconn(ilak)
+    embedded = (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3)
+  end function lak_is_embedded
+
+  !> @brief Check that each lake with no connections has a lake table
+  !!
+  !! A lake with no connections has no bottom or top elevation and no
+  !! surface area unless they are defined by a lake table.
+  !<
+  subroutine lak_check_tables_for_unconnected(this)
+    class(LakType), intent(inout) :: this
+    integer(I4B) :: n
+    !
+    do n = 1, this%nlakes
+      if (this%nlakeconn(n) == 0 .and. this%ntabrow(n) == 0) then
+        write (errmsg, '(a,1x,i0,1x,a)') &
+          'Lake', n, 'has no connections (NLAKECONN = 0) and no lake table. &
+          &A lake with no connections must be assigned a lake table in the &
+          &TABLES block.'
+        call store_error(errmsg)
+      end if
+    end do
+    if (count_errors() > 0) then
+      call store_error_filename(this%input_fname)
+    end if
+  end subroutine lak_check_tables_for_unconnected
 
   !> @brief Source OUTLETS block from input context
   !<
@@ -1643,6 +1780,9 @@ contains
     !
     ! -- read TABLES
     call this%lak_source_tables()
+    !
+    ! -- check that lakes without connections have a table
+    call this%lak_check_tables_for_unconnected()
     !
     ! -- read OUTLETS
     call this%lak_source_outlets()
@@ -2462,12 +2602,10 @@ contains
     real(DP), intent(in) :: stage
     real(DP), intent(inout) :: ra
     ! -- local
-    integer(I4B) :: iconn
     real(DP) :: sa
     !
     ! -- rainfall
-    iconn = this%idxlakeconn(ilak)
-    if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+    if (this%lak_is_embedded(ilak)) then
       sa = this%sareamax(ilak)
     else
       call this%lak_calculate_sarea(ilak, stage, sa)
@@ -4492,6 +4630,7 @@ contains
     call mem_deallocate(this%iimplicit)
     call mem_deallocate(this%iforceleg)
     call mem_deallocate(this%iforceleglak)
+    call mem_deallocate(this%moffset)
     call mem_deallocate(this%bditems)
     call mem_deallocate(this%cbcauxitems)
     call mem_deallocate(this%idense)
@@ -4546,6 +4685,7 @@ contains
     call mem_deallocate(this%idxoffdglo)
     call mem_deallocate(this%idxsymdglo)
     call mem_deallocate(this%idxsymoffdglo)
+    call mem_deallocate(this%idxcellid)
     !
     ! -- lake iteration variables
     call mem_deallocate(this%iseepc)
@@ -4707,6 +4847,7 @@ contains
       call mem_allocate(this%idxoffdglo, 0, 'IDXOFFDGLO', this%memoryPath)
       call mem_allocate(this%idxsymdglo, 0, 'IDXSYMDGLO', this%memoryPath)
       call mem_allocate(this%idxsymoffdglo, 0, 'IDXSYMOFFDGLO', this%memoryPath)
+      call mem_allocate(this%idxcellid, 0, 'IDXCELLID', this%memoryPath)
       return
     end if
     call mem_allocate(this%idxlocnode, this%nlakes, 'IDXLOCNODE', &
@@ -4718,10 +4859,12 @@ contains
                       this%memoryPath)
     call mem_allocate(this%idxsymoffdglo, this%maxbound, 'IDXSYMOFFDGLO', &
                       this%memoryPath)
+    call mem_allocate(this%idxcellid, this%maxbound, 'IDXCELLID', &
+                      this%memoryPath)
+    this%moffset = moffset
     !
     ! -- lake rows: a per-lake diagonal position and the per-connection
-    !    lake->cell off-diagonals. The diagonal is stored per lake (idxdiag) so a
-    !    lake with no connections still has a valid diagonal position.
+    !    lake->cell off-diagonals.
     ipos = 1
     do n = 1, this%nlakes
       iglo = moffset + this%dis%nodes + this%ioffset + n
@@ -4729,6 +4872,7 @@ contains
       this%idxdiag(n) = matrix_sln%get_position_diag(iglo)
       do j = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
         jglo = this%gwfconn(j) + moffset
+        this%idxcellid(ipos) = this%gwfconn(j)
         this%idxoffdglo(ipos) = matrix_sln%get_position(iglo, jglo)
         ipos = ipos + 1
       end do
@@ -5098,8 +5242,24 @@ contains
                 obsrv%ObsTypeId == 'CONDUCTANCE' .or. &
                 obsrv%ObsTypeId == 'WETTED-AREA') then
               nn2 = obsrv%NodeNumber2
-              j = this%idxlakeconn(nn1) + nn2 - 1
-              call obsrv%AddObsIndex(j)
+              if (nn1 < 1 .or. nn1 > this%nlakes) then
+                write (errmsg, '(5a,i0,a,i0,a)') &
+                  'Observation ', trim(obsrv%Name), ' of type ', &
+                  trim(adjustl(obsrv%ObsTypeId)), ' was assigned lake ', &
+                  nn1, '. Lake must be >= 1 and <= ', this%nlakes, '.'
+                call store_error(errmsg)
+              else if (nn2 < 1 .or. nn2 > this%nlakeconn(nn1)) then
+                write (errmsg, '(5a,i0,a,i0,a,i0,a)') &
+                  'Observation ', trim(obsrv%Name), ' of type ', &
+                  trim(adjustl(obsrv%ObsTypeId)), &
+                  ' was assigned connection ', nn2, ' of lake ', nn1, &
+                  '. Connection must be >= 1 and <= ', &
+                  this%nlakeconn(nn1), '.'
+                call store_error(errmsg)
+              else
+                j = this%idxlakeconn(nn1) + nn2 - 1
+                call obsrv%AddObsIndex(j)
+              end if
             else
               call obsrv%AddObsIndex(nn1)
             end if
@@ -5741,7 +5901,7 @@ contains
     end do estseep
   end subroutine lak_estimate_seepage_single
 
-  !> @ brief Lake package bisection method
+  !> @brief Lake package bisection method
   !!
   !!  Use bisection method to find lake stage that reduces the residual
   !<

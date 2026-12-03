@@ -56,7 +56,7 @@ module BaseDisModule
     type(BlockParserType) :: parser !< object to read blocks
     real(DP), dimension(:), pointer, contiguous :: dbuff => null() !< helper double array of size nodesuser
     integer(I4B), dimension(:), pointer, contiguous :: ibuff => null() !< helper int array of size nodesuser
-    integer(I4B), dimension(:), pointer, contiguous :: nodereduced => null() !< (size:nodesuser)contains reduced nodenumber (size 0 if not reduced); -1 means vertical pass through, 0 is idomain = 0
+    integer(I4B), dimension(:), pointer, contiguous :: nodereduced => null() !< (size:nodesuser)contains reduced nodenumber (size 0 if not reduced); -1 means vertical pass-through, 0 is idomain = 0
     integer(I4B), dimension(:), pointer, contiguous :: nodeuser => null() !< (size:nodes) given a reduced nodenumber, provide the user nodenumber (size 0 if not reduced)
   contains
     procedure :: dis_df
@@ -206,7 +206,7 @@ contains
                      terminate=.true.)
   end subroutine write_grb
 
-  !> @brier Deallocate variables
+  !> @brief Deallocate variables
   subroutine dis_da(this)
     ! -- modules
     use MemoryManagerModule, only: mem_deallocate
@@ -655,25 +655,32 @@ contains
                      terminate=.true.)
   end function get_ncpl
 
-  !> @brief Return volume of cell n based on x value passed.
+  !> @brief Return volume of cell n.
+  !!
+  !! If x is present, return the saturated volume for head x,
+  !! otherwise the full cell volume.
+  !<
   function get_cell_volume(this, n, x)
     ! -- return
     real(DP) :: get_cell_volume
     ! -- dummy
     class(DisBaseType) :: this
     integer(I4B), intent(in) :: n
-    real(DP), intent(in) :: x
+    real(DP), intent(in), optional :: x
     ! -- local
     real(DP) :: tp
     real(DP) :: bt
     real(DP) :: sat
     real(DP) :: thick
 
-    get_cell_volume = DZERO
     tp = this%top(n)
     bt = this%bot(n)
-    sat = sQuadraticSaturation(tp, bt, x)
-    thick = (tp - bt) * sat
+    if (present(x)) then
+      sat = sQuadraticSaturation(tp, bt, x)
+      thick = (tp - bt) * sat
+    else
+      thick = tp - bt
+    end if
     get_cell_volume = this%area(n) * thick
   end function get_cell_volume
 
@@ -1182,7 +1189,7 @@ contains
     area = this%area(node)
   end function get_area
 
-  !> @ brief Calculate the area factor for the cell connection
+  !> @brief Calculate the area factor for the cell connection
   !!
   !!  Function calculates the area factor for the cell connection. The sum of
   !!  all area factors for all cell connections to overlying or underlying
@@ -1210,7 +1217,7 @@ contains
     area_factor = area_conn / area_node
   end function get_area_factor
 
-  !> @ brief Calculate the flow width between two cells
+  !> @brief Calculate the flow width between two cells
   !!
   !! This should only be called for connections with IHC > 0.
   !! Routine is needed, so it can be overridden by the linear
@@ -1235,7 +1242,7 @@ contains
 
   end subroutine get_flow_width
 
-  !> @Brief return true if grid is three dimensional
+  !> @brief return true if grid is three dimensional
   function is_3d(this) result(r)
     ! dummy
     class(DisBaseType) :: this
@@ -1248,7 +1255,7 @@ contains
     end select
   end function is_3d
 
-  !> @Brief return true if grid is two dimensional
+  !> @brief return true if grid is two dimensional
   function is_2d(this) result(r)
     ! dummy
     class(DisBaseType) :: this
@@ -1261,7 +1268,7 @@ contains
     end select
   end function is_2d
 
-  !> @Brief return true if grid is one dimensional
+  !> @brief return true if grid is one dimensional
   function is_1d(this) result(r)
     ! dummy
     class(DisBaseType) :: this

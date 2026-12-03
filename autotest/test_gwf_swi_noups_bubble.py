@@ -113,7 +113,9 @@ def build_sim(ws, noups, avg):
         under_relaxation_theta=0.7,
         under_relaxation_kappa=0.07,
         under_relaxation_momentum=0.0,
-        outer_maximum=500,
+        # the AMT-LMK case needs more than 500 outer iterations in one step of
+        # the growing phase when built with -O1 (the macOS gfortran cap)
+        outer_maximum=2000,
         inner_maximum=600,
         outer_dvclose=1e-7,
         inner_dvclose=1e-8,

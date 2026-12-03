@@ -31,6 +31,7 @@ module PrtModule
   use MethodDisvModule, only: MethodDisvType, create_method_disv
   use HashTableModule, only: HashTableType, hash_table_cr, hash_table_da
   use ArrayHandlersModule, only: ExpandArray
+  use MathUtilModule, only: is_close
 
   implicit none
 
@@ -97,6 +98,8 @@ module PrtModule
     procedure, private :: create_bndpkgs
     procedure, private :: create_exg_prp
     procedure, private :: log_namfile_options
+    procedure, private :: sim_end
+    procedure, private :: warn_late_tracktimes
 
   end type PrtModelType
 
@@ -111,7 +114,7 @@ module PrtModule
                   &'ADV6 ', 'DSP6 ', 'SSM6 ', 'MIP6 ', 'CNC6 ', & ! 10
                   &'OC6  ', '     ', 'FMI6 ', '     ', 'IST6 ', & ! 15
                   &'LKT6 ', 'SFT6 ', 'MWT6 ', 'UZT6 ', 'MVT6 ', & ! 20
-                  &'API6 ', '     ', '     ', '     ', '     ', & ! 25
+                  &'     ', '     ', '     ', '     ', '     ', & ! 25
                   25*'     '/ ! 50
 
   !> @brief PRT multi package array descriptors
@@ -248,6 +251,7 @@ contains
     use ConstantsModule, only: DHNOFLO
     use PrtPrpModule, only: PrtPrpType
     use PrtMipModule, only: PrtMipType
+    use SimVariablesModule, only: warnmsg
     ! dummy
     class(PrtModelType) :: this
     ! locals
@@ -286,7 +290,6 @@ contains
         nprp = nprp + 1
         call packobj%prp_set_pointers(this%ibound, this%mip%izone)
         call packobj%bnd_ar()
-        call packobj%bnd_ar()
         if (packobj%itrkout > 0) then
           call this%tracks%init_file( &
             packobj%itrkout, &
@@ -308,6 +311,14 @@ contains
       call this%tracks%init_file(this%oc%itrkout)
     if (this%oc%itrkcsv > 0) &
       call this%tracks%init_file(this%oc%itrkcsv, csv=.true.)
+
+    ! Warn if no track files are configured
+    if (this%tracks%ntrackfiles == 0) then
+      write (warnmsg, '(a)') &
+        'No particle track output configured (TRACK or TRACKCSV FILEOUT &
+        &in OC or any PRP). Particle events will not be saved.'
+      call store_warning(warnmsg)
+    end if
 
     ! Initialize and select the tracking method based on discretization
     select type (dis => this%dis)
@@ -369,7 +380,7 @@ contains
     class(PrtModelType) :: this
     class(BndType), pointer :: packobj
     ! local
-    integer(I4B) :: ip, n, i
+    integer(I4B) :: ip, i
 
     ! Discard buffered events from previous time step solve attempts.
     ! prt_advance() is called on every sln_ca(): once per ATS retry,
@@ -380,11 +391,6 @@ contains
     ! (isuppress_output=0), tracking runs once and the buffer is cleared
     ! before it is filled, so only events from that run reach disk.
     call this%tracks%discard_buffer()
-
-    ! Update look-behind mass
-    do n = 1, this%dis%nodes
-      this%massstoold(n) = this%masssto(n)
-    end do
 
     ! Advance fmi
     call this%fmi%fmi_ad()
@@ -508,7 +514,6 @@ contains
             ! calculate terminating mass
             n = packobj%particles_staging%itrdomain(np, LEVEL_FEATURE)
             this%masstrm(n) = this%masstrm(n) + DONE ! unit mass
-            call this%trm_ids%add(particle_id, 1) ! mark id terminated
           end if
         end do
       end select
@@ -582,19 +587,36 @@ contains
     integer(I4B) :: icbcun
     integer(I4B) :: ibudfl
     integer(I4B) :: ipflag
-    integer(I4B) :: ip
+    integer(I4B) :: ip, iprp, np, n
     class(BndType), pointer :: packobj
+    type(ParticleType), pointer :: particle
 
     ! Flush buffered events to disk
     call this%tracks%flush_buffer()
 
-    ! Commit each PRP's staged state
+    ! Commit each PRP's staged state and mark terminated particles,
+    ! so later steps don't count their termination again
+    call create_particle(particle)
+    iprp = 0
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
       type is (PrtPrpType)
+        iprp = iprp + 1
         call packobj%prp_commit()
+        do np = 1, packobj%nparticles
+          if (packobj%particles%istatus(np) <= ACTIVE) cycle
+          call packobj%particles%get(particle, this%id, iprp, np)
+          call this%trm_ids%add(particle%get_id(), 1)
+        end do
       end select
+    end do
+    call particle%destroy()
+    deallocate (particle)
+
+    ! Update look-behind mass
+    do n = 1, this%dis%nodes
+      this%massstoold(n) = this%masssto(n)
     end do
 
     ! Set write and print flags
@@ -811,7 +833,7 @@ contains
     end do
 
     ! save head and print head
-    call this%oc%oc_ot(ipflag)
+    call this%oc%oc_ot(ipflag, 1)
   end subroutine prt_ot_dv
 
   !> @brief Print budget summary
@@ -972,7 +994,6 @@ contains
                             inunit, iout)
     ! modules
     use ConstantsModule, only: LINELENGTH
-    use ApiModule, only: api_create
     ! dummy
     class(PrtModelType) :: this
     character(len=*), intent(in) :: filtyp
@@ -993,9 +1014,6 @@ contains
     case ('PRP6')
       call prp_create(packobj, ipakid, ipaknum, inunit, iout, &
                       this%name, pakname, this%fmi, mempath)
-    case ('API6')
-      call api_create(packobj, ipakid, ipaknum, inunit, iout, &
-                      this%name, pakname, mempath)
     case default
       write (errmsg, *) 'Invalid package type: ', filtyp
       call store_error(errmsg, terminate=.TRUE.)
@@ -1057,6 +1075,7 @@ contains
     class(BndType), pointer :: packobj
     type(ParticleType), pointer :: particle
     real(DP) :: tmax
+    real(DP) :: tend
     integer(I4B) :: iprp
 
     ! Skip tracking during Picard iterations: PRT doesn't affect the flow
@@ -1068,6 +1087,9 @@ contains
     ! to avoid allocating and deallocating it each time.
     ! get() and put() retrieve and store particle state.
     call create_particle(particle)
+    ! End of the time step, or, in the final time step, of the simulation.
+    tend = totimc + delt
+    if (endofsimulation) tend = this%sim_end(tend)
     ! Loop over PRP packages and particles within them.
     iprp = 0
     do ip = 1, this%bndlist%Count()
@@ -1075,6 +1097,8 @@ contains
       select type (packobj)
       type is (PrtPrpType)
         iprp = iprp + 1
+        if (endofsimulation .and. .not. packobj%extend) &
+          call this%warn_late_tracktimes(packobj, tend)
         do np = 1, packobj%nparticles
           ! Get the particle from the staging store
           call packobj%particles_staging%get(particle, this%id, iprp, np)
@@ -1091,7 +1115,6 @@ contains
           end if
           if (particle%istatus > ACTIVE) cycle ! Skip terminated particles
           if (particle%istatus == 0) then
-            particle%istatus = ACTIVE ! Set active status in case of release
             if (particle%trelease >= totimc) then
               if (particle%trelease > particle%tstop) then
                 ! The package's stop time is earlier than the release time.
@@ -1107,6 +1130,14 @@ contains
                 ! The particle was released this time step; emit a
                 ! release event.
                 call this%method%release(particle)
+                ! A stop time from STOPTRAVELTIME is a computed sum;
+                ! substitute a tracking time just after it, but not past
+                ! STOPTIME. Once, at release, so it can't creep further.
+                if (packobj%stoptraveltime /= huge(1d0) .and. &
+                    particle%tstop /= packobj%stoptime) &
+                  particle%tstop = min(packobj%stoptime, &
+                                       specified_end(particle%tstop, &
+                                                     this%oc%tracktimes%times))
               end if
             end if
           end if
@@ -1118,7 +1149,7 @@ contains
             if (endofsimulation .and. particle%extend) then
               tmax = particle%tstop
             else
-              tmax = min(totimc + delt, particle%tstop)
+              tmax = min(tend, particle%tstop)
             end if
             ! tmax should never be less than the particle's current
             ! tracked time: ttrack can't get ahead of totimc, the
@@ -1154,6 +1185,78 @@ contains
     call particle%destroy()
     deallocate (particle)
   end subroutine prt_solve
+
+  !> @brief End of the simulation for tracking, the same for every
+  !! particle: the computed end, or a tracking or release time in the
+  !! final time step just after it.
+  !<
+  function sim_end(this, tsim) result(t)
+    ! dummy
+    class(PrtModelType) :: this
+    real(DP), intent(in) :: tsim !< computed end of the simulation
+    real(DP) :: t
+    ! local
+    integer(I4B) :: ip
+    class(BndType), pointer :: packobj
+
+    t = specified_end(tsim, this%oc%tracktimes%times)
+    do ip = 1, this%bndlist%Count()
+      packobj => GetBndFromList(this%bndlist, ip)
+      select type (packobj)
+      type is (PrtPrpType)
+        t = max(t, specified_end(tsim, packobj%schedule%times))
+      end select
+    end do
+  end function sim_end
+
+  !> @brief The latest specified time just after (by is_close) a
+  !! computed end of tracking, or the end if there's none.
+  !!
+  !! A computed end is a floating point sum, which can fall just short
+  !! of the time a user specifies for it.
+  !<
+  pure function specified_end(tend, times) result(t)
+    real(DP), intent(in) :: tend !< computed end of tracking
+    real(DP), intent(in) :: times(:) !< specified times
+    real(DP) :: t
+    ! local
+    integer(I4B) :: i
+
+    t = tend
+    do i = 1, size(times)
+      if (times(i) > t .and. is_close(times(i), tend)) t = times(i)
+    end do
+  end function specified_end
+
+  !> @brief Warn about tracking times after the end of the simulation.
+  !!
+  !! Without EXTEND_TRACKING, tracking stops at the end of the simulation,
+  !! so the package's particles never reach tracking times after it.
+  !<
+  subroutine warn_late_tracktimes(this, prp, tend)
+    use PrtPrpModule, only: PrtPrpType
+    use SimVariablesModule, only: warnmsg
+    ! dummy
+    class(PrtModelType) :: this
+    class(PrtPrpType), intent(in) :: prp
+    real(DP), intent(in) :: tend !< end of the simulation
+    ! local
+    integer(I4B) :: i, n
+
+    if (.not. allocated(this%oc%tracktimes%times)) return
+    n = 0
+    do i = 1, size(this%oc%tracktimes%times)
+      if (this%oc%tracktimes%times(i) > tend) n = n + 1
+    end do
+    if (n == 0) return
+    write (warnmsg, '(a,i0,a,g0,a)') &
+      'PRT model '//trim(this%name)//' package '//trim(prp%packName)// &
+      ': ', n, ' tracking time(s) &
+      &after the end of the simulation (t=', tend, ') will not be &
+      &reported. Enable EXTEND_TRACKING to track particles past the &
+      &simulation end time.'
+    call store_warning(warnmsg, substring=trim(warnmsg))
+  end subroutine warn_late_tracktimes
 
   !> @brief Source package info and begin to process
   subroutine create_bndpkgs(this, bndpkgs, pkgtypes, pkgnames, &

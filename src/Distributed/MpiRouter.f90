@@ -331,10 +331,12 @@ contains
       call flush (this%imon)
     end do
 
-    ! wait for exchange of all messages
+    ! wait for exchange of all messages, also complete the sends
     call g_prof%start("MPI_WaitAll ("//trim(STG_TO_STR(stage))//")", &
                       this%tmr_mpi_wait(stage, unit + 1))
     call MPI_WaitAll(this%senders%size, rcv_req, rcv_stat, ierr)
+    call CHECK_MPI(ierr)
+    call MPI_WaitAll(this%receivers%size, snd_req, MPI_STATUSES_IGNORE, ierr)
     call g_prof%stop(this%tmr_mpi_wait(stage, unit + 1))
     call CHECK_MPI(ierr)
 
@@ -450,10 +452,12 @@ contains
       call CHECK_MPI(ierr)
     end do
 
-    ! wait for exchange of all headers
+    ! wait for exchange of all headers (incl. sends)
     call g_prof%start("MPI_WaitAll ("//trim(STG_TO_STR(stage))//")", &
                       this%tmr_mpi_wait(stage, unit + 1))
     call MPI_WaitAll(this%receivers%size, rcv_req, rcv_stat, ierr)
+    call CHECK_MPI(ierr)
+    call MPI_WaitAll(this%senders%size, snd_req, MPI_STATUSES_IGNORE, ierr)
     call g_prof%stop(this%tmr_mpi_wait(stage, unit + 1))
     call CHECK_MPI(ierr)
 
@@ -523,10 +527,12 @@ contains
       call CHECK_MPI(ierr)
     end do
 
-    ! wait on receiving maps
+    ! wait for exchange of all maps (incl. sends)
     call g_prof%start("MPI_WaitAll ("//trim(STG_TO_STR(stage))//")", &
                       this%tmr_mpi_wait(stage, unit + 1))
     call MPI_WaitAll(this%receivers%size, rcv_req, rcv_stat, ierr)
+    call CHECK_MPI(ierr)
+    call MPI_WaitAll(this%senders%size, snd_req, MPI_STATUSES_IGNORE, ierr)
     call g_prof%stop(this%tmr_mpi_wait(stage, unit + 1))
     call CHECK_MPI(ierr)
 

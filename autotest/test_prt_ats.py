@@ -144,6 +144,22 @@ def check_output(idx, test, snapshot):
     assert gwf_times == set(prt_cbb.get_times())
     assert (prt_pls["ireason"] == 0).sum() == 9
 
+    # Check the budget balances on every time step
+    lst = (ws / f"{prt_name}.lst").read_text()
+    discrepancies = [
+        float(part.split()[0])
+        for line in lst.splitlines()
+        if "PERCENT DISCREPANCY" in line
+        for part in line.split("=")[1:]
+    ]
+    assert discrepancies
+    assert all(d == 0 for d in discrepancies)
+
+    # Check each terminated particle is counted once
+    assert (prt_pls["ireason"] == 3).sum() == 9
+    trm = prt_cbb.get_data(text="TERMINATION")
+    assert sum(rec["q"].sum() for rec in trm) == 9
+
     # Compare particle tracks to snapshot. mxiter=1 and mxiter=2 produce
     # different trajectories because the GWF model is nonlinear (unconfined,
     # icelltype=1): with mxiter=2 PRT re-tracks on each Picard iteration with

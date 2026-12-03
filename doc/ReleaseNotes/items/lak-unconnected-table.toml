@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "In the Lake (LAK) Package, a lake with NLAKECONN equal to zero was accepted when the IMPLICIT option was not used. This gave meaningless results or crashed the simulation. A connection-less lake now takes its bottom and top from its table, or stops the simulation with an error if a table is not specified. The CONNECTIONDATA block is now optional if no lake has connections."

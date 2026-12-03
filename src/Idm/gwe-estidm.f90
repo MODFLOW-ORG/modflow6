@@ -19,6 +19,7 @@ module GweEstInputModule
     logical :: rhow = .false.
     logical :: cpw = .false.
     logical :: latheatvap = .false.
+    logical :: export_nc = .false.
     logical :: porosity = .false.
     logical :: decay_water = .false.
     logical :: decay_solid = .false.
@@ -150,6 +151,25 @@ module GweEstInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    gweest_export_nc = InputParamDefinitionType &
+    ( &
+    'GWE', & ! component
+    'EST', & ! subcomponent
+    'OPTIONS', & ! block
+    'EXPORT_ARRAY_NETCDF', & ! tag name
+    'EXPORT_NC', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'export array variables to netcdf output files.', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     gweest_porosity = InputParamDefinitionType &
     ( &
     'GWE', & ! component
@@ -253,6 +273,7 @@ module GweEstInputModule
     gweest_rhow, &
     gweest_cpw, &
     gweest_latheatvap, &
+    gweest_export_nc, &
     gweest_porosity, &
     gweest_decay_water, &
     gweest_decay_solid, &

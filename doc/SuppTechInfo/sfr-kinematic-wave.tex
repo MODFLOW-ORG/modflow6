@@ -98,7 +98,7 @@ The change in water stored within a reach during a time step is required to ensu
 
 \begin{equation}
 	\label{eqn:sfr-storage-low-cr}
-	\Delta S = \frac{1}{2} \left[ \left( A_U^n + A_D^n \right) - \left( A_U^{n-1} + A_D^{n-1} \right) \right] \frac{\Delta x}{\Delta t} ,
+	\Delta S = \frac{1}{2} \left[ \left( A_U^{n-1} + A_D^{n-1} \right) - \left( A_U^n + A_D^n \right) \right] \frac{\Delta x}{\Delta t} ,
 \end{equation}
 
 \noindent and for $C_r > 1$
@@ -108,7 +108,7 @@ The change in water stored within a reach during a time step is required to ensu
 	\Delta S = \left( A_U^{n-1} - A_U^n \right) \frac{\Delta x}{\Delta t} .
 \end{equation}
 
-\noindent For $C_r \le 1$, the storage change is estimated from the trapezoidal average of the areas at both ends of the reach at both time levels. For $C_r > 1$, only the upstream area change is used, consistent with the assumption that the wave has already propagated through the reach. Note that the area differences in equations~\ref{eqn:sfr-storage-low-cr} and \ref{eqn:sfr-storage-high-cr} are the same terms that appear in the finite-difference residual (eqs.~\ref{eqn:sfr-residual-low-cr} and \ref{eqn:sfr-residual-high-cr}); the residual enforces continuity during the Newton-Raphson solve, while $\Delta S$ is computed separately once convergence is reached for use in the reach water budget. The appropriate expression is selected automatically based on the Courant number evaluated at each reach and time step. Equation~\ref{eqn:sfr-mf6-storage} provides the equivalent form as implemented in \mf, evaluated using the converged areas after Newton-Raphson convergence.
+\noindent $\Delta S$ is positive when water is released from storage, as in the reach water budget. For $C_r \le 1$, the storage change is estimated from the trapezoidal average of the areas at both ends of the reach at both time levels. For $C_r > 1$, only the upstream area change is used, consistent with the assumption that the wave has already propagated through the reach. Note that the area differences in equations~\ref{eqn:sfr-storage-low-cr} and \ref{eqn:sfr-storage-high-cr} are the same terms that appear in the finite-difference residual (eqs.~\ref{eqn:sfr-residual-low-cr} and \ref{eqn:sfr-residual-high-cr}); the residual enforces continuity during the Newton-Raphson solve, while $\Delta S$ is computed separately once convergence is reached for use in the reach water budget. The appropriate expression is selected automatically based on the Courant number evaluated at each reach and time step. Equation~\ref{eqn:sfr-mf6-storage} provides the equivalent form as implemented in \mf, evaluated using the converged areas after Newton-Raphson convergence.
 
 \subsection{Implementation in \mf}
 
@@ -181,7 +181,7 @@ After Newton-Raphson convergence, the volumetric storage change $\Delta S$ ($L^3
 	\label{eqn:sfr-mf6-storage}
 	\Delta S =
 	\begin{dcases}
-		\dfrac{1}{2}\left[\left(A_U^n + A_D^n\right) - \left(A_U^{n-1} + A_D^{n-1}\right)\right] \dfrac{\Delta x}{\Delta t}
+		\dfrac{1}{2}\left[\left(A_U^{n-1} + A_D^{n-1}\right) - \left(A_U^n + A_D^n\right)\right] \dfrac{\Delta x}{\Delta t}
 		& C_r \le 1 \\[10pt]
 		\left(A_U^{n-1} - A_U^n\right) \dfrac{\Delta x}{\Delta t}
 		& C_r > 1
@@ -327,17 +327,7 @@ Figure~\ref{fig:sfr-kinwave-tvd} compares the standard and TVD schemes against t
 	\end{center}
 \end{figure}
 
-A key advantage of the TVD scheme is that the SFR package budget closes to machine precision at every time step. The standard scheme derives its storage term from the four-point-weighted kinematic-wave residual, so the computed change in stored volume can differ from the actual reach volume change, producing a non-zero budget percent discrepancy. The TVD scheme instead computes the new-time reach volume directly from the explicit volume balance (eq.~\ref{eqn:sfr-tvd-volbal}), guaranteeing exact closure regardless of Courant number or flow conditions.
-
-Figure~\ref{fig:sfr-kinwave-tvd-budget} quantifies this contrast for the same two-reach simulation. At both $C_r = 0.5$ and $C_r = 0.75$, the TVD scheme produces zero percent discrepancy at every time step. The standard scheme produces discrepancies approaching 1 percent, with the largest errors occurring when the sinusoidal inflow gradient is steepest. These are per-step values; because the Newton-Raphson residual changes sign between the rising and falling limbs of the hydrograph, the per-step errors largely cancel over a complete wave cycle and the cumulative volumetric error remains approximately bounded rather than growing with the number of time steps.
-
-\begin{figure}[!ht]
-	\begin{center}
-	\includegraphics{./Figures/SFRKinematicWaveTVDBudget.pdf}
-	\caption[Graphs comparing the per-step SFR budget percent discrepancy of the standard kinematic-wave and TVD schemes at Courant numbers of 0.5 and 0.75]{Graphs comparing the per-step SFR package budget percent discrepancy of the \mf standard kinematic-wave scheme ($\theta = 1$) and the TVD scheme for the same two-reach \mf model shown in figure~\ref{fig:sfr-kinwave-tvd}. Time is normalized by the single-reach travel time $T \approx 384$ s. The discrepancy axis is logarithmic; TVD values at zero are plotted at the floor of the axis. \textit{A}, $C_r = 0.5$; \textit{B}, $C_r = 0.75$. The TVD scheme closes to machine precision at every step; the standard scheme produces discrepancies approaching 1 percent, with the largest values when the flow gradient is steepest}
-	\label{fig:sfr-kinwave-tvd-budget}
-	\end{center}
-\end{figure}
+Both schemes close the SFR package budget for this simulation; the percent discrepancy reported in the listing file is zero in every time step at both Courant numbers. The TVD scheme computes the new-time reach volume directly from the explicit volume balance (eq.~\ref{eqn:sfr-tvd-volbal}), so its budget closes regardless of the convergence tolerance. The standard scheme computes the storage change (eq.~\ref{eqn:sfr-mf6-storage}) from the same area terms as the residual it solves, so with the default $\theta = 1$ its budget closes to within the Newton-Raphson convergence tolerance. With $\theta < 1$ the residual weights the flows at both time levels while the budget uses the current flows, so the budget closes only where the difference between the outflow and inflow of a reach does not change from one time step to the next.
 
 \subsection{Practical Guidance}
 
@@ -395,7 +385,7 @@ The kinematic-wave approximation is most appropriate for steep to moderately slo
 
 	\item \textit{Regulated or ponded reaches}. Reaches immediately downstream of dams, weirs, or tidal boundaries are subject to imposed water-surface profiles that invalidate the kinematic assumption.
 
-	\item \textit{Reaches with large and rapidly varying inflow}. Where groundwater seepage substantially alters the flow depth within a reach, the simple celerity estimate may be unreliable and convergence may be slow. Rapidly varying surface inflow has a different effect. Water specified with \texttt{INFLOW} or provided by the MVR Package is added to the reach inflow rather than distributed along the reach, so a runoff event raises the discharge and the celerity together and drives the Courant number up. In a five-reach channel in which a twenty-fold inflow surge raises the Courant number from 0.7 to about 2, the per-step budget discrepancy of the standard scheme rises from below 0.001 percent at base flow to 42 percent, and several time steps are required for it to decay. The TVD scheme closes the budget through the same surge and is the better choice where such events are expected.
+	\item \textit{Reaches with large and rapidly varying inflow}. Where groundwater seepage substantially alters the flow depth within a reach, the simple celerity estimate may be unreliable and convergence may be slow. Rapidly varying surface inflow has a different effect. Water specified with \texttt{INFLOW} or provided by the MVR Package is added to the reach inflow rather than distributed along the reach, so a runoff event raises the discharge and the celerity together and drives the Courant number up. In a five-reach channel, a twenty-fold inflow surge raises the Courant number from 0.7 to about 2, and the standard scheme uses the upstream-only storage stencil (eq.~\ref{eqn:sfr-residual-high-cr}) in those time steps. With the TVD scheme, the adaptive time step is shortened to hold the Courant number near the \texttt{ATS\_COURANT} target (section~\ref{sec:sfr-tvd}).
 
 	\item \textit{Supercritical or near-critical flow} ($F_0 \gtrsim 1$). The theoretical limit of the kinematic-wave approximation is the onset of roll waves near a Froude number of 2, but the celerity estimate used here (eq.~\ref{eqn:sfr-celerity-wide}) is derived from Manning's equation and becomes less reliable as the flow approaches critical. Reaches with very steep slopes and high velocities may reach or exceed critical conditions at high discharges, and convergence may be slow.
 

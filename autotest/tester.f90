@@ -3,15 +3,20 @@ program tester
   use testdrive, only: run_testsuite, new_testsuite, testsuite_type, &
     & select_suite, run_selected, get_argument
   use TestArrayHandlers, only: collect_arrayhandlers
+  use TestAts, only: collect_ats
   use TestBinaryFileReader, only: collect_binaryfilereader
   use TestBmi, only: collect_bmi
   use TestBudget, only: collect_budget
+  use TestCompactionUtil, only: collect_compactionutil
   use TestFeatureFlags, only: collect_feature_flags
   use TestGeomUtil, only: collect_geomutil
   use TestGridFileReader, only: collect_gridfilereader
+  use TestGwfSfrCommon, only: collect_gwfsfrcommon
   use TestHashTable, only: collect_hashtable
+  use TestImsLinear, only: collect_imslinear
   use TestInputOutput, only: collect_inputoutput
   use TestKeyValueList, only: collect_keyvaluelist
+  use TestLinearAlgebraUtils, only: collect_linearalgebrautils
   use TestList, only: collect_list
   use TestListIterator, only: collect_listiterator
   use TestMathUtil, only: collect_mathutil
@@ -23,6 +28,7 @@ program tester
   use TestMessage, only: collect_message
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
+  use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
   use TestSim, only: collect_sim
   use TestSmoothing, only: collect_smoothing
   use TestSVD, only: collect_svd
@@ -31,6 +37,7 @@ program tester
   use TestTimeStepSelect, only: collect_timestepselect
   use TestUzfCellGroup, only: collect_uzfcellgroup
   use TestUzfEtUtil, only: collect_uzfetutil
+  use TestXmi, only: collect_xmi
 
   implicit none
   integer :: stat, is
@@ -41,15 +48,21 @@ program tester
   stat = 0
   testsuites = [ &
                new_testsuite("ArrayHandlers", collect_arrayhandlers), &
+               new_testsuite("Ats", collect_ats), &
                new_testsuite("BinaryFileReader", collect_binaryfilereader), &
                new_testsuite("Bmi", collect_bmi), &
                new_testsuite("Budget", collect_budget), &
+               new_testsuite("CompactionUtil", collect_compactionutil), &
                new_testsuite("FeatureFlags", collect_feature_flags), &
                new_testsuite("GeomUtil", collect_geomutil), &
                new_testsuite("GridFileReader", collect_gridfilereader), &
+               new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
                new_testsuite("HashTable", collect_hashtable), &
+               new_testsuite("ImsLinear", collect_imslinear), &
                new_testsuite("InputOutput", collect_inputoutput), &
                new_testsuite("KeyValueList", collect_keyvaluelist), &
+               new_testsuite("LinearAlgebraUtils", &
+                             collect_linearalgebrautils), &
                new_testsuite("List", collect_list), &
                new_testsuite("ListIterator", collect_listiterator), &
                new_testsuite("MathUtil", collect_mathutil), &
@@ -62,6 +75,8 @@ program tester
                new_testsuite("Message", collect_message), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
+               new_testsuite("SfrCrossSectionUtils", &
+                             collect_sfrcrosssectionutils), &
                new_testsuite("Sim", collect_sim), &
                new_testsuite("Smoothing", collect_smoothing), &
                new_testsuite("SVD", collect_svd), &
@@ -69,7 +84,8 @@ program tester
                new_testsuite("TimeSelect", collect_timeselect), &
                new_testsuite("TimeStepSelect", collect_timestepselect), &
                new_testsuite("UzfCellGroup", collect_uzfcellgroup), &
-               new_testsuite("UzfEtUtil", collect_uzfetutil) &
+               new_testsuite("UzfEtUtil", collect_uzfetutil), &
+               new_testsuite("Xmi", collect_xmi) &
                ]
 
   call get_argument(1, suite_name)

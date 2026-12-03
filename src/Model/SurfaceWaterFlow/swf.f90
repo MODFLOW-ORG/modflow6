@@ -715,7 +715,7 @@ contains
     end do
     !
     ! save stage and print stage (if implemented)
-    call this%oc%oc_ot(ipflag)
+    call this%oc%oc_ot(ipflag, 1)
 
   end subroutine swf_ot_dv
 

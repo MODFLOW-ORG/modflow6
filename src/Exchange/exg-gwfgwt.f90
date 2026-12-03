@@ -193,6 +193,7 @@ contains
     class(BaseModelType), pointer :: mb => null()
     type(GwfModelType), pointer :: gwfmodel => null()
     type(GwtModelType), pointer :: gwtmodel => null()
+    real(DP), dimension(:), allocatable :: satinit
     ! -- formats
     character(len=*), parameter :: fmtdiserr = &
       "('GWF and GWT Models do not have the same discretization for exchange&
@@ -268,6 +269,14 @@ contains
     call mem_checkin(gwtmodel%fmi%gwfsat, &
                      'GWFSAT', gwtmodel%fmi%memoryPath, &
                      'SAT', gwfmodel%npf%memoryPath)
+    !
+    ! -- give the transport model the saturation the simulation starts from
+    allocate (satinit(gwfmodel%dis%nodes))
+    call gwfmodel%npf%npf_initial_saturation(satinit)
+    call gwtmodel%fmi%set_initial_saturation(satinit)
+    deallocate (satinit)
+    gwtmodel%fmi%igwfiss => gwfmodel%iss
+    !
     gwtmodel%fmi%gwfspdis => gwfmodel%npf%spdis
     call mem_checkin(gwtmodel%fmi%gwfspdis, &
                      'GWFSPDIS', gwtmodel%fmi%memoryPath, &
@@ -427,7 +436,6 @@ contains
                 end if
               end if
               !
-              if (associated(gwfExg%model2, gwfModel)) gwtConn%exgflowSign = -1
               gwtConn%gwtInterfaceModel%fmi%flows_from_file = .false.
               !
               exit gwfloopexg
@@ -465,7 +473,6 @@ contains
     class(GwtGwtConnectionType), pointer :: gwtConn !< GWT connection
     class(GwfGwfConnectionType), pointer :: gwfConn !< GWF connection
     !
-    !gwtConn%exgflowja => gwfConn%exgflowja
     if (gwtConn%owns_exchange) then
       gwtConn%gwtExchange%gwfsimvals => gwfConn%gwfExchange%simvals
       call mem_checkin(gwtConn%gwtExchange%gwfsimvals, &
@@ -479,10 +486,6 @@ contains
         call gwtConn%gwtExchange%mvt%set_pointer_mvrbudobj( &
           gwfConn%gwfExchange%mvr%budobj)
       end if
-    end if
-    !
-    if (associated(gwfConn%gwfExchange%model2, gwfConn%owner)) then
-      gwtConn%exgflowSign = -1
     end if
     !
     ! fmi flows are not read from file

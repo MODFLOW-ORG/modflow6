@@ -1,14 +1,10 @@
 submodule(SfrModule) SfrModuleTvd
 contains
 
-  !> @brief Kinematic-wave routing with TVD flux limiter
-  !!
-  !! Explicit van Leer TVD update of the continuity equation with exact
-  !! volume balance; reverts to first-order upwind for Cr > 1 and at
-  !! confluences.
-  !<
+  ! -- documented on the SfrType type-bound procedure in gwf-sfr.f90
   module procedure sfr_calc_tvd
   use TdisModule, only: delt
+  use MathUtilModule, only: is_close
   ! -- local
   integer(I4B) :: igwfconn
   integer(I4B) :: i
@@ -36,10 +32,15 @@ contains
   real(DP) :: res
   real(DP) :: delh
   !
-  ! -- old depth from start-of-timestep state; frozen by sfr_ad so the TVD
-  !    update is idempotent across outer Picard iterations
+  ! -- old area and depth from start-of-timestep state; frozen by sfr_ad so
+  !    the TVD update is idempotent across outer Picard iterations. The area
+  !    has the geometry of the previous time step, so a geometry change keeps
+  !    the water in the reach and changes only the depth it implies
+  a_old = this%xsaold(n)
   d_old = max(this%stageold(n) - this%strtop(n), DZERO)
-  a_old = this%calc_area_wet(n, d_old)
+  if (.not. is_close(this%calc_area_wet(n, d_old), a_old)) then
+    d_old = this%calc_depth_wet(n, a_old)
+  end if
   !
   ! -- Manning flow at old depth gives the first-order upwind flux
   call this%sfr_calc_qman(n, d_old, q_out_old)

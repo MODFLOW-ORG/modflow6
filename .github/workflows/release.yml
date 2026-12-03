@@ -209,7 +209,7 @@ jobs:
             extended: false
           - os: macos-15
             compiler: gcc
-            version: 13
+            version: 15
             extended: false
             xcode-version: '16.4'
           - os: windows-2022
@@ -223,6 +223,8 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      PIXI_ENV: ${{ matrix.compiler == 'gcc' && 'gcc' || 'default' }}
     outputs:
       version: ${{ steps.set_version.outputs.version }}
       distname: ${{ steps.set_version.outputs.distname }}
@@ -259,8 +261,9 @@ jobs:
           repository: MODFLOW-ORG/modflow6-examples
           path: modflow6-examples
 
+      # gfortran comes from the pixi gcc environment
       - name: Setup ${{ matrix.compiler }} ${{ matrix.version }}
-        if: (!(runner.os == 'Windows' && matrix.extended))
+        if: matrix.compiler != 'gcc' && !(runner.os == 'Windows' && matrix.extended)
         id: setup-fortran
         uses: fortran-lang/setup-fortran@v1
         with:
@@ -275,7 +278,7 @@ jobs:
 
       - name: Custom pixi install
         working-directory: modflow6
-        run: pixi run install
+        run: pixi run -e $PIXI_ENV install
 
       - name: Set version number
         id: set_version
@@ -293,7 +296,7 @@ jobs:
         if: inputs.run_tests == true && !(runner.os == 'Windows' && matrix.extended)
         working-directory: modflow6
         run: |
-          cmd="pixi run update-flopy"
+          cmd="pixi run -e $PIXI_ENV update-flopy"
           if [[ "${{ inputs.releasemode }}" == "true" ]]; then
             cmd="$cmd --releasemode"
           fi
@@ -303,7 +306,7 @@ jobs:
         id: ostag
         working-directory: modflow6
         run: |
-          ostag=$(pixi run python -c "from modflow_devtools.ostags import get_ostag; print(get_ostag())")
+          ostag=$(pixi run -e $PIXI_ENV python -c "from modflow_devtools.ostags import get_ostag; print(get_ostag())")
           if [[ "${{ matrix.extended }}" == "true" ]]; then
             ostag="${ostag}ext"
           fi
@@ -350,39 +353,28 @@ jobs:
           xcode-select -p
           xcrun --show-sdk-version
           ld -v 2>&1 | head -2
-          gfortran --version | head -1
+          pixi run --manifest-path modflow6/pixi.toml -e $PIXI_ENV gfortran --version | head -1
 
-      # static link gfortran libs
-      - name: Hide dylibs (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          version="${{ matrix.version }}"
-          brew_prefix="$(brew --prefix)"
-          libpath="$brew_prefix/opt/gcc@$version/lib/gcc/$version"
-          mv $libpath/libgcc_s.1.1.dylib $libpath/libgcc_s.1.1.dylib.bak
-          mv $libpath/libgfortran.5.dylib $libpath/libgfortran.5.dylib.bak
-          mv $libpath/libquadmath.0.dylib $libpath/libquadmath.0.dylib.bak 
-
-      # use classic xcode linker, static link libgcc
+      # static link gcc/gfortran runtime libs
       - name: Set LDFLAGS (macOS)
         if: runner.os == 'macOS'
         run: |
-          ldflags="$LDFLAGS -Wl,-ld_classic -static-libgcc"
+          ldflags="$LDFLAGS -static-libgfortran -static-libgcc -static-libquadmath"
           echo "LDFLAGS=$ldflags" >> $GITHUB_ENV
 
       - name: Build MF6
         if: (!(runner.os == 'Windows' && matrix.extended))
         working-directory: modflow6
         run: |
-          pixi run setup builddir
-          pixi run build builddir
+          pixi run -e $PIXI_ENV setup builddir ${{ matrix.compiler == 'gcc' && '-Dunit_tests=enabled' || '' }}
+          pixi run -e $PIXI_ENV build builddir
 
       - name: Build mf5to6 converter
         if: (!(runner.os == 'Windows' && matrix.extended))
         working-directory: modflow6
         run: |
-          pixi run setup-mf5to6 builddir
-          pixi run build-mf5to6 builddir
+          pixi run -e $PIXI_ENV setup-mf5to6 builddir
+          pixi run -e $PIXI_ENV build-mf5to6 builddir
 
       - name: Show build log
         if: failure()
@@ -413,31 +405,17 @@ jobs:
           lipo -info mf5to6
           lipo -info zbud6
 
-      # TODO remove after next executables release. only necessary because
-      # tests using gridgen were failing as the current gridgen depends on
-      # some dylibs. new executables all statically link gcc/gfortran libs
-      - name: Restore dylibs (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          version="${{ matrix.version }}"
-          brew_prefix="$(brew --prefix)"
-          libpath="$brew_prefix/opt/gcc@$version/lib/gcc/$version"
-          mv $libpath/libgcc_s.1.1.dylib.bak $libpath/libgcc_s.1.1.dylib
-          mv $libpath/libgfortran.5.dylib.bak $libpath/libgfortran.5.dylib
-          mv $libpath/libquadmath.0.dylib.bak $libpath/libquadmath.0.dylib
-
       - name: Unit test MF6
-        # temporarily skip on macOS.. why don't these fail in the normal CI?
-        if: (!(runner.os == 'Windows' && matrix.extended) && !(runner.os == 'macOS'))
+        if: (!(runner.os == 'Windows' && matrix.extended))
         working-directory: modflow6
-        run: pixi run test builddir
+        run: pixi run -e $PIXI_ENV test builddir
 
       - name: Get executables
         if: inputs.run_tests == true && !(runner.os == 'Windows' && matrix.extended)
         working-directory: modflow6
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: pixi run get-exes -s
+        run: pixi run -e $PIXI_ENV get-exes -s
 
       - name: Build binaries (Windows)
         if: runner.os == 'Windows' && matrix.extended && !inputs.run_tests
@@ -459,9 +437,6 @@ jobs:
         shell: cmd
         run: |
           :: copy dependencies
-          copy "C:\Windows\System32\ucrtbase.dll" .
-          copy "C:\Windows\System32\msvcrt.dll" .
-          copy "C:\Windows\System32\msvcp_win.dll" .
           copy "C:\Windows\SYSTEM32\MSVCP140.dll" .
           copy "C:\Windows\SYSTEM32\VCRUNTIME140.dll" .
           copy "C:\Windows\SYSTEM32\VCRUNTIME140_1.dll" .
@@ -496,21 +471,21 @@ jobs:
         working-directory: modflow6
         env:
           REPOS_PATH: ${{ github.workspace }}
-        run: pixi run autotest -m "${{ steps.set_markers.outputs.markers }} and not external" -k "${{ steps.set_filters.outputs.filters }}"
+        run: pixi run -e $PIXI_ENV autotest -m "${{ steps.set_markers.outputs.markers }} and not external" -k "${{ steps.set_filters.outputs.filters }}"
 
       - name: Test MF6 models
         if: inputs.run_tests == true && !(runner.os == 'Windows' && matrix.extended)
         working-directory: modflow6
         env:
           REPOS_PATH: ${{ github.workspace }}
-        run: pixi run autotest -m "${{ steps.set_markers.outputs.markers }} and external" -k "${{ steps.set_filters.outputs.filters }}" --models-path ../../modflow6-testmodels/mf6
+        run: pixi run -e $PIXI_ENV autotest -m "${{ steps.set_markers.outputs.markers }} and external" -k "${{ steps.set_filters.outputs.filters }}" --models-path ../../modflow6-testmodels/mf6
 
       - name: Test converter models
         if: inputs.run_tests == true && !(runner.os == 'Windows' && matrix.extended)
         working-directory: modflow6
         env:
           REPOS_PATH: ${{ github.workspace }}
-        run: pixi run autotest -m "${{ steps.set_markers.outputs.markers }} and external" -k "${{ steps.set_filters.outputs.filters }}" --models-path ../../modflow6-testmodels/mf5to6 --namefile-pattern "*.nam"
+        run: pixi run -e $PIXI_ENV autotest -m "${{ steps.set_markers.outputs.markers }} and external" -k "${{ steps.set_filters.outputs.filters }}" --models-path ../../modflow6-testmodels/mf5to6 --namefile-pattern "*.nam"
 
       - name: Upload failed test output
         if: failure()
@@ -559,7 +534,7 @@ jobs:
         working-directory: modflow6
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: pixi run test-dist-scripts
+        run: pixi run -e $PIXI_ENV test-dist-scripts
 
   docs:
     name: Build docs
@@ -630,6 +605,7 @@ jobs:
         run: pixi run update-version -v "${{ needs.prepare.outputs.version }}" --date "${{ needs.prepare.outputs.date }}"
 
       - name: Setup ${{ inputs.compiler_toolchain }} ${{ inputs.compiler_version }}
+        if: inputs.compiler_toolchain != 'gcc'
         uses: fortran-lang/setup-fortran@v1
         with:
           compiler: ${{ inputs.compiler_toolchain }}
@@ -741,7 +717,7 @@ jobs:
             version: ${{ inputs.compiler_version }}
           - os: macos-15
             compiler: gcc
-            version: 13
+            version: 15
           - os: windows-2022
             compiler: ${{ inputs.compiler_toolchain }}
             version: ${{ inputs.compiler_version }}
@@ -753,6 +729,8 @@ jobs:
     defaults:
       run:
         shell: bash -l {0}
+    env:
+      PIXI_ENV: ${{ matrix.compiler == 'gcc' && 'gcc' || 'default' }}
     steps:
       # from develop, since release branches may predate the action
       - name: Checkout modflow6
@@ -766,7 +744,9 @@ jobs:
           repository: MODFLOW-ORG/modflow6-examples
           path: modflow6-examples
 
+      # gfortran comes from the pixi gcc environment
       - name: Setup ${{ matrix.compiler }} ${{ matrix.version }}
+        if: matrix.compiler != 'gcc'
         uses: fortran-lang/setup-fortran@v1
         with:
           compiler: ${{ matrix.compiler }}
@@ -780,19 +760,19 @@ jobs:
 
       - name: Custom pixi install
         working-directory: modflow6
-        run: pixi run install
+        run: pixi run -e $PIXI_ENV install
 
       # develop mode builds ref as is, but dates the docs and metadata by the build
       - name: Update version
         if: inputs.releasemode == false
         working-directory: modflow6
-        run: pixi run update-version -v "${{ needs.prepare.outputs.version }}" --date "${{ needs.prepare.outputs.date }}"
+        run: pixi run -e $PIXI_ENV update-version -v "${{ needs.prepare.outputs.version }}" --date "${{ needs.prepare.outputs.date }}"
       
       - name: Get OS tag
         working-directory: modflow6
         id: ostag
         run: |
-          ostag=$(pixi run python -c "from modflow_devtools.ostags import get_ostag; print(get_ostag())")
+          ostag=$(pixi run -e $PIXI_ENV python -c "from modflow_devtools.ostags import get_ostag; print(get_ostag())")
           if [[ "${{ matrix.extended }}" == "true" ]]; then
             ostag="${ostag}ext"
           fi
@@ -825,7 +805,7 @@ jobs:
         run: |
           # build distribution
           distname="${{ needs.build.outputs.distname }}_${{ steps.ostag.outputs.ostag }}"
-          cmd="pixi run --manifest-path modflow6/pixi.toml build-dist -o ../../$distname"
+          cmd="pixi run --manifest-path modflow6/pixi.toml -e $PIXI_ENV build-dist -o ../../$distname"
           if [[ "${{ inputs.releasemode }}" == "true" ]]; then
             cmd="$cmd --releasemode"
           fi
@@ -950,7 +930,7 @@ jobs:
             unzip $distfile -d $checkdir
           fi
 
-          cmd="pixi run --manifest-path modflow6/pixi.toml check-dist --path $(pwd)/$checkdir/$distname"
+          cmd="pixi run --manifest-path modflow6/pixi.toml -e $PIXI_ENV check-dist --path $(pwd)/$checkdir/$distname"
           if [[ "${{ inputs.releasemode }}" == "true" ]]; then
             cmd="$cmd --releasemode"
           fi

@@ -463,7 +463,7 @@ contains
     end do
     !
     ! -- Save head and print head
-    call this%oc%oc_ot(ipflag)
+    call this%oc%oc_ot(ipflag, this%icnvg)
   end subroutine tsp_ot_dv
 
   !> @brief Generalized transport model output budget summary

@@ -1,21 +1,15 @@
 submodule(SfrModule) SfrModuleTransient
 contains
 
-  !> @brief Method for solving for transient reaches
-    !!
-    !! Method to solve the continuity equation for a SFR package
-    !! reach using the kinematic wave approximation.
-    !!
-  !<
+  ! -- documented on the SfrType type-bound procedure in gwf-sfr.f90
   module procedure sfr_calc_transient
   use TdisModule, only: delt
+  use GwfSfrCommonModule, only: kinematic_residual, kinematic_storage
 
   integer(I4B) :: igwfconn
   integer(I4B) :: number_picard
   integer(I4B) :: i
   integer(I4B) :: j
-  real(DP) :: kinematic_residual
-  real(DP) :: kinematic_storage
   real(DP) :: weight
   real(DP) :: celerity
   real(DP) :: courant
@@ -23,8 +17,6 @@ contains
   real(DP) :: qtol
   real(DP) :: qsrc
   real(DP) :: qlat
-  real(DP) :: da
-  real(DP) :: db
   real(DP) :: dc
   real(DP) :: dd
   real(DP) :: qa
@@ -65,18 +57,15 @@ contains
 
   qlat = qr + qro - qe
 
-  this%usinflow(n) = qu + qi + qfrommvr
-
   qa = this%usinflowold(n)
   qb = this%dsflowold(n)
-  call this%sfr_calc_reach_depth(n, qa, da)
-  call this%sfr_calc_reach_depth(n, qb, db)
 
   qc = this%usinflow(n)
   call this%sfr_calc_reach_depth(n, qc, dc)
 
-  xsa_a = this%calc_area_wet(n, da)
-  xsa_b = this%calc_area_wet(n, db)
+  ! previous-step areas use the geometry of the previous step
+  xsa_a = this%xsausold(n)
+  xsa_b = this%xsadsold(n)
   xsa_c = this%calc_area_wet(n, dc)
 
   ! estimate qd
@@ -224,6 +213,7 @@ contains
   this%storage(n) = kinematic_storage(xsa_a, xsa_b, xsa_c, ad, &
                                       this%length(n), delt, &
                                       courant)
+  if (courant > DONE) this%ikinup(n) = 1
 
   end procedure sfr_calc_transient
 
