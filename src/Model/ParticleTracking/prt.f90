@@ -1130,11 +1130,9 @@ contains
                 ! The particle was released this time step; emit a
                 ! release event.
                 call this%method%release(particle)
-                ! A stop time from STOPTRAVELTIME is a computed sum, so
-                ! it moves onto a tracking time within roundoff after
-                ! it, but not past STOPTIME. Once, at release, so it
-                ! can't creep onto a later tracking time close to that
-                ! one.
+                ! A stop time from STOPTRAVELTIME is a computed sum;
+                ! substitute a tracking time just after it, but not past
+                ! STOPTIME. Once, at release, so it can't creep further.
                 if (packobj%stoptraveltime /= huge(1d0) .and. &
                     particle%tstop /= packobj%stoptime) &
                   particle%tstop = min(packobj%stoptime, &
@@ -1188,11 +1186,9 @@ contains
     deallocate (particle)
   end subroutine prt_solve
 
-  !> @brief End of the simulation, as tracked.
-  !!
-  !! The computed end, or a tracking time or a release time in the final
-  !! time step given within roundoff after it. The same for every
-  !! particle, so all end there.
+  !> @brief End of the simulation for tracking, the same for every
+  !! particle: the computed end, or a tracking or release time in the
+  !! final time step just after it.
   !<
   function sim_end(this, tsim) result(t)
     ! dummy
@@ -1213,17 +1209,15 @@ contains
     end do
   end function sim_end
 
-  !> @brief The latest given time within roundoff after a computed end
-  !! of tracking, or the end if there's none.
+  !> @brief The latest specified time just after (by is_close) a
+  !! computed end of tracking, or the end if there's none.
   !!
-  !! Ends of tracking can be sums computed by PRT, which can come out
-  !! just below the time a user gives for them: ten periods of 0.1 end
-  !! at 0.9999999999999999. A time given there would be dropped, since
-  !! there's no later time step for the particle.
+  !! A computed end is a floating point sum, which can fall just short
+  !! of the time a user specifies for it.
   !<
   pure function given_end(tend, times) result(t)
     real(DP), intent(in) :: tend !< computed end of tracking
-    real(DP), intent(in) :: times(:) !< given times
+    real(DP), intent(in) :: times(:) !< specified times
     real(DP) :: t
     ! local
     integer(I4B) :: i

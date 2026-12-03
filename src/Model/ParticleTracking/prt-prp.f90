@@ -1295,9 +1295,8 @@ contains
     ! simulation. Deciding here rather than at each time step keeps
     ! the schedule to the releases that actually happen. Options are
     ! read before dimensions, so EXTEND_TRACKING is known here. A time
-    ! within roundoff after the end is kept: the end is a computed sum
-    ! of period lengths, and can fall just below the time given for it.
-    ! The model's solve moves the end onto such a release.
+    ! just after the end is kept, since the end is a computed sum that
+    ! can fall just short of it. The model tracks to such a release.
     allocate (times(0))
     do n = 1, size(time)
       t = time(n)
