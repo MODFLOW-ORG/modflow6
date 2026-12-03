@@ -505,6 +505,7 @@ modflow_sources = files(
     'Utilities' / 'LongLineReader.f90',
     'Utilities' / 'MathUtil.f90',
     'Utilities' / 'Message.f90',
+    'Utilities' / 'NeighborFill.f90',
     'Utilities' / 'OpenSpec.f90',
     'Utilities' / 'PackageBudget.f90',
     'Utilities' / 'PseudoInverse.f90',
