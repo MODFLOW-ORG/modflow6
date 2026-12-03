@@ -1227,11 +1227,11 @@ contains
     end if
   end function rsv_name
 
-  !> @brief time series link identifier for a static block
+  !> @brief time series link identifier for a block
   !!
-  !! Return the identifier used to name a static block's time series link
-  !! variables (TSLINK_<id>, TSLINKVARS_<id>), or an empty string if the
-  !! block has none.
+  !! Return the identifier used to name a block's time series link variables
+  !! (TSLINK_<id>, TSLINKVARS_<id>, TSLINKNAME_<id>), or an empty string if
+  !! the block has none.
   !<
   function tslink_id(blockname) result(id)
     character(len=*), intent(in) :: blockname
@@ -1241,6 +1241,8 @@ contains
       id = 'PD'
     case ('OUTLETS')
       id = 'OL'
+    case ('PERIOD')
+      id = 'PR'
     case default
       id = ''
     end select

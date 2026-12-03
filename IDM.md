@@ -50,3 +50,5 @@ For a package read from an MF6 block file, the dynamic loader ([IdmMf6File.f90](
 - `IPER` (integer): the last period whose `PERIOD` block was loaded, or 0 before any.
 - `IONPER` (integer): the next period whose `PERIOD` block will be loaded. The first header is read when the loader is defined, before any model is defined. When no more blocks will be loaded in this run (end of file, or after period `NPER`), it is `NPER + 1`.
 - `HASPERIODBLOCKS` (logical): true if the file has at least one `PERIOD` block, whatever its number. Final once the loader is defined.
+
+For a keystring `PERIOD` block (e.g. SFR, LAK, MAW), the loader ([Mf6FileKeystring.f90](src/Utilities/Idm/mf6blockfile/Mf6FileKeystring.f90)) also keeps `TSLINKNAME_PR`, a string array with the time-series name of each row read this period whose value is given by a time series, and blank otherwise. It is reset, and grown to `NBOUND` if needed, each time a block is loaded, so a package sets its pointer after the load.
