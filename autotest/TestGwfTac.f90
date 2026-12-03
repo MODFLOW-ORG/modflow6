@@ -2,6 +2,7 @@ module TestGwfTac
   use testdrive, only: check, error_type, new_unittest, unittest_type
   use GwfTacModule, only: tac_action, tac_check_change, &
                           TAC_INACTIVE, TAC_HEAD, TAC_HEADPREVIOUS, &
+                          TAC_HEADNEIGHBOR, TAC_HEADNBR_WEIGHTED, &
                           TAC_OK, TAC_ERR_INACTIVE, TAC_ERR_ACTIVE, &
                           TAC_ERR_NOPREVIOUS
   implicit none
@@ -27,6 +28,10 @@ contains
     call check(error, tac_action('HEAD') == TAC_HEAD)
     if (allocated(error)) return
     call check(error, tac_action('HEADPREVIOUS') == TAC_HEADPREVIOUS)
+    if (allocated(error)) return
+    call check(error, tac_action('HEADNEIGHBOR') == TAC_HEADNEIGHBOR)
+    if (allocated(error)) return
+    call check(error, tac_action('HEADNBR_WEIGHTED') == TAC_HEADNBR_WEIGHTED)
     if (allocated(error)) return
     call check(error, tac_action('ACTIVE') == 0)
   end subroutine test_action
@@ -57,6 +62,12 @@ contains
     if (allocated(error)) return
     call check(error, &
                tac_check_change(1, TAC_HEADPREVIOUS, .true.) == TAC_ERR_ACTIVE)
+    if (allocated(error)) return
+    call check(error, &
+               tac_check_change(1, TAC_HEADNEIGHBOR, .false.) == TAC_ERR_ACTIVE)
+    if (allocated(error)) return
+    call check(error, tac_check_change(0, TAC_HEADNBR_WEIGHTED, .false.) &
+               == TAC_OK)
   end subroutine test_check_reactivate
 
 end module TestGwfTac

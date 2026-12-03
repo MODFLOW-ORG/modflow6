@@ -4,7 +4,8 @@
 !<
 module GwfTacModule
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: DZERO, DNODATA, LINELENGTH, LENVARNAME
+  use ConstantsModule, only: DZERO, DONE, DNODATA, DHDRY, LINELENGTH, &
+                             LENVARNAME
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error, store_error_filename, count_errors
   use NumericalPackageModule, only: NumericalPackageType
@@ -21,12 +22,15 @@ module GwfTacModule
   public :: tac_cr
   public :: tac_action, tac_check_change
   public :: TAC_INACTIVE, TAC_HEAD, TAC_HEADPREVIOUS
+  public :: TAC_HEADNEIGHBOR, TAC_HEADNBR_WEIGHTED
   public :: TAC_OK, TAC_ERR_INACTIVE, TAC_ERR_ACTIVE, TAC_ERR_NOPREVIOUS
 
   ! -- period actions
   integer(I4B), parameter :: TAC_INACTIVE = 1
   integer(I4B), parameter :: TAC_HEAD = 2
   integer(I4B), parameter :: TAC_HEADPREVIOUS = 3
+  integer(I4B), parameter :: TAC_HEADNEIGHBOR = 4
+  integer(I4B), parameter :: TAC_HEADNBR_WEIGHTED = 5
 
   ! -- results of checking a change against the cell status
   integer(I4B), parameter :: TAC_OK = 0
@@ -58,6 +62,8 @@ module GwfTacModule
     procedure, private :: source_griddata
     procedure, private :: cellid_to_nodeu
     procedure, private :: apply_change
+    procedure, private :: reactivate
+    procedure, private :: fill_neighbors
   end type GwfTacType
 
 contains
@@ -171,6 +177,11 @@ contains
         call store_error(errmsg)
         cycle
       end if
+      if (iaction == TAC_HEADNBR_WEIGHTED .and. this%npf%ixt3d /= 0) then
+        write (errmsg, '(a,a,a)') 'HEADNBR_WEIGHTED for cell ', &
+          trim(adjustl(cellstr)), ' cannot be used with XT3D.'
+        call store_error(errmsg)
+      end if
       select case (tac_check_change(this%istatus(n), iaction, &
                                     this%hprevious(n) /= DNODATA))
       case (TAC_ERR_INACTIVE)
@@ -210,7 +221,7 @@ contains
   subroutine tac_ad(this)
     class(GwfTacType) :: this !< TAC package object
     ! -- local
-    integer(I4B) :: i, n
+    integer(I4B) :: i, n, nneighbor
     !
     ! -- cells inactive from the start have no saturated thickness
     if (this%iinitsat == 0) then
@@ -223,10 +234,18 @@ contains
       end do
     end if
     !
+    ! -- explicit changes first, so a HEAD cell can seed a neighbor fill
+    nneighbor = 0
     do i = 1, this%npending
+      if (this%pendaction(i) == TAC_HEADNEIGHBOR .or. &
+          this%pendaction(i) == TAC_HEADNBR_WEIGHTED) then
+        nneighbor = nneighbor + 1
+        cycle
+      end if
       call this%apply_change(this%pendnode(i), this%pendnodeu(i), &
                              this%pendaction(i))
     end do
+    if (nneighbor > 0) call this%fill_neighbors(nneighbor)
     this%npending = 0
     !
     if (count_errors() > 0) then
@@ -268,16 +287,136 @@ contains
       else
         h = this%hprevious(n)
       end if
-      this%ibound(n) = 1
-      this%hnew(n) = h
-      !
-      ! -- the saturation of a confined cell is not recalculated
-      if (this%npf%icelltype(n) == 0) then
-        this%npf%sat(n) = this%satprevious(n)
-      end if
-      this%istatus(n) = 1
+      call this%reactivate(n, h)
     end select
   end subroutine apply_change
+
+  !> @brief Make an inactive cell active with head h
+  !<
+  subroutine reactivate(this, n, h)
+    class(GwfTacType) :: this !< TAC package object
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< reactivation head
+    !
+    this%ibound(n) = 1
+    this%hnew(n) = h
+    !
+    ! -- the saturation of a confined cell is not recalculated
+    if (this%npf%icelltype(n) == 0) then
+      this%npf%sat(n) = this%satprevious(n)
+    end if
+    this%istatus(n) = 1
+  end subroutine reactivate
+
+  !> @brief Reactivate HEADNEIGHBOR cells from their wet active neighbors
+  !!
+  !! Cells are filled ring by ring, so a block takes heads from its edge
+  !! inward. A convertible cell the fill cannot reach starts dry if it is
+  !! connected to a dry cell, directly or through other unreached cells; any
+  !! other unreached cell is an error.
+  !<
+  subroutine fill_neighbors(this, nneighbor)
+    use NeighborFillModule, only: fill_from_neighbors
+    class(GwfTacType) :: this !< TAC package object
+    integer(I4B), intent(in) :: nneighbor !< number of neighbor reactivations
+    ! -- local
+    integer(I4B), dimension(:), allocatable :: targets
+    integer(I4B), dimension(:), allocatable :: isource
+    integer(I4B), dimension(:), allocatable :: iring
+    integer(I4B), dimension(:), allocatable :: idry
+    integer(I4B), dimension(:), allocatable :: iringdry
+    real(DP), dimension(:), allocatable :: wgt
+    real(DP), dimension(:), allocatable :: xdry
+    integer(I4B), dimension(:), allocatable :: unreached
+    integer(I4B) :: i, k, n, ipos, nunreached, nweighted
+    character(len=LINELENGTH) :: cellstr
+    !
+    allocate (targets(nneighbor))
+    allocate (unreached(nneighbor))
+    allocate (isource(this%dis%nodes))
+    allocate (iring(this%dis%nodes))
+    allocate (idry(this%dis%nodes))
+    allocate (iringdry(this%dis%nodes))
+    allocate (xdry(this%dis%nodes))
+    !
+    ! -- wet active cells are sources
+    do n = 1, this%dis%nodes
+      isource(n) = 0
+      if (this%ibound(n) == 0) cycle
+      if (this%npf%icelltype(n) /= 0 .and. &
+          this%hnew(n) <= this%dis%bot(n)) cycle
+      isource(n) = 1
+    end do
+    !
+    ! -- targets, and the number weighted by conductance
+    k = 0
+    nweighted = 0
+    do i = 1, this%npending
+      if (this%pendaction(i) /= TAC_HEADNEIGHBOR .and. &
+          this%pendaction(i) /= TAC_HEADNBR_WEIGHTED) cycle
+      k = k + 1
+      targets(k) = this%pendnode(i)
+      if (this%pendaction(i) == TAC_HEADNBR_WEIGHTED) nweighted = nweighted + 1
+    end do
+    !
+    if (nweighted == 0) then
+      call fill_from_neighbors(this%dis%con%ia, this%dis%con%ja, isource, &
+                               targets, this%hnew, iring)
+    else
+      allocate (wgt(this%dis%con%nja))
+      do ipos = 1, this%dis%con%nja
+        wgt(ipos) = DONE
+      end do
+      do i = 1, this%npending
+        if (this%pendaction(i) /= TAC_HEADNBR_WEIGHTED) cycle
+        n = this%pendnode(i)
+        do ipos = this%dis%con%ia(n) + 1, this%dis%con%ia(n + 1) - 1
+          wgt(ipos) = this%npf%condsat(this%dis%con%jas(ipos))
+        end do
+      end do
+      call fill_from_neighbors(this%dis%con%ia, this%dis%con%ja, isource, &
+                               targets, this%hnew, iring, wgt)
+      deallocate (wgt)
+    end if
+    !
+    ! -- unreached cells connected to a dry cell outside TAC start dry
+    do n = 1, this%dis%nodes
+      idry(n) = 0
+      xdry(n) = DZERO
+      if (this%istatus(n) /= 0 .and. isource(n) == 0) idry(n) = 1
+    end do
+    nunreached = 0
+    do k = 1, nneighbor
+      if (iring(targets(k)) == 0) then
+        nunreached = nunreached + 1
+        unreached(nunreached) = targets(k)
+      end if
+    end do
+    call fill_from_neighbors(this%dis%con%ia, this%dis%con%ja, idry, &
+                             unreached(1:nunreached), xdry, iringdry)
+    !
+    do k = 1, nneighbor
+      n = targets(k)
+      if (iring(n) > 0) then
+        call this%reactivate(n, this%hnew(n))
+      else if (iringdry(n) > 0 .and. this%npf%icelltype(n) /= 0) then
+        !
+        ! -- active but dry, as NPF leaves a convertible cell that drains
+        this%istatus(n) = 1
+        this%hnew(n) = DHDRY
+        this%npf%sat(n) = DZERO
+      else
+        call this%dis%noder_to_string(n, cellstr)
+        write (errmsg, '(a,a,a)') 'Cell ', trim(adjustl(cellstr)), &
+          ' is reactivated from its neighbors but has no wet active &
+          &neighbor to take a head from. Reactivate a cell next to it &
+          &with HEAD.'
+        call store_error(errmsg)
+      end if
+    end do
+    !
+    deallocate (targets, unreached, isource, iring, idry, iringdry, xdry)
+  end subroutine fill_neighbors
 
   !> @brief Return the action for a PERIOD setting, or 0 if unrecognized
   !<
@@ -292,6 +431,10 @@ contains
       iaction = TAC_HEAD
     case ('HEADPREVIOUS')
       iaction = TAC_HEADPREVIOUS
+    case ('HEADNEIGHBOR')
+      iaction = TAC_HEADNEIGHBOR
+    case ('HEADNBR_WEIGHTED')
+      iaction = TAC_HEADNBR_WEIGHTED
     case default
       iaction = 0
     end select

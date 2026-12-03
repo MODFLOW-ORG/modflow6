@@ -28,6 +28,7 @@ program tester
   use TestMemoryContainerIterator, only: collect_memorycontaineriterator
   use TestMemoryStore, only: collect_memorystore
   use TestMessage, only: collect_message
+  use TestNeighborFill, only: collect_neighborfill
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
   use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
@@ -78,6 +79,7 @@ program tester
                              collect_memorycontaineriterator), &
                new_testsuite("MemoryStore", collect_memorystore), &
                new_testsuite("Message", collect_message), &
+               new_testsuite("NeighborFill", collect_neighborfill), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
                new_testsuite("SfrCrossSectionUtils", &
