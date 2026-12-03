@@ -1,13 +1,10 @@
 """
-Tests user tracking times for particles held in place by the STAY dry
-tracking method, released partway through a time step.
+STAY dry tracking method, particles released partway through a time
+step. Tracking times are reported from the release on, then the time
+step event when tracking ends: at the end of the step, or in `stop`, at
+the particle's stop time.
 
-Uses the dry cell model from test_prt_dry.py, whose first stress period
-is one time step, [0, 1]. Particles are released at 0.5, with tracking
-times before, at and after the release.
-
-In `release`, particles stay through the whole time step. In `stop`, a
-stop travel time ends tracking before the end of the time step.
+Period 1 is one time step, [0, 1].
 """
 
 import numpy as np
@@ -63,7 +60,6 @@ def check_output(test, case):
         assert recs.t[0] == TRELEASE
         assert (np.diff(recs.t) >= 0).all(), f"particle {irpt}: time decreases"
 
-        # period 1, from the release
         p1 = recs[recs.kper == 1]
         if case == "stop":
             times = [0.5, TSTOP]

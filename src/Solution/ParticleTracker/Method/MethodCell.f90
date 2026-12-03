@@ -136,8 +136,7 @@ contains
         particle%advancing = .false.
         no_exit_face = .false.
 
-        ! record user tracking times from the particle's
-        ! time (release, arrival or previous step end)
+        ! report tracking times from the particle's time on
         t0 = particle%ttrack
         call this%tracktimes%advance()
         if (this%tracktimes%any()) then
@@ -151,8 +150,7 @@ contains
           end do
         end if
 
-        ! update tracking time to the end
-        ! of tracking and save record
+        ! then the time step event, when tracking ends
         particle%ttrack = tmax
         call this%timestep(particle)
 
@@ -176,8 +174,7 @@ contains
         particle%advancing = .false.
         no_exit_face = .false.
 
-        ! record user tracking times from the particle's
-        ! time (release, arrival or previous step end)
+        ! report tracking times from the particle's time on
         t0 = particle%ttrack
         call this%tracktimes%advance()
         if (this%tracktimes%any()) then
@@ -191,8 +188,7 @@ contains
           end do
         end if
 
-        ! update tracking time to the end
-        ! of tracking and save record
+        ! then the time step event, when tracking ends
         particle%ttrack = tmax
         call this%timestep(particle)
       end if

@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "model"
-description = "With DRY\\_TRACKING\\_METHOD STAY, the PRT Model could report user tracking times from before a particle's release, when the particle was released partway through a time step. It also reported the time step event before the step's tracking times, and at the end of the time step even when the particle stopped earlier. Tracking times are now reported from the release onward, followed by the time step event at the time tracking ends."
+description = "With DRY\\_TRACKING\\_METHOD STAY, the PRT Model could report user tracking times from before a particle's release, if it was released partway through a time step. It could also report the time step event before earlier tracking times, or after the particle's stop time. A particle's events are now reported in time order, starting at its release."
