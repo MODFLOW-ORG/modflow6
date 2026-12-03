@@ -44,7 +44,7 @@ module GwfTacModule
     integer(I4B), dimension(:), pointer, contiguous :: ibound => null() !< model ibound
     real(DP), dimension(:), pointer, contiguous :: hnew => null() !< model head
     type(GwfNpfType), pointer :: npf => null() !< model NPF package
-    integer(I4B), dimension(:), pointer, contiguous :: istatus => null() !< 1 active, 0 inactive
+    integer(I4B), dimension(:), pointer, contiguous :: istatus => null() !< model TAC cell status: 1 active, 0 inactive
     real(DP), dimension(:), pointer, contiguous :: hprevious => null() !< head saved at deactivation
     real(DP), dimension(:), pointer, contiguous :: satprevious => null() !< saturation saved at deactivation
     integer(I4B), dimension(:), pointer, contiguous :: pendnode => null() !< reduced node of each change
@@ -89,12 +89,13 @@ contains
   !! Called before NPF allocates and reads, so cells inactive at the start
   !! are inactive when NPF processes the starting heads.
   !<
-  subroutine tac_ar(this, dis, ibound, hnew, npf)
+  subroutine tac_ar(this, dis, ibound, hnew, npf, tacstatus)
     class(GwfTacType) :: this !< TAC package object
     class(DisBaseType), pointer, intent(in) :: dis !< model discretization
     integer(I4B), dimension(:), pointer, contiguous :: ibound !< model ibound
     real(DP), dimension(:), pointer, contiguous :: hnew !< model head
     type(GwfNpfType), pointer, intent(in) :: npf !< model NPF package
+    integer(I4B), dimension(:), pointer, contiguous :: tacstatus !< model TAC cell status
     ! -- local
     integer(I4B) :: n
     !
@@ -106,10 +107,8 @@ contains
     this%ibound => ibound
     this%hnew => hnew
     this%npf => npf
+    this%istatus => tacstatus
     call this%tac_allocate_arrays(dis%nodes)
-    !
-    ! -- NPF must not rewet a cell TAC holds inactive
-    this%npf%itacstatus => this%istatus
     call this%source_options()
     call this%source_griddata()
     !
@@ -568,7 +567,6 @@ contains
     ! -- local
     integer(I4B) :: n
     !
-    call mem_allocate(this%istatus, nodes, 'ISTATUS', this%memoryPath)
     call mem_allocate(this%hprevious, nodes, 'HPREVIOUS', this%memoryPath)
     call mem_allocate(this%satprevious, nodes, 'SATPREVIOUS', this%memoryPath)
     call mem_allocate(this%pendnode, nodes, 'PENDNODE', this%memoryPath)
@@ -592,7 +590,7 @@ contains
     class(GwfTacType) :: this !< TAC package object
     !
     if (this%inunit > 0) then
-      call mem_deallocate(this%istatus)
+      this%istatus => null()
       call mem_deallocate(this%hprevious)
       call mem_deallocate(this%satprevious)
       call mem_deallocate(this%pendnode)
