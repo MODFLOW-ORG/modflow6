@@ -191,7 +191,7 @@ def check_output(idx, test):
     sat = cbc.get_data(text="DATA-SAT")
     node = cell[1] * ncol + cell[2] + 1
     satcell = [s["sat"][s["node"] == node] for s in sat]
-    assert satcell[1].size == 0 or satcell[1][0] == 0.0
+    assert satcell[1].size == 1 and satcell[1][0] == 0.0, satcell
     if name == "tac-conv":
         assert np.isclose(satcell[2][0], hcell[2] / (top - botm))
     else:
