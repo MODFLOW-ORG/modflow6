@@ -1136,8 +1136,8 @@ contains
                 if (packobj%stoptraveltime /= huge(1d0) .and. &
                     particle%tstop /= packobj%stoptime) &
                   particle%tstop = min(packobj%stoptime, &
-                                       given_end(particle%tstop, &
-                                                 this%oc%tracktimes%times))
+                                       specified_end(particle%tstop, &
+                                                     this%oc%tracktimes%times))
               end if
             end if
           end if
@@ -1199,12 +1199,12 @@ contains
     integer(I4B) :: ip
     class(BndType), pointer :: packobj
 
-    t = given_end(tsim, this%oc%tracktimes%times)
+    t = specified_end(tsim, this%oc%tracktimes%times)
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
       type is (PrtPrpType)
-        t = max(t, given_end(tsim, packobj%schedule%times))
+        t = max(t, specified_end(tsim, packobj%schedule%times))
       end select
     end do
   end function sim_end
@@ -1215,7 +1215,7 @@ contains
   !! A computed end is a floating point sum, which can fall just short
   !! of the time a user specifies for it.
   !<
-  pure function given_end(tend, times) result(t)
+  pure function specified_end(tend, times) result(t)
     real(DP), intent(in) :: tend !< computed end of tracking
     real(DP), intent(in) :: times(:) !< specified times
     real(DP) :: t
@@ -1226,7 +1226,7 @@ contains
     do i = 1, size(times)
       if (times(i) > t .and. is_close(times(i), tend)) t = times(i)
     end do
-  end function given_end
+  end function specified_end
 
   !> @brief Warn about tracking times after the end of the simulation.
   !!
