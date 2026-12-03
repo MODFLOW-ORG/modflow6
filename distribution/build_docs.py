@@ -134,7 +134,7 @@ def build_deprecations_tex(force: bool = False):
     assert tex_path.is_file()
 
 
-def build_notes_tex(force: bool = False, patch: bool = False):
+def build_notes_tex(force: bool = False, patch: bool = False, developmode: bool = True):
     """Build LaTeX files for the release notes."""
 
     build_deprecations_tex(force=force)
@@ -155,6 +155,8 @@ def build_notes_tex(force: bool = False, patch: bool = False):
             ]
             if patch:
                 args.append("--patch")
+            if not developmode:
+                args.append("--releasemode")
             out, err, ret = run_py_script(*args, verbose=True)
             assert not ret, out + err
 
@@ -434,7 +436,7 @@ def build_documentation(
             workspace_path=Path(temp),
             example_model_path=PROJ_ROOT_PATH / ".mf6minsim",
         )
-        build_notes_tex(force=force, patch=patch)
+        build_notes_tex(force=force, patch=patch, developmode=developmode)
 
         if developmode:
             tex_paths = TEX_PATHS["develop"]

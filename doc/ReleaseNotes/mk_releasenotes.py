@@ -1,7 +1,9 @@
 """Convert release note TOML files to a LaTeX file.
 
 Each release note item is a TOML file in items/ with a section, subsection
-and description. Valid sections and subsections are defined in schema.toml.
+and description, and optionally developmode = true for a feature still under
+development, which --releasemode leaves out. Valid sections and subsections
+are defined in schema.toml.
 
 Two formats (see --archive). The --archive format is more compact, for the
 archive section of the release notes document, and has a leading version string
@@ -91,6 +93,8 @@ def load_items(
                 f"{path.name}: invalid subsection '{item['subsection']}'"
                 f", expected one of: {list(subsections)}"
             )
+        if not isinstance(item.get("developmode", False), bool):
+            errors.append(f"{path.name}: developmode must be true or false")
         items.append((path, item))
     if errors:
         raise ValueError("Invalid release note items:\n" + "\n".join(errors))
@@ -103,6 +107,7 @@ def render(
     *,
     template_name: str = "develop.tex.jinja",
     patch: bool = False,
+    releasemode: bool = False,
     archive: bool = False,
     version: str = version,
     date: str = date,
@@ -112,8 +117,9 @@ def render(
     items/ directory next to the schema file.
 
     Returns True if notes were rendered, False if there was nothing to render
-    (no schema file, or no items after any --patch filtering). In the latter case
-    an empty LaTeX file is still written so downstream document builds succeed.
+    (no schema file, or no items after any --patch or --releasemode filtering).
+    In the latter case an empty LaTeX file is still written so downstream
+    document builds succeed.
     """
     if not schema_path.is_file():
         warn(f"Release notes schema file not found: {schema_path}")
@@ -128,6 +134,8 @@ def render(
         item
         for _, item in load_items(schema_path.parent / "items", sections, subsections)
     ]
+    if releasemode:
+        items = [item for item in items if not item.get("developmode", False)]
     # if patch, only include fixes and examples
     if patch:
         items = [item for item in items if item["section"] in patch_sections]
@@ -182,6 +190,12 @@ if __name__ == "__main__":
     parser.add_argument("--tex", default="develop.tex")
     parser.add_argument("--patch", default=False, action="store_true")
     parser.add_argument(
+        "--releasemode",
+        default=False,
+        action="store_true",
+        help="Leave out items marked developmode.",
+    )
+    parser.add_argument(
         "--archive",
         default=False,
         action="store_true",
@@ -222,6 +236,7 @@ if __name__ == "__main__":
             tex_path,
             template_name=f"{tex_path.name}.jinja",
             patch=args.patch,
+            releasemode=args.releasemode,
             archive=args.archive,
             version=render_version,
             date=render_date,
