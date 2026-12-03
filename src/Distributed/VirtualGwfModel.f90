@@ -31,6 +31,8 @@ module VirtualGwfModelModule
     type(VirtualIntType), pointer :: buy_nrhospecies => null()
     type(VirtualDbl1dType), pointer :: buy_drhodc => null()
     type(VirtualDbl1dType), pointer :: buy_crhoref => null()
+    ! TAC
+    type(VirtualInt1dType), pointer :: tacstatus => null()
   contains
     ! public
     procedure :: create => vgwf_create
@@ -101,6 +103,7 @@ contains
                   MAP_ALL_TYPE)
     call this%set(this%buy_drhodc%base(), 'DRHODC', 'BUY', MAP_ALL_TYPE)
     call this%set(this%buy_crhoref%base(), 'CRHOREF', 'BUY', MAP_ALL_TYPE)
+    call this%set(this%tacstatus%base(), 'TACSTATUS', '', MAP_NODE_TYPE)
 
   end subroutine init_virtual_data
 
@@ -143,6 +146,9 @@ contains
                     (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
       call this%map(this%x_old%base(), nr_nodes, &
                     (/STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
+      ! TAC status changes in model advance, so it is synchronized as ibound
+      call this%map(this%tacstatus%base(), nr_nodes, &
+                    (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
       ! NPF
       call this%map(this%npf_icelltype%base(), nr_nodes, (/STG_BFR_CON_AR/))
       call this%map(this%npf_k11%base(), nr_nodes, (/STG_BFR_CON_AR/))
@@ -220,6 +226,7 @@ contains
     allocate (this%buy_nrhospecies)
     allocate (this%buy_drhodc)
     allocate (this%buy_crhoref)
+    allocate (this%tacstatus)
 
   end subroutine allocate_data
 
@@ -245,6 +252,7 @@ contains
     deallocate (this%buy_nrhospecies)
     deallocate (this%buy_drhodc)
     deallocate (this%buy_crhoref)
+    deallocate (this%tacstatus)
 
   end subroutine deallocate_data
 
