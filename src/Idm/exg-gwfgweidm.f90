@@ -10,6 +10,7 @@ module ExgGwfgweInputModule
   public ExgGwfgweParamFoundType
   public exg_gwfgwe_multi_package
   public exg_gwfgwe_is_advanced
+  public exg_gwfgwe_developmode
   public exg_gwfgwe_subpackages
 
   type ExgGwfgweParamFoundType
@@ -17,6 +18,7 @@ module ExgGwfgweInputModule
 
   logical :: exg_gwfgwe_multi_package = .false.
   logical :: exg_gwfgwe_is_advanced = .false.
+  logical :: exg_gwfgwe_developmode = .false.
 
   character(len=16), parameter :: &
     exg_gwfgwe_subpackages(*) = &

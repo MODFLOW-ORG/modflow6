@@ -10,6 +10,7 @@ module GwtNamInputModule
   public GwtNamParamFoundType
   public gwt_nam_multi_package
   public gwt_nam_is_advanced
+  public gwt_nam_developmode
   public gwt_nam_subpackages
 
   type GwtNamParamFoundType
@@ -36,6 +37,7 @@ module GwtNamInputModule
 
   logical :: gwt_nam_multi_package = .false.
   logical :: gwt_nam_is_advanced = .false.
+  logical :: gwt_nam_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_nam_subpackages(*) = &

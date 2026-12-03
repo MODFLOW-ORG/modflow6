@@ -10,6 +10,7 @@ module SimTdisInputModule
   public SimTdisParamFoundType
   public sim_tdis_multi_package
   public sim_tdis_is_advanced
+  public sim_tdis_developmode
   public sim_tdis_subpackages
 
   type SimTdisParamFoundType
@@ -27,6 +28,7 @@ module SimTdisInputModule
 
   logical :: sim_tdis_multi_package = .false.
   logical :: sim_tdis_is_advanced = .false.
+  logical :: sim_tdis_developmode = .false.
 
   character(len=16), parameter :: &
     sim_tdis_subpackages(*) = &

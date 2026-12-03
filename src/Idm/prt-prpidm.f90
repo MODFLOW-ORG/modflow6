@@ -10,6 +10,7 @@ module PrtPrpInputModule
   public PrtPrpParamFoundType
   public prt_prp_multi_package
   public prt_prp_is_advanced
+  public prt_prp_developmode
   public prt_prp_subpackages
 
   type PrtPrpParamFoundType
@@ -62,6 +63,7 @@ module PrtPrpInputModule
 
   logical :: prt_prp_multi_package = .true.
   logical :: prt_prp_is_advanced = .false.
+  logical :: prt_prp_developmode = .false.
 
   character(len=16), parameter :: &
     prt_prp_subpackages(*) = &

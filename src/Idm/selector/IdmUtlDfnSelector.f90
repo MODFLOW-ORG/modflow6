@@ -21,6 +21,7 @@ module IdmUtlDfnSelectorModule
   public :: utl_block_definitions
   public :: utl_idm_multi_package
   public :: utl_idm_is_advanced
+  public :: utl_idm_developmode
   public :: utl_idm_subpackages
   public :: utl_idm_integrated
 
@@ -177,6 +178,34 @@ contains
     end select
     return
   end function utl_idm_is_advanced
+
+  function utl_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('HPC')
+      developmode = utl_hpc_developmode
+    case ('LAKTAB')
+      developmode = utl_laktab_developmode
+    case ('NCF')
+      developmode = utl_ncf_developmode
+    case ('SFRTAB')
+      developmode = utl_sfrtab_developmode
+    case ('TVK')
+      developmode = utl_tvk_developmode
+    case ('TVS')
+      developmode = utl_tvs_developmode
+    case ('SPC')
+      developmode = utl_spc_developmode
+    case ('SPCA')
+      developmode = utl_spca_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="UTL"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function utl_idm_developmode
 
   function utl_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

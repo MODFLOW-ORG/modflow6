@@ -10,6 +10,7 @@ module GwfRivgInputModule
   public GwfRivgParamFoundType
   public gwf_rivg_multi_package
   public gwf_rivg_is_advanced
+  public gwf_rivg_developmode
   public gwf_rivg_subpackages
 
   type GwfRivgParamFoundType
@@ -34,6 +35,7 @@ module GwfRivgInputModule
 
   logical :: gwf_rivg_multi_package = .true.
   logical :: gwf_rivg_is_advanced = .false.
+  logical :: gwf_rivg_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_rivg_subpackages(*) = &

@@ -10,6 +10,7 @@ module GweLkeInputModule
   public GweLkeParamFoundType
   public gwe_lke_multi_package
   public gwe_lke_is_advanced
+  public gwe_lke_developmode
   public gwe_lke_subpackages
 
   type GweLkeParamFoundType
@@ -60,6 +61,7 @@ module GweLkeInputModule
 
   logical :: gwe_lke_multi_package = .true.
   logical :: gwe_lke_is_advanced = .true.
+  logical :: gwe_lke_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_lke_subpackages(*) = &

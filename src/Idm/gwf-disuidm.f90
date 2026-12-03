@@ -10,6 +10,7 @@ module GwfDisuInputModule
   public GwfDisuParamFoundType
   public gwf_disu_multi_package
   public gwf_disu_is_advanced
+  public gwf_disu_developmode
   public gwf_disu_subpackages
 
   type GwfDisuParamFoundType
@@ -50,6 +51,7 @@ module GwfDisuInputModule
 
   logical :: gwf_disu_multi_package = .false.
   logical :: gwf_disu_is_advanced = .false.
+  logical :: gwf_disu_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_disu_subpackages(*) = &

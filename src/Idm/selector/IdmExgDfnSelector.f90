@@ -21,6 +21,7 @@ module IdmExgDfnSelectorModule
   public :: exg_block_definitions
   public :: exg_idm_multi_package
   public :: exg_idm_is_advanced
+  public :: exg_idm_developmode
   public :: exg_idm_subpackages
   public :: exg_idm_integrated
 
@@ -177,6 +178,34 @@ contains
     end select
     return
   end function exg_idm_is_advanced
+
+  function exg_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('CHFGWF')
+      developmode = exg_chfgwf_developmode
+    case ('GWFGWF')
+      developmode = exg_gwfgwf_developmode
+    case ('GWFGWT')
+      developmode = exg_gwfgwt_developmode
+    case ('GWTGWT')
+      developmode = exg_gwtgwt_developmode
+    case ('GWFGWE')
+      developmode = exg_gwfgwe_developmode
+    case ('GWEGWE')
+      developmode = exg_gwegwe_developmode
+    case ('GWFPRT')
+      developmode = exg_gwfprt_developmode
+    case ('OLFGWF')
+      developmode = exg_olfgwf_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="EXG"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function exg_idm_developmode
 
   function exg_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

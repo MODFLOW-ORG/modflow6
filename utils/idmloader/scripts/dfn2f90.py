@@ -128,6 +128,7 @@ class DfnFile:
     subcomponent: str
     multi_package: bool
     is_advanced: bool
+    developmode: bool
     subpackages: list
     params: list  # all params (aggregate + non-aggregate), excluding block_variable
     blocks: list
@@ -147,10 +148,11 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
     """Parse a DFN file into a DfnFile object."""
     component, subcomponent = dfnfspec.stem.upper().split("-")
 
-    # Pre-scan for multi_package, is_advanced, and mf6 subpackages.
-    # _load_v1_flat only captures "# flopy ..." comments, not "# mf6 subpackage".
+    # Pre-scan for multi_package, is_advanced, and mf6 header attributes.
+    # _load_v1_flat only captures "# flopy ..." comments, not "# mf6 ...".
     multi_package = False
     is_advanced = False
+    pkg_developmode = False
     subpackages = []
     for line in dfnfspec.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
@@ -160,6 +162,8 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
             multi_package = True
         elif "package-type advanced-stress-package" in stripped:
             is_advanced = True
+        elif stripped == "# mf6 developmode":
+            pkg_developmode = True
         elif "mf6 subpackage" in stripped:
             sp = stripped.replace("# mf6 subpackage", "").strip().upper()
             subpackages.append(sp.ljust(16))
@@ -388,6 +392,7 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
         subcomponent=subcomponent,
         multi_package=multi_package,
         is_advanced=is_advanced,
+        developmode=pkg_developmode,
         subpackages=subpackages,
         params=params,
         blocks=blocks,

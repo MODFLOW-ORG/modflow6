@@ -10,6 +10,7 @@ module GwfBuyInputModule
   public GwfBuyParamFoundType
   public gwf_buy_multi_package
   public gwf_buy_is_advanced
+  public gwf_buy_developmode
   public gwf_buy_subpackages
 
   type GwfBuyParamFoundType
@@ -30,6 +31,7 @@ module GwfBuyInputModule
 
   logical :: gwf_buy_multi_package = .false.
   logical :: gwf_buy_is_advanced = .false.
+  logical :: gwf_buy_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_buy_subpackages(*) = &

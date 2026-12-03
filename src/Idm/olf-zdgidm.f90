@@ -10,6 +10,7 @@ module OlfZdgInputModule
   public OlfZdgParamFoundType
   public olf_zdg_multi_package
   public olf_zdg_is_advanced
+  public olf_zdg_developmode
   public olf_zdg_subpackages
 
   type OlfZdgParamFoundType
@@ -37,6 +38,7 @@ module OlfZdgInputModule
 
   logical :: olf_zdg_multi_package = .true.
   logical :: olf_zdg_is_advanced = .false.
+  logical :: olf_zdg_developmode = .false.
 
   character(len=16), parameter :: &
     olf_zdg_subpackages(*) = &

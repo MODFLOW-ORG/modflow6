@@ -10,6 +10,7 @@ module GwfLakInputModule
   public GwfLakParamFoundType
   public gwf_lak_multi_package
   public gwf_lak_is_advanced
+  public gwf_lak_developmode
   public gwf_lak_subpackages
 
   type GwfLakParamFoundType
@@ -101,6 +102,7 @@ module GwfLakInputModule
 
   logical :: gwf_lak_multi_package = .true.
   logical :: gwf_lak_is_advanced = .true.
+  logical :: gwf_lak_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_lak_subpackages(*) = &
