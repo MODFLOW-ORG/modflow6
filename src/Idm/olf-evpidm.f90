@@ -10,6 +10,7 @@ module OlfEvpInputModule
   public OlfEvpParamFoundType
   public olf_evp_multi_package
   public olf_evp_is_advanced
+  public olf_evp_developmode
   public olf_evp_subpackages
 
   type OlfEvpParamFoundType
@@ -35,6 +36,7 @@ module OlfEvpInputModule
 
   logical :: olf_evp_multi_package = .true.
   logical :: olf_evp_is_advanced = .false.
+  logical :: olf_evp_developmode = .false.
 
   character(len=16), parameter :: &
     olf_evp_subpackages(*) = &

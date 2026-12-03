@@ -10,6 +10,7 @@ module GwfRchInputModule
   public GwfRchParamFoundType
   public gwf_rch_multi_package
   public gwf_rch_is_advanced
+  public gwf_rch_developmode
   public gwf_rch_subpackages
 
   type GwfRchParamFoundType
@@ -36,6 +37,7 @@ module GwfRchInputModule
 
   logical :: gwf_rch_multi_package = .true.
   logical :: gwf_rch_is_advanced = .false.
+  logical :: gwf_rch_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_rch_subpackages(*) = &

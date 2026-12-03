@@ -10,6 +10,7 @@ module ExgGwfprtInputModule
   public ExgGwfprtParamFoundType
   public exg_gwfprt_multi_package
   public exg_gwfprt_is_advanced
+  public exg_gwfprt_developmode
   public exg_gwfprt_subpackages
 
   type ExgGwfprtParamFoundType
@@ -17,6 +18,7 @@ module ExgGwfprtInputModule
 
   logical :: exg_gwfprt_multi_package = .false.
   logical :: exg_gwfprt_is_advanced = .false.
+  logical :: exg_gwfprt_developmode = .false.
 
   character(len=16), parameter :: &
     exg_gwfprt_subpackages(*) = &

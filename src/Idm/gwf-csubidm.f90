@@ -10,6 +10,7 @@ module GwfCsubInputModule
   public GwfCsubParamFoundType
   public gwf_csub_multi_package
   public gwf_csub_is_advanced
+  public gwf_csub_developmode
   public gwf_csub_subpackages
 
   type GwfCsubParamFoundType
@@ -90,6 +91,7 @@ module GwfCsubInputModule
 
   logical :: gwf_csub_multi_package = .false.
   logical :: gwf_csub_is_advanced = .false.
+  logical :: gwf_csub_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_csub_subpackages(*) = &

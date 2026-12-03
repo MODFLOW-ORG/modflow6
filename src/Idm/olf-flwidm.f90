@@ -10,6 +10,7 @@ module OlfFlwInputModule
   public OlfFlwParamFoundType
   public olf_flw_multi_package
   public olf_flw_is_advanced
+  public olf_flw_developmode
   public olf_flw_subpackages
 
   type OlfFlwParamFoundType
@@ -35,6 +36,7 @@ module OlfFlwInputModule
 
   logical :: olf_flw_multi_package = .true.
   logical :: olf_flw_is_advanced = .false.
+  logical :: olf_flw_developmode = .false.
 
   character(len=16), parameter :: &
     olf_flw_subpackages(*) = &

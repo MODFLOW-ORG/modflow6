@@ -10,6 +10,7 @@ module ChfEvpInputModule
   public ChfEvpParamFoundType
   public chf_evp_multi_package
   public chf_evp_is_advanced
+  public chf_evp_developmode
   public chf_evp_subpackages
 
   type ChfEvpParamFoundType
@@ -35,6 +36,7 @@ module ChfEvpInputModule
 
   logical :: chf_evp_multi_package = .true.
   logical :: chf_evp_is_advanced = .false.
+  logical :: chf_evp_developmode = .false.
 
   character(len=16), parameter :: &
     chf_evp_subpackages(*) = &

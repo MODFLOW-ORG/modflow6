@@ -10,6 +10,7 @@ module GwfApiInputModule
   public GwfApiParamFoundType
   public gwf_api_multi_package
   public gwf_api_is_advanced
+  public gwf_api_developmode
   public gwf_api_subpackages
 
   type GwfApiParamFoundType
@@ -27,6 +28,7 @@ module GwfApiInputModule
 
   logical :: gwf_api_multi_package = .true.
   logical :: gwf_api_is_advanced = .false.
+  logical :: gwf_api_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_api_subpackages(*) = &
