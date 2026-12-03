@@ -336,7 +336,6 @@ contains
     ! -- local
     real(DP), dimension(:), pointer, contiguous :: headinput
     real(DP) :: h
-    character(len=LINELENGTH) :: cellstr
     !
     select case (iaction)
     case (TAC_INACTIVE)
@@ -351,13 +350,6 @@ contains
       if (iaction == TAC_HEAD) then
         call mem_setptr(headinput, 'HEAD', this%input_mempath)
         h = headinput(nodeu)
-        if (h == DNODATA) then
-          call this%dis%noder_to_string(n, cellstr)
-          write (errmsg, '(a,a,a)') 'No HEAD value for cell ', &
-            trim(adjustl(cellstr)), '.'
-          call store_error(errmsg)
-          return
-        end if
       else
         h = this%hprevious(n)
       end if
@@ -755,6 +747,7 @@ contains
     ! -- local
     integer(I4B), dimension(:, :), pointer, contiguous :: cellid
     !
+    ! -- get_node returns -1 for an index outside the grid
     call mem_setptr(cellid, 'CELLID', this%input_mempath)
     if (this%dis%ndim == 1) then
       nodeu = cellid(1, i)
