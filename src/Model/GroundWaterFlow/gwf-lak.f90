@@ -196,6 +196,7 @@ module LakModule
     ! -- lake connection data
     integer(I4B), dimension(:), pointer, contiguous :: imap => null()
     integer(I4B), dimension(:), pointer, contiguous :: gwfconn => null()
+    integer(I4B), dimension(:), pointer, contiguous :: tacstatus => null() !< model TAC cell status, 0 = held inactive
     integer(I4B), dimension(:), pointer, contiguous :: nodesontop => null()
     integer(I4B), dimension(:), pointer, contiguous :: ictype => null()
     real(DP), dimension(:), pointer, contiguous :: bedleak => null()
@@ -345,6 +346,7 @@ module LakModule
     procedure, private :: lak_calculate_sarea
     procedure, private :: lak_calculate_warea
     procedure, private :: lak_calculate_conn_warea
+    procedure, private :: tac_inactive
     procedure, public :: lak_calculate_vol
     procedure, private :: lak_calculate_conductance
     procedure, private :: lak_calculate_cond_head
@@ -2198,6 +2200,7 @@ contains
     real(DP) :: sat
     !
     wa = DZERO
+    if (this%tac_inactive(iconn)) return
     topl = this%telev(iconn)
     botl = this%belev(iconn)
     call this%lak_calculate_cond_head(iconn, stage, head, vv)
@@ -2420,6 +2423,16 @@ contains
     end do
   end subroutine lak_calculate_exchange
 
+  !> @brief Return true if a TAC package holds the connection's cell inactive
+  !<
+  function tac_inactive(this, iconn) result(inactive)
+    class(LakType), intent(inout) :: this
+    integer(I4B), intent(in) :: iconn !< lake connection
+    logical(LGP) :: inactive
+    !
+    inactive = (this%tacstatus(this%gwfconn(iconn)) == 0)
+  end function tac_inactive
+
   !> @brief Calculate the groundwater-lake flow at a provided stage and
   !! groundwater head
   !<
@@ -2443,6 +2456,11 @@ contains
     real(DP) :: gwfrhs0
     !
     flow = DZERO
+    if (this%tac_inactive(iconn)) then
+      if (present(gwfhcof)) gwfhcof = DZERO
+      if (present(gwfrhs)) gwfrhs = DZERO
+      return
+    end if
     call this%lak_calculate_conn_conductance(ilak, iconn, stage, head, cond)
     botl = this%belev(iconn)
     !
@@ -2506,6 +2524,12 @@ contains
     ! -- local
     real(DP) :: cond, botl, dps, dph, ss, hh
     !
+    if (this%tac_inactive(iconn)) then
+      flow = DZERO
+      if (present(dqds)) dqds = DZERO
+      if (present(dqdh)) dqdh = DZERO
+      return
+    end if
     call this%lak_calculate_conn_conductance(ilak, iconn, stage, head, cond)
     botl = this%belev(iconn)
     if (stage >= botl) then
@@ -3365,6 +3389,10 @@ contains
     character(len=*), parameter :: fmtlakbin = &
       "(4x, 'LAK ', 1x, a, 1x, ' WILL BE SAVED TO FILE: ', &
       &a, /4x, 'OPENED ON UNIT: ', I0)"
+    !
+    ! -- connections to cells a TAC package holds inactive carry no flow
+    call mem_setptr(this%tacstatus, 'TACSTATUS', &
+                    create_mem_path(this%name_model))
     !
     ! -- open the deferred PACKAGE_CONVERGENCE file now that all options have
     !    been read. lak_cc does not write package convergence for the implicit
@@ -4701,6 +4729,7 @@ contains
     ! -- lake connection variables
     call mem_deallocate(this%imap)
     call mem_deallocate(this%gwfconn)
+    this%tacstatus => null()
     call mem_deallocate(this%nodesontop)
     call mem_deallocate(this%ictype)
     call mem_deallocate(this%bedleak)
