@@ -262,7 +262,7 @@ contains
     real(DP) :: x0, y0, x1, y1, x2, y2, xi, yi
     real(DP) :: x1rel, y1rel, x2rel, y2rel
     real(DP) :: di2, d02, d12, di1, d01
-    real(DP) :: alphai, betai
+    real(DP) :: alphai, betai, dmin, dmax
 
     select type (cell => this%cell)
     type is (CellPolyType)
@@ -272,6 +272,9 @@ contains
       if (isc .le. 0) then
         xi = particle%x
         yi = particle%y
+        ! Pick the subcell closest to containing the particle, the one
+        ! with the largest min(alpha, gamma).
+        dmax = -huge(DONE)
         do iv0 = 1, this%nverts
           x0 = this%xvert(iv0)
           y0 = this%yvert(iv0)
@@ -291,10 +294,10 @@ contains
           alphai = (di2 - d02) / d12
           betai = -(di1 - d01) / d12
           ! assumes particle is in the cell, so no check needed for beta
-          if ((alphai .ge. DZERO) .and. &
-              (alphai + betai .le. DONE)) then
+          dmin = min(alphai, DONE - alphai - betai)
+          if (dmin > dmax) then
+            dmax = dmin
             isc = iv0
-            exit
           end if
         end do
         if (isc .le. 0) then
