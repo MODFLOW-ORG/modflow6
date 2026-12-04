@@ -10,6 +10,7 @@ module ChfFlwInputModule
   public ChfFlwParamFoundType
   public chf_flw_multi_package
   public chf_flw_is_advanced
+  public chf_flw_developmode
   public chf_flw_subpackages
 
   type ChfFlwParamFoundType
@@ -35,6 +36,7 @@ module ChfFlwInputModule
 
   logical :: chf_flw_multi_package = .true.
   logical :: chf_flw_is_advanced = .false.
+  logical :: chf_flw_developmode = .false.
 
   character(len=16), parameter :: &
     chf_flw_subpackages(*) = &

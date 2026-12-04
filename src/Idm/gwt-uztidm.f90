@@ -10,6 +10,7 @@ module GwtUztInputModule
   public GwtUztParamFoundType
   public gwt_uzt_multi_package
   public gwt_uzt_is_advanced
+  public gwt_uzt_developmode
   public gwt_uzt_subpackages
 
   type GwtUztParamFoundType
@@ -56,6 +57,7 @@ module GwtUztInputModule
 
   logical :: gwt_uzt_multi_package = .true.
   logical :: gwt_uzt_is_advanced = .true.
+  logical :: gwt_uzt_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_uzt_subpackages(*) = &

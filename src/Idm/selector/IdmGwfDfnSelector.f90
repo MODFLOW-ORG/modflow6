@@ -44,6 +44,7 @@ module IdmGwfDfnSelectorModule
   public :: gwf_block_definitions
   public :: gwf_idm_multi_package
   public :: gwf_idm_is_advanced
+  public :: gwf_idm_developmode
   public :: gwf_idm_subpackages
   public :: gwf_idm_integrated
 
@@ -430,6 +431,80 @@ contains
     end select
     return
   end function gwf_idm_is_advanced
+
+  function gwf_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('NAM')
+      developmode = gwf_nam_developmode
+    case ('API')
+      developmode = gwf_api_developmode
+    case ('BUY')
+      developmode = gwf_buy_developmode
+    case ('CHD')
+      developmode = gwf_chd_developmode
+    case ('CHDG')
+      developmode = gwf_chdg_developmode
+    case ('CSUB')
+      developmode = gwf_csub_developmode
+    case ('DIS')
+      developmode = gwf_dis_developmode
+    case ('DISU')
+      developmode = gwf_disu_developmode
+    case ('DISV')
+      developmode = gwf_disv_developmode
+    case ('DRN')
+      developmode = gwf_drn_developmode
+    case ('DRNG')
+      developmode = gwf_drng_developmode
+    case ('EVT')
+      developmode = gwf_evt_developmode
+    case ('EVTA')
+      developmode = gwf_evta_developmode
+    case ('GHB')
+      developmode = gwf_ghb_developmode
+    case ('GHBG')
+      developmode = gwf_ghbg_developmode
+    case ('HFB')
+      developmode = gwf_hfb_developmode
+    case ('IC')
+      developmode = gwf_ic_developmode
+    case ('LAK')
+      developmode = gwf_lak_developmode
+    case ('MAW')
+      developmode = gwf_maw_developmode
+    case ('NPF')
+      developmode = gwf_npf_developmode
+    case ('OC')
+      developmode = gwf_oc_developmode
+    case ('RCH')
+      developmode = gwf_rch_developmode
+    case ('RCHA')
+      developmode = gwf_rcha_developmode
+    case ('RIV')
+      developmode = gwf_riv_developmode
+    case ('RIVG')
+      developmode = gwf_rivg_developmode
+    case ('SFR')
+      developmode = gwf_sfr_developmode
+    case ('STO')
+      developmode = gwf_sto_developmode
+    case ('UZF')
+      developmode = gwf_uzf_developmode
+    case ('VSC')
+      developmode = gwf_vsc_developmode
+    case ('WEL')
+      developmode = gwf_wel_developmode
+    case ('WELG')
+      developmode = gwf_welg_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="GWF"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function gwf_idm_developmode
 
   function gwf_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

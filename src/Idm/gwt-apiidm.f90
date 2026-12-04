@@ -10,6 +10,7 @@ module GwtApiInputModule
   public GwtApiParamFoundType
   public gwt_api_multi_package
   public gwt_api_is_advanced
+  public gwt_api_developmode
   public gwt_api_subpackages
 
   type GwtApiParamFoundType
@@ -26,6 +27,7 @@ module GwtApiInputModule
 
   logical :: gwt_api_multi_package = .true.
   logical :: gwt_api_is_advanced = .false.
+  logical :: gwt_api_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_api_subpackages(*) = &

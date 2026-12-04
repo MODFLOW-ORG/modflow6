@@ -10,6 +10,7 @@ module GwfRivInputModule
   public GwfRivParamFoundType
   public gwf_riv_multi_package
   public gwf_riv_is_advanced
+  public gwf_riv_developmode
   public gwf_riv_subpackages
 
   type GwfRivParamFoundType
@@ -38,6 +39,7 @@ module GwfRivInputModule
 
   logical :: gwf_riv_multi_package = .true.
   logical :: gwf_riv_is_advanced = .false.
+  logical :: gwf_riv_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_riv_subpackages(*) = &

@@ -10,6 +10,7 @@ module GwtIcInputModule
   public GwtIcParamFoundType
   public gwt_ic_multi_package
   public gwt_ic_is_advanced
+  public gwt_ic_developmode
   public gwt_ic_subpackages
 
   type GwtIcParamFoundType
@@ -20,6 +21,7 @@ module GwtIcInputModule
 
   logical :: gwt_ic_multi_package = .false.
   logical :: gwt_ic_is_advanced = .false.
+  logical :: gwt_ic_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_ic_subpackages(*) = &

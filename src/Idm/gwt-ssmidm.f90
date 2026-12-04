@@ -10,6 +10,7 @@ module GwtSsmInputModule
   public GwtSsmParamFoundType
   public gwt_ssm_multi_package
   public gwt_ssm_is_advanced
+  public gwt_ssm_developmode
   public gwt_ssm_subpackages
 
   type GwtSsmParamFoundType
@@ -27,6 +28,7 @@ module GwtSsmInputModule
 
   logical :: gwt_ssm_multi_package = .false.
   logical :: gwt_ssm_is_advanced = .false.
+  logical :: gwt_ssm_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_ssm_subpackages(*) = &

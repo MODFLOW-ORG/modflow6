@@ -10,6 +10,7 @@ module GwtIstInputModule
   public GwtIstParamFoundType
   public gwt_ist_multi_package
   public gwt_ist_is_advanced
+  public gwt_ist_developmode
   public gwt_ist_subpackages
 
   type GwtIstParamFoundType
@@ -52,6 +53,7 @@ module GwtIstInputModule
 
   logical :: gwt_ist_multi_package = .true.
   logical :: gwt_ist_is_advanced = .false.
+  logical :: gwt_ist_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_ist_subpackages(*) = &

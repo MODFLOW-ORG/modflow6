@@ -10,6 +10,7 @@ module GwtDisvInputModule
   public GwtDisvParamFoundType
   public gwt_disv_multi_package
   public gwt_disv_is_advanced
+  public gwt_disv_developmode
   public gwt_disv_subpackages
 
   type GwtDisvParamFoundType
@@ -47,6 +48,7 @@ module GwtDisvInputModule
 
   logical :: gwt_disv_multi_package = .false.
   logical :: gwt_disv_is_advanced = .false.
+  logical :: gwt_disv_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_disv_subpackages(*) = &

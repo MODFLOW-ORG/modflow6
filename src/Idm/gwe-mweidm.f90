@@ -10,6 +10,7 @@ module GweMweInputModule
   public GweMweParamFoundType
   public gwe_mwe_multi_package
   public gwe_mwe_is_advanced
+  public gwe_mwe_developmode
   public gwe_mwe_subpackages
 
   type GweMweParamFoundType
@@ -57,6 +58,7 @@ module GweMweInputModule
 
   logical :: gwe_mwe_multi_package = .true.
   logical :: gwe_mwe_is_advanced = .true.
+  logical :: gwe_mwe_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_mwe_subpackages(*) = &

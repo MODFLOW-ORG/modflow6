@@ -10,6 +10,7 @@ module GwfMawInputModule
   public GwfMawParamFoundType
   public gwf_maw_multi_package
   public gwf_maw_is_advanced
+  public gwf_maw_developmode
   public gwf_maw_subpackages
 
   type GwfMawParamFoundType
@@ -98,6 +99,7 @@ module GwfMawInputModule
 
   logical :: gwf_maw_multi_package = .true.
   logical :: gwf_maw_is_advanced = .true.
+  logical :: gwf_maw_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_maw_subpackages(*) = &

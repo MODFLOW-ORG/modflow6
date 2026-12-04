@@ -10,6 +10,7 @@ module PrtOcInputModule
   public PrtOcParamFoundType
   public prt_oc_multi_package
   public prt_oc_is_advanced
+  public prt_oc_developmode
   public prt_oc_subpackages
 
   type PrtOcParamFoundType
@@ -58,6 +59,7 @@ module PrtOcInputModule
 
   logical :: prt_oc_multi_package = .false.
   logical :: prt_oc_is_advanced = .false.
+  logical :: prt_oc_developmode = .false.
 
   character(len=16), parameter :: &
     prt_oc_subpackages(*) = &

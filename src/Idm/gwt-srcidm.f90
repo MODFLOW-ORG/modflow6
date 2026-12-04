@@ -10,6 +10,7 @@ module GwtSrcInputModule
   public GwtSrcParamFoundType
   public gwt_src_multi_package
   public gwt_src_is_advanced
+  public gwt_src_developmode
   public gwt_src_subpackages
 
   type GwtSrcParamFoundType
@@ -36,6 +37,7 @@ module GwtSrcInputModule
 
   logical :: gwt_src_multi_package = .true.
   logical :: gwt_src_is_advanced = .false.
+  logical :: gwt_src_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_src_subpackages(*) = &

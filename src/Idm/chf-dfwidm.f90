@@ -10,6 +10,7 @@ module ChfDfwInputModule
   public ChfDfwParamFoundType
   public chf_dfw_multi_package
   public chf_dfw_is_advanced
+  public chf_dfw_developmode
   public chf_dfw_subpackages
 
   type ChfDfwParamFoundType
@@ -31,6 +32,7 @@ module ChfDfwInputModule
 
   logical :: chf_dfw_multi_package = .false.
   logical :: chf_dfw_is_advanced = .false.
+  logical :: chf_dfw_developmode = .false.
 
   character(len=16), parameter :: &
     chf_dfw_subpackages(*) = &

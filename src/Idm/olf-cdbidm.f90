@@ -10,6 +10,7 @@ module OlfCdbInputModule
   public OlfCdbParamFoundType
   public olf_cdb_multi_package
   public olf_cdb_is_advanced
+  public olf_cdb_developmode
   public olf_cdb_subpackages
 
   type OlfCdbParamFoundType
@@ -32,6 +33,7 @@ module OlfCdbInputModule
 
   logical :: olf_cdb_multi_package = .true.
   logical :: olf_cdb_is_advanced = .false.
+  logical :: olf_cdb_developmode = .false.
 
   character(len=16), parameter :: &
     olf_cdb_subpackages(*) = &

@@ -10,6 +10,7 @@ module GweDisvInputModule
   public GweDisvParamFoundType
   public gwe_disv_multi_package
   public gwe_disv_is_advanced
+  public gwe_disv_developmode
   public gwe_disv_subpackages
 
   type GweDisvParamFoundType
@@ -47,6 +48,7 @@ module GweDisvInputModule
 
   logical :: gwe_disv_multi_package = .false.
   logical :: gwe_disv_is_advanced = .false.
+  logical :: gwe_disv_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_disv_subpackages(*) = &

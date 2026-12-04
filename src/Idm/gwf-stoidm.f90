@@ -10,6 +10,7 @@ module GwfStoInputModule
   public GwfStoParamFoundType
   public gwf_sto_multi_package
   public gwf_sto_is_advanced
+  public gwf_sto_developmode
   public gwf_sto_subpackages
 
   type GwfStoParamFoundType
@@ -33,6 +34,7 @@ module GwfStoInputModule
 
   logical :: gwf_sto_multi_package = .false.
   logical :: gwf_sto_is_advanced = .false.
+  logical :: gwf_sto_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_sto_subpackages(*) = &

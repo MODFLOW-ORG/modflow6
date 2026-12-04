@@ -10,6 +10,7 @@ module GwfGhbInputModule
   public GwfGhbParamFoundType
   public gwf_ghb_multi_package
   public gwf_ghb_is_advanced
+  public gwf_ghb_developmode
   public gwf_ghb_subpackages
 
   type GwfGhbParamFoundType
@@ -37,6 +38,7 @@ module GwfGhbInputModule
 
   logical :: gwf_ghb_multi_package = .true.
   logical :: gwf_ghb_is_advanced = .false.
+  logical :: gwf_ghb_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_ghb_subpackages(*) = &

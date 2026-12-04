@@ -10,6 +10,7 @@ module GweNamInputModule
   public GweNamParamFoundType
   public gwe_nam_multi_package
   public gwe_nam_is_advanced
+  public gwe_nam_developmode
   public gwe_nam_subpackages
 
   type GweNamParamFoundType
@@ -36,6 +37,7 @@ module GweNamInputModule
 
   logical :: gwe_nam_multi_package = .false.
   logical :: gwe_nam_is_advanced = .false.
+  logical :: gwe_nam_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_nam_subpackages(*) = &
