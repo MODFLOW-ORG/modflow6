@@ -7,6 +7,7 @@ MODFLOW 6 accepts input via **input files** which use a custom text-based format
 
 - [DFN file overview](#dfn-file-overview)
 - [Variable attributes](#variable-attributes)
+  - [Header lines](#header-lines)
   - [Reader Attribute](#reader-attribute)
 - [Variable types](#variable-types)
   - [Keyword](#keyword)
@@ -78,6 +79,28 @@ A MODFLOW 6 input variable is described by a set of attributes. Some attributes 
 | removed       | Indicates that the parameter has been removed.                         | No       | None    | Should be a semantic version number, the version in which the parameter was removed. If this attribute is provided without a value, it is ignored.               |
 | developmode    | Indicates that the parameter should be omitted from releases.               | No       | False   | Should be set to true to indicate that a parameter is not ready for inclusion in releases. The parameter will be omitted from the generated IO guide. Parameters whose names start with `dev_` are always treated as `developmode true`. |
 | other_names   | Other names MODFLOW 6 accepts for a keyword.                           | No       | None    | One or more space-separated names. Only valid for `keyword` parameters.                                                                                       |
+| mf6internal   | The parameter's name in MODFLOW 6 memory.                              | No       | `name`  | Used when the memory name differs from `name`, e.g. a shorter or clearer name for the code. See [IDM.md](../../../IDM.md#what-the-generator-reads).          |
+| mf6dimension  | A scalar the parameter's size depends on, for a parameter with no `shape`. | No   | None    | E.g. `mf6dimension (nlakes)`. Can't be given with `shape`.                                                                                                     |
+| block_variable | Whether the parameter is a value given on the block's header line.   | No       | False   | E.g. `iper` in `PERIOD` blocks.                                                                                                                                 |
+| time_series   | Whether the value may be given as the name of a time series.           | No       | False   | Marked with `@` in the IO guide.                                                                                                                                |
+| netcdf        | Whether the array may be read from a NetCDF input file.                | No       | False   | Documentation only: the IO guide shows the `NETCDF` keyword for the array, in red. MODFLOW 6 accepts the keyword for any array.                               |
+| extended      | Whether the parameter is available only in the extended build.         | No       | False   | E.g. NetCDF and HPC options. Shown in red in the IO guide.                                                                                                       |
+| jagged_array  | The array whose values give the row lengths of this one.               | No       | None    | Used by FloPy, e.g. DISU's `ja`, with rows of length `iac`.                                                                                                     |
+| repeating     | Whether the item can repeat in the input file.                         | No       | False   | Informational: not read by MODFLOW 6, `mf6ivar.py` or FloPy (FloPy infers it from `shape`).                                                                   |
+| just_data     | Whether only the data, without the parameter's name, appears in the input file. | No | False | Used by FloPy.                                                                                                                                                  |
+| support_negative_index | Whether an index value may be negative.                        | No       | False   | Used by FloPy, e.g. SFR's `ic`, where the sign says which end of the reach it connects to.                                                                                |
+
+### Header lines
+
+Comment lines at the top of a DFN file, before the first block, describe the component as a whole:
+
+| Line | Meaning |
+|---|---|
+| `# flopy multi-package` | A model may have more than one package of this type. Despite its prefix, MODFLOW 6 reads it too. |
+| `# package-type stress-package` or `# package-type advanced-stress-package` | The kind of package. Advanced packages (LAK, MAW, SFR, UZF and their transport counterparts) are loaded differently. |
+| `# mf6 subpackage <type>` | A subpackage this package may load through the input loader, e.g. `# mf6 subpackage utl-ncf`. |
+| `# flopy subpackage ...`, `# flopy parent_name_type ...`, `# flopy solution_package ...` | Used by FloPy. See [Subpackages](#subpackages) and [Solvers](#solvers). |
+| `# mf6 developmode` | (Pending, #3291.) The whole package, or on a model's name file DFN the model, is omitted from releases. |
 
 ### Reader Attribute
 
@@ -755,6 +778,8 @@ If a "*" is used instead of the list of model abbreviations, the solver is assum
 ## Developer tooling
 
 As mentioned, the MODFLOW 6 repository contains scripts to generate source code and documentation from DFN files.
+
+The Python script `utils/idmloader/scripts/dfn2f90.py` generates the Fortran input definitions (`pixi run update-fortran-definitions`). See [IDM.md](../../../IDM.md).
 
 The Python script `mf6ivar.py` will process all of the definition files and create a Markdown file, LaTeX files of the variable descriptions, and text files containing the blocks.
 
