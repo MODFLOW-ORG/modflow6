@@ -126,6 +126,7 @@ def check_output(test):
     assert (trk.groupby("irpt").size() > 1).all()
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("name", cases)
 def test_mf6model(name, function_tmpdir, targets):
     test = TestFramework(

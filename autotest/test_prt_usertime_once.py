@@ -271,7 +271,13 @@ def check_output(test, grid, case):
                 assert (ts.iloc[0].kper, ts.iloc[0].kstp) == (1, k)
 
 
-@pytest.mark.parametrize("name", cases)
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(c, marks=pytest.mark.developmode) if c.endswith("_disvt") else c
+        for c in cases
+    ],
+)
 def test_mf6model(name, function_tmpdir, targets):
     case, grid = parse(name)
     test = TestFramework(

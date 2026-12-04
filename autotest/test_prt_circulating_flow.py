@@ -20,7 +20,11 @@ from flopy.mf6.utils import MfGrdFile
 from flopy.utils.gridutil import get_disv_kwargs
 from framework import TestFramework
 
-CASES = [("dis", "pollock"), ("disv", "pollock"), ("disv", "ternary")]
+CASES = [
+    ("dis", "pollock"),
+    ("disv", "pollock"),
+    pytest.param("disv", "ternary", marks=pytest.mark.developmode),
+]
 nrow = ncol = 2
 top, botm = 1.0, 0.0
 q = 1.0
