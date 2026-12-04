@@ -20,6 +20,15 @@ description keyword to indicate that the list of exchange flow rates will be pri
 mf6internal ipr_flow
 
 block options
+name save_flows
+type keyword
+reader urword
+optional true
+longname keyword to save olfgwf flows
+description keyword to indicate that cell-by-cell flow terms will be written to the budget file for each model provided that the Output Control for the models are set up with the ``BUDGET SAVE FILE'' option.
+mf6internal ipakcb
+
+block options
 name fixed_conductance
 type keyword
 reader urword
