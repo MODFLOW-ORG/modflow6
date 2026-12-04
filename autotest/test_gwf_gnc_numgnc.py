@@ -16,7 +16,7 @@ cases = {
     "too-low": (
         1,
         [ROW, [(0, 0, 1), (0, 0, 2), (0, 0, 0), 0.25]],
-        "more rows than NUMGNC",
+        "line count exceeds input dimension. Expected rows=1",
     ),
 }
 
@@ -36,8 +36,17 @@ def test_gnc_numgnc(function_tmpdir, targets, case):
     flopy.mf6.ModflowGwfchd(
         gwf, stress_period_data=[[(0, 0, 0), 1.0], [(0, 0, 2), 0.0]]
     )
-    flopy.mf6.ModflowGwfgnc(gwf, numgnc=numgnc, numalphaj=1, gncdata=gncdata)
+    gnc = flopy.mf6.ModflowGwfgnc(gwf, numgnc=numgnc, numalphaj=1, gncdata=gncdata)
     sim.write_simulation(silent=True)
+
+    # flopy may raise NUMGNC to the number of rows, so set it in the file
+    fpth = function_tmpdir / gnc.filename
+    lines = fpth.read_text().splitlines()
+    lines = [
+        f"  NUMGNC  {numgnc}" if ln.split()[:1] == ["NUMGNC"] else ln for ln in lines
+    ]
+    fpth.write_text("\n".join(lines) + "\n")
+
     success, buff = sim.run_simulation(silent=True, report=True)
     if errmsg is None:
         assert success, "\n".join(buff)

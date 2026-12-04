@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "internal"
+description = "Ghost Node Correction (GNC) Package input errors now name the GNC input file, and a GNCDATA cellid outside the model grid is reported with the model name and cellid. The undocumented I2KN option, which had no effect, is no longer accepted."
