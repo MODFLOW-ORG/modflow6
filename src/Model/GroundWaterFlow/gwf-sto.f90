@@ -667,7 +667,9 @@ contains
     end if
   end function stored_volume
 
-  !> @brief Water released when the head falls from h to the cell bottom
+  !> @brief Water held in cell n at head h from the STO storage terms
+  !!
+  !! Measured as in StoredVolume, at the current storage properties.
   !<
   function stored_volume_default_sto(this, n, h) result(vol)
     class(GwfStoType), intent(in) :: this !< GwfStoType object

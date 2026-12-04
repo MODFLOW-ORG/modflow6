@@ -37,7 +37,8 @@ contains
     type(unittest_type), allocatable, intent(out) :: testsuite(:)
     testsuite = [ &
                 new_unittest("dispatch", test_dispatch), &
-                new_unittest("default", test_default) &
+                new_unittest("default", test_default), &
+                new_unittest("default_options", test_default_options) &
                 ]
   end subroutine collect_storageprovider
 
@@ -168,6 +169,110 @@ contains
     deallocate (dis)
     deallocate (sto)
   end subroutine test_default
+
+  !> @brief The default formulation applies the storage coefficient,
+  !! original specific storage, and confined-only specific storage options,
+  !! and holds no water in a convertible cell at or below its bottom
+  !<
+  subroutine test_default_options(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: TOP = 10.0_DP
+    real(DP), parameter :: BOT = 2.0_DP
+    real(DP), parameter :: AREA = 100.0_DP
+    real(DP), parameter :: SS = 1.0e-5_DP
+    real(DP), parameter :: SY = 0.2_DP
+    real(DP), parameter :: OMEGA = 1.0e-6_DP
+    integer(I4B), parameter :: NCELL = 5
+    type(GwfStoType), pointer :: sto
+    type(DisBaseType), pointer :: dis
+    type(DefaultStorageFormulationType), pointer :: default_form
+    class(StorageProviderType), pointer :: provider
+    real(DP), dimension(NCELL) :: h
+    real(DP) :: thk, sc1, sc2, sn, vol, expected
+    integer(I4B) :: n, iopt
+    character(len=40) :: label
+
+    ! -- a confined cell, and convertible cells that are partially
+    !    saturated, fully saturated, at the bottom, and below the bottom
+    allocate (sto)
+    allocate (dis)
+    sto%dis => dis
+    allocate (dis%top(NCELL), dis%bot(NCELL), dis%area(NCELL))
+    allocate (sto%iconvert(NCELL), sto%ss(NCELL), sto%sy(NCELL))
+    allocate (sto%iformulation(NCELL))
+    allocate (sto%istor_coef, sto%iorig_ss, sto%iconf_ss, sto%satomega)
+    sto%satomega = OMEGA
+    do n = 1, NCELL
+      dis%top(n) = TOP
+      dis%bot(n) = BOT
+      dis%area(n) = AREA
+      sto%ss(n) = SS
+      sto%sy(n) = SY
+      sto%iconvert(n) = 1
+      sto%iformulation(n) = DEFAULT_STORAGE
+    end do
+    sto%iconvert(1) = 0
+    h(1) = 14.0_DP
+    h(2) = 6.0_DP
+    h(3) = 14.0_DP
+    h(4) = BOT
+    h(5) = 1.0_DP
+    allocate (default_form)
+    default_form%sto => sto
+    sto%default_form => default_form
+    call create_sto_storage_provider(provider, sto)
+    thk = TOP - BOT
+    sc2 = SY * AREA
+
+    ! -- every combination of the three options
+    do iopt = 0, 7
+      sto%istor_coef = mod(iopt, 2)
+      sto%iorig_ss = mod(iopt / 2, 2)
+      sto%iconf_ss = mod(iopt / 4, 2)
+      write (label, '(a,3(1x,i0))') 'istor_coef iorig_ss iconf_ss', &
+        sto%istor_coef, sto%iorig_ss, sto%iconf_ss
+      if (sto%istor_coef == 0) then
+        sc1 = SS * thk * AREA
+      else
+        sc1 = SS * AREA
+      end if
+      do n = 1, NCELL
+        if (sto%iconvert(n) == 0) then
+          ! -- confined storage is measured from the middle, or the top
+          if (sto%iconf_ss == 0) then
+            expected = sc1 * (h(n) - DHALF * (TOP + BOT))
+          else
+            expected = sc1 * (h(n) - TOP)
+          end if
+        else
+          sn = sQuadraticSaturation(TOP, BOT, h(n), OMEGA)
+          if (sto%iorig_ss /= 0) then
+            expected = sc1 * sn * h(n)
+          else if (sto%iconf_ss /= 0) then
+            expected = DZERO
+            if (sn == DONE) expected = sc1 * (h(n) - TOP)
+          else
+            expected = sc1 * sn * (h(n) - (BOT + DHALF * thk * sn))
+          end if
+          expected = expected + sc2 * thk * sn
+        end if
+        vol = provider%stored_volume(n, h(n))
+        call check(error, is_close(vol, expected), &
+                   trim(label)//', cell '//to_string(n)//': '// &
+                   to_string(vol)//' /= '//to_string(expected))
+        if (allocated(error)) exit
+      end do
+      if (allocated(error)) exit
+    end do
+
+    deallocate (provider)
+    deallocate (default_form)
+    deallocate (sto%istor_coef, sto%iorig_ss, sto%iconf_ss, sto%satomega)
+    deallocate (sto%iformulation, sto%iconvert, sto%ss, sto%sy)
+    deallocate (dis%top, dis%bot, dis%area)
+    deallocate (dis)
+    deallocate (sto)
+  end subroutine test_default_options
 
   function mock_is_active(this, n) result(is_active)
     class(MockStorageType), intent(inout) :: this
