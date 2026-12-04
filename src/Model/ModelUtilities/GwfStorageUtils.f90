@@ -203,8 +203,8 @@ contains
     real(DP), intent(in) :: sc2 !< specific yield capacity
     real(DP), intent(in) :: sn !< cell saturation at head h
     real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< water held, which is negative for a confined cell below its reference
     ! -- local variables
-    real(DP) :: vol
     real(DP) :: snbot
     real(DP) :: href
     real(DP) :: aterm
