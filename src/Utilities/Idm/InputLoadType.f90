@@ -205,7 +205,7 @@ contains
   subroutine subpkg_names(this, parent_sctype, parent_scname, &
                           parent_mempath, modelfname)
     use MemoryHelperModule, only: create_mem_path
-    use MemoryManagerModule, only: mem_allocate
+    use MemoryManagerModule, only: mem_allocate, mem_setptr
     use SimVariablesModule, only: idm_context
     use CharacterStringModule, only: CharacterStringType
     use SourceCommonModule, only: idm_utl_type
@@ -219,6 +219,7 @@ contains
     integer(I4B), dimension(:), allocatable :: nsubptypes
     type(CharacterStringType), dimension(:), pointer, contiguous :: mempaths
     character(len=LINELENGTH), pointer :: input_fname
+    integer(I4B), pointer :: exgid, exgid_parent
     character(len=LENVARNAME) :: mempath_key
     character(len=LINELENGTH) :: subpkg_prefix, subpkg_name
     character(len=LENMEMPATH) :: mempath
@@ -272,6 +273,12 @@ contains
           ! create and set INPUT_FNAME string in each new memory path.
           call mem_allocate(input_fname, LINELENGTH, 'INPUT_FNAME', mempath)
           input_fname = trim(this%filenames(m))
+          ! exchange subpackages get the exchange id, to find its models
+          if (this%component_type == 'EXG') then
+            call mem_setptr(exgid_parent, 'EXGID', parent_mempath)
+            call mem_allocate(exgid, 'EXGID', mempath)
+            exgid = exgid_parent
+          end if
         end if
       end do
     end do
@@ -285,7 +292,8 @@ contains
   !! For single-instance parents (e.g. NPF), prefix is '\<TYPE\>-'.
   !! For multi-instance parents (e.g. WEL), prefix includes the instance
   !! number: '\<TYPE\>\<N\>-' (e.g. 'WEL1-').  For exchanges, prefix is the
-  !! exchange name: '\<NAME\>-' (e.g. 'GWFGWF_1-').
+  !! exchange type and number, from the exchange name without its underscore:
+  !! '\<TYPE\>\<N\>-' (e.g. 'GWFGWF1-' for 'GWFGWF_1').
   !<
   function build_subpkg_prefix(component_type, component_name, &
                                parent_sctype, parent_scname, &
@@ -312,8 +320,10 @@ contains
     subpkg_prefix = ''
 
     ! exchanges have no model NAM file; prefix is the exchange name
+    ! (<TYPE>_<N>) without its underscore
     if (component_type == 'EXG') then
-      subpkg_prefix = trim(parent_scname)//'-'
+      n = index(parent_scname, '_', back=.true.)
+      subpkg_prefix = parent_scname(1:n - 1)//trim(parent_scname(n + 1:))//'-'
       return
     end if
 

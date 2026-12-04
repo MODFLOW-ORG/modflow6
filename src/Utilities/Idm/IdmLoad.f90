@@ -137,7 +137,9 @@ contains
     ! load static input and set dynamic loader
     dynamic_loader => static_loader%load(iout)
 
-    ! exchange subpackages are not models; period input is not supported
+    ! exchange subpackages are not models; period input is not supported.
+    ! Exchange subpackages with period input (e.g. MVR) need their dynamic
+    ! loaders kept apart from the model list.
     if (parent_scope == 'EXCHANGE' .and. associated(dynamic_loader)) then
       write (errmsg, '(a)') 'Exchange subpackage "'// &
         trim(static_loader%mf6_input%subcomponent_name)// &
