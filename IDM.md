@@ -1,47 +1,104 @@
 # MODFLOW 6 Input Data Model
-MODFLOW 6 reads simulation input from text and binary input files.  Traditionally, each model package has been responsible for reading its own input.  Although there are low-level utilities for reading arrays, and parsing input blocks, these utilities are called from dedicated read routines for each package.  To support new types of input, such as from NetCDF files or through the Application Programming Interface, a new effort is underway to implement a comprehensive Input Data Model (IDM) for MODFLOW 6.  Implementation of an Output Data Model may follow this effort.
 
-- [Overview](#overview)
-- [Framework](#framework)
-- [Design](#design)
-- [Integration](#integration)
+The Input Data Model (IDM) reads simulation input generically, from the input definition (DFN) files, and stores it in the memory manager, where packages read it. A package integrated with IDM has no read routines of its own: it copies or points to its input in memory. This document is for developers adding or changing input.
 
-## Overview
-The MODFLOW 6 IDP (Input Data Processor) is a subsystem meant to generically read and store simulation input data from more than one type of input source.  It is built upon existing MODFLOW 6 capabilities, specifically input parameter descriptions currently stored in \*.dfn (definition) files, and the Memory Manager.  The parameter descriptions provide IDP with input block and parameter attributes needed to create memory and store input data.  The Memory Manager provides a globally accessible way to create, update, access and remove input (and other) data.  Existing components that read a traditional ASCII input file can be updated to source their input from the Memory Manager.  This type of update is a significant step towards supporting sources of input data other than the traditional ASCII files. 
+- [Concepts](#concepts)
+- [From DFN to Fortran](#from-dfn-to-fortran)
+- [Load path](#load-path)
+- [Block file loaders](#block-file-loaders)
+- [Using input in a package](#using-input-in-a-package)
+- [Integrating a package](#integrating-a-package)
+- [Feature flags](#feature-flags)
+- [Known limitations](#known-limitations)
 
-## Framework
-MODFLOW 6 \*.dfn files are used pre-compile time to generate fortran source files containing a subset of the parameter and block attribute information necessary to process input for the simulation. A single definition file is converted into one fortran source file that defines the component parameters and blocks and organizes them into lists.  This conversion from definition file to fortran source file is currently managed by the [dfn2f90.py](utils/idmloader/scripts/dfn2f90.py) script.  This script also creates framework fortran source files with routines for generically accessing package definitions by component.  A package or other component intended to be updated and integrated with IDM must be added to the `utils/idmloader/dfns.txt` file, which the `dfn2f90.py` script consumes.  This process is described below.
+## Concepts
 
-## Design
-Input data stored in the Memory Manager use the special identifier ```__INPUT__``` as a prefix to a memory path.  MODFLOW 6 refers to memory path prefixes such as these as a "context" and as such the collection of input data stored in the Memory Manager is referred to as the "input context".
+- **Input context.** Input is stored in the memory manager under memory paths with the `__INPUT__` prefix, e.g. `__INPUT__/GWF1/NPF`. The path is made from the component (the simulation, a model or an exchange) and the subcomponent (the package). A package's input memory path is its `input_mempath`.
+- **Definitions.** Each DFN file describes the blocks and parameters of one component or subcomponent. The definitions are compiled into the program as Fortran modules generated from the DFN files ([From DFN to Fortran](#from-dfn-to-fortran)).
+- **Static and dynamic input.** Static input is everything outside `PERIOD` blocks, and is loaded once, before any model or package is created. Dynamic input is the `PERIOD` block data, loaded at the start of each stress period, and time-series values, updated each time step.
+- **Loaders.** A static loader loads a file's static input. If the package's definition has a `PERIOD` block, it creates a dynamic loader instead, which reads the static blocks and keeps the file open to load the `PERIOD` blocks later. Both are defined per input source ([Sources](#sources)).
 
-IDM defines and implements loaders as objects to read input from some supported source and to allocate and store that input in a source independent way for the package or component.  Variations across sources are managed by the loaders.  Input retrieved by simulation packages is structured such that the source is not apparent or relevant to the package.
+## From DFN to Fortran
 
-IDM distinguishes between static and dynamic loader objects.  Static loader objects load all pre-period input before any simulation objects are created and prepare for dynamic (stress period) data loads by creating the dynamic loader when relevant.  Static and dynamic loaders are defined per supported source by extending base types defined in [InputLoadType.f90](src/Utilities/Idm/InputLoadType.f90).  Top level IDM context ([IdmLoad.f90](src/Utilities/Idm/IdmLoad.f90)) maintains pointers to loader base types and invoke the common deferred interfaces load() (static) and rp() (dynamic) for each component.  Each source can introduce as much complexity as needed to support variations in input by introducing source specific loader types.  For example, there are currently distinct loaders for dynamic ASCII list based and array-based inputs.  These sub-loaders are allocated and managed within the context of a given source (e.g. ASCII).
-
-## Integration
-A simulation component (package, etc) can be integrated with IDM by following these steps:
-- Create dfn file
-- Add component to `dfns.txt` and run `dfn2f90.py`
-- Update MODFLOW 6 build scripts (e.g. meson / msvs)
-- Use common interfaces to source input from input context
-
-The DFN file is already a requirement for MODFLOW 6 package integration and so is not an IDM specific requirement.  The DFN file should be added to `doc/mf6io/mf6ivar/dfn/`  and its filename added to `dfns.txt`. The generated package files are named `\*idm.f90` and located in the `src/Idm/` subdirectory by default.  To run the script:
+DFN files are in `doc/mf6io/mf6ivar/dfn/`. Their format is described in the [DFN readme](doc/mf6io/mf6ivar/readme.md). The Fortran definitions are generated by [`dfn2f90.py`](utils/idmloader/scripts/dfn2f90.py) from the DFN files listed in [`utils/idmloader/dfns.txt`](utils/idmloader/dfns.txt):
 
 ```shell
-python utils/idmloader/scripts/dfn2f90.py
-```
-Running this command will generate a new definition file for the package and update the IDM selector framework.  If the package also introduces a new model then a new selector framework file will also be created.  Update the MODFLOW 6 build system (meson and msvs) files with any newly generated files.
-
-Once these files have been added to the build the package can be updated to source it's input from the input context.  In general, static input data is copied from the input context to the package (or "model") context by using the ```mem_set_value()``` interface:
-
-```shell
-call mem_set_value(this%xorigin, 'XORIGIN', this%input_mempath, found%xorigin)
+pixi run update-fortran-definitions
 ```
 
-The found instance is a convenience type generated by `dfn2f90.py` and should be complete and ready to use from the `\*idm.f90` package module.  The interface updates the data pointer (```this%xorigin``` in the example) only if the relevant data was provided as input and will set the logical ```found%xorigin``` to TRUE when this is the case.
+Run this after changing a DFN file, and commit the generated files with the DFN change. Never edit the generated files by hand. Run `pixi run run-mf6ivar` too, to regenerate the input guide's LaTeX files.
 
-Dynamic data can also be copied between contexts by using the ```mem_set_value()``` interface or it can be accessed directly by setting a pointer to it.  In most cases, dynamic input memory is not reallocated during it's lifetime and such a pointer is valid for the duration of the simulation.  See CHD package code for an example (e.g. "HEAD")
+A DFN file not listed in `dfns.txt` generates no Fortran, and its package reads its own input ([Known limitations](#known-limitations)).
+
+### Generated files
+
+- `src/Idm/<component>-<subcomponent>idm.f90`, one per DFN file, e.g. `gwf-npfidm.f90`. It holds the parameter definitions (`InputParamDefinitionType`), the aggregate (list and keystring) definitions, the block definitions (`InputBlockDefinitionType`), the subpackages it may load, and a `found` type with a logical per parameter, used with `mem_set_value` ([Using input in a package](#using-input-in-a-package)). The definition types are in [`InputDefinition.f90`](src/Utilities/Idm/InputDefinition.f90).
+- `src/Idm/selector/Idm<Component>DfnSelector.f90`, one per component, and `IdmDfnSelector.f90`. These return a package's definitions by component and subcomponent name, and whether a package is integrated (`idm_integrated`).
+
+A new DFN file adds a generated file, and a new component a selector file. Add them to the meson (`src/meson.build`) and Visual Studio (`msvs/mf6core.vfproj`) build files.
+
+### What the generator reads
+
+From each parameter, `dfn2f90.py` keeps the attributes the loaders need: `block`, `name`, `type`, `shape`, `longname`, `optional`, `in_record`, `layered`, `preserve_case`, `time_series` and `developmode`, plus:
+
+- `mf6internal`: the parameter's memory name, when it differs from `name`.
+- `mf6dimension`: a scalar the parameter's size depends on, when it has no `shape` (e.g. LAK's `stage`, sized by `nlakes`).
+- `block_variable`: marks a value given on the block's header line, e.g. `iper` in `PERIOD` blocks; generates no parameter.
+
+A parameter name used in more than one block gets the block name in its generated name, except in the `PERIOD` block.
+
+It also reads the [header lines](doc/mf6io/mf6ivar/readme.md#header-lines) at the top of a DFN file: whether a model may have more than one package of the type, whether it is an advanced package, and the subpackages it may load.
+
+The generated files are rendered from the Jinja templates in `utils/idmloader/templates/`.
+
+## Load path
+
+[`mf6core.f90`](src/mf6core.f90) loads all static input before the simulation is created, through [`IdmLoad.f90`](src/Utilities/Idm/IdmLoad.f90):
+
+1. `simnam_load` loads `mfsim.nam`, and `simtdis_load` the TDIS file.
+2. `load_models` loads each model's name file (`load_modelnam`), then each of its packages. For each package, `input_load` creates a static loader (`create_input_loader` in [`SourceLoad.F90`](src/Utilities/Idm/SourceLoad.F90)), loads the file, keeps the returned dynamic loader in the model's list, and loads its subpackages the same way. For a package listed in the name file that isn't integrated, the loader only opens its file, and the package reads it itself.
+3. `load_exchanges` loads the exchange files. Exchanges have static input only: an exchange whose definition has a `PERIOD` block is rejected.
+
+In a parallel run, each process loads only its own models, and the exchanges connected to them.
+
+During the run, `idm_df` defines the dynamic loaders, `idm_rp` loads each stress period's `PERIOD` blocks before the packages' `rp` routines run, and `idm_ts_advance` updates time-series values each time step. `idm_da` deallocates the loaders and what remains of the input context.
+
+### Load scopes
+
+Each input is loaded with a scope, which sets what the loader prepares:
+
+- `ROOT`: the simulation name file.
+- `SIM`: TDIS, HPC, model name files and exchanges.
+- `MODEL`: model packages and their subpackages. Except for OC and STO, the model's grid shape is available to them.
+
+### Sources
+
+The source of each input is set from its file name (`package_source_type`). The only source so far is `MF6FILE`, the MODFLOW 6 block file, loaded by [`IdmMf6File.f90`](src/Utilities/Idm/mf6blockfile/IdmMf6File.f90). A new source extends the base types in [`InputLoadType.f90`](src/Utilities/Idm/InputLoadType.f90), `StaticPkgLoadBaseType` (`load`) and `DynamicPkgLoadBaseType` (`rp`), and is added to `package_loader` in `SourceLoad.F90`.
+
+NetCDF input isn't a separate source. A block file array may be given with the `NETCDF` keyword instead of its values, which are then read from the model's NetCDF input file, in the extended build only ([`LoadNCInput.F90`](src/Utilities/Idm/mf6blockfile/LoadNCInput.F90) and `src/Utilities/Idm/netcdf/`). The file format is described on the [MODFLOW NetCDF format](https://github.com/MODFLOW-ORG/modflow6/wiki/MODFLOW-NetCDF-Format) wiki page.
+
+## Block file loaders
+
+The modules are in `src/Utilities/Idm/mf6blockfile/`.
+
+### Static input
+
+[`LoadMf6File.f90`](src/Utilities/Idm/mf6blockfile/LoadMf6File.f90) reads each block outside `PERIOD` with the block parser, one parameter or array at a time, and lists (`recarray`) with [`StructArray.f90`](src/Utilities/Idm/mf6blockfile/StructArray.f90), which stores each column as its own vector ([`StructVector.f90`](src/Utilities/Idm/mf6blockfile/StructVector.f90)).
+
+### Period input
+
+[`LoadContext.f90`](src/Utilities/Idm/LoadContext.f90) works out how a list or keystring block (static, e.g. `PACKAGEDATA`, or `PERIOD`) is read and which parameters it may contain, and allocates them. The dynamic loader is chosen in `IdmMf6File.f90`:
+
+| Loader | Used for | Module |
+|---|---|---|
+| List | `PERIOD` blocks with a list (`recarray`), e.g. CHD, WEL | `Mf6FileList.f90` |
+| Grid array | packages with the `READARRAYGRID` option (CHDG, DRNG, GHBG, RIVG, WELG) | `Mf6FileGridArray.f90` |
+| Layer array | packages with the `READASARRAYS` option (RCHA, EVTA, SPCA) | `Mf6FileLayerArray.f90` |
+| Keystring | `PERIOD` blocks with a `keystring`, e.g. LAK, MAW, SFR, SPC, TVK, TVS | `Mf6FileKeystring.f90` |
+| Setting | OC and PRP | `Mf6FileSetting.f90` |
+| STO | STO | `Mf6FileStoInput.f90` |
+
+In a keystring block, each row starts with a feature number (e.g. MAW's `ifno`) or a `CELLID`, followed by a setting keyword that selects the parameter the row sets.
 
 ### Period block state
 
@@ -52,3 +109,37 @@ For a package read from an MF6 block file, the dynamic loader ([IdmMf6File.f90](
 - `HASPERIODBLOCKS` (logical): true if the file has at least one `PERIOD` block, whatever its number. Final once the loader is defined.
 
 For a keystring `PERIOD` block (e.g. SFR, LAK, MAW), the loader ([Mf6FileKeystring.f90](src/Utilities/Idm/mf6blockfile/Mf6FileKeystring.f90)) also keeps `TSLINKNAME_PR`, a string array with the time-series name of each row read this period whose value is given by a time series, and blank otherwise. It is reset, and grown to `NBOUND` if needed, each time a block is loaded, so a package sets its pointer after the load.
+
+## Using input in a package
+
+Copy static input from the input context with `mem_set_value`, using the `found` type from the package's generated module:
+
+```fortran
+call mem_set_value(this%xorigin, 'XORIGIN', this%input_mempath, found%xorigin)
+```
+
+The value is copied only if the input gave it, and `found%xorigin` is then true. By default (except in validate mode), the input's memory is released after it's copied, so don't keep a pointer to input that has been copied.
+
+Dynamic input is in most cases reloaded into the same memory each period, so a package can point to it once and read it in `rp`, e.g. CHD's `HEAD` (but see `TSLINKNAME_PR` in [Period block state](#period-block-state)):
+
+```fortran
+call mem_setptr(this%head, 'HEAD', this%input_mempath)
+```
+
+## Integrating a package
+
+1. Write or update the DFN file ([DFN readme](doc/mf6io/mf6ivar/readme.md)), and add it to `dfns.txt`.
+2. Run `pixi run update-fortran-definitions` and `pixi run run-mf6ivar`, and add any new generated files to the build files.
+3. For a new package type, add it to the model's list of package types (e.g. `GWF_BASEPKG` or `GWF_MULTIPKG` in `gwf.f90`).
+4. Replace the package's read routines with reads from the input context.
+5. Test that the package reads the same input as before, including the errors it reports for bad input.
+6. Add a release note if users see a change, e.g. a different error message.
+
+## Feature flags
+
+A parameter marked `developmode true` in its DFN file, or whose name starts with `dev_`, is rejected by release builds and left out of the input guide. A whole package or model can be marked the same way with a `# mf6 developmode` line at the top of its DFN file (pending, #3291). See [Review features](distribution/README.md#review-features) for the other feature flags.
+
+## Known limitations
+
+- **Exchanges.** Exchange input is static only, and the input loader doesn't load an exchange's subpackages (e.g. GNC, MVR, OBS); the exchange opens them itself. Integrating one with `PERIOD` blocks, such as MVR, needs a design decision: dynamic loaders are kept in a list per model, and the model export code (`modelexports_create`) expects each entry to be a model with a grid.
+- **Packages that read their own input.** Those whose DFN files aren't in `dfns.txt` (e.g. IMS, ATS, OBS, TS, TAS, MVR, GNC) have no input context. Their files are opened by the input loader if listed in a model name file, and otherwise by the component that uses them (e.g. the solution for IMS, the parent package for TS and TAS).
