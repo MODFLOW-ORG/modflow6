@@ -1,12 +1,20 @@
 module BinaryFileReaderModule
 
+  use, intrinsic :: iso_fortran_env, only: FILE_STORAGE_SIZE
   use KindModule, only: I4B, I8B, DP, LGP
   use ErrorUtilModule, only: pstop
 
   public :: BinaryFileHeaderType, BinaryFileReaderType
+  public :: I4BUNITS, DPUNITS
+
+  !> file storage units per value
+  integer(I8B), parameter :: I4BUNITS = storage_size(1_I4B) / FILE_STORAGE_SIZE
+  integer(I8B), parameter :: DPUNITS = storage_size(1.0_DP) / FILE_STORAGE_SIZE
 
   type :: BinaryFileHeaderType
-    integer(I8B) :: pos, size
+    integer(I8B) :: pos !< record start position
+    integer(I8B) :: size !< header size in file storage units
+    integer(I8B) :: datasize !< data size in file storage units
     integer(I4B) :: kper, kstp
     real(DP) :: pertim, totim
   contains
@@ -64,34 +72,41 @@ contains
     str = trim(str)
   end function get_str
 
-  !> @brief Build an index of record positions in the file
+  !> @brief Build an index of record positions by scanning headers.
+  !!
+  !! Reads only headers and seeks past each record's data. A final record
+  !! that extends past the end of the file, as from a run that stopped
+  !! while writing, is left out of the index.
+  !<
   subroutine build_index(this)
     class(BinaryFileReaderType), intent(inout) :: this
     ! local
     logical(LGP) :: success
-    integer(I4B) :: i
+    integer(I4B) :: pass, n
+    integer(I8B) :: fsize, next
 
     this%indexed = .false.
-    this%nrecords = 0
-    call this%rewind()
     if (allocated(this%record_positions)) deallocate (this%record_positions)
+    inquire (unit=this%inunit, size=fsize)
+    if (fsize < 0) call pstop(1, 'Cannot determine binary file size')
 
-    ! first pass: count
-    do
-      call this%read_record(success)
-      if (.not. success) exit
-      this%nrecords = this%nrecords + 1
-    end do
-
-    ! second pass: save positions (read first so header%pos is set)
-    call this%rewind()
-    allocate (this%record_positions(this%nrecords))
-    i = 0
-    do
-      call this%read_record(success)
-      if (.not. success) exit
-      i = i + 1
-      this%record_positions(i) = this%header%pos
+    ! first pass counts records, second stores their positions
+    do pass = 1, 2
+      call this%rewind()
+      n = 0
+      do
+        call this%read_header(success)
+        if (.not. success) exit
+        next = this%header%pos + this%header%size + this%header%datasize
+        if (next - 1 > fsize) exit
+        n = n + 1
+        if (pass == 2) this%record_positions(n) = this%header%pos
+        read (this%inunit, pos=next)
+      end do
+      if (pass == 1) then
+        this%nrecords = n
+        allocate (this%record_positions(n))
+      end if
     end do
     call this%rewind()
 

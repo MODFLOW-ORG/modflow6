@@ -2,7 +2,8 @@ module HeadFileReaderModule
 
   use KindModule
   use ConstantsModule, only: LINELENGTH, LENBIGLINE, LENHUGELINE
-  use BinaryFileReaderModule, only: BinaryFileReaderType, BinaryFileHeaderType
+  use BinaryFileReaderModule, only: BinaryFileReaderType, BinaryFileHeaderType, &
+                                    DPUNITS
 
   implicit none
 
@@ -96,6 +97,7 @@ contains
       end if
       inquire (unit=this%inunit, pos=pos)
       this%header%size = pos - this%header%pos
+      this%header%datasize = int(h%ncol, I8B) * h%nrow * DPUNITS
     end select
   end subroutine read_header
 
