@@ -586,30 +586,14 @@ contains
     class(SwfGwfExchangeType) :: this !<  SwfGwfExchangeType
     ! -- local
     integer(I4B) :: i
-    integer(I4B) :: n
-    integer(I4B) :: idiag
-    real(DP) :: flow
     !
     do i = 1, this%nexg
-      !
       if (associated(this%swfmodel)) then
-        n = this%nodeswf(i)
-        if (this%swfmodel%ibound(n) /= 0) then
-          flow = this%simvals(i)
-          idiag = this%swfmodel%ia(n)
-          this%swfmodel%flowja(idiag) = this%swfmodel%flowja(idiag) + flow
-        end if
+        call this%swfmodel%add_exchange_flow(this%nodeswf(i), this%simvals(i))
       end if
-      !
       if (associated(this%gwfmodel)) then
-        n = this%nodegwf(i)
-        if (this%gwfmodel%ibound(n) /= 0) then
-          flow = -this%simvals(i)
-          idiag = this%gwfmodel%ia(n)
-          this%gwfmodel%flowja(idiag) = this%gwfmodel%flowja(idiag) + flow
-        end if
+        call this%gwfmodel%add_exchange_flow(this%nodegwf(i), -this%simvals(i))
       end if
-      !
     end do
   end subroutine swf_gwf_add_to_flowja
 
