@@ -3,6 +3,7 @@ program tester
   use testdrive, only: run_testsuite, new_testsuite, testsuite_type, &
     & select_suite, run_selected, get_argument
   use TestArrayHandlers, only: collect_arrayhandlers
+  use TestAts, only: collect_ats
   use TestBinaryFileReader, only: collect_binaryfilereader
   use TestBmi, only: collect_bmi
   use TestBudget, only: collect_budget
@@ -27,6 +28,7 @@ program tester
   use TestMessage, only: collect_message
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
+  use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
   use TestSim, only: collect_sim
   use TestSmoothing, only: collect_smoothing
   use TestSVD, only: collect_svd
@@ -46,6 +48,7 @@ program tester
   stat = 0
   testsuites = [ &
                new_testsuite("ArrayHandlers", collect_arrayhandlers), &
+               new_testsuite("Ats", collect_ats), &
                new_testsuite("BinaryFileReader", collect_binaryfilereader), &
                new_testsuite("Bmi", collect_bmi), &
                new_testsuite("Budget", collect_budget), &
@@ -72,6 +75,8 @@ program tester
                new_testsuite("Message", collect_message), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
+               new_testsuite("SfrCrossSectionUtils", &
+                             collect_sfrcrosssectionutils), &
                new_testsuite("Sim", collect_sim), &
                new_testsuite("Smoothing", collect_smoothing), &
                new_testsuite("SVD", collect_svd), &

@@ -19,6 +19,7 @@ endif
 if test_drive.found()
   tests = [
     'ArrayHandlers',
+    'Ats',
     'BinaryFileReader',
     'Budget',
     'CompactionUtil',
@@ -42,6 +43,7 @@ if test_drive.found()
     'Message',
     'PseudoInverse',
     'PtrHashTable',
+    'SfrCrossSectionUtils',
     'Sim',
     'Smoothing',
     'SVD',

@@ -82,6 +82,7 @@ module GwfSfrInputModule
     logical :: status = .false.
     logical :: bedk = .false.
     logical :: manning = .false.
+    logical :: width = .false.
     logical :: stage = .false.
     logical :: inflow = .false.
     logical :: rainfall = .false.
@@ -790,7 +791,7 @@ module GwfSfrInputModule
     '', & ! shape
     'reach storage time weighting', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -809,7 +810,7 @@ module GwfSfrInputModule
     '', & ! shape
     'do not check reach geometry and parameters', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -828,7 +829,7 @@ module GwfSfrInputModule
     '', & ! shape
     'do not perform final convergence check', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -927,7 +928,7 @@ module GwfSfrInputModule
     .true., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
-    .false. & ! timeseries
+    .true. & ! timeseries
     )
 
   type(InputParamDefinitionType), parameter :: &
@@ -1425,6 +1426,25 @@ module GwfSfrInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    gwfsfr_width = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'SFR', & ! subcomponent
+    'PERIOD', & ! block
+    'WIDTH', & ! tag name
+    'WIDTH', & ! fortran variable
+    'DOUBLE', & ! type
+    '', & ! shape
+    'reach width', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .true. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     gwfsfr_stage = InputParamDefinitionType &
     ( &
     'GWF', & ! component
@@ -1857,6 +1877,7 @@ module GwfSfrInputModule
     gwfsfr_status, &
     gwfsfr_bedk, &
     gwfsfr_manning, &
+    gwfsfr_width, &
     gwfsfr_stage, &
     gwfsfr_inflow, &
     gwfsfr_rainfall, &
@@ -2001,7 +2022,7 @@ module GwfSfrInputModule
     'PERIOD', & ! block
     'SFRSETTING', & ! tag name
     'SFRSETTING', & ! fortran variable
-    'KEYSTRING STATUS BEDK MANNING STAGE INFLOW RAINFALL '// &
+    'KEYSTRING STATUS BEDK MANNING WIDTH STAGE INFLOW RAINFALL '// &
     'EVAPORATION RUNOFF DIVERSIONRECORD UPSTREAM_FRACTION '// &
     'CROSS_SECTIONRECORD AUXILIARYRECORD', & ! type
     '', & ! shape

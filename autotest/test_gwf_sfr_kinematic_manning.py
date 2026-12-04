@@ -68,10 +68,11 @@ def build_models(idx, test):
     if name.endswith("retry"):
         # one outer iteration converges only if the reach stages change by
         # less than the closure, so the long time steps after the change fail
-        # and are repeated a quarter as long
+        # and are repeated a quarter as long; a dtadj of one keeps the
+        # shorter length instead of reducing it every step
         tdis.ats.initialize(
             maxats=nper,
-            perioddata=[(kper, delt, 1.0, delt, 2.0, 4.0) for kper in range(nper)],
+            perioddata=[(kper, delt, 1.0, delt, 1.0, 4.0) for kper in range(nper)],
             filename=f"{name}.ats",
         )
         flopy.mf6.ModflowIms(

@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "internal"
+description = "When specific discharge was calculated in a GWF model with exchanges, the Node Property Flow (NPF) Package counted the exchange connections of each cell by looping over all exchange connections for every cell. This one-time setup step took a time proportional to the number of cells times the number of exchange connections, which became significant for large models split over few processes; for example, about an hour per process for a model of 55 million cells on two processes. The count now comes from the existing per-cell lookup table of exchange connections. Results are unchanged."

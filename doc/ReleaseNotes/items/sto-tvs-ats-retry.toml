@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "basic"
+description = "When ATS retried a time step after the first of a stress period, the Storage (STO) Package took the specific storage and specific yield of the failed try, which a Time-Varying Storage (TVS) time series may have set, as the values at the start of the time step. The storage change of the retried time step then included a change in properties that did not occur, so the water taken into storage did not match the change in heads. The values at the end of the previous time step are now kept for a retried time step. Results may change for models that use a TVS time series with ATS."

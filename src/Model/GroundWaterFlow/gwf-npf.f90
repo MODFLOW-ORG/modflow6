@@ -2769,11 +2769,11 @@ contains
 
     swa => this%spdis_wa
     if (.not. swa%is_created()) then
+      ! prepare lookup table, calc_max_conns uses it
+      if (this%nedges > 0) call this%prepare_edge_lookup()
+
       ! prepare work arrays
       call this%spdis_wa%create(this%calc_max_conns())
-
-      ! prepare lookup table
-      if (this%nedges > 0) call this%prepare_edge_lookup()
     end if
     !
     ! -- Go through each cell and calculate specific discharge
@@ -3038,12 +3038,16 @@ contains
   end subroutine increase_edge_count
 
   !> @brief Calculate the maximum number of connections for any cell
+  !!
+  !! Counts the internal model connections plus the edge connections
+  !! (from exchanges). The edge counts are taken from the lookup table,
+  !! so prepare_edge_lookup must be called first when there are edges.
   !<
   function calc_max_conns(this) result(max_conns)
     class(GwfNpfType) :: this
     integer(I4B) :: max_conns
     ! local
-    integer(I4B) :: n, m, ic
+    integer(I4B) :: n, ic
 
     max_conns = 0
     do n = 1, this%dis%nodes
@@ -3052,11 +3056,9 @@ contains
       ic = this%dis%con%ia(n + 1) - this%dis%con%ia(n) - 1
 
       ! Add edge connections
-      do m = 1, this%nedges
-        if (this%nodedge(m) == n) then
-          ic = ic + 1
-        end if
-      end do
+      if (this%nedges > 0) then
+        ic = ic + this%iedge_ptr(n + 1) - this%iedge_ptr(n)
+      end if
 
       ! Set max number of connections for any cell
       if (ic > max_conns) max_conns = ic

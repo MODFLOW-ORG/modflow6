@@ -213,6 +213,7 @@ contains
   this%storage(n) = kinematic_storage(xsa_a, xsa_b, xsa_c, ad, &
                                       this%length(n), delt, &
                                       courant)
+  if (courant > DONE) this%ikinup(n) = 1
 
   end procedure sfr_calc_transient
 

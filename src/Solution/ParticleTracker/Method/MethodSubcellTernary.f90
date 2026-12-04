@@ -96,6 +96,7 @@ contains
     real(DP), intent(in) :: tmax
     ! local
     real(DP) :: dt, dtexit, texit
+    logical(LGP) :: snap
     real(DP) :: t0, t, x, y, z0, z
     integer(I4B) :: exit_face, exit_soln, event_code, i, isolv
     type(BarycentricExitSolutionType) :: exit_solutions(2)
@@ -136,18 +137,28 @@ contains
     end if
     texit = t0 + dtexit
 
+    ! Snap an exit within tolerance of the step end.
+    if (t0 /= tmax .and. is_close(texit, tmax)) texit = tmax
+
     ! Select user tracking times to solve. If this is the last time step
     ! in the simulation, times falling after the simulation end time are
     ! only included if the 'extend' option is on, otherwise only times in
     ! the time step are included.
     call this%tracktimes%advance()
     if (this%tracktimes%any()) then
+      snap = .not. is_close(texit, t0)
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < t0) cycle
+        ! Snap the exit to the first tracking time after it, if within
+        ! tolerance and the subcell isn't crossed within tolerance.
+        if (t > texit) then
+          if (snap .and. t <= tmax .and. is_close(t, texit)) texit = t
+          snap = .false.
+        end if
         if (t > texit .or. t > tmax) exit
-        dt = t - t0
+        dt = min(t - t0, dtexit)
         call calculate_xyz_position(dt, &
                                     exit_lateral%rxx, exit_lateral%rxy, &
                                     exit_lateral%ryx, exit_lateral%ryy, &
@@ -207,14 +218,24 @@ contains
   end subroutine track_subcell
 
   !> @brief Determine earliest exit face
+  !!
+  !! Travel times within roundoff of each other (is_close) are tied,
+  !! and ties go to the lateral face, as in the Pollock method, where
+  !! z comes last. A particle aimed exactly at an edge between the top
+  !! or bottom and a lateral face reaches both at the same time, but
+  !! the travel times are computed separately and can differ in the
+  !! last few bits, which would let roundoff decide the face.
+  !<
   function pick_exit(exit_solutions) result(exit_soln)
     type(BarycentricExitSolutionType), intent(in) :: exit_solutions(2)
     integer(I4B) :: exit_soln
 
     if (exit_solutions(1)%itopbotexit == 0) then
       exit_soln = 2 ! lateral
-    else if (exit_solutions(2)%itrifaceexit == 0 .or. &
-             exit_solutions(1)%dt < exit_solutions(2)%dt) then
+    else if (exit_solutions(2)%itrifaceexit == 0) then
+      exit_soln = 1 ! top/bottom
+    else if (exit_solutions(1)%dt < exit_solutions(2)%dt .and. &
+             .not. is_close(exit_solutions(1)%dt, exit_solutions(2)%dt)) then
       exit_soln = 1 ! top/bottom
     else
       exit_soln = 2 ! lateral

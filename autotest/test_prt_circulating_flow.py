@@ -20,7 +20,11 @@ from flopy.mf6.utils import MfGrdFile
 from flopy.utils.gridutil import get_disv_kwargs
 from framework import TestFramework
 
-CASES = [("dis", "pollock"), ("disv", "pollock"), ("disv", "ternary")]
+CASES = [
+    ("dis", "pollock"),
+    ("disv", "pollock"),
+    pytest.param("disv", "ternary", marks=pytest.mark.developmode),
+]
 nrow = ncol = 2
 top, botm = 1.0, 0.0
 q = 1.0
@@ -187,7 +191,7 @@ def check_flow(test, method):
     last = trk.iloc[-1]
     assert last.ireason == TERMINATE and last.istatus == TERM_NO_EXITS_SUB, trk
     assert len(CIRCULATION) <= len(exits) <= len(CIRCULATION) + 1, trk
-    assert "status 9" in lst
+    assert "closed loop" in lst
 
 
 def check_orbit(test, perlen):
@@ -199,12 +203,12 @@ def check_orbit(test, perlen):
         # on its second lap
         assert last.istatus == TERM_NO_EXITS_SUB, trk
         assert len(CIRCULATION) <= len(exits) <= len(CIRCULATION) + 1, trk
-        assert "status 9" in lst
+        assert "closed loop" in lst
     else:
         # it orbits until the end of the time step
         assert last.istatus == TERM_TIMEOUT and last.t == perlen, trk
         assert len(exits) > perlen / LAP * len(CIRCULATION) - 1, trk
-        assert "status 9" not in lst
+        assert "closed loop" not in lst
 
 
 @pytest.mark.parametrize("grid,method", CASES)

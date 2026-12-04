@@ -586,7 +586,7 @@ module GwfNpfInputModule
     '', & ! shape
     'turn off Newton for unconfined cells', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -605,7 +605,7 @@ module GwfNpfInputModule
     '', & ! shape
     'set saturation omega value', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

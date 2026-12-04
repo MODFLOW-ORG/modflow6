@@ -163,7 +163,7 @@ module GwfBuyInputModule
     '', & ! shape
     'use equivalent freshwater head formulation', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

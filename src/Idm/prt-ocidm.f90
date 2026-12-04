@@ -590,7 +590,7 @@ module PrtOcInputModule
     '', & ! shape
     'print particle tracking events', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

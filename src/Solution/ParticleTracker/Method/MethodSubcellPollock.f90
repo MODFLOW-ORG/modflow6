@@ -9,6 +9,7 @@ module MethodSubcellPollockModule
   use BaseDisModule, only: DisBaseType
   use CellModule, only: CellType
   use ConstantsModule, only: DZERO, DONE
+  use MathUtilModule, only: is_close
   use DomainModule, only: DomainType
   use SubcellModule, only: SubcellType
   use ListModule, only: ListType
@@ -110,6 +111,7 @@ contains
     real(DP), intent(in) :: tmax
     ! local
     real(DP) :: dt, dtexit, texit
+    logical(LGP) :: snap
     real(DP) :: t, x, y, z
     real(DP) :: t0, x0, y0, z0
     integer(I4B) :: i, exit_face, exit_soln
@@ -136,6 +138,9 @@ contains
     end if
     texit = particle%ttrack + dtexit
 
+    ! Snap an exit within tolerance of the step end.
+    if (t0 /= tmax .and. is_close(texit, tmax)) texit = tmax
+
     ! Terminate if no valid exit solution was found.
     ! MP7 is more nuanced in determining what to do
     ! here. It considers whether this stress period
@@ -158,12 +163,19 @@ contains
     ! option is on, otherwise times in this period and time step only.
     call this%tracktimes%advance()
     if (this%tracktimes%any()) then
+      snap = .not. is_close(texit, t0)
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < particle%ttrack) cycle
+        ! Snap the exit to the first tracking time after it, if within
+        ! tolerance and the subcell isn't crossed within tolerance.
+        if (t > texit) then
+          if (snap .and. t <= tmax .and. is_close(t, texit)) texit = t
+          snap = .false.
+        end if
         if (t > texit .or. t > tmax) exit
-        dt = t - t0
+        dt = min(t - t0, dtexit)
         x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
                   dt, x0, subcell%dx, exit_x%status == 1)
         y = new_x(exit_y%v, exit_y%dvdx, subcell%vy1, subcell%vy2, &
@@ -240,6 +252,18 @@ contains
   end subroutine track_subcell
 
   !> @brief Pick the exit solution with the shortest travel time
+  !!
+  !! Travel times within roundoff of each other (is_close) are tied,
+  !! and ties go to the first direction: x, then y, then z. A particle
+  !! aimed exactly at a corner or edge reaches its faces at the same
+  !! time, but the travel times are computed from different velocity
+  !! components and can differ in the last few bits, which would let
+  !! roundoff, and so the compiler, decide which neighbor it enters.
+  !! Times that differ by more than roundoff are left to the math:
+  !! a near-corner is genuine sensitivity to the input. Comparisons
+  !! are against the running minimum, so a chain of near-ties isn't
+  !! transitive, but the result is still deterministic.
+  !<
   function pick_exit(exit_solutions) result(exit_soln)
     type(LinearExitSolutionType), intent(in) :: exit_solutions(3)
     integer(I4B) :: exit_soln
@@ -253,15 +277,24 @@ contains
       exit_soln = 1 ! x
       dtmin = exit_solutions(1)%dt
     end if
-    if (exit_solutions(2)%status < 2 .and. &
-        exit_solutions(2)%dt < dtmin) then
+    if (shorter(exit_solutions(2))) then
       exit_soln = 2 ! y
       dtmin = exit_solutions(2)%dt
     end if
-    if (exit_solutions(3)%status < 2 .and. &
-        exit_solutions(3)%dt < dtmin) then
+    if (shorter(exit_solutions(3))) then
       exit_soln = 3 ! z
     end if
+
+  contains
+
+    !> @brief Whether an exit is shorter than the best so far,
+    !! by more than roundoff.
+    logical function shorter(exit_solution)
+      type(LinearExitSolutionType), intent(in) :: exit_solution
+      shorter = exit_solution%status < 2 .and. &
+                exit_solution%dt < dtmin .and. &
+                .not. is_close(exit_solution%dt, dtmin)
+    end function shorter
 
   end function pick_exit
 

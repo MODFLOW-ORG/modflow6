@@ -14,7 +14,8 @@
 module Mf6FileKeystringModule
 
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: LINELENGTH, LENVARNAME, DZERO, DNODATA
+  use ConstantsModule, only: LINELENGTH, LENVARNAME, LENTIMESERIESNAME, &
+                             DZERO, DNODATA
   use InputDefinitionModule, only: InputParamDefinitionType
   use ModflowInputModule, only: ModflowInputType
   use CharacterStringModule, only: CharacterStringType
@@ -28,7 +29,8 @@ module Mf6FileKeystringModule
   use AsciiInputLoadTypeModule, only: AsciiDynamicPkgLoadBaseType
   use LoadContextModule, only: LoadContextType, is_advanced, &
                                KeystringItemType, ADDR_FEATURE, ADDR_NODE, &
-                               ADDR_SUBINDEX
+                               ADDR_SUBINDEX, tslink_id, &
+                               check_developmode_param
   use LoadMf6FileModule, only: LoadMf6FileType
   use BlockParserModule, only: BlockParserType
 
@@ -67,6 +69,7 @@ module Mf6FileKeystringModule
     procedure :: df
     procedure :: ts_advance
     procedure :: rp
+    procedure :: set_tslinkname
     procedure :: allocate_subindex
     procedure :: allocate_permanent_array
     procedure :: allocate_items
@@ -74,6 +77,7 @@ module Mf6FileKeystringModule
     procedure :: apply_auxiliary
     procedure :: apply_subindex
     procedure :: apply_items
+    procedure :: check_developmode
     procedure :: resolve_row_addr
     procedure :: resolve_subindex_offsets
     procedure :: resolve_subindex_address
@@ -87,7 +91,7 @@ contains
   subroutine ainit(this, mf6_input, component_name, component_input_name, &
                    input_name, iperblock, parser, iout)
     use InputOutputModule, only: getunit
-    use MemoryManagerModule, only: get_isize, mem_setptr
+    use MemoryManagerModule, only: get_isize, mem_setptr, mem_allocate
     use CharacterStringModule, only: CharacterStringType
     use LoadMf6FileModule, only: LoadMf6FileType
     class(KeystringLoadType), intent(inout) :: this
@@ -99,6 +103,7 @@ contains
     type(BlockParserType), pointer, intent(inout) :: parser
     integer(I4B), intent(in) :: iout
     type(CharacterStringType), dimension(:), pointer, contiguous :: ts_fnames
+    type(CharacterStringType), dimension(:), pointer, contiguous :: tsnames
     character(len=LINELENGTH) :: fname
     character(len=LENVARNAME) :: named_bound
     logical(LGP) :: has_named_bound
@@ -154,13 +159,19 @@ contains
     this%param_names = this%ctx%params
     this%nparam = size(this%ctx%params)
     this%nleading = this%ctx%nleading
-    call this%ctx%check_developmode(this%input_name)
+    ! settings are checked as they are read
+    call this%ctx%check_developmode(this%input_name, this%nleading)
 
     ! finalize context setup (allocates NBOUND, NODEULIST, etc.)
     call this%ctx%allocate_arrays()
 
     ! pre-allocate structarray; reused across all periods
     call this%create_structarray()
+
+    ! time series name of each row, sized to nbound in rp
+    call mem_allocate(tsnames, LENTIMESERIESNAME, 0, &
+                      'TSLINKNAME_'//tslink_id(this%ctx%blockname), &
+                      mf6_input%mempath)
 
   end subroutine ainit
 
@@ -236,6 +247,11 @@ contains
                                                   this%nleading, this%iout, &
                                                   this%input_name)
 
+    call this%check_developmode()
+
+    ! before the apply routines clear the time series string locations
+    call this%set_tslinkname()
+
     if (this%ctx%is_advanced) call this%apply_auxiliary()
     if (this%ctx%is_advanced) call this%apply_subindex()
     ! apply feature- and node-addressed items
@@ -250,6 +266,52 @@ contains
     call idm_log_close(this%mf6_input%component_name, &
                        this%mf6_input%subcomponent_name, this%iout)
   end subroutine rp
+
+  !> @brief Set the time series name of each row read this period
+  !!
+  !! TSLINKNAME_<id> holds the time series name of a row whose value is
+  !! linked to a time series, and is blank otherwise.
+  !<
+  subroutine set_tslinkname(this)
+    use MemoryManagerModule, only: mem_reallocate
+    use StructVectorModule, only: StructVectorType, TSStringLocType
+    class(KeystringLoadType), intent(inout) :: this
+    type(CharacterStringType), dimension(:), pointer, contiguous :: tsnames
+    type(StructVectorType), pointer :: svect
+    type(TSStringLocType), pointer :: ts_strloc
+    character(len=LENVARNAME) :: varname
+    character(len=LENTIMESERIESNAME) :: tsname
+    integer(I4B) :: m, n, i, isize, nbound
+
+    varname = 'TSLINKNAME_'//tslink_id(this%ctx%blockname)
+    nbound = this%ctx%nbound
+    call get_isize(varname, this%mf6_input%mempath, isize)
+    call mem_setptr(tsnames, varname, this%mf6_input%mempath)
+    if (isize < nbound) then
+      call mem_reallocate(tsnames, LENTIMESERIESNAME, nbound, varname, &
+                          this%mf6_input%mempath)
+      isize = nbound
+    end if
+
+    ! reset
+    tsname = ''
+    do i = 1, isize
+      tsnames(i) = tsname
+    end do
+
+    ! set linked rows
+    do m = 1, this%structarray%count()
+      svect => this%structarray%get(m)
+      if (.not. svect%idt%timeseries) cycle
+      do n = 1, svect%ts_strlocs%count()
+        ts_strloc => svect%get_ts_strloc(n)
+        i = ts_strloc%row
+        if (i < 1 .or. i > nbound) cycle
+        tsname = ts_strloc%token(1:LENTIMESERIESNAME)
+        tsnames(i) = tsname
+      end do
+    end do
+  end subroutine set_tslinkname
 
   !> @brief Allocate ctx%subindex_dependency targets (subindex
   !! params excluded from allocate_items), and cache
@@ -550,6 +612,40 @@ contains
         this%ctx%iprpak, nbound, row_addr, trim(idt%tagname), featarr)
     end do
   end subroutine apply_subindex
+
+  !> @brief Terminate in release mode if a setting read this period is a
+  !! development-mode feature.
+  !<
+  subroutine check_developmode(this)
+    class(KeystringLoadType), intent(inout) :: this
+    type(CharacterStringType), dimension(:), pointer, contiguous :: &
+      period_setting => null()
+    character(len=LINELENGTH) :: setting
+    character(len=LENVARNAME) :: dispatch_key
+    integer(I4B) :: i, k
+
+    if (.not. allocated(this%ctx%keystring_items)) return
+    if (.not. this%ctx%has_setting_dispatch) return
+    if (this%ctx%nbound <= 0) return
+
+    call mem_setptr(period_setting, 'SETTING', this%mf6_input%mempath)
+
+    do k = 1, size(this%ctx%keystring_items)
+      if (.not. this%ctx%keystring_items(k)%idt%developmode) cycle
+      if (this%ctx%keystring_items(k)%is_body) then
+        dispatch_key = this%ctx%keystring_items(k)%head_setting_varname
+      else
+        dispatch_key = this%ctx%keystring_items(k)%idt%mf6varname
+      end if
+      do i = 1, this%ctx%nbound
+        setting = period_setting(i)
+        if (trim(setting) /= trim(dispatch_key)) cycle
+        call check_developmode_param(this%ctx%keystring_items(k)%idt, &
+                                     this%input_name)
+        exit
+      end do
+    end do
+  end subroutine check_developmode
 
   !> @brief Apply IDM-managed feature- and node-addressed settings to their
   !! permanent arrays; each row's address comes from resolve_row_addr.

@@ -607,7 +607,7 @@ module GwfUzfInputModule
     '', & ! shape
     'do not check final convergence', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
