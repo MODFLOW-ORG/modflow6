@@ -49,6 +49,10 @@ EXCLUDE_REGRESSION = {
     # rewetting cells make the result depend on roundoff in the ILU0 solve
     # changed in #3160
     "test028_sfr_rewet": "6.8.2",
+    # sensitive to roundoff in the ILUT solve changed in #3146, which is
+    # bit-identical with gfortran but differs with ifort in the Windows
+    # extended build
+    "test016_Keating_disu_250_xt3d": "6.8.2",
 }
 # models to force original regression comparison
 # (otherwise enabled with --original-regression)
