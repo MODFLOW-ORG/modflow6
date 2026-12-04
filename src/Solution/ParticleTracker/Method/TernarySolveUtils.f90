@@ -30,12 +30,12 @@ module TernarySolveUtils
   interface
     pure function c_expm1(x) bind(c, name="expm1") result(y)
       import :: c_double
-      real(c_double), value :: x
+      real(c_double), value, intent(in) :: x
       real(c_double) :: y
     end function c_expm1
     pure function c_log1p(x) bind(c, name="log1p") result(y)
       import :: c_double
-      real(c_double), value :: x
+      real(c_double), value, intent(in) :: x
       real(c_double) :: y
     end function c_log1p
   end interface
