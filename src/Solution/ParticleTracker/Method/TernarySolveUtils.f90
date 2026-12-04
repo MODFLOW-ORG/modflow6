@@ -283,14 +283,6 @@ contains
   end subroutine
 
   !> @brief Set up the analytical solution from the start point
-  !!
-  !! The solution of
-  !!   d(alpha)/dt = cv0(1) + waa*alpha + wab*beta
-  !!   d(beta)/dt = cv0(2) + wbb*beta
-  !! is written in terms of the start point, the velocity there, and
-  !! phi1(z) = (exp(z) - 1)/z, which avoids subtracting large terms
-  !! when the gradients are small relative to the velocity.
-  !<
   subroutine solve_coefs(alpi, beti)
     ! dummy
     real(DP) :: alpi
@@ -342,9 +334,7 @@ contains
     end if
   end function phi1
 
-  !> @brief log(1 + z)/z, the inverse of phi1 in the sense t*phi1(w*t) = s
-  !! when t = s*log1prel(w*s)
-  !<
+  !> @brief log(1 + z)/z
   pure function log1prel(z)
     real(DP), intent(in) :: z
     real(DP) :: log1prel
@@ -356,9 +346,7 @@ contains
     end if
   end function log1prel
 
-  !> @brief Divided difference (phi1(x) - phi1(y))/(x - y), and its limit
-  !! phi1'(x) as y approaches x
-  !<
+  !> @brief (phi1(x) - phi1(y))/(x - y), or phi1'(x) when x = y
   pure function dphi1(x, y) result(d)
     real(DP), intent(in) :: x
     real(DP), intent(in) :: y
@@ -368,8 +356,7 @@ contains
     integer(I4B) :: k
 
     if (max(abs(x), abs(y)) <= 1.5_DP) then
-      ! phi1(z) = sum_k z^k/(k+1)!, so d = sum_k h(k-1)/(k+1)!, where
-      ! h(k) = sum_j x^j y^(k-j) = x*h(k-1) + y^k
+      ! series, d = sum_k h(k-1)/(k+1)! with h(k) = x*h(k-1) + y^k
       hk = DONE
       yk = DONE
       fact = 2.0_DP
@@ -665,8 +652,7 @@ contains
     real(DP) :: betsolhi
     integer(I4B), intent(inout) :: ibettrend
 
-    ! Beta moves monotonically from beti in the direction of ubet. With
-    ! wbb < 0 it approaches an asymptote; otherwise it is unbounded.
+    ! Beta moves monotonically from beti in the direction of ubet.
     if (ubet .gt. DZERO) then
       betsolhi = huge(DONE)
       betsollo = beti
