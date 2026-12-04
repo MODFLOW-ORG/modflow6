@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "In a Particle Tracking (PRT) Model, a particle released in a non-rectangular DISV cell on, or very near, a line from the cell center to one of its vertices could stop the simulation with the error \"initial triangle not found\". Such particles are now tracked."
