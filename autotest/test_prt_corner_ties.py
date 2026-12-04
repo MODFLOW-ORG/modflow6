@@ -299,6 +299,7 @@ def run_ternary_prt(ws, gwf_ws, mf6):
     assert sim.run_simulation(silent=True)[0]
 
 
+@pytest.mark.developmode
 def test_ternary_edge(function_tmpdir, targets):
     mf6 = targets["mf6"]
     gwf_ws = function_tmpdir / "gwf"

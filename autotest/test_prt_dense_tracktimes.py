@@ -112,7 +112,9 @@ def run_prt(ws, gwf_ws, mf6, grid, tracktimes):
 
 
 @pytest.mark.parametrize("spacing", SPACINGS)
-@pytest.mark.parametrize("grid", list(GRIDS))
+@pytest.mark.parametrize(
+    "grid", ["dis", pytest.param("disv", marks=pytest.mark.developmode)]
+)
 def test_dense_tracktimes(grid, spacing, function_tmpdir, targets):
     mf6 = targets["mf6"]
     gwf_ws = function_tmpdir / "gwf"
