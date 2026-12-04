@@ -18,6 +18,7 @@ module GwfStorageUtilsModule
   public :: SyTerms
   public :: SsCapacity
   public :: SyCapacity
+  public :: StoredVolume
 
 contains
 
@@ -183,5 +184,56 @@ contains
     ! -- calculate specific yield capacity
     sc2 = sy * area
   end function SyCapacity
+
+  !> @brief Calculate the water released when the cell drains
+  !!
+  !! The volume the storage budget reports for a fall in head to the cell
+  !! bottom, or for a confined cell to the elevation the confined storage
+  !! change is measured from (cell center, or top with iconf_ss).
+  !<
+  pure function StoredVolume(iconvert, iorig_ss, iconf_ss, top, bot, sc1, &
+                             sc2, sn, h) result(vol)
+    ! -- dummy variables
+    integer(I4B), intent(in) :: iconvert !< flag indicating if cell is convertible
+    integer(I4B), intent(in) :: iorig_ss !< flag indicating if the original MODFLOW 6 specific storage formulation is being used
+    integer(I4B), intent(in) :: iconf_ss !< flag indicating if specific storage only applies under confined conditions
+    real(DP), intent(in) :: top !< top of cell
+    real(DP), intent(in) :: bot !< bottom of cell
+    real(DP), intent(in) :: sc1 !< specific storage capacity
+    real(DP), intent(in) :: sc2 !< specific yield capacity
+    real(DP), intent(in) :: sn !< cell saturation at head h
+    real(DP), intent(in) :: h !< head
+    ! -- local variables
+    real(DP) :: vol
+    real(DP) :: snbot
+    real(DP) :: href
+    real(DP) :: aterm
+    real(DP) :: rhsterm
+    real(DP) :: rate
+    !
+    ! -- saturation and head when the cell has drained
+    if (iconvert /= 0) then
+      snbot = DZERO
+      href = bot
+    else
+      snbot = DONE
+      if (iconf_ss == 0) then
+        href = bot + DHALF * (top - bot)
+      else
+        href = top
+      end if
+    end if
+    !
+    ! -- specific storage, with a time step of one so the rate is a volume
+    call SsTerms(iconvert, iorig_ss, iconf_ss, top, bot, sc1, sc1, snbot, sn, &
+                 href, h, aterm, rhsterm, rate)
+    vol = rate
+    !
+    ! -- specific yield
+    if (iconvert /= 0) then
+      call SyTerms(top, bot, sc2, sc2, snbot, sn, aterm, rhsterm, rate)
+      vol = vol + rate
+    end if
+  end function StoredVolume
 
 end module GwfStorageUtilsModule

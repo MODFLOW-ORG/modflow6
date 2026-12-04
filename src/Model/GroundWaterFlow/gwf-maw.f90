@@ -171,6 +171,7 @@ module MawModule
     ! -- vector data for each connections
     integer(I4B), dimension(:), pointer, contiguous :: gwfnodes => NULL()
     integer(I4B), dimension(:), pointer, contiguous :: iboundconn => NULL() !< connection status, 0 = inactive
+    integer(I4B), dimension(:), pointer, contiguous :: tacstatus => NULL() !< model TAC cell status, 0 = held inactive
     real(DP), dimension(:), pointer, contiguous :: sradius => NULL()
     real(DP), dimension(:), pointer, contiguous :: hk => NULL()
     real(DP), dimension(:), pointer, contiguous :: satcond => NULL()
@@ -275,6 +276,7 @@ module MawModule
     procedure, private :: maw_calculate_qpot
     procedure, private :: maw_cfupdate
     procedure, private :: get_jpos
+    procedure, private :: conn_active
     procedure, private :: get_gwfnode
     ! -- budget
     procedure, private :: maw_setup_budobj
@@ -2108,6 +2110,10 @@ contains
     ! -- bind persistent pointers to input context data
     call this%input%init(this%input_mempath, this%naux)
     !
+    ! -- connections to cells a TAC package holds inactive carry no flow
+    call mem_setptr(this%tacstatus, 'TACSTATUS', &
+                    create_mem_path(this%name_model))
+    !
     ! -- setup pakmvrobj
     if (this%imover /= 0) then
       allocate (this%pakmvrobj)
@@ -2615,6 +2621,7 @@ contains
     ! -- dummy
     class(MawType) :: this
     ! -- local
+    integer(I4B) :: nactive
     integer(I4B) :: i
     integer(I4B) :: n
     integer(I4B) :: j
@@ -2686,6 +2693,24 @@ contains
     !
     ! -- reset ishutoffcnt (equivalent to kiter) to zero
     this%ishutoffcnt = 0
+    !
+    ! -- a well needs an active connection to a cell TAC has not deactivated
+    do n = 1, this%nmawwells
+      if (this%iboundpak(n) == 0) cycle
+      nactive = 0
+      do j = 1, this%ngwfnodes(n)
+        if (this%conn_active(this%get_jpos(n, j))) nactive = nactive + 1
+      end do
+      if (nactive == 0) then
+        write (errmsg, '(a,1x,i0,1x,a)') 'Every connection of maw well', n, &
+          'is inactive (to a cell the TAC package holds inactive, or by &
+          &CONNECTION_STATUS). Use STATUS INACTIVE to deactivate the well.'
+        call store_error(errmsg)
+      end if
+    end do
+    if (count_errors() > 0) then
+      call store_error_filename(this%input_fname)
+    end if
     !
     ! -- pakmvrobj ad
     if (this%imover == 1) then
@@ -2840,7 +2865,7 @@ contains
       ! -- process each maw/gwf connection
       do j = 1, this%ngwfnodes(n)
         jpos = this%get_jpos(n, j)
-        if (this%iboundpak(n) /= 0 .and. this%iboundconn(jpos) /= 0) then
+        if (this%iboundpak(n) /= 0 .and. this%conn_active(jpos)) then
           igwfnode = this%get_gwfnode(n, j)
           hgwf = this%xnew(igwfnode)
           !
@@ -2970,7 +2995,7 @@ contains
       ! -- process each maw/gwf connection
       do j = 1, this%ngwfnodes(n)
         jpos = this%get_jpos(n, j)
-        if (this%iboundpak(n) /= 0 .and. this%iboundconn(jpos) /= 0) then
+        if (this%iboundpak(n) /= 0 .and. this%conn_active(jpos)) then
           igwfnode = this%get_gwfnode(n, j)
           hgwf = this%xnew(igwfnode)
           !
@@ -3257,7 +3282,7 @@ contains
       qmax = DZERO
       do j = 1, this%ngwfnodes(n)
         jpos = this%get_jpos(n, j)
-        if (this%iboundconn(jpos) == 0) cycle
+        if (.not. this%conn_active(jpos)) cycle
         igwfnode = this%get_gwfnode(n, j)
         hgwf = this%xnew(igwfnode)
         bmaw = this%botscrn(jpos)
@@ -3596,6 +3621,7 @@ contains
     call mem_deallocate(this%sradius)
     call mem_deallocate(this%hk)
     call mem_deallocate(this%iboundconn)
+    this%tacstatus => null()
     call mem_deallocate(this%satcond)
     call mem_deallocate(this%simcond)
     call mem_deallocate(this%topscrn)
@@ -3841,7 +3867,7 @@ contains
             n = this%imap(jj)
             nn = jj - this%iaconn(n) + 1
             jpos = this%get_jpos(n, nn)
-            if (this%iboundpak(n) /= 0 .and. this%iboundconn(jpos) /= 0) then
+            if (this%iboundpak(n) /= 0 .and. this%conn_active(jpos)) then
               v = this%qleak(jj)
             end if
           case ('RATE')
@@ -3908,7 +3934,7 @@ contains
             n = this%imap(jj)
             nn = jj - this%iaconn(n) + 1
             jpos = this%get_jpos(n, nn)
-            if (this%iboundpak(n) /= 0 .and. this%iboundconn(jpos) /= 0) then
+            if (this%iboundpak(n) /= 0 .and. this%conn_active(jpos)) then
               v = this%simcond(jpos)
             end if
           case ('FW-CONDUCTANCE')
@@ -4814,7 +4840,7 @@ contains
     ! -- calculate inflow from aquifer
     do j = 1, this%ngwfnodes(n)
       jpos = this%get_jpos(n, j)
-      if (this%iboundconn(jpos) == 0) cycle
+      if (.not. this%conn_active(jpos)) cycle
       igwfnode = this%get_gwfnode(n, j)
       call this%maw_calculate_saturation(n, j, igwfnode, sat)
       cmaw = this%satcond(jpos) * vscratio * sat
@@ -4867,7 +4893,7 @@ contains
         !
         ! -- use connection method so the gwf-maw budget flows
         !    are consistent with the maw-gwf budget flows
-        if (this%iboundpak(n) == 0 .or. this%iboundconn(jpos) == 0) then
+        if (this%iboundpak(n) == 0 .or. .not. this%conn_active(jpos)) then
           cmaw = DZERO
           term = DZERO
           cterm = DZERO
@@ -5128,7 +5154,7 @@ contains
         !
         ! -- a connection that is not simulated has no wetted area, so it
         !    exchanges no heat by conduction with the aquifer (MWE)
-        if (this%iboundpak(n) == 0 .or. this%iboundconn(jpos) == 0) then
+        if (this%iboundpak(n) == 0 .or. .not. this%conn_active(jpos)) then
           this%qauxcbc(1) = DZERO
         else
           tmaw = this%topscrn(jpos)
@@ -5366,6 +5392,18 @@ contains
     ! -- set jpos
     jpos = this%iaconn(n) + j - 1
   end function get_jpos
+
+  !> @brief Return true if a connection is active and its cell is not held
+  !! inactive by a TAC package
+  !<
+  function conn_active(this, jpos) result(active)
+    class(MawType) :: this
+    integer(I4B), intent(in) :: jpos !< connection position
+    logical(LGP) :: active
+    !
+    active = (this%iboundconn(jpos) /= 0)
+    if (active) active = (this%tacstatus(this%gwfnodes(jpos)) /= 0)
+  end function conn_active
 
   !> @brief Get the gwfnode for connection
   !<

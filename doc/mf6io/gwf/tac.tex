@@ -1,0 +1,53 @@
+Input to the Transient Active Cell (TAC) Package is read from the file that has type ``TAC6'' in the Name File. Only one TAC Package can be specified for a GWF model. The TAC Package makes cells inactive and active again during a simulation, as when material is excavated from a pit and the pit is later backfilled. A cell must be part of the grid (IDOMAIN greater than zero) to be changed by the TAC Package; a cell that is to be activated later, such as a cell of backfill above the starting land surface, is made inactive at the start with ISTATUS. The geometry of a cell does not change; the properties of backfill can be assigned with the Time-Varying Hydraulic Conductivity (TVK) and Time-Varying Storage (TVS) Utilities.
+
+Each entry in a PERIOD block changes the status of a cell from the start of the stress period, and the status holds until a later entry changes it. A stress period without a PERIOD block changes nothing. It is an error to make a cell inactive that is already inactive or active that is already active, to list a cell more than once in a PERIOD block, to give \texttt{HEADPREVIOUS} for a cell inactive from the start, or to make a cell inactive from the start that uses the THICKSTRT option of the NPF Package. The starting head of a cell inactive from the start is not used.
+
+A cell that is made inactive does not take part in the flow calculation: it has no flow to its neighbors, its head is written as HNOFLO, and its saturation is zero. A cell that is made active again starts the stress period from its reactivation head, so the storage change of the cell in that time step is measured from that head. The reactivation head is given by one of the following settings:
+\begin{itemize}
+\item \texttt{HEAD}, a head that can be given by a time series, whose value for the first time step of the stress period is used;
+\item \texttt{HEADPREVIOUS}, the head the cell had when it was last made inactive; a cell inactive from the start has none;
+\item \texttt{HEADNEIGHBOR}, the mean head of the wet active cells connected to it;
+\item \texttt{HEADNBR\_WEIGHTED}, the mean head of the wet active cells connected to it, weighted by the saturated conductance of each connection; this setting cannot be used with the XT3D option of the NPF Package.
+\end{itemize}
+Cells reactivated together with \texttt{HEADNEIGHBOR} or \texttt{HEADNBR\_WEIGHTED} are filled ring by ring from the edge of the group inward: in each ring, a cell takes the mean of its neighbors that are active or were filled in an earlier ring, so a block of backfill takes heads from the aquifer around it, and a cell given a \texttt{HEAD} in the same stress period also serves as a neighbor. A convertible cell that the fill cannot reach starts dry if it is connected to a dry cell (with the Newton-Raphson formulation it starts active with its head at its bottom); any other cell that cannot be reached is an error, and one cell of the group should be reactivated with \texttt{HEAD}. Only cells of the same model are neighbors, so a group next to a GWF-GWF exchange takes no heads from the other model, and a cell listed by a CHD Package contributes its head at the end of the previous time step.
+
+A cell that a CHD Package lists in a stress period cannot be made inactive in that stress period, and a CHD Package cannot list a cell that the TAC Package holds inactive. A cell made active in the stress period a CHD Package starts listing it takes the specified head. Boundary packages, such as WEL, DRN, RIV, and GHB, contribute no flow at a cell the TAC Package holds inactive, as at any inactive cell, and the head saved and observed for such a cell is HNOFLO. Rewetting (the REWET option of the NPF Package) does not make a cell active that the TAC Package holds inactive, including across a GWF-GWF exchange. Recharge (RCH) and evapotranspiration (EVT) applied to the highest active cell move down when the cells above are made inactive and back up when they are made active; with the FIXED\_CELL option, recharge and evapotranspiration on an inactive cell are not applied. The land surface elevation of the EVT Package is not changed by the TAC Package. A connection of a MAW or LAK Package to a cell the TAC Package holds inactive carries no flow, and an active well with no other active connection is an error, so such a well should be given STATUS INACTIVE; the vertical connections of a lake move down to the highest active cell, so a lake can follow the floor of an excavation.
+
+The water held in a cell when it is made inactive is removed from the model, and the water held in a cell at its reactivation head is added. These volumes are reported in a TAC water account, apart from the model budget, whose percent discrepancy they do not affect. The water held in a cell is the water the storage terms of the Storage (STO) Package would release if the head fell to a reference elevation: the bottom of a convertible cell, and the middle of a confined cell, or its top with the SS\_CONFINED\_ONLY option, which also counts specific storage in a convertible cell only above its top. The volume of a confined cell is negative when its head is below the reference elevation. With the original specific storage formulation, the specific storage water of a convertible cell is measured from an elevation of zero, so the volumes depend on the vertical datum and are meaningful only as differences. No water is reported for a model without the STO Package, in a steady-state stress period, for a cell a CHD Package lists, or for a convertible cell that is made active but dry; such cells are still counted. The account is written to the listing file after the model budget whenever the budget is printed:
+
+\begin{lstlisting}[style=inputfile]
+  TAC WATER ACCOUNT FOR TIME STEP 1, STRESS PERIOD 3
+  ----------------------------------------------------------------
+  VOLUME (L**3)                 THIS TIME STEP          CUMULATIVE
+  ----------------------------------------------------------------
+  ADDED BY REACTIVATION           9.000000E+03        9.000000E+03
+  REMOVED BY DEACTIVATION         0.000000E+00        6.000024E+03
+  CELLS REACTIVATED                          1                   1
+  CELLS DEACTIVATED                          0                   1
+  ----------------------------------------------------------------
+\end{lstlisting}
+
+\noindent Changes are made in the first time step of a stress period, so the THIS TIME STEP column shows them only if the budget is printed in that time step; the CUMULATIVE column includes them in every later printed time step. When Output Control saves the budget (BUDGET in the SAVE records of the OC Package), a DATA-TAC record is written to the budget file in every saved time step. It lists the cells whose status changed in the time step, with a flow of zero and the volumes removed and added as the auxiliary values VOLREMOVED and VOLADDED. The budget must be saved in the first time step of a stress period for the record to include that period's changes. The CELLSTATUS option writes the status of every cell (1 active, 0 inactive) to a binary file in the format of a head file, at the end of the first time step and of each time step in which a status changes. Cells removed from the grid with IDOMAIN are written as inactive.
+
+The TAC Package cannot yet be used in a GWF model that has a CSUB or UZF Package, or that is coupled to a GWT, GWE, or PRT model, and a GWT, GWE, or PRT model cannot read flows from a budget file that has a DATA-TAC record.
+
+\vspace{5mm}
+\subsubsection{Structure of Blocks}
+
+\vspace{5mm}
+\noindent \textit{FOR EACH SIMULATION}
+\lstinputlisting[style=blockdefinition]{./mf6ivar/tex/gwf-tac-options.dat}
+\lstinputlisting[style=blockdefinition]{./mf6ivar/tex/gwf-tac-griddata.dat}
+\vspace{5mm}
+\noindent \textit{FOR ANY STRESS PERIOD}
+\lstinputlisting[style=blockdefinition]{./mf6ivar/tex/gwf-tac-period.dat}
+
+\vspace{5mm}
+\subsubsection{Explanation of Variables}
+\begin{description}
+\input{./mf6ivar/tex/gwf-tac-desc.tex}
+\end{description}
+
+\vspace{5mm}
+\subsubsection{Example Input File}
+\lstinputlisting[style=inputfile]{./mf6ivar/examples/gwf-tac-example.dat}

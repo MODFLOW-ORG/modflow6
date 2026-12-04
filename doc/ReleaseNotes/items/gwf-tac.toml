@@ -1,0 +1,3 @@
+section = "features"
+subsection = "model"
+description = "Added a Transient Active Cell (TAC) Package to the GWF model, which makes cells inactive and active again during a simulation, as when a pit is excavated and later backfilled. A reactivated cell starts from a head that is given, the head it had when it was made inactive, or the mean head of its neighbors, and the water removed and added is reported in a TAC water account apart from the model budget, in the listing file and as a DATA-TAC record in the budget file. A CELLSTATUS output file records the status of each cell. The TAC Package cannot yet be used with the CSUB or UZF Packages or with GWT, GWE, or PRT models."

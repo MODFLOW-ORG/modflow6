@@ -240,6 +240,7 @@
 				<File RelativePath="..\src\Idm\gwf-rividm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-sfridm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-stoidm.f90"/>
+				<File RelativePath="..\src\Idm\gwf-tacidm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-uzfidm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-vscidm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-welgidm.f90"/>
@@ -385,6 +386,7 @@
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-riv.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-sfr.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-sto.f90"/>
+					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-tac.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-tvk.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-tvs.f90"/>
 					<File RelativePath="..\src\Model\GroundWaterFlow\gwf-uzf.f90"/>
@@ -433,6 +435,8 @@
 					<File RelativePath="..\src\Model\ModelUtilities\SfrCrossSectionManager.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\SfrCrossSectionUtils.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\SpdisWorkArray.f90"/>
+					<File RelativePath="..\src\Model\ModelUtilities\StorageProvider.f90"/>
+					<File RelativePath="..\src\Model\ModelUtilities\StoStorageProvider.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\SwfCxsUtils.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\TimeSelect.f90"/>
 					<File RelativePath="..\src\Model\ModelUtilities\TimeStepSelect.f90"/>
@@ -940,6 +944,7 @@
 				<File RelativePath="..\src\Utilities\LongLineReader.f90"/>
 				<File RelativePath="..\src\Utilities\MathUtil.f90"/>
 				<File RelativePath="..\src\Utilities\Message.f90"/>
+				<File RelativePath="..\src\Utilities\NeighborFill.f90"/>
 				<File RelativePath="..\src\Utilities\OpenSpec.f90"/>
 				<File RelativePath="..\src\Utilities\PackageBudget.f90"/>
 				<File RelativePath="..\src\Utilities\PseudoInverse.f90"/>
