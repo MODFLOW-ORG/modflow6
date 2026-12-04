@@ -713,38 +713,21 @@ contains
     end do
   end subroutine gwf_gwf_calc_simvals
 
-  !> @brief Add exchange flow to each model flowja diagonal position so that
-  !! residual is calculated correctly.
+  !> @brief Add exchange flow to each model
   !<
   subroutine gwf_gwf_add_to_flowja(this)
     ! -- modules
     class(GwfExchangeType) :: this !<  GwfExchangeType
     ! -- local
     integer(I4B) :: i
-    integer(I4B) :: n
-    integer(I4B) :: idiag
-    real(DP) :: flow
     !
     do i = 1, this%nexg
-      !
       if (associated(this%gwfmodel1)) then
-        n = this%nodem1(i)
-        if (this%gwfmodel1%ibound(n) /= 0) then
-          flow = this%simvals(i)
-          idiag = this%gwfmodel1%ia(n)
-          this%gwfmodel1%flowja(idiag) = this%gwfmodel1%flowja(idiag) + flow
-        end if
+        call this%gwfmodel1%add_exchange_flow(this%nodem1(i), this%simvals(i))
       end if
-      !
       if (associated(this%gwfmodel2)) then
-        n = this%nodem2(i)
-        if (this%gwfmodel2%ibound(n) /= 0) then
-          flow = -this%simvals(i)
-          idiag = this%gwfmodel2%ia(n)
-          this%gwfmodel2%flowja(idiag) = this%gwfmodel2%flowja(idiag) + flow
-        end if
+        call this%gwfmodel2%add_exchange_flow(this%nodem2(i), -this%simvals(i))
       end if
-      !
     end do
   end subroutine gwf_gwf_add_to_flowja
 
