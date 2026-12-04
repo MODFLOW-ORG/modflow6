@@ -1181,7 +1181,7 @@ module GwfMawInputModule
     '', & ! shape
     '', & ! longname
     .true., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .true., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -1200,7 +1200,7 @@ module GwfMawInputModule
     '', & ! shape
     'connection status keyword', & ! longname
     .true., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .true., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -1219,7 +1219,7 @@ module GwfMawInputModule
     '', & ! shape
     'connection number', & ! longname
     .true., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .true., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -1238,7 +1238,7 @@ module GwfMawInputModule
     '', & ! shape
     'connection status', & ! longname
     .true., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .true., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -1257,7 +1257,7 @@ module GwfMawInputModule
     '', & ! shape
     'well bottom', & ! longname
     .true., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .true., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

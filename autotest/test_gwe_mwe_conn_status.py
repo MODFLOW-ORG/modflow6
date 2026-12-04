@@ -168,6 +168,7 @@ def check_output(idx, test):
     assert cond[3][deep] == 0.0, f"inactive connection conducted {cond[3][deep]}"
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(
