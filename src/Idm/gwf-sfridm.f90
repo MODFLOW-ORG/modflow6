@@ -791,7 +791,7 @@ module GwfSfrInputModule
     '', & ! shape
     'reach storage time weighting', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -810,7 +810,7 @@ module GwfSfrInputModule
     '', & ! shape
     'do not check reach geometry and parameters', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
@@ -829,7 +829,7 @@ module GwfSfrInputModule
     '', & ! shape
     'do not perform final convergence check', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

@@ -466,7 +466,7 @@ module ExgGwfgwfInputModule
     '', & ! shape
     'activate interface model on exchange', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered

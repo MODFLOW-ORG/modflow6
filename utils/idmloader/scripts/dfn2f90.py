@@ -288,7 +288,10 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
             longname = _wrap_f90_content(raw, max_width=60)
 
         required = vd.get("optional", "").lower() != "true"
-        developmode = vd.get("developmode", "").lower() == "true"
+        # dev_ variables are developer switches, unavailable in release builds
+        developmode = vd.get("developmode", "").lower() == "true" or vn.startswith(
+            "DEV_"
+        )
         in_record = vd.get("in_record", "").lower() == "true"
         preserve_case = vd.get("preserve_case", "").lower() == "true"
         layered = vd.get("layered", "").lower() == "true"

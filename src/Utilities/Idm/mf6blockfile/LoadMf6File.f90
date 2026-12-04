@@ -323,7 +323,7 @@ contains
           if (idt%in_record) then
             call this%parse_record_tag(iblk, idt, .false.)
           else
-            call this%load_tag(iblk, idt)
+            call this%load_tag(idt)
           end if
         end do
       end if
@@ -379,7 +379,7 @@ contains
                                  this%mf6_input%component_type, &
                                  this%mf6_input%subcomponent_type, &
                                  inidt%tagname, nwords, words)
-      call this%load_tag(iblk, inidt)
+      call this%load_tag(inidt)
       istart = 3
     else
       call this%parser%GetStringCaps(tag)
@@ -401,12 +401,12 @@ contains
                  this%mf6_input%block_dfns(iblk)%blockname, &
                  tag, this%filename)
           ! avoid namespace collisions (CIM)
-          if (tag /= 'PRINT_FORMAT') call this%load_tag(iblk, inidt)
-          call this%load_tag(iblk, idt)
+          if (tag /= 'PRINT_FORMAT') call this%load_tag(inidt)
+          call this%load_tag(idt)
           istart = 4
         end if
       else
-        call this%load_tag(iblk, inidt)
+        call this%load_tag(inidt)
         nwords = 0
       end if
     end if
@@ -449,7 +449,7 @@ contains
             call this%parser%StoreErrorUnit()
           end if
         end if
-        call this%load_tag(iblk, idt)
+        call this%load_tag(idt)
       end if
     end do
 
@@ -459,32 +459,18 @@ contains
   !> @brief load input keyword
   !! Load input associated with tag key into the memory manager.
   !<
-  subroutine load_tag(this, iblk, idt)
-    use FeatureFlagsModule, only: developmode
+  subroutine load_tag(this, idt)
     use ArrayHandlersModule, only: expandarray
+    use LoadContextModule, only: check_developmode_param
     class(LoadMf6FileType) :: this
-    integer(I4B), intent(in) :: iblk
     type(InputParamDefinitionType), pointer, intent(in) :: idt !< input data type object describing this record
-    character(len=LINELENGTH) :: dev_msg
 
-    ! check if input param is developmode
-    if (idt%developmode) then
-      dev_msg = 'Input tag "'//trim(idt%tagname)// &
-        &'" read from file "'//trim(this%filename)// &
-        &'" is still under development. Install the &
-        &nightly build or compile from source with IDEVELOPMODE = 1.'
-      call developmode(dev_msg, this%iout)
-    end if
+    call check_developmode_param(idt, this%filename)
 
     ! allocate and load data type
     select case (idt%datatype)
     case ('KEYWORD')
       call load_keyword_type(this%parser, idt, this%mf6_input%mempath, this%iout)
-      ! check/set as dev option
-      if (idt%tagname(1:4) == 'DEV_' .and. &
-          this%mf6_input%block_dfns(iblk)%blockname == 'OPTIONS') then
-        call this%parser%DevOpt()
-      end if
     case ('STRING')
       if (idt%shape == 'NAUX') then
         call load_auxvar_names(this%parser, idt, this%mf6_input%mempath, &

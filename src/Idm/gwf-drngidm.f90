@@ -301,7 +301,7 @@ module GwfDrngInputModule
     '', & ! shape
     'cubic-scaling', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
     .false., & ! preserve case
     .false., & ! layered
