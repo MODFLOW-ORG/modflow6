@@ -1,11 +1,7 @@
 """
-Tracking times closer together than the snap tolerance, at a late time.
-
-At t = 1e15 s the tolerance for treating an exit and a tracking time as
-coincident (2.2e-14 relative) is about 22 s, and a cell here takes about
-1 s to cross. Tracking times only observe the particle, so it should exit
-the same cells at the same points and times, and stop in the same place,
-as it does with no tracking times.
+Tracking times closer together than the snap tolerance (about 22 s at
+t = 1e15 s), with cells crossed in about 1 s. Tracking times shouldn't
+change the particle's path or timing.
 """
 
 from pathlib import Path
