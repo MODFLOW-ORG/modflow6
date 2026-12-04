@@ -68,6 +68,7 @@ module TspFmiModule
     procedure :: set_aptbudobj_pointer
     procedure :: source_packagedata_other => gwtfmi_source_packagedata_other
     procedure :: set_active_status
+    procedure :: set_ibdgwfsat0
 
   end type TspFmiType
 
@@ -446,14 +447,8 @@ contains
     character(len=*), parameter :: fmtoutmsg2 = &
       &"(1x,'DRY CELL REACTIVATED AT', a, 'WITH STARTING', a, '=', G13.5)"
     !
+    call this%set_ibdgwfsat0()
     do n = 1, this%dis%nodes
-      ! -- Calculate the ibound-like array that has 0 if saturation
-      !    is zero and 1 otherwise
-      if (this%gwfsat(n) > DZERO) then
-        this%ibdgwfsat0(n) = 1
-      else
-        this%ibdgwfsat0(n) = 0
-      end if
       !
       ! -- Check if active transport cell is inactive for flow
       if (this%ibound(n) > 0) then
@@ -504,6 +499,23 @@ contains
       end if
     end do
   end subroutine set_active_status
+
+  !> @brief Mark the cells with zero flow-model saturation
+  !<
+  subroutine set_ibdgwfsat0(this)
+    ! -- dummy
+    class(TspFmiType) :: this
+    ! -- local
+    integer(I4B) :: n
+    !
+    do n = 1, this%dis%nodes
+      if (this%gwfsat(n) > DZERO) then
+        this%ibdgwfsat0(n) = 1
+      else
+        this%ibdgwfsat0(n) = 0
+      end if
+    end do
+  end subroutine set_ibdgwfsat0
 
   !> @brief Saturation at the end of the previous time step
   !!
