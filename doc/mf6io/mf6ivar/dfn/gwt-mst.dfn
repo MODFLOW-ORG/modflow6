@@ -36,6 +36,118 @@ longname activate sorption
 description is a text keyword to indicate that sorption will be activated.  Valid sorption options include LINEAR, FREUNDLICH, and LANGMUIR.  Use of this keyword requires that BULK\_DENSITY and DISTCOEF are specified in the GRIDDATA block.  If sorption is specified as FREUNDLICH or LANGMUIR then SP2 is also required in the GRIDDATA block.
 
 block options
+name legacy_storage
+type keyword
+reader urword
+optional true
+deprecated 6.9.0
+longname use the storage formulation of earlier versions
+description is a text keyword to indicate that the storage formulation of versions of MODFLOW 6 before 6.9.0 will be used, in which the sorbate of the drained part of a cell is returned to the water that remains and the solute in the water retained against drainage is lost, instead of both being held as stranded mass until the cell rewets.  The earlier formulation is also used, without this keyword, in a model with the Unsaturated Zone Transport (UZT) Package.  Stranded mass is described in the MST Package section of this guide.  This keyword is deprecated and will be removed in a future release.
+mf6internal ilegacy
+
+block options
+name stranded_filerecord
+type record stranded fileout strandedfile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+mf6internal stranded_rec
+
+block options
+name stranded
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname stranded keyword
+description keyword to specify that record corresponds to stranded mass.
+
+block options
+name strandedfile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file keyword
+description name of the binary output file to write stranded mass information.
+
+block options
+name stranded_state_filerecord
+type record stranded_state fileout strandoutfile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+mf6internal strandout_rec
+
+block options
+name stranded_state
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname stranded state keyword
+description keyword to specify that record corresponds to the stranded mass state.
+
+block options
+name strandoutfile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file keyword
+description name of the binary budget-format output file to write the stranded mass state of each cell whenever concentrations are saved.  The file can be read with STRANDED\_STATE FILEIN by a simulation that continues from this one.
+
+block options
+name stranded_state_fileinrecord
+type record stranded_state filein strandinfile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+mf6internal strandin_rec
+
+block options
+name filein
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname file keyword
+description keyword to specify that an input filename is expected next.
+
+block options
+name strandinfile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file keyword
+description name of a binary file written with STRANDED\_STATE FILEOUT.  The stranded mass state at the last time step in the file is the stranded mass at the start of the simulation.
+
+block options
 name sorbate_filerecord
 type record sorbate fileout sorbatefile
 shape
@@ -165,4 +277,3 @@ netcdf true
 optional true
 longname second sorption parameter
 description is the exponent for the Freundlich isotherm and the sorption capacity for the Langmuir isotherm.  sp2 is not required unless the SORPTION keyword is specified in the options block.  If the SORPTION keyword is not specified in the options block, sp2 will have no effect on simulation results. 
-
