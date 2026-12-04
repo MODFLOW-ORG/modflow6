@@ -156,6 +156,8 @@ contains
                       trim(this%memoryPath))
     call mem_allocate(this%cg_tcomp, this%dis%nodes, 'CG_TCOMP', &
                       trim(this%memoryPath))
+    call mem_allocate(this%cg_tcomp0, this%dis%nodes, 'CG_TCOMP0', &
+                      trim(this%memoryPath))
     call mem_allocate(this%cg_stor, this%dis%nodes, 'CG_STOR', &
                       trim(this%memoryPath))
     call mem_allocate(this%cg_ske, this%dis%nodes, 'CG_SKE', &
@@ -224,6 +226,9 @@ contains
     call mem_allocate(this%tcomp, iblen, 'TCOMP', trim(this%memoryPath))
     call mem_allocate(this%tcompi, iblen, 'TCOMPI', trim(this%memoryPath))
     call mem_allocate(this%tcompe, iblen, 'TCOMPE', trim(this%memoryPath))
+    call mem_allocate(this%tcomp0, iblen, 'TCOMP0', trim(this%memoryPath))
+    call mem_allocate(this%tcompi0, iblen, 'TCOMPI0', trim(this%memoryPath))
+    call mem_allocate(this%tcompe0, iblen, 'TCOMPE0', trim(this%memoryPath))
     call mem_allocate(this%storagee, iblen, 'STORAGEE', trim(this%memoryPath))
     call mem_allocate(this%storagei, iblen, 'STORAGEI', trim(this%memoryPath))
     call mem_allocate(this%ske, iblen, 'SKE', trim(this%memoryPath))
@@ -277,6 +282,7 @@ contains
       this%cg_es(n) = DZERO
       this%cg_comp(n) = DZERO
       this%cg_tcomp(n) = DZERO
+      this%cg_tcomp0(n) = DZERO
       this%cell_wcstor(n) = DZERO
     end do
     do n = 1, this%ninterbeds
@@ -284,6 +290,9 @@ contains
       this%tcomp(n) = DZERO
       this%tcompi(n) = DZERO
       this%tcompe(n) = DZERO
+      this%tcomp0(n) = DZERO
+      this%tcompi0(n) = DZERO
+      this%tcompe0(n) = DZERO
     end do
     do n = 1, this%maxsig0
       this%nodelistsig0(n) = 0
@@ -328,6 +337,7 @@ contains
       call mem_deallocate(this%cg_pcs)
       call mem_deallocate(this%cg_comp)
       call mem_deallocate(this%cg_tcomp)
+      call mem_deallocate(this%cg_tcomp0)
       call mem_deallocate(this%cg_stor)
       call mem_deallocate(this%cg_ske)
       call mem_deallocate(this%cg_sk)
@@ -363,6 +373,9 @@ contains
       call mem_deallocate(this%tcomp)
       call mem_deallocate(this%tcompi)
       call mem_deallocate(this%tcompe)
+      call mem_deallocate(this%tcomp0)
+      call mem_deallocate(this%tcompi0)
+      call mem_deallocate(this%tcompe0)
       call mem_deallocate(this%storagee)
       call mem_deallocate(this%storagei)
       call mem_deallocate(this%ske)
@@ -411,6 +424,7 @@ contains
         call mem_deallocate(this%dbthetaini)
         call mem_deallocate(this%dbcomp)
         call mem_deallocate(this%dbtcomp)
+        call mem_deallocate(this%dbtcomp0)
         !
         ! -- delay interbed solution arrays
         call mem_deallocate(this%dbal)
