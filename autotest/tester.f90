@@ -24,6 +24,7 @@ program tester
   use TestMemoryContainerIterator, only: collect_memorycontaineriterator
   use TestMemoryStore, only: collect_memorystore
   use TestMessage, only: collect_message
+  use TestNumericalModel, only: collect_numericalmodel
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
   use TestSim, only: collect_sim
@@ -68,6 +69,7 @@ program tester
                              collect_memorycontaineriterator), &
                new_testsuite("MemoryStore", collect_memorystore), &
                new_testsuite("Message", collect_message), &
+               new_testsuite("NumericalModel", collect_numericalmodel), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
                new_testsuite("Sim", collect_sim), &
