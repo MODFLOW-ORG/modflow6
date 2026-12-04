@@ -236,11 +236,14 @@ contains
   subroutine sto_ad(this)
     ! -- modules
     use TdisModule, only: kstp
+    use SimVariablesModule, only: iFailedStepRetry
     ! -- dummy variables
     class(GwfStoType) :: this !< GwfStoType object
     !
-    ! -- Store ss and sy values from end of last time step if needed
-    if (this%integratechanges /= 0 .and. kstp > 1) then
+    ! -- Store ss and sy values from end of last time step if needed; on a
+    !    retry ss and sy hold the failed try's TVS values, so keep the saved
+    if (this%integratechanges /= 0 .and. kstp > 1 .and. &
+        iFailedStepRetry == 0) then
       call this%save_old_ss_sy()
     end if
     !
