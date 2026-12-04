@@ -293,9 +293,7 @@ contains
 
     ! set the equation scaling factor in the interface model to that of
     !   underlying GWE model
-    if (this%gweModel%incnd > 0) then
-      this%gweInterfaceModel%ieqnsclfac = this%gweModel%cnd%eqnsclfac
-    end if
+    this%gweInterfaceModel%ieqnsclfac = this%gweModel%eqnsclfac
 
     ! AR the movers and obs through the exchange
     if (this%owns_exchange) then
