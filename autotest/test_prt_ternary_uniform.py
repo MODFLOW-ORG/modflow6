@@ -2,10 +2,8 @@
 A ternary particle in uniform flow (every cell a CHD, head linear in x - y)
 travels down the diagonal without a floating point exception.
 
-With a tiny curvature added to the head along the flow, the velocity
-gradients are near roundoff. Particles released on the diagonal x + y = 10
-travel along internal subcell edges, and all reach the bottom right corner
-cell.
+With a tiny head curvature, particles released on the diagonal all reach
+the bottom right corner cell.
 """
 
 from pathlib import Path
