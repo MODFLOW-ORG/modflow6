@@ -1,14 +1,7 @@
 """
-Ternary particles released on or within roundoff of the edges between
-triangular subcells, on a grid of regular hexagons.
-
-The ternary method splits each cell into triangles, one per face, meeting
-at the cell centroid. A particle released on an edge from the centroid to
-a vertex is in both triangles sharing it, but roundoff can put it just
-outside both. It should still be placed in one of them and tracked.
-
-Release points are at each cell center and partway from the center to
-each vertex. Flow is uniform along x.
+Ternary particles released on the edges between a cell's triangular
+subcells, at fractions of the way from the cell center to each vertex,
+on a grid of regular hexagons. Every particle should be tracked.
 """
 
 from pathlib import Path
