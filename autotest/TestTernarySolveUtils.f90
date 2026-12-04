@@ -11,7 +11,7 @@ module TestTernarySolveUtils
   real(DP), parameter :: V = 0.5_DP !< velocity scale
   real(DP), parameter :: ALPSTART = 0.3_DP, BETSTART = 0.6_DP !< start point
   real(DP), parameter :: ATOL = 1e-13_DP !< absolute tolerance
-  !> gradients relative to V, around and above the scale of roundoff
+  !> gradients relative to V
   real(DP), parameter :: RS(6) = [1e-12_DP, 1e-10_DP, 2e-10_DP, &
                                   5e-10_DP, 1e-8_DP, 1e-6_DP]
 
@@ -32,15 +32,7 @@ contains
                 ]
   end subroutine collect_ternarysolveutils
 
-  !> @brief Check the exit and a midway point against a Taylor expansion.
-  !!
-  !! The canonical triangle has vertices (0, 0), (1, 0) and (0, 1), so
-  !! canonical and physical coordinates coincide. The velocity at vertex 0
-  !! is (V, -V), and the gradients are (ga, gb, gab) * r * V. The particle
-  !! starts at (ALPSTART, BETSTART) and leaves through face 0 (beta = 0). For small
-  !! gradients the third-order Taylor expansion of the solution is exact
-  !! to roundoff, so the solution should match it to ATOL.
-  !<
+  !> @brief Check the exit and a midway point against a Taylor expansion
   subroutine check_small_gradients(error, ga, gb, gab)
     type(error_type), allocatable, intent(out) :: error
     real(DP), intent(in) :: ga, gb, gab
@@ -138,13 +130,7 @@ contains
     call check_small_gradients(error, DONE, DZERO, DONE)
   end subroutine test_small_gradients_wbb_zero
 
-  !> @brief Check positions against the exponential closed forms.
-  !!
-  !! With gradients of order 1 the closed forms in exponentials are
-  !! accurate, and give independent reference values. The gradient pairs
-  !! and times cover arguments w*t from small to several units, of both
-  !! signs, equal and unequal.
-  !<
+  !> @brief Check positions against the exponential closed forms
   subroutine test_large_gradients(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: WAB = 2.0_DP
