@@ -96,6 +96,7 @@ contains
     real(DP), intent(in) :: tmax
     ! local
     real(DP) :: dt, dtexit, texit
+    logical(LGP) :: snap
     real(DP) :: t0, t, x, y, z0, z
     integer(I4B) :: exit_face, exit_soln, event_code, i, isolv
     type(BarycentricExitSolutionType) :: exit_solutions(2)
@@ -145,13 +146,17 @@ contains
     ! the time step are included.
     call this%tracktimes%advance()
     if (this%tracktimes%any()) then
+      snap = .not. is_close(texit, t0)
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < t0) cycle
-        ! Snap the exit to a tracking time within tolerance.
-        if (t > texit .and. t <= tmax .and. is_close(t, texit)) &
-          texit = t
+        ! Snap the exit to the first tracking time after it, if within
+        ! tolerance and the subcell isn't crossed within tolerance.
+        if (t > texit) then
+          if (snap .and. t <= tmax .and. is_close(t, texit)) texit = t
+          snap = .false.
+        end if
         if (t > texit .or. t > tmax) exit
         dt = min(t - t0, dtexit)
         call calculate_xyz_position(dt, &

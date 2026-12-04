@@ -111,6 +111,7 @@ contains
     real(DP), intent(in) :: tmax
     ! local
     real(DP) :: dt, dtexit, texit
+    logical(LGP) :: snap
     real(DP) :: t, x, y, z
     real(DP) :: t0, x0, y0, z0
     integer(I4B) :: i, exit_face, exit_soln
@@ -162,13 +163,17 @@ contains
     ! option is on, otherwise times in this period and time step only.
     call this%tracktimes%advance()
     if (this%tracktimes%any()) then
+      snap = .not. is_close(texit, t0)
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
         t = this%tracktimes%times(i)
         if (t <= particle%tusertime) cycle ! already reported
         if (t < particle%ttrack) cycle
-        ! Snap the exit to a tracking time within tolerance.
-        if (t > texit .and. t <= tmax .and. is_close(t, texit)) &
-          texit = t
+        ! Snap the exit to the first tracking time after it, if within
+        ! tolerance and the subcell isn't crossed within tolerance.
+        if (t > texit) then
+          if (snap .and. t <= tmax .and. is_close(t, texit)) texit = t
+          snap = .false.
+        end if
         if (t > texit .or. t > tmax) exit
         dt = min(t - t0, dtexit)
         x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
