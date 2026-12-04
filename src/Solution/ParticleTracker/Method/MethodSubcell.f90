@@ -37,6 +37,7 @@ contains
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
     class(ParticleEventType), pointer :: event
+    real(DP) :: lap
 
     allocate (SubCellExitEventType :: event)
     select type (event)
@@ -48,8 +49,8 @@ contains
     deallocate (event)
     if (.not. this%checks_exits) return
     if (this%cycles(particle, particle%itrdomain(LEVEL_SUBFEATURE), &
-                    particle%iboundary(LEVEL_SUBFEATURE), tmax)) &
-      call this%terminate_stalled(particle)
+                    particle%iboundary(LEVEL_SUBFEATURE), tmax, lap)) &
+      call this%terminate_loop(particle, lap)
   end subroutine subcellexit
 
   !> @brief Get the subcell method's level.
