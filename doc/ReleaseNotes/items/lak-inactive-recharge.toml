@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "In the Lake (LAK) Package, an inactive lake kept recharge and evapotranspiration from reaching the cells beneath its vertical connections, although an active lake with its stage below its bottom did not. An inactive lake now has no effect on recharge or evapotranspiration. With the fix, recharge and evapotranspiration are simulated in the cells beneath an inactive lake as though the lake boundary did not exist. As a result, simulated heads within the groundwater cells below an inactive lake will respond to recharge and evapotranspiration stresses."
