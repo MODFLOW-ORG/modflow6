@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "When ATS retried a failed time step, the Skeletal Storage, Compaction, and Subsidence (CSUB) Package started the retry from the state the failed try ended with rather than the state at the end of the previous time step. The effective stresses, delay interbed heads, and, when material properties are updated, the thicknesses and porosities of the failed try were used, the preconsolidation stresses could be raised by it, and its compaction was added to the total compaction. A retried time step now starts from the state at the end of the previous time step. Heads, compaction, and subsidence may change for models that use CSUB with ATS."

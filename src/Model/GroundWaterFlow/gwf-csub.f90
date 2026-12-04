@@ -163,6 +163,7 @@ module GwfCsubModule
     real(DP), dimension(:), pointer, contiguous :: cg_pcs => null() !< coarse-grained (aquifer) preconsolidation stress
     real(DP), dimension(:), pointer, contiguous :: cg_comp => null() !< coarse-grained (aquifer) incremental compaction
     real(DP), dimension(:), pointer, contiguous :: cg_tcomp => null() !< coarse-grained (aquifer) total compaction
+    real(DP), dimension(:), pointer, contiguous :: cg_tcomp0 => null() !< coarse-grained (aquifer) total compaction at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: cg_stor => null() !< coarse-grained (aquifer) storage
     real(DP), dimension(:), pointer, contiguous :: cg_ske => null() !< coarse-grained (aquifer) elastic storage coefficient
     real(DP), dimension(:), pointer, contiguous :: cg_sk => null() !< coarse-grained (aquifer) first storage coefficient
@@ -192,6 +193,9 @@ module GwfCsubModule
     real(DP), dimension(:), pointer, contiguous :: tcomp => null() !< total interbed compaction
     real(DP), dimension(:), pointer, contiguous :: tcompi => null() !< total inelastic interbed compaction
     real(DP), dimension(:), pointer, contiguous :: tcompe => null() !< total elastic interbed compaction
+    real(DP), dimension(:), pointer, contiguous :: tcomp0 => null() !< total interbed compaction at the start of the time step
+    real(DP), dimension(:), pointer, contiguous :: tcompi0 => null() !< total inelastic interbed compaction at the start of the time step
+    real(DP), dimension(:), pointer, contiguous :: tcompe0 => null() !< total elastic interbed compaction at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: storagee => null() !< elastic storage
     real(DP), dimension(:), pointer, contiguous :: storagei => null() !< inelastic storage
     real(DP), dimension(:), pointer, contiguous :: ske => null() !< elastic storage coefficient
@@ -226,6 +230,7 @@ module GwfCsubModule
     real(DP), dimension(:, :), pointer, contiguous :: dbtheta0 => null() !< delay bed cell previous porosity
     real(DP), dimension(:, :), pointer, contiguous :: dbcomp => null() !< delay bed incremental compaction
     real(DP), dimension(:, :), pointer, contiguous :: dbtcomp => null() !< delay bed total interbed compaction
+    real(DP), dimension(:, :), pointer, contiguous :: dbtcomp0 => null() !< delay bed total interbed compaction at the start of the time step
     !
     ! -- delay interbed solution arrays
     real(DP), dimension(:), pointer, contiguous :: dbal => null() !< delay bed lower diagonal
@@ -277,6 +282,7 @@ module GwfCsubModule
     procedure :: csub_da
     procedure :: csub_rp
     procedure :: csub_ad
+    procedure, private :: csub_restore_state
     procedure :: csub_fc
     procedure :: csub_fn
     !> @brief Final convergence check
@@ -1426,6 +1432,7 @@ contains
   subroutine csub_ad(this, nodes, hnew)
     ! -- modules
     use TdisModule, only: nper, kper
+    use SimVariablesModule, only: iFailedStepRetry
     ! -- dummy variables
     class(GwfCsubType) :: this
     integer(I4B), intent(in) :: nodes !< number of active model nodes
@@ -1460,11 +1467,19 @@ contains
       end if
     end if
     !
+    ! -- a retried time step starts again from the state saved by the try
+    if (iFailedStepRetry > 0) then
+      call this%csub_restore_state(nodes)
+      call this%obs%obs_ad()
+      return
+    end if
+    !
     ! -- update state variables
     !
     ! -- coarse-grained materials
     do node = 1, nodes
       this%cg_comp(node) = DZERO
+      this%cg_tcomp0(node) = this%cg_tcomp(node)
       this%cg_es0(node) = this%cg_es(node)
       if (this%iupdatematprop /= 0) then
         this%cg_thick0(node) = this%cg_thick(node)
@@ -1478,6 +1493,9 @@ contains
       !
       ! -- update common terms for no-delay and delay interbeds
       this%comp(ib) = DZERO
+      this%tcomp0(ib) = this%tcomp(ib)
+      this%tcompi0(ib) = this%tcompi(ib)
+      this%tcompe0(ib) = this%tcompe(ib)
       node = this%nodelist(ib)
       if (this%initialized /= 0) then
         es = this%cg_es(node)
@@ -1515,6 +1533,7 @@ contains
           end if
           this%dbh0(n, idelay) = this%dbh(n, idelay)
           this%dbes0(n, idelay) = this%dbes(n, idelay)
+          this%dbtcomp0(n, idelay) = this%dbtcomp(n, idelay)
           if (this%iupdatematprop /= 0) then
             this%dbdz0(n, idelay) = this%dbdz(n, idelay)
             this%dbtheta0(n, idelay) = this%dbtheta(n, idelay)
@@ -1531,6 +1550,58 @@ contains
     !    "current" value.
     call this%obs%obs_ad()
   end subroutine csub_ad
+
+  !> @brief Restore the state at the start of a retried time step
+  !!
+  !! The failed try changed the stresses, the incremental and total
+  !! compaction, and, if material properties are updated, the thickness and
+  !! porosity; the preconsolidation stresses were updated before the try and
+  !! are kept.
+  !<
+  subroutine csub_restore_state(this, nodes)
+    class(GwfCsubType) :: this
+    integer(I4B), intent(in) :: nodes !< number of active model nodes
+    ! -- local variables
+    integer(I4B) :: ib
+    integer(I4B) :: n
+    integer(I4B) :: idelay
+    integer(I4B) :: node
+    !
+    ! -- coarse-grained materials
+    do node = 1, nodes
+      this%cg_comp(node) = DZERO
+      this%cg_tcomp(node) = this%cg_tcomp0(node)
+      this%cg_es(node) = this%cg_es0(node)
+      if (this%iupdatematprop /= 0) then
+        this%cg_thick(node) = this%cg_thick0(node)
+        this%cg_theta(node) = this%cg_theta0(node)
+      end if
+    end do
+    !
+    ! -- interbeds
+    do ib = 1, this%ninterbeds
+      this%comp(ib) = DZERO
+      this%tcomp(ib) = this%tcomp0(ib)
+      this%tcompi(ib) = this%tcompi0(ib)
+      this%tcompe(ib) = this%tcompe0(ib)
+      if (this%iupdatematprop /= 0) then
+        this%thick(ib) = this%thick0(ib)
+        this%theta(ib) = this%theta0(ib)
+      end if
+      idelay = this%idelay(ib)
+      if (idelay /= 0) then
+        do n = 1, this%ndelaycells
+          this%dbh(n, idelay) = this%dbh0(n, idelay)
+          this%dbes(n, idelay) = this%dbes0(n, idelay)
+          this%dbtcomp(n, idelay) = this%dbtcomp0(n, idelay)
+          if (this%iupdatematprop /= 0) then
+            this%dbdz(n, idelay) = this%dbdz0(n, idelay)
+            this%dbtheta(n, idelay) = this%dbtheta0(n, idelay)
+          end if
+        end do
+      end if
+    end do
+  end subroutine csub_restore_state
 
   !> @brief Fill A and r for the package
   !!
