@@ -359,19 +359,24 @@ contains
     real(DP), intent(in) :: y
     real(DP) :: d
     ! local
-    real(DP) :: lo, hi, hk, yk, fact
+    real(DP) :: lo, hi, hk, yk, fact, m, mk
     integer(I4B) :: k
 
     if (max(abs(x), abs(y)) <= 1.5_DP) then
-      ! series, d = sum_k h(k-1)/(k+1)! with h(k) = x*h(k-1) + y^k
+      ! series, d = sum_k h(k-1)/(k+1)! with h(k) = x*h(k-1) + y^k,
+      ! stopped once the bound k*m^(k-1)/(k+1)! on the next term is negligible
       hk = DONE
       yk = DONE
       fact = 2.0_DP
       d = 0.5_DP
+      m = max(abs(x), abs(y))
+      mk = DONE
       do k = 2, 30
+        mk = mk * m
+        fact = fact * (k + 1)
+        if (k * mk / fact < 1e-17_DP) exit
         yk = yk * y
         hk = x * hk + yk
-        fact = fact * (k + 1)
         d = d + hk / fact
       end do
     else if (abs(x - y) >= 0.5_DP) then
