@@ -2,6 +2,7 @@ module MethodCellModule
 
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DONE, DZERO
+  use MathUtilModule, only: is_close
   use MethodModule, only: MethodType, LEVEL_FEATURE
   use ParticleModule, only: ParticleType, ParticleExitType, ACTIVE, &
                             TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
@@ -97,7 +98,10 @@ contains
     real(DP) :: t, t0
 
     dry_cell = cell_defn%isatstat == SATURATION_DRY
-    dry_particle = particle%z > cell_defn%top
+    ! A particle slightly above the saturated top due to
+    ! numerical error is wet.
+    dry_particle = particle%z > cell_defn%top .and. &
+                   .not. is_close(particle%z, cell_defn%top)
     no_exit_face = cell_defn%inoexitface > 0
     stop_zone = cell_defn%izone > 0 .and. particle%istopzone == cell_defn%izone
     weak_sink = cell_defn%iweaksink > 0
