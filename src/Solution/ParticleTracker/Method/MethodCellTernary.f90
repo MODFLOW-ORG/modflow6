@@ -272,9 +272,9 @@ contains
       if (isc .le. 0) then
         xi = particle%x
         yi = particle%y
-        ! Pick the subcell the particle is deepest inside: the one whose
-        ! smaller of alpha and gamma is largest. A particle on an edge
-        ! between two subcells can come out just outside both by roundoff.
+        ! Pick the subcell closest to containing the particle, the one
+        ! with the largest min(alpha, gamma). Roundoff can put a particle
+        ! on an edge between two subcells just outside both.
         dmax = -huge(DONE)
         do iv0 = 1, this%nverts
           x0 = this%xvert(iv0)
