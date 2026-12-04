@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "In nearly uniform flow, the PRT Model's ternary method could compute particle positions with errors of up to about a millionth of the cell width, causing some particles to miss an exit and terminate early. Positions are now computed without this loss of precision."

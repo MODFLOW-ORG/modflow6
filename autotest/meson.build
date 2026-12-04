@@ -48,6 +48,7 @@ if test_drive.found()
     'Smoothing',
     'SVD',
     'SwfUtils',
+    'TernarySolveUtils',
     'TimeSelect',
     'TimeStepSelect',
     'UzfCellGroup',

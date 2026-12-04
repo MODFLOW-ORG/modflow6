@@ -1,6 +1,9 @@
 """
 A ternary particle in uniform flow (every cell a CHD, head linear in x - y)
 travels down the diagonal without a floating point exception.
+
+With a tiny head curvature, particles released on the diagonal all reach
+the bottom right corner cell.
 """
 
 from pathlib import Path
@@ -12,8 +15,8 @@ from flopy.utils.gridutil import get_disv_kwargs
 from framework import TestFramework
 from prt_test_utils import get_model_name
 
-simname = "prtunif"
-cases = [simname]
+# head curvature along the flow, by case
+cases = {"prtunif": 0.0, "prtunifc": 5e-12}
 nrow = ncol = 10
 top, botm = 1.0, [0.0]
 perlen, nstp = 1.0, 20
@@ -23,8 +26,20 @@ release_cell = 1 * ncol + 1  # cell (1, 1), 0-based
 release_xy = (1.5, 8.5)
 
 
+def release_points(c):
+    if not c:
+        return [(release_cell, *release_xy)]
+    pts = []
+    for i in range(1, nrow - 1):
+        icpl = i * ncol + i
+        for f in (0.0, 0.3, -0.3):
+            pts.append((icpl, i + 0.5 + f, 9.5 - i - f))
+    return pts
+
+
 def build_models(test):
     mf6 = test.targets["mf6"]
+    c = cases[test.name]
     disv_kwargs = get_disv_kwargs(
         nlay=1, nrow=nrow, ncol=ncol, delr=1.0, delc=1.0, tp=top, botm=botm
     )
@@ -32,6 +47,9 @@ def build_models(test):
     gwf_sim = flopy.mf6.MFSimulation(
         sim_name=test.name, exe_name=mf6, sim_ws=test.workspace
     )
+    # keep enough digits in the heads to resolve the curvature
+    gwf_sim.simulation_data.float_precision = 17
+    gwf_sim.simulation_data.float_characters = 26
     flopy.mf6.ModflowTdis(gwf_sim, nper=1, perioddata=[(perlen, nstp, 1.0)])
     gwfname = get_model_name(test.name, "gwf")
     gwf = flopy.mf6.ModflowGwf(gwf_sim, modelname=gwfname, save_flows=True)
@@ -42,7 +60,7 @@ def build_models(test):
     for i in range(nrow):
         for j in range(ncol):
             s = (j + 0.5) - (nrow - i - 0.5)
-            chd.append([(0, i * ncol + j), 20.0 - s])
+            chd.append([(0, i * ncol + j), 20.0 - s - c * s * s])
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd)
     flopy.mf6.ModflowGwfoc(
         gwf,
@@ -63,8 +81,11 @@ def build_models(test):
         prt,
         pname="prp1",
         filename=f"{prtname}_1.prp",
-        nreleasepts=1,
-        packagedata=[[0, (0, release_cell), *release_xy, 0.5]],
+        nreleasepts=len(release_points(c)),
+        packagedata=[
+            [irpt, (0, icpl), x, y, 0.5]
+            for irpt, (icpl, x, y) in enumerate(release_points(c))
+        ],
         perioddata={0: [("FIRST",)]},
         dev_forceternary=True,
         extend_tracking=True,
@@ -89,6 +110,13 @@ def build_models(test):
 def check_output(test):
     prtname = get_model_name(test.name, "prt")
     trk = pd.read_csv(Path(test.workspace) / "prt" / f"{prtname}.trk.csv")
+    if cases[test.name]:
+        # every particle ends in the bottom right corner cell
+        last = trk.groupby("irpt").tail(1)
+        assert len(last) == len(release_points(cases[test.name]))
+        assert (last.icell == nrow * ncol).all(), last
+        assert (last.istatus == TERM_NO_EXITS).all(), last
+        return
     assert (trk.t.diff().dropna() >= 0).all()
     # the particle passes through every cell on the diagonal, in order
     diagonal = [i * ncol + i + 1 for i in range(1, nrow)]
@@ -100,7 +128,7 @@ def check_output(test):
     assert last.istatus == TERM_NO_EXITS, last
 
 
-@pytest.mark.parametrize("name", cases)
+@pytest.mark.parametrize("name", list(cases))
 def test_mf6model(name, function_tmpdir, targets):
     test = TestFramework(
         name=name,
