@@ -273,8 +273,7 @@ contains
         xi = particle%x
         yi = particle%y
         ! Pick the subcell closest to containing the particle, the one
-        ! with the largest min(alpha, gamma). Roundoff can put a particle
-        ! on an edge between two subcells just outside both.
+        ! with the largest min(alpha, gamma).
         dmax = -huge(DONE)
         do iv0 = 1, this%nverts
           x0 = this%xvert(iv0)
