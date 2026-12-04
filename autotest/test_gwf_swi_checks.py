@@ -27,6 +27,15 @@ swi2f-grid, swi2f-sy
 swi2f-tvg
   two-fluid freshwater model with a TVG file for the saltwater head, which is
   simulated in two-fluid mode; the run must stop with an error.
+swi-perched
+  SWI with the PERCHED option of NPF, which SWI does not apply; the run must
+  stop with an error.
+swi2f-varcv
+  two-fluid models with the VARIABLECV option of NPF, which the two-fluid
+  vertical conductance does not apply; the run must stop with an error.
+swi2f-tvs
+  two-fluid models whose TVS input changes SY in the saltwater model only, in
+  the second stress period; the run must stop with an error then.
 """
 
 import flopy
@@ -45,14 +54,20 @@ cases = [
     "swi2f-grid",
     "swi2f-sy",
     "swi2f-tvg",
+    "swi-perched",
+    "swi2f-varcv",
+    "swi2f-tvs",
 ]
-xfail = [False, False, False, False, True, True, True, True, True]
+xfail = [False, False, False, False, True, True, True, True, True, True, True, True]
 errors = {
     "swi-xt3d": "cannot be used with XT3D",
     "swi-hfb": "cannot be used with the HFB Package",
     "swi2f-grid": "cell bottoms, and cell areas",
     "swi2f-sy": "Specific yield (SY) must be the same",
     "swi2f-tvg": "A TVG file supplies SALTWATER_HEAD",
+    "swi-perched": "cannot be used with the PERCHED",
+    "swi2f-varcv": "VARIABLECV option of the NPF Package",
+    "swi2f-tvs": "including any changes made by TVS",
 }
 
 alphaf = 40.0
@@ -137,7 +152,8 @@ def build_strip(ws, case):
     else:
         flopy.mf6.ModflowTdis(sim)
     get_ims(sim)
-    newton = None if case == "swi-picard" else "newton"
+    # PERCHED is not allowed with Newton, so that case uses Picard
+    newton = None if case in ("swi-picard", "swi-perched") else "newton"
     gwf = flopy.mf6.ModflowGwf(
         sim, modelname=name, save_flows=True, newtonoptions=newton
     )
@@ -151,7 +167,13 @@ def build_strip(ws, case):
         gwf, nlay=1, nrow=1, ncol=5, delr=100.0, delc=1.0, top=top, botm=botm
     )
     flopy.mf6.ModflowGwfic(gwf, strt=h1)
-    flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=10.0, xt3doptions=(case == "swi-xt3d"))
+    flopy.mf6.ModflowGwfnpf(
+        gwf,
+        icelltype=0,
+        k=10.0,
+        xt3doptions=(case == "swi-xt3d"),
+        perched=(case == "swi-perched"),
+    )
     if case == "swi-tvg-start":
         flopy.mf6.ModflowGwfsto(gwf, iconvert=0, ss=1.0e-5, sy=0.2, transient={0: True})
         swi = flopy.mf6.ModflowGwfswi(
@@ -174,22 +196,35 @@ def build_strip(ws, case):
 def build_two_fluid(ws, case):
     """Two-fluid strip whose saltwater model differs from the freshwater one."""
     sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=ws, exe_name="mf6")
-    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(10.0, 5, 1.0)])
+    flopy.mf6.ModflowTdis(sim, nper=2, perioddata=2 * [(10.0, 5, 1.0)])
     ims = get_ims(sim)
     models = []
     for mname in ("freshwater", "saltwater"):
         is_salt = mname == "saltwater"
+        # VARIABLECV is not allowed with Newton, so that case uses Picard
+        newton = None if case == "swi2f-varcv" else "newton"
         gwf = flopy.mf6.ModflowGwf(
-            sim, modelname=mname, save_flows=True, newtonoptions="newton"
+            sim, modelname=mname, save_flows=True, newtonoptions=newton
         )
         botm = -81.0 if (is_salt and case == "swi2f-grid") else -80.0
         flopy.mf6.ModflowGwfdis(
             gwf, nlay=1, nrow=1, ncol=5, delr=100.0, delc=1.0, top=10.0, botm=botm
         )
         flopy.mf6.ModflowGwfic(gwf, strt=0.0 if is_salt else 0.001)
-        flopy.mf6.ModflowGwfnpf(gwf, icelltype=1, k=10.0)
+        flopy.mf6.ModflowGwfnpf(
+            gwf,
+            icelltype=1,
+            k=10.0,
+            cvoptions=[(True,)] if case == "swi2f-varcv" else None,
+        )
         sy = 0.25 if (is_salt and case == "swi2f-sy") else 0.2
-        flopy.mf6.ModflowGwfsto(gwf, iconvert=1, ss=0.0, sy=sy, transient={0: True})
+        sto = flopy.mf6.ModflowGwfsto(
+            gwf, iconvert=1, ss=0.0, sy=sy, transient={0: True}
+        )
+        if case == "swi2f-tvs" and is_salt:
+            flopy.mf6.ModflowUtltvs(
+                sto, perioddata={1: [((0, 0, j), "SY", 0.25) for j in range(5)]}
+            )
         if case == "swi2f-tvg" and not is_salt:
             swi = flopy.mf6.ModflowGwfswi(gwf, tvg6_filerecord=f"{mname}.swi.tvg")
             swi.tvg.initialize(

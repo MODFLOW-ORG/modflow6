@@ -8,8 +8,8 @@ module SwiSwiExchangeModule
 
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, LINELENGTH, DONE, DTWO, C3D_VERTICAL
-  use SimModule, only: store_error, store_error_filename
-  use SimVariablesModule, only: errmsg, model_loc_idx
+  use SimModule, only: store_error, store_error_filename, store_warning
+  use SimVariablesModule, only: errmsg, warnmsg, model_loc_idx
   use MemoryHelperModule, only: create_mem_path
   use BaseModelModule, only: BaseModelType, GetBaseModelFromList
   use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
@@ -68,6 +68,7 @@ module SwiSwiExchangeModule
     procedure :: swi_fn_cross_flow
     procedure :: swi_cross_storage
     procedure, private :: same_grid
+    procedure, private :: check_sy
     procedure :: allocate_scalars
     procedure :: allocate_arrays
     procedure :: source_options
@@ -372,14 +373,19 @@ contains
 
     ! The cross-storage terms use the freshwater model's specific yield for
     ! both fluids, so the two models must agree on it
-    if (this%gwf_fresh%insto > 0 .and. this%gwf_salt%insto > 0) then
-      if (any(this%gwf_fresh%sto%sy /= this%gwf_salt%sto%sy)) then
-        write (errmsg, '(a,a,a,a,a)') &
-          'Specific yield (SY) must be the same in both models of a &
-          &two-fluid simulation. Models ', trim(this%gwf_fresh%name), &
-          ' and ', trim(this%gwf_salt%name), ' differ.'
-        call store_error(errmsg, terminate=.false.)
-        call store_error_filename(this%filename)
+    call this%check_sy()
+
+    ! The saltwater zone is always fully saturated, so the saltwater model
+    ! applies specific storage over the whole zone and ignores the options
+    ! that limit it to fully saturated (confined) cells
+    if (this%gwf_salt%insto > 0) then
+      if (this%gwf_salt%sto%iconf_ss /= 0 .or. &
+          this%gwf_salt%sto%iorig_ss /= 0) then
+        write (warnmsg, '(a,a,a)') &
+          'SS_CONFINED_ONLY and ORIGINAL_SPECIFIC_STORAGE have no effect in &
+          &the STO Package of saltwater model ', trim(this%gwf_salt%name), &
+          '. Specific storage applies over the whole saltwater zone.'
+        call store_warning(warnmsg)
       end if
     end if
 
@@ -401,6 +407,26 @@ contains
   !! each model computes in its own storage/flow fill from the other model's
   !! head at the current iterate. Dispatch the Newton terms to swi_swi_fn.
   !<
+  !> @brief Stop if the two models do not have the same specific yield.
+  !!
+  !! The cross-storage terms use the freshwater model's specific yield for
+  !! both fluids. Checked at start-up and at the start of every time step,
+  !! because the TVS input of either model can change SY.
+  !<
+  subroutine check_sy(this)
+    class(SwiSwiExchangeType) :: this !<  SwiSwiExchangeType
+    if (this%gwf_fresh%insto == 0 .or. this%gwf_salt%insto == 0) return
+    if (any(this%gwf_fresh%sto%sy /= this%gwf_salt%sto%sy)) then
+      write (errmsg, '(a,a,a,a,a)') &
+        'Specific yield (SY) must be the same in both models of a &
+        &two-fluid simulation, including any changes made by TVS. Models ', &
+        trim(this%gwf_fresh%name), ' and ', trim(this%gwf_salt%name), &
+        ' differ.'
+      call store_error(errmsg, terminate=.false.)
+      call store_error_filename(this%filename)
+    end if
+  end subroutine check_sy
+
   subroutine swi_swi_fc(this, kiter, matrix_sln, rhs_sln, inwtflag)
     ! dummy
     class(SwiSwiExchangeType) :: this !<  SwiSwiExchangeType
@@ -411,6 +437,9 @@ contains
     ! local
     integer(I4B) :: inwt
 
+    ! -- TVS may have changed SY at the start of this time step
+    if (kiter == 1) call this%check_sy()
+    !
     ! -- set inwt to exchange newton, but shut off if requested by caller
     inwt = this%gwf_fresh%inewton
     if (present(inwtflag)) then
