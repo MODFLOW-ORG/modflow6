@@ -415,7 +415,6 @@ contains
     real(DP) :: dalp
     real(DP) :: v1n
     real(DP) :: v2n
-    real(DP) :: vbeti
     real(DP) :: betlo
     real(DP) :: bethi
     real(DP) :: betsollo
@@ -440,8 +439,7 @@ contains
           ! Outflow, so check beta-velocity at the initial location,
           ! recognizing that it will never change sign along the
           ! trajectory (and will not be blocked from zero by an asymptote)
-          vbeti = cv0(2) + wbb * beti
-          if (vbeti .ge. DZERO) then
+          if (ubet .ge. DZERO) then
             ! Can't exit along beta = 0
             texit = huge(DONE)
           else
