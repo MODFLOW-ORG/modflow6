@@ -300,6 +300,8 @@ modflow_sources = files(
     'Model' / 'ModelUtilities' / 'SfrCrossSectionManager.f90',
     'Model' / 'ModelUtilities' / 'SfrCrossSectionUtils.f90',
     'Model' / 'ModelUtilities' / 'SpdisWorkArray.f90',
+    'Model' / 'ModelUtilities' / 'StorageProvider.f90',
+    'Model' / 'ModelUtilities' / 'StoStorageProvider.f90',
     'Model' / 'ModelUtilities' / 'SwfCxsUtils.f90',
     'Model' / 'ModelUtilities' / 'TspAdvOptions.f90',
     'Model' / 'ModelUtilities' / 'TspSpc.f90',
