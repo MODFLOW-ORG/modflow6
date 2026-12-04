@@ -1650,7 +1650,8 @@ contains
       call mp%model_cq(this%icnvg, isuppress_output)
     end do
     !
-    ! -- Calculate flow for each exchange
+    ! -- Calculate flow for each exchange. This must come before model
+    !    budgets: CHD takes exchange flow from the flowja diagonal.
     do ic = 1, this%exchangelist%Count()
       cp => GetNumericalExchangeFromList(this%exchangelist, ic)
       call cp%exg_cq(isgcnvg, isuppress_output, this%id)

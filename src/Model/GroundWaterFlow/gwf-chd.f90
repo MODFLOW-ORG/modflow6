@@ -301,6 +301,10 @@ contains
         !
         ! -- Flow from other models, which exchanges add to the
         !    diagonal, is the residual left by the connections above.
+        !    This relies on exchanges being the only writers to a
+        !    constant-head cell's diagonal before the budget step, and
+        !    on exchange flows being calculated before model budgets.
+        !    Any other flow on the diagonal would go into the CHD rate.
         q = this%flowja(idiag) + rate
         rate = rate - q
         if (q < DZERO) then
