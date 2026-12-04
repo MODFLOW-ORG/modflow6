@@ -6,8 +6,11 @@ for GWF-GWF exchanges.
 - a GNC cell outside the active domain is an error
 - a GNC cellid outside the grid is an error; an all zero contributing
   cellid is no contributing cell
+- a GNC file ending without END GNCDATA is an error
+- the PRINT_INPUT, PRINT_FLOWS and EXPLICIT options of a model GNC
 - an exchange GNC error names the GNC input file
-- two exchanges can each have a GNC
+- an exchange GNC with fewer or more GNCDATA rows than NUMGNC is an error
+- two exchanges can each have a GNC, and each changes the heads
 - a model named like an exchange can have its own GNC
 - an exchange can have only one GNC file
 """
@@ -19,14 +22,16 @@ import pytest
 GNC_OPTIONS = {"implicit": "", "explicit": "BEGIN options\n  EXPLICIT\nEND options\n"}
 
 
-def gnc_text(rows, options=""):
-    """GNC input file text, one GNCDATA row per string."""
+def gnc_text(rows, options="", numgnc=None, end=True):
+    """GNC input file text, one GNCDATA row per string. NUMGNC is the
+    number of rows unless given, and end=False leaves out END GNCDATA."""
+    numgnc = len(rows) if numgnc is None else numgnc
     return (
         options
-        + f"BEGIN dimensions\n  NUMGNC {len(rows)}\n  NUMALPHAJ 1\nEND dimensions\n"
+        + f"BEGIN dimensions\n  NUMGNC {numgnc}\n  NUMALPHAJ 1\nEND dimensions\n"
         + "BEGIN gncdata\n"
         + "".join(f"  {row}\n" for row in rows)
-        + "END gncdata\n"
+        + ("END gncdata\n" if end else "")
     )
 
 
@@ -37,6 +42,12 @@ def add_gwf(sim, name, ncol, chd, idomain=None, newton=False):
     flopy.mf6.ModflowGwfdis(gwf, nrow=1, ncol=ncol, idomain=idomain)
     flopy.mf6.ModflowGwfic(gwf, strt=1.0)
     flopy.mf6.ModflowGwfnpf(gwf)
+    flopy.mf6.ModflowGwfoc(
+        gwf,
+        head_filerecord=f"{name}.hds",
+        saverecord=[("HEAD", "ALL")],
+        printrecord=[("BUDGET", "ALL")],
+    )
     if chd:
         flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd)
     return gwf
@@ -140,6 +151,61 @@ def test_gnc_cellid(function_tmpdir, targets, case):
         assert "ERROR OCCURRED WHILE READING FILE 'gwf.gnc'" in buff
 
 
+def test_gnc_missing_end(function_tmpdir, targets):
+    sim = flopy.mf6.MFSimulation(sim_ws=function_tmpdir, exe_name=targets["mf6"])
+    flopy.mf6.ModflowTdis(sim)
+    flopy.mf6.ModflowIms(sim, linear_acceleration="BICGSTAB")
+    add_gwf(sim, "gwf", 3, [[(0, 0, 0), 1.0], [(0, 0, 2), 0.0]])
+    sim.write_simulation(silent=True)
+    add_model_gnc(
+        function_tmpdir, "gwf", gnc_text(["1 1 1  1 1 2  1 1 3  0.25"], end=False)
+    )
+    success, buff = run(sim)
+    assert not success
+    assert "Unexpected end of file reached." in buff
+    assert "gwf.gnc" in buff
+
+
+def model_gnc_heads(ws, exe, options):
+    """Heads of a 3-cell model with one GNC, and its list file text."""
+    sim = flopy.mf6.MFSimulation(sim_ws=ws, exe_name=exe)
+    flopy.mf6.ModflowTdis(sim)
+    flopy.mf6.ModflowIms(
+        sim,
+        linear_acceleration="BICGSTAB",
+        outer_dvclose=1e-9,
+        inner_dvclose=1e-10,
+    )
+    gwf = add_gwf(sim, "gwf", 3, [[(0, 0, 0), 1.0], [(0, 0, 2), 0.0]])
+    sim.write_simulation(silent=True)
+    add_model_gnc(ws, "gwf", gnc_text(["1 1 2  1 1 3  1 1 1  0.25"], options))
+    success, buff = run(sim)
+    assert success, buff
+    head = gwf.output.head().get_data().ravel()
+    return head, (ws / "gwf.lst").read_text()
+
+
+def test_gnc_model_options(function_tmpdir, targets):
+    exe = targets["mf6"]
+    head, lst = model_gnc_heads(function_tmpdir / "implicit", exe, "")
+    assert "THE LIST OF GHOST-NODE CORRECTIONS WILL BE PRINTED." not in lst
+    assert "GHOST NODE CORRECTION RESULTS" not in lst
+
+    options = "BEGIN options\n  PRINT_INPUT\n  PRINT_FLOWS\nEND options\n"
+    head_print, lst = model_gnc_heads(function_tmpdir / "print", exe, options)
+    assert "THE LIST OF GHOST-NODE CORRECTIONS WILL BE PRINTED." in lst
+    assert "DELTAQGNC VALUES WILL BE PRINTED TO THE LIST FILE." in lst
+    assert "GHOST NODE CORRECTION RESULTS" in lst
+    assert np.allclose(head_print, head)
+
+    head_explicit, lst = model_gnc_heads(
+        function_tmpdir / "explicit", exe, GNC_OPTIONS["explicit"]
+    )
+    assert "GHOST NODE CORRECTION IS EXPLICIT." in lst
+    # explicit GNC lags an outer iteration, so it converges to the same heads
+    assert np.allclose(head_explicit, head, atol=1e-6)
+
+
 def build_exchange_sim(ws, exe, names, ncol=2, newton=False):
     """Models of ncol cells in a row, each joined to the next by an exchange."""
     sim = flopy.mf6.MFSimulation(sim_ws=ws, exe_name=exe)
@@ -188,23 +254,58 @@ def test_gnc_exchange_error_names_file(function_tmpdir, targets):
     assert "ERROR OCCURRED WHILE READING FILE 'ex1.gnc'" in buff
 
 
-def test_gnc_two_exchanges(function_tmpdir, targets):
-    sim, exgfiles = build_exchange_sim(
-        function_tmpdir, targets["mf6"], ["m1", "m2", "m3"]
+EXG_ROW = "1 1 2  1 1 1  1 1 1  0.25"
+# NUMGNC, GNCDATA rows, and the expected error
+EXG_ROW_COUNT_CASES = {
+    "too-few": (2, [EXG_ROW], "GNCDATA block has 1 rows, but NUMGNC is 2."),
+    "too-many": (
+        1,
+        [EXG_ROW, EXG_ROW],
+        "line count exceeds input dimension. Expected rows=1.",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", EXG_ROW_COUNT_CASES)
+def test_gnc_exchange_row_count(function_tmpdir, targets, case):
+    numgnc, rows, errmsg = EXG_ROW_COUNT_CASES[case]
+    sim, exgfiles = build_exchange_sim(function_tmpdir, targets["mf6"], ["m1", "m2"])
+    add_exchange_gnc(
+        function_tmpdir, exgfiles[0], "ex1.gnc", gnc_text(rows, numgnc=numgnc)
     )
-    for i, exgfile in enumerate(exgfiles):
-        add_exchange_gnc(
-            function_tmpdir,
-            exgfile,
-            f"ex{i + 1}.gnc",
-            gnc_text(["1 1 2  1 1 1  1 1 1  0.25"]),
-        )
     success, buff = run(sim)
-    assert success, buff
-    # each exchange loaded its own GNC file
-    lst = (function_tmpdir / "mfsim.lst").read_text()
+    assert not success
+    assert errmsg in buff
+    assert "ex1.gnc" in buff
+
+
+def test_gnc_two_exchanges(function_tmpdir, targets):
+    names = ["m1", "m2", "m3"]
+    heads = {}
+    for case in ("gnc", "nognc"):
+        ws = function_tmpdir / case
+        sim, exgfiles = build_exchange_sim(ws, targets["mf6"], names)
+        if case == "gnc":
+            for i, exgfile in enumerate(exgfiles):
+                add_exchange_gnc(
+                    ws,
+                    exgfile,
+                    f"ex{i + 1}.gnc",
+                    gnc_text(["1 1 2  1 1 1  1 1 1  0.25"]),
+                )
+        success, buff = run(sim)
+        assert success, buff
+        heads[case] = np.concatenate(
+            [
+                flopy.utils.HeadFile(ws / f"{name}.hds").get_data().ravel()
+                for name in names
+            ]
+        )
+    # each exchange loaded its own GNC file, and the corrections changed the heads
+    lst = (function_tmpdir / "gnc" / "mfsim.lst").read_text()
     assert "ex1.gnc" in lst
     assert "ex2.gnc" in lst
+    assert not np.allclose(heads["gnc"], heads["nognc"])
 
 
 def test_gnc_model_named_like_exchange(function_tmpdir, targets):
