@@ -3,7 +3,7 @@ module TernarySolveUtils
   use KindModule, only: I4B, DP, LGP
   use GeomUtilModule, only: skew
   use ConstantsModule, only: DPREC, DZERO, DONE, DSAME
-  use MathUtilModule, only: f1d, zero_ch, zero_br
+  use MathUtilModule, only: f1d, zero_ch, zero_br, is_close
   use ErrorUtilModule, only: pstop
 
   private
@@ -29,6 +29,14 @@ module TernarySolveUtils
 contains
 
   !> @brief Traverse triangular cell
+  !!
+  !! Exit times within roundoff of each other (is_close) are tied, and
+  !! ties go to the lowest-numbered face, so face 0, the cell face, comes
+  !! first. A particle aimed exactly at a cell corner reaches the cell
+  !! face and an internal face at the same time, but the times are
+  !! computed separately and can differ in the last few bits, which would
+  !! let roundoff decide which neighbor the particle enters.
+  !<
   subroutine traverse_triangle(isolv, tol, texit, &
                                alpexit, betexit, &
                                itrifaceenter, itrifaceexit, &
@@ -78,15 +86,18 @@ contains
 
     ! Note that while the numbering of triangle faces is generally zero-based
     ! (0, 1, 2), itrifaceexit, which gets passed out, is one-based (1, 2, 3).
-    if (texit .eq. texit0) then
+    if (is_close(texit0, texit)) then
+      texit = texit0
       alpexit = alpexit0
       betexit = betexit0
       itrifaceexit = 1
-    else if (texit .eq. texit1) then
+    else if (is_close(texit1, texit)) then
+      texit = texit1
       alpexit = alpexit1
       betexit = betexit1
       itrifaceexit = 2
-    else if (texit .eq. texit2) then
+    else
+      texit = texit2
       alpexit = alpexit2
       betexit = betexit2
       itrifaceexit = 3
