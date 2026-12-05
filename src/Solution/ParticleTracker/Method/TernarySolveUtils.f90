@@ -2,7 +2,7 @@ module TernarySolveUtils
 
   use KindModule, only: I4B, DP, LGP
   use GeomUtilModule, only: skew
-  use ConstantsModule, only: DPREC, DZERO, DONE
+  use ConstantsModule, only: DPREC, DZERO, DONE, DSAME
   use MathUtilModule, only: f1d, zero_ch, zero_br
   use ErrorUtilModule, only: pstop
 
@@ -428,12 +428,13 @@ contains
             ! Can't exit along beta = 0
             texit = huge(DONE)
           else
-            ! get alpt and check it
+            ! get alpt and check it, allowing roundoff past either end,
+            ! where the face meets an internal face at a cell corner
             call get_t_alpt(DZERO, t, alpt)
-            if ((alpt .ge. DZERO) .and. (alpt .le. DONE)) then
+            if ((alpt .ge. -DSAME) .and. (alpt .le. DONE + DSAME)) then
               ! alpt within the edge, so exit found
               texit = t
-              alpexit = alpt
+              alpexit = min(max(alpt, DZERO), DONE)
               betexit = DZERO
             else
               ! alpt not within the edge, so not an exit
