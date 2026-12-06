@@ -13,6 +13,7 @@ module ExgSwiswiInputModule
   public exg_swiswi_subpackages
 
   type ExgSwiswiParamFoundType
+    logical :: izerozonethk = .false.
     logical :: inocrossstorage = .false.
     logical :: inocrossflow = .false.
   end type ExgSwiswiParamFoundType
@@ -25,6 +26,25 @@ module ExgSwiswiInputModule
     [ &
     '                ' &
     ]
+
+  type(InputParamDefinitionType), parameter :: &
+    exgswiswi_izerozonethk = InputParamDefinitionType &
+    ( &
+    'EXG', & ! component
+    'SWISWI', & ! subcomponent
+    'OPTIONS', & ! block
+    'ZERO_ZONE_THICKNESS', & ! tag name
+    'IZEROZONETHK', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'allow zero saltwater zone thickness', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
 
   type(InputParamDefinitionType), parameter :: &
     exgswiswi_inocrossstorage = InputParamDefinitionType &
@@ -67,6 +87,7 @@ module ExgSwiswiInputModule
   type(InputParamDefinitionType), parameter :: &
     exg_swiswi_param_definitions(*) = &
     [ &
+    exgswiswi_izerozonethk, &
     exgswiswi_inocrossstorage, &
     exgswiswi_inocrossflow &
     ]

@@ -7,7 +7,7 @@
 module SwiSwiExchangeModule
 
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: DZERO, LINELENGTH, DONE, DTWO, C3D_VERTICAL
+  use ConstantsModule, only: DZERO, LINELENGTH, DONE, DTWO, C3D_VERTICAL, DEM6
   use SimModule, only: store_error, store_error_filename, store_warning
   use SimVariablesModule, only: errmsg, warnmsg, model_loc_idx
   use MemoryHelperModule, only: create_mem_path
@@ -45,6 +45,7 @@ module SwiSwiExchangeModule
     character(len=LINELENGTH), pointer :: filename => null() !< name of the input file
     integer(I4B), pointer :: inocrossstorage => null() !< dev flag: disable cross-fluid storage newton terms
     integer(I4B), pointer :: inocrossflow => null() !< dev flag: disable cross-fluid flow newton terms
+    integer(I4B), pointer :: izerozonethk => null() !< flag: saltwater zones may empty completely
 
     ! number of connections
     integer(I4B), pointer :: nexg => null() !< number of connections (number of cells in fresh model or salt model)
@@ -66,6 +67,7 @@ module SwiSwiExchangeModule
     procedure :: exg_da => swi_swi_da
     procedure :: swi_fn_cross_storage
     procedure :: swi_fn_cross_flow
+    procedure :: swi_fn_cross_vert
     procedure :: swi_cross_storage
     procedure, private :: same_grid
     procedure, private :: check_sy
@@ -74,6 +76,7 @@ module SwiSwiExchangeModule
     procedure :: source_options
     procedure :: get_dsfdhs
     procedure :: get_dssdhf
+    procedure :: get_dcondsdhf
     procedure :: connects_model => swi_swi_connects_model
 
   end type SwiSwiExchangeType
@@ -165,6 +168,7 @@ contains
     ! dummy
     class(SwiSwiExchangeType) :: this !<  SwiSwiExchangeType
     ! local
+    logical(LGP) :: ezerr !< an ZERO_ZONE_THICKNESS requirement is not met
 
     ! log the exchange
     write (iout, '(/a,a)') ' Creating exchange: ', this%name
@@ -232,6 +236,36 @@ contains
 
     ! source options
     call this%source_options(iout)
+
+    ! empty saltwater zones: the saltwater model replaces the row of a cell
+    ! whose saltwater zone is empty, and both models add Newton terms for
+    ! vertical connections. Those rows and terms need Newton and upstream
+    ! weighting in both models, and the same-cell fresh-salt matrix entries
+    ! and vertical cross-model Newton terms that the developer options remove.
+    if (this%izerozonethk /= 0) then
+      ezerr = .false.
+      if (this%gwf_fresh%inewton == 0 .or. this%gwf_salt%inewton == 0) then
+        ezerr = .true.
+        call store_error('ZERO_ZONE_THICKNESS requires the Newton-Raphson &
+                         &formulation in the freshwater and saltwater GWF &
+                         &models.')
+      end if
+      if (this%gwf_fresh%swi%inoupstream /= 0 .or. &
+          this%gwf_salt%swi%inoupstream /= 0) then
+        ezerr = .true.
+        call store_error('ZERO_ZONE_THICKNESS cannot be used with &
+                         &DEV_NO_UPSTREAM_WEIGHTING in either SWI Package.')
+      end if
+      if (this%inocrossstorage /= 0 .or. this%inocrossflow /= 0) then
+        ezerr = .true.
+        call store_error('ZERO_ZONE_THICKNESS cannot be used with DEV_NO_CROSS_STORAGE &
+                         &or DEV_NO_CROSS_FLOW in the SWI-SWI Exchange.')
+      end if
+      if (ezerr) call store_error_filename(this%filename)
+      this%gwf_salt%swi%izerozonethk = 1
+      this%gwf_fresh%swi%ivertnewton = 1
+      this%gwf_salt%swi%ivertnewton = 1
+    end if
 
     ! the cross-flow Newton terms differentiate the upstream cell's fraction;
     ! without upstream weighting (SWI dev option) the flow term is Picard in
@@ -394,6 +428,7 @@ contains
                                               this%gwf_salt%x, &
                                               this%gwf_fresh%xold, &
                                               this%gwf_salt%xold)
+    this%gwf_salt%swi%ifreshoffset = this%gwf_fresh%moffset
     call this%gwf_salt%swi%set_head_pointers(this%gwf_fresh%x, &
                                              this%gwf_salt%x, &
                                              this%gwf_fresh%xold, &
@@ -475,6 +510,9 @@ contains
 
     if (this%inocrossflow == 0) then
       call this%swi_fn_cross_flow(matrix_sln)
+      if (this%gwf_salt%swi%ivertnewton /= 0) then
+        call this%swi_fn_cross_vert(matrix_sln)
+      end if
     end if
 
   end subroutine swi_swi_fn
@@ -504,6 +542,7 @@ contains
     deallocate (this%filename)
     call mem_deallocate(this%inocrossstorage)
     call mem_deallocate(this%inocrossflow)
+    call mem_deallocate(this%izerozonethk)
     call mem_deallocate(this%nexg)
 
   end subroutine swi_swi_da
@@ -540,6 +579,82 @@ contains
     end do
 
   end subroutine swi_fn_cross_storage
+
+  !> @brief Cross-model Newton terms for vertical connections.
+  !!
+  !! The vertical conductance factor of each model depends on the interfaces
+  !! of the two cells, and so on the other model's heads. For row n and its
+  !! vertical neighbor m, the derivative of the flow q = C f (h(m) - h(n))
+  !! with respect to the other model's head in cells n and m is added at the
+  !! exchange positions, with the matching right-hand-side term.
+  !<
+  subroutine swi_fn_cross_vert(this, matrix_sln)
+    use GwfSwiModule, only: swi_vfactor
+    ! dummy
+    class(SwiSwiExchangeType) :: this !<  SwiSwiExchangeType
+    class(MatrixBaseType), pointer :: matrix_sln
+    ! local
+    integer(I4B) :: imod, n, m, ipos, iu, il
+    real(DP) :: f, dfhfu, dfhfl, dfhsu, dfhsl, dfu, dfl, dn, dm, q, csat
+    type(GwfModelType), pointer :: gwf, oth
+
+    do imod = 1, 2
+      if (imod == 1) then
+        gwf => this%gwf_fresh
+        oth => this%gwf_salt
+      else
+        gwf => this%gwf_salt
+        oth => this%gwf_fresh
+      end if
+      associate (con => gwf%dis%con, ibound => gwf%ibound, h => gwf%x, &
+                 ho => oth%x)
+        do n = 1, gwf%dis%nodes
+          ! only row n is changed; constant-head rows are left alone
+          if (ibound(n) <= 0) cycle
+          do ipos = con%ia(n) + 1, con%ia(n + 1) - 1
+            m = con%ja(ipos)
+            if (ibound(m) == 0) cycle
+            if (con%ihc(con%jas(ipos)) /= C3D_VERTICAL) cycle
+            if (gwf%dis%bot(n) > gwf%dis%bot(m)) then
+              iu = n
+              il = m
+            else
+              iu = m
+              il = n
+            end if
+            call swi_vfactor(gwf%swi, gwf%npf, iu, il, f, dfhfu, dfhfl, &
+                             dfhsu, dfhsl)
+            if (gwf%swi%izerozonethk == 0 .and. f < DEM6) cycle
+            ! derivatives with respect to the other model's heads
+            if (gwf%swi%isaltwater == 0) then
+              dfu = dfhsu
+              dfl = dfhsl
+            else
+              dfu = dfhfu
+              dfl = dfhfl
+            end if
+            if (n == il) then
+              dn = dfl
+              dm = dfu
+            else
+              dn = dfu
+              dm = dfl
+            end if
+            csat = gwf%npf%condsat(con%jas(ipos))
+            q = csat * (h(m) - h(n))
+            if (imod == 1) then
+              call matrix_sln%add_value_pos(this%idxglo(n), dn * q)
+              call matrix_sln%add_value_pos(this%idxjasalt(ipos), dm * q)
+            else
+              call matrix_sln%add_value_pos(this%idxsymglo(n), dn * q)
+              call matrix_sln%add_value_pos(this%idxjafresh(ipos), dm * q)
+            end if
+            gwf%rhs(n) = gwf%rhs(n) + dn * q * ho(n) + dm * q * ho(m)
+          end do
+        end do
+      end associate
+    end do
+  end subroutine swi_fn_cross_vert
 
   !> @ brief Cross-fluid FLOW Newton terms
   !!
@@ -603,12 +718,12 @@ contains
           q = csat * (hs(m) - hs(n))
           if (hs(m) > hs(n)) then
             ! m is upstream: hf(m) affects the conductance
-            terms = this%get_dssdhf(m) * q
+            terms = this%get_dcondsdhf(m) * q
             call matrix_sln%add_value_pos(this%idxjafresh(ipos), terms)
             this%gwf_salt%rhs(n) = this%gwf_salt%rhs(n) + terms * hf(m)
           else
             ! n is upstream: hf(n) affects the conductance
-            terms = this%get_dssdhf(n) * q
+            terms = this%get_dcondsdhf(n) * q
             call matrix_sln%add_value_pos(this%idxsymglo(n), terms)
             this%gwf_salt%rhs(n) = this%gwf_salt%rhs(n) + terms * hf(n)
           end if
@@ -719,10 +834,12 @@ contains
 
     call mem_allocate(this%inocrossstorage, 'INOCROSSSTORAGE', this%memoryPath)
     call mem_allocate(this%inocrossflow, 'INOCROSSFLOW', this%memoryPath)
+    call mem_allocate(this%izerozonethk, 'IZEROZONETHK', this%memoryPath)
     call mem_allocate(this%nexg, 'NEXG', this%memoryPath)
 
     this%inocrossstorage = 0
     this%inocrossflow = 0
+    this%izerozonethk = 0
     this%nexg = 0
 
   end subroutine allocate_scalars
@@ -787,6 +904,8 @@ contains
                        this%input_mempath, found%inocrossstorage)
     call mem_set_value(this%inocrossflow, 'INOCROSSFLOW', &
                        this%input_mempath, found%inocrossflow)
+    call mem_set_value(this%izerozonethk, 'IZEROZONETHK', &
+                       this%input_mempath, found%izerozonethk)
     !
     write (iout, '(1x,a)') 'Processing SWI-SWI Exchange options'
     !
@@ -798,6 +917,11 @@ contains
     if (found%inocrossflow) then
       write (iout, '(4x,a)') &
         'Cross-fluid flow Newton terms are DISABLED (dev option).'
+    end if
+    !
+    if (found%izerozonethk) then
+      write (iout, '(4x,a)') &
+        'Saltwater zones may empty completely (ZERO_ZONE_THICKNESS).'
     end if
     !
     write (iout, '(1x,a)') 'End processing SWI-SWI Exchange options'
@@ -833,12 +957,30 @@ contains
     bt = this%gwf_fresh%dis%bot(n)
     z = this%gwf_fresh%swi%get_zetanew(n, eps_salt=-DEREPS)
     zp = this%gwf_fresh%swi%get_zetanew(n, eps_salt=DEREPS)
-    ss = sQuadraticSaturation(tp, bt, z, this%gwf_fresh%sto%satomega)
-    ssp = sQuadraticSaturation(tp, bt, zp, this%gwf_fresh%sto%satomega)
+    ss = sQuadraticSaturation(tp, bt, z, this%gwf_fresh%npf%satomega)
+    ssp = sQuadraticSaturation(tp, bt, zp, this%gwf_fresh%npf%satomega)
     ! sf = 1 - ss, sfp = 1 - ssp; sfp - sf = ss - ssp
     dsfdhs = (ss - ssp) / (DTWO * DEREPS)
 
   end function get_dsfdhs
+
+  !> @brief Derivative with respect to the freshwater head of the saltwater
+  !! fraction used for horizontal conductance in cell n (swi_salt_condfrac)
+  !<
+  function get_dcondsdhf(this, n) result(dsdhf)
+    use GwfSwiModule, only: swi_salt_condfrac
+    class(SwiSwiExchangeType) :: this !<  SwiSwiExchangeType
+    integer(I4B), intent(in) :: n !< node number
+    real(DP) :: dsdhf
+    real(DP) :: sat, dsdz
+    if (this%gwf_salt%swi%izerozonethk == 0) then
+      dsdhf = this%get_dssdhf(n)
+      return
+    end if
+    call swi_salt_condfrac(this%gwf_salt%dis%top(n), this%gwf_salt%dis%bot(n), &
+                           this%gwf_salt%swi%get_zetanew(n), sat, dsdz)
+    dsdhf = -this%gwf_salt%swi%alphaf * dsdz
+  end function get_dcondsdhf
 
   !> @ brief Calculate dSs/dhf for the cross-fluid Newton terms
   !!
@@ -865,8 +1007,8 @@ contains
     bt = this%gwf_fresh%dis%bot(n)
     z = this%gwf_fresh%swi%get_zetanew(n, eps_fresh=-DEREPS)
     zp = this%gwf_fresh%swi%get_zetanew(n, eps_fresh=DEREPS)
-    ss = sQuadraticSaturation(tp, bt, z, this%gwf_fresh%sto%satomega)
-    ssp = sQuadraticSaturation(tp, bt, zp, this%gwf_fresh%sto%satomega)
+    ss = sQuadraticSaturation(tp, bt, z, this%gwf_fresh%npf%satomega)
+    ssp = sQuadraticSaturation(tp, bt, zp, this%gwf_fresh%npf%satomega)
     dssdhf = (ssp - ss) / (DTWO * DEREPS)
 
   end function get_dssdhf

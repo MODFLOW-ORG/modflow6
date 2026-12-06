@@ -17,7 +17,7 @@ module GwfModule
   use GwfStoModule, only: GwfStoType
   use GwfCsubModule, only: GwfCsubType
   use GwfMvrModule, only: GwfMvrType
-  use GwfSwiModule, only: GwfSwiType
+  use GwfSwiModule, only: GwfSwiType, swi_avail_applies
   use BudgetModule, only: BudgetType
   use GwfOcModule, only: GwfOcType
   use GhostNodeModule, only: GhostNodeType, gnc_cr
@@ -364,6 +364,17 @@ contains
         class is (WelType)
           p%flowred_provider => this%swi%flowred
         end select
+        ! -- with empty saltwater zones the outflow of a package is limited
+        !    after cq, so the mover would receive the unlimited flow
+        if (this%swi%izerozonethk /= 0 .and. packobj%imover /= 0) then
+          if (swi_avail_applies(packobj)) then
+            call store_error('The MOVER option of package '// &
+                             trim(packobj%packName)//' cannot be used &
+                             &with the ZERO_ZONE_THICKNESS option of the &
+                             &SWI-SWI Exchange.')
+            call store_error_filename(this%filename)
+          end if
+        end if
       end if
     end do
   end subroutine gwf_ar
@@ -575,6 +586,15 @@ contains
         call packobj%bnd_fn(this%rhs, this%ia, this%idxglo, matrix_sln)
       end if
     end do
+    !
+    ! -- SWI: package saltwater outflow limited by availability, then the
+    !    rows of empty saltwater zones, once every row is assembled
+    if (this%inswi > 0) then
+      call this%swi%swi_fc_avail(this%bndlist, matrix_sln, this%rhs, &
+                                 this%moffset)
+      call this%swi%swi_fc_empty(this%bndlist, matrix_sln, this%rhs, &
+                                 this%moffset)
+    end if
   end subroutine gwf_fc
 
   !> @brief GroundWater Flow Model Final Convergence Check for Boundary Packages
@@ -828,6 +848,10 @@ contains
     !    This results in the flow residual being stored in the diagonal
     !    position for each cell.
     call csr_diagsum(this%dis%con%ia, this%flowja)
+    !
+    ! -- SWI (ZERO_ZONE_THICKNESS): report package saltwater outflow as limited by
+    !    availability
+    if (this%inswi > 0) call this%swi%swi_bd_flows(this%bndlist, this%flowja)
     !
     ! -- Save the solution convergence flag
     this%icnvg = icnvg
