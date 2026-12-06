@@ -23,7 +23,8 @@ pumping periods; pumping switched on and off, so cells fill, drain and refill;
 a run with Picard in the freshwater model, which must stop with an error; a
 steady run without the STO Package; and 10-day time steps at the loose
 closure, where interface storage rather than conductance dominates the rows
-of thin saltwater zones.
+of thin saltwater zones. The loose cases loosen only the outer closure; the
+linear-solver closure is 1e-9 in every case.
 
 Each Newton case checks that:
 
@@ -35,10 +36,14 @@ Each Newton case checks that:
     run without ZERO_ZONE_THICKNESS to within 0.1%;
   * zeta is the same in both models, and both budgets conserve mass.
 
-A cell without saltwater has its interface at the cell bottom only to within
-the solver closure. The interface is alphas hs - alphaf hf, and each head is
-known to within the closure, so a thickness up to (alphas + alphaf) times the
-closure counts as none.
+The saturated cell fraction is smoothed over the bottom satomega (1e-6) of
+the cell thickness, where the stored saltwater grows with the square of the
+interface height. An interface within that distance of the cell bottom holds
+almost no saltwater, and tiny flows show up there as large interface
+movements, so the well cell counts as empty when its saltwater thickness is
+below satomega times the cell thickness. Elsewhere, a thickness up to
+(alphas + alphaf) times the closure counts as none: the interface is
+alphas hs - alphaf hf, and each head is known to within the closure.
 """
 
 import itertools
@@ -65,6 +70,12 @@ cases = [
     "swi-zzt-short",
 ]
 closure = [1.0e-7, 1.0e-3] + [1.0e-7] * 9 + [1.0e-3]
+# linear-solver closure: 1e-9 in every case. The loose cases keep the outer
+# closure at 1e-3, but the row of an empty cell is satisfied only to the inner
+# closure, and the interface moves alphas times the saltwater head, so an
+# inner closure of 1e-5 leaves up to about 4e-4 m of apparent saltwater in
+# empty cells, which then conducts saltwater into the well cell.
+inner_closure = [1.0e-9] * len(closure)
 kwell = [2, 2, 0] + [2] * 9
 qwell = [-1.3, -1.3, -0.8] + [-1.3] * 9
 newton = [True] * 9 + [False, True, True]
@@ -106,6 +117,7 @@ drho = 0.025  # the default RELATIVE_DENSITY_DIFFERENCE
 alphaf = 1.0 / drho
 alphas = alphaf + 1.0
 zetatol = alphas + alphaf  # interface error per unit head closure
+satomega = 1.0e-6  # NPF saturation smoothing, relative to the cell thickness
 jwell = 30
 jghb, hghb = 37, -5.0
 jdrn, hdrn = 10, -1.2  # saltwater drains in layer 3 from this column inland
@@ -217,7 +229,7 @@ def build_models(idx, test):
         outer_dvclose=closure[idx],
         outer_maximum=500,
         inner_maximum=300,
-        inner_dvclose=closure[idx] * 0.01,
+        inner_dvclose=inner_closure[idx],
         rcloserecord=[closure[idx], "strict"],
         linear_acceleration="bicgstab",
         preconditioner_levels=5,
@@ -298,9 +310,11 @@ def check_output(idx, test):
 
     if qsalt[idx] == 0.0:
         # the well cell holds no saltwater, and none flows into it
+        ztop = [top, *botm]
+        empty = satomega * (ztop[kwell[idx]] - botm[kwell[idx]])
         for t in times:
             thkw = salt_thickness(zf.get_data(totim=t))[kwell[idx], 0, jwell]
-            assert thkw < zetatol * closure[idx], (
+            assert thkw < empty, (
                 f"well cell holds {thkw:.2e} m of saltwater at time {t}"
             )
         inflow = 0.0

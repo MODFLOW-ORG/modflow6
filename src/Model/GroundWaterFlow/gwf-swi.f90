@@ -129,6 +129,9 @@ module GwfSwiModule
     procedure :: set_head_pointers
     procedure :: get_zetanew
     procedure :: get_zetaold
+    procedure :: get_zetasat
+    procedure :: get_zetasatold
+    procedure :: get_dzetasat
     procedure, private :: update_zeta
     procedure, private :: fresh_pos
 
@@ -1258,6 +1261,90 @@ contains
                         this%alphas, this%hsaltold(n))
   end function get_zetaold
 
+  !> @brief Interface elevation used for the saturated cell fractions
+  !!
+  !! In a convertible cell the saltwater zone cannot extend above the water
+  !! table. Where the freshwater head is at or above the saltwater head the
+  !! interface is at or below both heads and is used as is. Where the
+  !! saltwater head is above the freshwater head the cell holds no freshwater
+  !! and the interface is above both heads; the saltwater zone then extends
+  !! to the head of this model: the saltwater head in the saltwater model, so
+  !! the saltwater column has a water table at its own head, and the
+  !! freshwater head in the freshwater model, so the salt column equals the
+  !! water column and the freshwater zone is empty. Both limits meet the
+  !! interface where the two heads are equal. Confined cells (iconv = 0) are
+  !! saturated to the top and use the interface as is.
+  !<
+  function get_zetasat(this, n, iconv, eps_fresh, eps_salt) result(zeta)
+    class(GwfSwiType), intent(in) :: this !< this instance
+    integer(I4B), intent(in) :: n !< cell number
+    integer(I4B), intent(in) :: iconv !< 0 confined, otherwise convertible
+    real(DP), optional, intent(in) :: eps_fresh !< perturbation for fresh head
+    real(DP), optional, intent(in) :: eps_salt !< perturbation for salt head
+    real(DP) :: zeta
+    ! local
+    real(DP) :: eps_f, eps_s
+    !
+    eps_f = DZERO
+    eps_s = DZERO
+    if (present(eps_fresh)) eps_f = eps_fresh
+    if (present(eps_salt)) eps_s = eps_salt
+    zeta = calc_zeta(this%alphaf, this%hfresh(n) + eps_f, &
+                     this%alphas, this%hsalt(n) + eps_s)
+    if (iconv /= 0) then
+      if (this%isaltwater == 1) then
+        zeta = min(zeta, this%hsalt(n) + eps_s)
+      else
+        zeta = min(zeta, this%hfresh(n) + eps_f)
+      end if
+    end if
+  end function get_zetasat
+
+  !> @brief Interface elevation used for the saturated cell fractions, from
+  !! the previous time-step heads (see get_zetasat)
+  !<
+  function get_zetasatold(this, n, iconv) result(zeta)
+    class(GwfSwiType), intent(in) :: this !< this instance
+    integer(I4B), intent(in) :: n !< cell number
+    integer(I4B), intent(in) :: iconv !< 0 confined, otherwise convertible
+    real(DP) :: zeta
+    !
+    zeta = calc_zeta(this%alphaf, this%hfreshold(n), &
+                     this%alphas, this%hsaltold(n))
+    if (iconv /= 0) then
+      if (this%isaltwater == 1) then
+        zeta = min(zeta, this%hsaltold(n))
+      else
+        zeta = min(zeta, this%hfreshold(n))
+      end if
+    end if
+  end function get_zetasatold
+
+  !> @brief Derivative of get_zetasat with respect to the head of this model:
+  !! -alphaf (freshwater) or alphas (saltwater) where the interface is used
+  !! as is, and one where it is limited to the head of this model
+  !<
+  function get_dzetasat(this, n, iconv) result(dz)
+    class(GwfSwiType), intent(in) :: this !< this instance
+    integer(I4B), intent(in) :: n !< cell number
+    integer(I4B), intent(in) :: iconv !< 0 confined, otherwise convertible
+    real(DP) :: dz
+    ! local
+    real(DP) :: zeta, hown
+    !
+    if (this%isaltwater == 1) then
+      dz = this%alphas
+      hown = this%hsalt(n)
+    else
+      dz = -this%alphaf
+      hown = this%hfresh(n)
+    end if
+    if (iconv /= 0) then
+      zeta = calc_zeta(this%alphaf, this%hfresh(n), this%alphas, this%hsalt(n))
+      if (zeta > hown) dz = DONE
+    end if
+  end function get_dzetasat
+
   !> @brief Calculate zeta surface
   !<
   subroutine update_zeta(this)
@@ -1466,7 +1553,7 @@ contains
     ! local
     type(GwfNpfType), pointer :: npf
     integer(I4B) :: isymcon, idiag, idiagm, iups, idn, jas
-    real(DP) :: cond, consterm, derv, term, topup, botup, zetaup, satup
+    real(DP) :: cond, consterm, derv, term, topup, botup, zetaup, satup, dz
     !
     npf => this%npf
     jas = npf%dis%con%jas(ipos)
@@ -1501,20 +1588,21 @@ contains
     ! dS^f/dh^f = S'(h) + alphaf*S'(zeta); saltwater dS^s/dh^s = alphas*S'(zeta)
     cond = npf%condsat(jas)
     consterm = -cond * (hnew(iups) - hnew(idn))
-    zetaup = this%swi%get_zetanew(iups)
+    zetaup = this%swi%get_zetasat(iups, npf%icelltype(iups))
+    dz = this%swi%get_dzetasat(iups, npf%icelltype(iups))
     if (this%swi%isaltwater == 1) then
       if (this%swi%izerozonethk /= 0) then
         call swi_salt_condfrac(topup, botup, zetaup, satup, derv)
-        derv = this%swi%alphas * derv
+        derv = dz * derv
       else
-        derv = this%swi%alphas * &
+        derv = dz * &
                sQuadraticSaturationDerivative(topup, botup, zetaup, &
                                               npf%satomega)
       end if
     else
       derv = sQuadraticSaturationDerivative(topup, botup, hnew(iups), &
-                                            npf%satomega) + &
-             this%swi%alphaf * &
+                                            npf%satomega) - &
+             dz * &
              sQuadraticSaturationDerivative(topup, botup, zetaup, npf%satomega)
     end if
     idiagm = npf%dis%con%ia(m)
@@ -1679,8 +1767,10 @@ contains
     !    forced convertible so the fraction is honored for confined cells too.
     !    Smoothing follows the Newton setting, as elsewhere.
     if (this%swi%inoupstream /= 0) then
-      call swi_thksat(tn, bn, this%swi%get_zetanew(n), satn_s, npf%inewton)
-      call swi_thksat(tm, bm, this%swi%get_zetanew(m), satm_s, npf%inewton)
+      call swi_thksat(tn, bn, this%swi%get_zetasat(n, npf%icelltype(n)), &
+                      satn_s, npf%inewton)
+      call swi_thksat(tm, bm, this%swi%get_zetasat(m, npf%icelltype(m)), &
+                      satm_s, npf%inewton)
       if (this%swi%isaltwater == 1) then
         satn_f = satn_s
         satm_f = satm_s
@@ -1717,11 +1807,15 @@ contains
     ictn = 1
     ictm = 1
     if (this%swi%isaltwater == 1 .and. this%swi%izerozonethk /= 0) then
-      call swi_salt_condfrac(tn, bn, this%swi%get_zetanew(n), satn_s, dsdz)
-      call swi_salt_condfrac(tm, bm, this%swi%get_zetanew(m), satm_s, dsdz)
+      call swi_salt_condfrac(tn, bn, this%swi%get_zetasat(n, npf%icelltype(n)), &
+                             satn_s, dsdz)
+      call swi_salt_condfrac(tm, bm, this%swi%get_zetasat(m, npf%icelltype(m)), &
+                             satm_s, dsdz)
     else
-      call swi_thksat(tn, bn, this%swi%get_zetanew(n), satn_s, npf%inewton)
-      call swi_thksat(tm, bm, this%swi%get_zetanew(m), satm_s, npf%inewton)
+      call swi_thksat(tn, bn, this%swi%get_zetasat(n, npf%icelltype(n)), &
+                      satn_s, npf%inewton)
+      call swi_thksat(tm, bm, this%swi%get_zetasat(m, npf%icelltype(m)), &
+                      satm_s, npf%inewton)
     end if
     condsw = hcond(npf%ibound(n), npf%ibound(m), ictn, ictm, npf%inewton, ihc, &
                    npf%icellavg, npf%condsat(jas), hnew(n), hnew(m), &
@@ -2136,6 +2230,25 @@ contains
     end if
   end subroutine swisto_set_old_ss_sy
 
+  !> @brief Saltwater share of the water column, S^s / S^w
+  !!
+  !! The freshwater compressible storage is the water-column (S^w) term less
+  !! the saltwater share of it, so the freshwater part is S^f / S^w of the
+  !! water-column term. In a confined cell S^w = 1 and the share is S^s.
+  !! S^s does not exceed S^w (get_zetasat), but the share is limited to one
+  !! for safety; an empty water column has no compressible storage.
+  !<
+  pure function salt_share(ssat, wsat) result(share)
+    real(DP), intent(in) :: ssat !< saltwater saturated cell fraction S^s
+    real(DP), intent(in) :: wsat !< water-column saturated cell fraction S^w
+    real(DP) :: share
+    if (wsat > DZERO) then
+      share = min(ssat / wsat, DONE)
+    else
+      share = DONE
+    end if
+  end function salt_share
+
   !> @brief SWI STO formulation: freshwater storage fill for cell n.
   !! The freshwater storage is the difference of two bottom-referenced
   !! columns, S^f = S^w - S^s: the water column (S^w) is filled by the STO
@@ -2159,7 +2272,7 @@ contains
     integer(I4B) :: idiag
     real(DP) :: tled, tp, bt, tthk
     real(DP) :: sc1, rho1, rho1old, sc2, rho2, rho2old
-    real(DP) :: snew, sold, ssnew, ssold, aterm, rhsterm, rate_s
+    real(DP) :: snew, sold, ssnew, ssold, aterm, rhsterm, rate_s, fsalt
     !
     sto => this%sto
     if (this%swi%ibound(n) < 1) return
@@ -2179,10 +2292,14 @@ contains
     !    SWI adds only the salt-column correction below
     !
     ! -- salt column (S^s) smoothed saturated cell fractions: S^s = sat(zeta)
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
-    ! -- compressible (Ss): subtract the saltwater fraction of the S^w term
+    ! -- compressible (Ss): subtract the saltwater share of the S^w term
     if (sto%iconvert(n) == 0) then
       sold = DONE
       snew = DONE
@@ -2200,8 +2317,9 @@ contains
     end if
     call SsTerms(sto%iconvert(n), sto%iorig_ss, sto%iconf_ss, tp, bt, &
                  rho1, rho1old, snew, sold, h_new(n), h_old(n), aterm, rhsterm)
-    aterm = aterm * ssnew
-    rhsterm = rhsterm * ssnew
+    fsalt = salt_share(ssnew, snew)
+    aterm = aterm * fsalt
+    rhsterm = rhsterm * fsalt
     call matrix_sln%add_value_pos(idxglo(idiag), -aterm)
     rhs(n) = rhs(n) - rhsterm
     !
@@ -2219,7 +2337,7 @@ contains
     end if
     rate_s = rho2old * tthk * ssold - rho2 * tthk * ssnew
     if (ssnew > DZERO .and. ssnew < DONE) then
-      aterm = -rho2 * this%swi%alphaf
+      aterm = rho2 * this%swi%get_dzetasat(n, sto%iconvert(n))
     else
       aterm = DZERO
     end if
@@ -2249,7 +2367,7 @@ contains
     type(GwfStoType), pointer :: sto
     integer(I4B) :: idiag
     real(DP) :: tled, tp, bt, tthk
-    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn
+    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn, zsat, dz
     !
     sto => this%sto
     if (this%swi%ibound(n) < 1) return
@@ -2269,15 +2387,18 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
+    zsat = this%swi%get_zetasat(n, sto%iconvert(n))
+    ssnew = sQuadraticSaturation(tp, bt, zsat, sto%satomega)
     if (ssnew > DZERO .and. ssnew < DONE) then
       sc2 = SyCapacity(sto%dis%area(n), this%swi%sy(n))
       rho2 = sc2 * tled
-      sderiv = sQuadraticSaturationDerivative(tp, bt, this%swi%get_zetanew(n), &
-                                              sto%satomega)
-      ! net salt tangent d(-rate_s)/dh = -alphaf*rho2*tthk*sderiv; the fc chord
-      ! was -alphaf*rho2, so the fn delta is alphaf*rho2*(1 - tthk*sderiv)
-      a_fn = this%swi%alphaf * rho2 * (DONE - tthk * sderiv)
+      sderiv = sQuadraticSaturationDerivative(tp, bt, zsat, sto%satomega)
+      dz = this%swi%get_dzetasat(n, sto%iconvert(n))
+      ! net salt tangent d(-rate_s)/dh = dz*rho2*tthk*sderiv, with dz the
+      ! derivative of the interface used for the fraction (-alphaf, or one
+      ! where it is limited to the head); the fc chord was dz*rho2, so the fn
+      ! delta is -dz*rho2*(1 - tthk*sderiv)
+      a_fn = -dz * rho2 * (DONE - tthk * sderiv)
       call matrix_sln%add_value_pos(idxglo(idiag), a_fn)
       rhs(n) = rhs(n) + a_fn * h_new(n)
     end if
@@ -2321,10 +2442,14 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
-    ! -- compressible (Ss): subtract the saltwater fraction from strgss and flowja
+    ! -- compressible (Ss): subtract the saltwater share from strgss and flowja
     if (sto%iconvert(n) == 0) then
       sold = DONE
       snew = DONE
@@ -2343,7 +2468,7 @@ contains
     call SsTerms(sto%iconvert(n), sto%iorig_ss, sto%iconf_ss, tp, bt, &
                  rho1, rho1old, snew, sold, h_new(n), h_old(n), &
                  aterm, rhsterm, rate)
-    rate = ssnew * rate
+    rate = salt_share(ssnew, snew) * rate
     sto%strgss(n) = sto%strgss(n) - rate
     flowja(idiag) = flowja(idiag) - rate
     !
@@ -2391,8 +2516,12 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
     ! -- compressible (Ss) over the salt column, driven by h^s. The saltwater
     !    zone is always fully saturated, so Ss applies over its whole thickness:
@@ -2429,7 +2558,7 @@ contains
     end if
     rate_s = rho2old * tthk * ssold - rho2 * tthk * ssnew
     if (ssnew > DZERO .and. ssnew < DONE) then
-      aterm = -rho2 * this%swi%alphas
+      aterm = -rho2 * this%swi%get_dzetasat(n, sto%iconvert(n))
     else
       aterm = DZERO
     end if
@@ -2455,7 +2584,7 @@ contains
     type(GwfStoType), pointer :: sto
     integer(I4B) :: idiag
     real(DP) :: tled, tp, bt, tthk
-    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn
+    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn, zsat, dz
     !
     sto => this%sto
     tled = DONE / delt
@@ -2463,15 +2592,18 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
+    zsat = this%swi%get_zetasat(n, sto%iconvert(n))
+    ssnew = sQuadraticSaturation(tp, bt, zsat, sto%satomega)
     if (ssnew > DZERO .and. ssnew < DONE) then
       sc2 = SyCapacity(sto%dis%area(n), this%swi%sy(n))
       rho2 = sc2 * tled
-      sderiv = sQuadraticSaturationDerivative(tp, bt, this%swi%get_zetanew(n), &
-                                              sto%satomega)
-      ! net salt tangent d(rate_s)/dh^s = -alphas*rho2*tthk*sderiv; the fc chord
-      ! was -alphas*rho2, so the fn delta is alphas*rho2*(1 - tthk*sderiv)
-      a_fn = this%swi%alphas * rho2 * (DONE - tthk * sderiv)
+      sderiv = sQuadraticSaturationDerivative(tp, bt, zsat, sto%satomega)
+      dz = this%swi%get_dzetasat(n, sto%iconvert(n))
+      ! net salt tangent d(rate_s)/dh^s = -dz*rho2*tthk*sderiv, with dz the
+      ! derivative of the interface used for the fraction (alphas, or one
+      ! where it is limited to the head); the fc chord was -dz*rho2, so the fn
+      ! delta is dz*rho2*(1 - tthk*sderiv)
+      a_fn = dz * rho2 * (DONE - tthk * sderiv)
       call matrix_sln%add_value_pos(idxglo(idiag), a_fn)
       rhs(n) = rhs(n) + a_fn * h_new(n)
     end if
@@ -2507,8 +2639,12 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
     ! -- compressible (Ss) rate
     sc1 = SsCapacity(sto%istor_coef, tp, bt, sto%dis%area(n), sto%ss(n))

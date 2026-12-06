@@ -955,8 +955,11 @@ contains
 
     tp = this%gwf_fresh%dis%top(n)
     bt = this%gwf_fresh%dis%bot(n)
-    z = this%gwf_fresh%swi%get_zetanew(n, eps_salt=-DEREPS)
-    zp = this%gwf_fresh%swi%get_zetanew(n, eps_salt=DEREPS)
+    ! interface used for the freshwater model's salt column (get_zetasat)
+    z = this%gwf_fresh%swi%get_zetasat(n, this%gwf_fresh%npf%icelltype(n), &
+                                       eps_salt=-DEREPS)
+    zp = this%gwf_fresh%swi%get_zetasat(n, this%gwf_fresh%npf%icelltype(n), &
+                                        eps_salt=DEREPS)
     ss = sQuadraticSaturation(tp, bt, z, this%gwf_fresh%npf%satomega)
     ssp = sQuadraticSaturation(tp, bt, zp, this%gwf_fresh%npf%satomega)
     ! sf = 1 - ss, sfp = 1 - ssp; sfp - sf = ss - ssp
@@ -978,8 +981,16 @@ contains
       return
     end if
     call swi_salt_condfrac(this%gwf_salt%dis%top(n), this%gwf_salt%dis%bot(n), &
-                           this%gwf_salt%swi%get_zetanew(n), sat, dsdz)
-    dsdhf = -this%gwf_salt%swi%alphaf * dsdz
+                           this%gwf_salt%swi%get_zetasat( &
+                           n, this%gwf_salt%npf%icelltype(n)), sat, dsdz)
+    ! where the interface is limited to the saltwater head it does not depend
+    ! on the freshwater head
+    if (this%gwf_salt%swi%get_dzetasat(n, this%gwf_salt%npf%icelltype(n)) == &
+        DONE) then
+      dsdhf = DZERO
+    else
+      dsdhf = -this%gwf_salt%swi%alphaf * dsdz
+    end if
   end function get_dcondsdhf
 
   !> @ brief Calculate dSs/dhf for the cross-fluid Newton terms
@@ -1005,8 +1016,11 @@ contains
 
     tp = this%gwf_fresh%dis%top(n)
     bt = this%gwf_fresh%dis%bot(n)
-    z = this%gwf_fresh%swi%get_zetanew(n, eps_fresh=-DEREPS)
-    zp = this%gwf_fresh%swi%get_zetanew(n, eps_fresh=DEREPS)
+    ! interface used for the saltwater model's salt column (get_zetasat)
+    z = this%gwf_salt%swi%get_zetasat(n, this%gwf_salt%npf%icelltype(n), &
+                                      eps_fresh=-DEREPS)
+    zp = this%gwf_salt%swi%get_zetasat(n, this%gwf_salt%npf%icelltype(n), &
+                                       eps_fresh=DEREPS)
     ss = sQuadraticSaturation(tp, bt, z, this%gwf_fresh%npf%satomega)
     ssp = sQuadraticSaturation(tp, bt, zp, this%gwf_fresh%npf%satomega)
     dssdhf = (ssp - ss) / (DTWO * DEREPS)
