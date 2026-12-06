@@ -3,6 +3,15 @@
 
 
 block options
+name zero_zone_thickness
+type keyword
+reader urword
+optional true
+longname allow zero saltwater zone thickness
+description keyword to allow the saltwater zone of a cell to have zero thickness, instead of keeping a minimum thickness.  A cell with no saltwater conducts none, and stress packages cannot remove saltwater from it.  Requires the Newton-Raphson formulation in both GWF models.  The method and recommended solver settings are described in the MODFLOW 6 Supplemental Technical Information.
+mf6internal izerozonethk
+
+block options
 name dev_no_cross_storage
 type keyword
 reader urword

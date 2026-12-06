@@ -13,7 +13,7 @@ module GwfSwiModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: LINELENGTH, DONE, DZERO, DHALF, LENBUDTXT, &
                              MNORMAL, DHNOFLO, C3D_VERTICAL, C3D_STAGGERED, &
-                             DEM6, LENMEMPATH
+                             DEM6, DEM12, LENMEMPATH, DTWO
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error, store_error_filename
   use NumericalPackageModule, only: NumericalPackageType
@@ -23,7 +23,7 @@ module GwfSwiModule
   use SmoothingModule, only: sQuadraticSaturation, &
                              sQuadraticSaturationDerivative, sSCurve, &
                              sQSaturation, sQSaturationDerivative
-  use MemoryManagerModule, only: mem_setptr, mem_allocate
+  use MemoryManagerModule, only: mem_setptr, mem_allocate, mem_reallocate
   use MemoryHelperModule, only: create_mem_path
   use MatrixBaseModule
   use GwfConductanceUtilsModule, only: hcond, vcond
@@ -36,6 +36,9 @@ module GwfSwiModule
   private
   public :: GwfSwiType
   public :: swi_cr
+  public :: swi_vfactor
+  public :: swi_salt_condfrac
+  public :: swi_avail_applies
 
   character(len=LENBUDTXT), dimension(1) :: budtxt = & !< text labels for budget terms
     &['         STORAGE']
@@ -45,6 +48,8 @@ module GwfSwiModule
   real(DP), parameter :: DEFAULT_RELDENSDIFF = 0.025D0 !< default relative density difference, (rhos - rhof) / rhof, for 1000. and 1025.
   real(DP), parameter :: ZONE_MINIMUM_THICKNESS = 1.d-3 !< minimum thickness of saltwater or freshwater zone to avoid numerical issues
   real(DP), parameter :: VRESTRICT_SMOOTH_FRACTION = 1.0d-1 !< fraction of cell thickness over which the two-fluid vertical flow restriction is smoothed
+  real(DP), parameter :: PKG_AVAIL_FRACTION = 1.0d-2 !< empty saltwater zone: thickness, as a fraction of the cell, over which a package's saltwater outflow rises from zero to the full rate
+  real(DP), parameter :: EMPTY_SMOOTHING = 1.0d-12 !< empty saltwater zone: smoothing of the complementarity condition, as a saltwater head
 
   type, extends(NumericalPackageType) :: GwfSwiType
 
@@ -56,6 +61,18 @@ module GwfSwiModule
     character(len=LENMEMPATH) :: tvg6_mempath = '' !< input memory path of the TVG subpackage
     real(DP), dimension(:), pointer, contiguous :: zeta => null() !< interface elevation from the converged heads
     real(DP), dimension(:), pointer, contiguous :: storage => null() !< calculated swi storage
+
+    ! saltwater zone state switching (saltwater model of a two-fluid Newton run)
+    integer(I4B), pointer :: izerozonethk => null() !< flag: zone state switching is active
+    integer(I4B), pointer :: ivertnewton => null() !< flag: Newton terms for vertical connections (set by the exchange)
+    integer(I4B), dimension(:), pointer, contiguous :: iempty => null() !< 1 if the saltwater zone of the cell is empty
+    real(DP), dimension(:), pointer, contiguous :: cempty => null() !< summed saturated conductance of the cell
+    real(DP), dimension(:), pointer, contiguous :: cscale => null() !< scale of the empty-zone condition, fixed for the time step (set_scale)
+    real(DP) :: tscale = -DONE !< time and time-step length at which cscale was set
+    integer(I4B) :: nfixed = 0 !< cells whose saltwater head was fixed in the last call of swi_fc_empty
+    real(DP) :: dtscale = -DONE
+    integer(I4B), pointer :: ifreshoffset => null() !< solution offset of the freshwater model (two-fluid saltwater model)
+    integer(I4B), dimension(:), pointer, contiguous :: ifreshpos => null() !< matrix position of the freshwater head of the same cell in a saltwater row (0 until first used)
 
     ! interface coefficients and heads
     real(DP), pointer :: reldensdiff => null() !< relative density difference, (rhos - rhof) / rhof; user input, default 0.025
@@ -95,6 +112,10 @@ module GwfSwiModule
     procedure :: swi_rp
     procedure :: swi_ad
     procedure :: swi_cq
+    procedure :: swi_fc_empty
+    procedure, private :: set_scale
+    procedure :: swi_fc_avail
+    procedure :: swi_bd_flows
     procedure :: swi_ot_dv
     procedure :: swi_da
     procedure, private :: check_compatibility
@@ -108,7 +129,11 @@ module GwfSwiModule
     procedure :: set_head_pointers
     procedure :: get_zetanew
     procedure :: get_zetaold
+    procedure :: get_zetasat
+    procedure :: get_zetasatold
+    procedure :: get_dzetasat
     procedure, private :: update_zeta
+    procedure, private :: fresh_pos
 
   end type GwfSwiType
 
@@ -336,6 +361,31 @@ contains
       end do
     end do
 
+    ! empty saltwater zones (ZERO_ZONE_THICKNESS option of the SWI-SWI Exchange): a
+    ! cell whose saltwater zone is empty has no saltwater mass balance, so its
+    ! row is replaced by the condition that puts the interface at the cell
+    ! bottom (swi_fc_empty). The exchange checks the requirements.
+    if (this%izerozonethk /= 0) then
+      call mem_reallocate(this%iempty, npf%dis%nodes, 'IEMPTY', &
+                          this%memoryPath)
+      call mem_reallocate(this%cempty, npf%dis%nodes, 'CEMPTY', &
+                          this%memoryPath)
+      call mem_reallocate(this%cscale, npf%dis%nodes, 'CSCALE', &
+                          this%memoryPath)
+      call mem_reallocate(this%ifreshpos, npf%dis%nodes, 'IFRESHPOS', &
+                          this%memoryPath)
+      do n = 1, npf%dis%nodes
+        this%iempty(n) = 0
+        this%ifreshpos(n) = 0
+        this%cempty(n) = DZERO
+        do ipos = npf%dis%con%ia(n) + 1, npf%dis%con%ia(n + 1) - 1
+          this%cempty(n) = this%cempty(n) + &
+                           npf%condsat(npf%dis%con%jas(ipos))
+        end do
+        this%cempty(n) = max(this%cempty(n), DEM6)
+      end do
+    end if
+
     ! the flow-reduction provider; the model hands it to the stress packages
     allocate (flowred)
     flowred%swi => this
@@ -416,6 +466,304 @@ contains
 
   end subroutine swi_ad
 
+  !> @brief Availability of saltwater for a package outflow from cell n, and
+  !! its derivative with respect to the interface elevation: zero when the
+  !! saltwater zone is empty, rising to one over PKG_AVAIL_FRACTION of the
+  !! cell above its bottom.
+  !<
+  subroutine swi_avail(this, n, g, dgdz)
+    class(GwfSwiType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP), intent(out) :: g
+    real(DP), intent(out) :: dgdz
+    real(DP) :: bt, band, z
+    bt = this%dis%bot(n)
+    band = PKG_AVAIL_FRACTION * (this%dis%top(n) - bt)
+    z = this%get_zetanew(n)
+    g = sQuadraticSaturation(bt + band, bt, z)
+    dgdz = sQuadraticSaturationDerivative(bt + band, bt, z)
+  end subroutine swi_avail
+
+  !> @brief True if the saltwater outflow of this package should be limited
+  !! by saltwater availability: the simple stress packages, except WEL
+  !! entries that AUTO_FLOW_REDUCE already reduces. The advanced packages
+  !! (MAW, SFR, LAK, UZF) are left out because they solve their own equations
+  !! with the unlimited aquifer flow and keep their own budgets.
+  !<
+  function swi_avail_applies(packobj) result(applies)
+    use BndModule, only: BndType
+    use WelModule, only: WelType
+    class(BndType), pointer, intent(in) :: packobj
+    logical(LGP) :: applies
+    applies = (packobj%isadvpak == 0)
+    select type (packobj)
+    class is (WelType)
+      if (packobj%iflowred /= 0) applies = .false.
+    end select
+  end function swi_avail_applies
+
+  !> @brief Limit stress-package saltwater outflow from cells whose saltwater
+  !! zone is empty or thin (saltwater model tracking empty zones).
+  !!
+  !! A package's flow into cell n is q = hcof h - rhs. Where q < 0 it is
+  !! replaced by g q, with g the saltwater availability of the cell, so a
+  !! package cannot draw saltwater the cell does not hold. Inflow is left as
+  !! it is, so a package can bring saltwater into an empty cell. The Newton
+  !! row includes the derivative of g through the interface, with respect to
+  !! the saltwater head and, at the exchange position, the freshwater head.
+  !! Called after the packages have filled their terms and before the
+  !! empty-zone rows are formed.
+  !<
+  subroutine swi_fc_avail(this, bndlist, matrix_sln, rhs, moffset)
+    use ListModule, only: ListType
+    use BndModule, only: BndType, GetBndFromList
+    class(GwfSwiType), intent(inout) :: this
+    type(ListType), intent(inout) :: bndlist
+    class(MatrixBaseType), pointer, intent(inout) :: matrix_sln
+    real(DP), dimension(:), intent(inout) :: rhs
+    integer(I4B), intent(in) :: moffset
+    ! local
+    class(BndType), pointer :: packobj
+    integer(I4B) :: ip, i, n, irow, ipos
+    real(DP) :: q, g, dgdz, term
+    !
+    if (this%izerozonethk == 0) return
+    do ip = 1, bndlist%Count()
+      packobj => GetBndFromList(bndlist, ip)
+      if (.not. swi_avail_applies(packobj)) cycle
+      do i = 1, packobj%nbound
+        n = packobj%nodelist(i)
+        if (n <= 0) cycle
+        if (this%ibound(n) <= 0) cycle
+        q = packobj%hcof(i) * this%hsalt(n) - packobj%rhs(i)
+        if (q >= DZERO) cycle
+        call swi_avail(this, n, g, dgdz)
+        irow = moffset + n
+        ! -- scale the package's terms by g
+        ipos = matrix_sln%get_position_diag(irow)
+        call matrix_sln%add_value_pos(ipos, -(DONE - g) * packobj%hcof(i))
+        rhs(n) = rhs(n) - (DONE - g) * packobj%rhs(i)
+        ! -- Newton: q dg/dhs on the diagonal, q dg/dhf at the exchange
+        term = q * dgdz * this%alphas
+        call matrix_sln%add_value_pos(ipos, term)
+        rhs(n) = rhs(n) + term * this%hsalt(n)
+        term = q * dgdz * (-this%alphaf)
+        ipos = this%fresh_pos(matrix_sln, irow, n)
+        call matrix_sln%add_value_pos(ipos, term)
+        rhs(n) = rhs(n) + term * this%hfresh(n)
+      end do
+    end do
+  end subroutine swi_fc_avail
+
+  !> @brief Report the limited package outflows (see swi_fc_avail): correct
+  !! each package's simulated flow and the cell residual held in the flowja
+  !! diagonal. Called after csr_diagsum and before the budgets are formed.
+  !! The small residual left in cells with no saltwater (it decreases with
+  !! the solver closure) is reported in the percent discrepancy.
+  !<
+  subroutine swi_bd_flows(this, bndlist, flowja)
+    use ListModule, only: ListType
+    use BndModule, only: BndType, GetBndFromList
+    class(GwfSwiType), intent(inout) :: this
+    type(ListType), intent(inout) :: bndlist
+    real(DP), dimension(:), intent(inout) :: flowja
+    ! local
+    class(BndType), pointer :: packobj
+    integer(I4B) :: ip, i, n
+    real(DP) :: q, g, dgdz, delta
+    !
+    if (this%izerozonethk == 0) return
+    do ip = 1, bndlist%Count()
+      packobj => GetBndFromList(bndlist, ip)
+      if (.not. swi_avail_applies(packobj)) cycle
+      do i = 1, packobj%nbound
+        n = packobj%nodelist(i)
+        if (n <= 0) cycle
+        if (this%ibound(n) <= 0) cycle
+        q = packobj%simvals(i)
+        if (q >= DZERO) cycle
+        call swi_avail(this, n, g, dgdz)
+        delta = (g - DONE) * q
+        packobj%simvals(i) = packobj%simvals(i) + delta
+        flowja(this%dis%con%ia(n)) = flowja(this%dis%con%ia(n)) + delta
+      end do
+    end do
+  end subroutine swi_bd_flows
+
+  !> @brief Scale c of the empty-zone condition of each cell: the summed
+  !! saturated conductance, plus the interface storage coefficient
+  !! Sy A alphas / delt in a transient period, plus the head coefficients of
+  !! the stress packages in the cell. a = c (hs - hb) then responds to the
+  !! saltwater head about as the cell balance does, also where storage or a
+  !! boundary dominates the balance (short time steps, low-conductance
+  !! layers); with the conductance alone, a cell with a thin zone can be
+  !! taken for an empty one and Newton alternates between the two rows. The
+  !! scale is set at the first call of each time step (or after the time step
+  !! length changes) and held fixed for it, so the Newton row stays exact. The
+  !! derivatives of the availability and restriction factors are left out on
+  !! purpose: they are large in nearly empty zones and change between
+  !! iterations.
+  !<
+  subroutine set_scale(this, bndlist)
+    use ListModule, only: ListType
+    use BndModule, only: BndType, GetBndFromList
+    use TdisModule, only: totim, delt
+    class(GwfSwiType), intent(inout) :: this
+    type(ListType), intent(inout) :: bndlist
+    ! local
+    class(BndType), pointer :: packobj
+    integer(I4B) :: ip, i, n
+    !
+    if (totim == this%tscale .and. delt == this%dtscale) return
+    this%tscale = totim
+    this%dtscale = delt
+    do n = 1, this%dis%nodes
+      this%cscale(n) = this%cempty(n)
+    end do
+    if (this%insto > 0 .and. this%iss == 0) then
+      do n = 1, this%dis%nodes
+        this%cscale(n) = this%cscale(n) + &
+                         this%sy(n) * this%dis%area(n) * this%alphas / delt
+      end do
+    end if
+    do ip = 1, bndlist%Count()
+      packobj => GetBndFromList(bndlist, ip)
+      do i = 1, packobj%nbound
+        n = packobj%nodelist(i)
+        if (n <= 0) cycle
+        this%cscale(n) = this%cscale(n) + abs(packobj%hcof(i))
+      end do
+    end do
+  end subroutine set_scale
+
+  !> @brief Empty saltwater zones (saltwater model of a two-fluid simulation).
+  !!
+  !! Called after the model has assembled every row. Each cell satisfies the
+  !! complementarity condition a >= 0, b >= 0, a b = 0, written with the
+  !! Fischer-Burmeister function phi(a, b) = a + b - sqrt(a**2 + b**2) = 0
+  !! and solved by Newton. a = c (hs - hb) is positive when the cell holds
+  !! saltwater, where hb is the saltwater head that puts the interface at the
+  !! cell bottom and c the scale of the cell (set_scale).
+  !! b = -F, where F is the cell balance (net inflow) of the assembled row. A
+  !! present zone has b = 0 (the cell balances); an empty zone has a = 0 and
+  !! no net saltwater arriving. The Newton row is a blend of the assembled
+  !! row and the row of a, weighted by the derivatives of phi, so a zone that
+  !! is thin or nearly empty keeps a well-defined row.
+  !<
+  subroutine swi_fc_empty(this, bndlist, matrix_sln, rhs, moffset)
+    use ListModule, only: ListType
+    class(GwfSwiType), intent(inout) :: this
+    type(ListType), intent(inout) :: bndlist
+    class(MatrixBaseType), pointer, intent(inout) :: matrix_sln
+    real(DP), dimension(:), intent(inout) :: rhs
+    integer(I4B), intent(in) :: moffset
+    ! local
+    integer(I4B) :: n, irow, ipos, icol, nodes
+    real(DP) :: c, hb, a, b, f, ax, hcol, r, wa, wb, phi, val, mu
+
+    !
+    if (this%izerozonethk == 0) return
+    call this%set_scale(bndlist)
+    this%nfixed = 0
+    nodes = this%dis%nodes
+    do n = 1, nodes
+      this%iempty(n) = 0
+      if (this%ibound(n) < 1) cycle
+      irow = moffset + n
+      c = this%cscale(n)
+      hb = (this%dis%bot(n) + this%alphaf * this%hfresh(n)) / this%alphas
+      a = c * (this%hsalt(n) - hb)
+      ! -- assembled row times the current heads, and the cell balance
+      ax = DZERO
+      do ipos = matrix_sln%get_first_col_pos(irow), &
+        matrix_sln%get_last_col_pos(irow)
+        icol = matrix_sln%get_column(ipos)
+        if (icol > moffset .and. icol <= moffset + nodes) then
+          hcol = this%hsalt(icol - moffset)
+        else if (icol > this%ifreshoffset .and. &
+                 icol <= this%ifreshoffset + nodes) then
+          hcol = this%hfresh(icol - this%ifreshoffset)
+        else
+          call store_error('ZERO_ZONE_THICKNESS: saltwater model '// &
+                           trim(this%name_model)//' is coupled to a model &
+                           &other than its freshwater model, which the &
+                           &option does not support.', terminate=.true.)
+        end if
+        ax = ax + matrix_sln%get_value_pos(ipos) * hcol
+      end do
+      f = ax - rhs(n)
+      b = -f
+      ! -- smoothed: phi = 0 gives a b = mu**2, so an empty zone keeps an
+      !    interface within about alphas * EMPTY_SMOOTHING of the cell bottom
+      mu = EMPTY_SMOOTHING * c
+      r = sqrt(a * a + b * b + DTWO * mu * mu)
+      ! -- evaluated without cancellation: where a + b > 0 the direct form
+      !    a + b - r subtracts nearly equal numbers, and where a (or b) is
+      !    positive so does 1 - a / r (1 - b / r)
+      if (a + b > DZERO) then
+        phi = DTWO * (a * b - mu * mu) / (a + b + r)
+      else
+        phi = a + b - r
+      end if
+      if (a > DZERO) then
+        wa = (b * b + DTWO * mu * mu) / (r * (r + a))
+      else
+        wa = DONE - a / r
+      end if
+      if (b > DZERO) then
+        wb = (a * a + DTWO * mu * mu) / (r * (r + b))
+      else
+        wb = DONE - b / r
+      end if
+      if (a <= b) this%iempty(n) = 1
+      ! -- a cell that holds saltwater but has no conductance, storage, or
+      !    head-dependent stress at all (every connection closed by empty
+      !    neighbors or the vertical restriction) and no net inflow has a zero
+      !    row, and the blend below weights the row of a by only about
+      !    (mu / a)**2, leaving it nearly singular; no saltwater can enter or
+      !    leave, so hold its head. Where saltwater enters (a well injecting
+      !    into an empty cell) the weight of a is order one and the blended
+      !    row is well defined.
+      if (abs(wb * matrix_sln%get_diag_value(irow) - wa * c) <= &
+          DEM12 * c) then
+        this%nfixed = this%nfixed + 1
+        call matrix_sln%zero_row_offdiag(irow)
+        call matrix_sln%set_diag_value(irow, -c)
+        rhs(n) = -c * this%hsalt(n)
+        cycle
+      end if
+      ! -- Newton row of phi, sign-flipped to keep the model's convention
+      !    (negative diagonal): wb * A - wa * da/dx, with
+      !    da/dhs = c and da/dhf = -c alphaf / alphas
+      do ipos = matrix_sln%get_first_col_pos(irow), &
+        matrix_sln%get_last_col_pos(irow)
+        val = matrix_sln%get_value_pos(ipos)
+        call matrix_sln%set_value_pos(ipos, wb * val)
+      end do
+      call matrix_sln%add_diag_value(irow, -wa * c)
+      ipos = this%fresh_pos(matrix_sln, irow, n)
+      val = matrix_sln%get_value_pos(ipos)
+      call matrix_sln%set_value_pos(ipos, &
+                                    val + wa * c * this%alphaf / this%alphas)
+      rhs(n) = wb * ax - wa * (a + c * this%dis%bot(n) / this%alphas) + phi
+    end do
+  end subroutine swi_fc_empty
+
+  !> @brief Matrix position of the freshwater head of cell n in saltwater row
+  !! irow, found on first use and kept (the sparsity pattern is fixed)
+  !<
+  function fresh_pos(this, matrix_sln, irow, n) result(ipos)
+    class(GwfSwiType), intent(inout) :: this
+    class(MatrixBaseType), pointer, intent(inout) :: matrix_sln
+    integer(I4B), intent(in) :: irow
+    integer(I4B), intent(in) :: n
+    integer(I4B) :: ipos
+    if (this%ifreshpos(n) == 0) then
+      this%ifreshpos(n) = matrix_sln%get_position(irow, this%ifreshoffset + n)
+    end if
+    ipos = this%ifreshpos(n)
+  end function fresh_pos
+
   !> @brief Calculate flows and storages for SWI package and adjust flowja
   !!
   !<
@@ -464,6 +812,15 @@ contains
     integer(I4B) :: nwidthp
     real(DP) :: dinact
     !
+    ! report the cells whose saltwater head was fixed in the final iteration
+    ! (swi_fc_empty): they hold saltwater but have no conductance, storage,
+    ! or stress, and receive no saltwater
+    if (this%izerozonethk /= 0 .and. this%nfixed > 0) then
+      write (this%iout, '(/,1x,a,i0,a)') 'ZERO_ZONE_THICKNESS: the saltwater &
+        &head was fixed in ', this%nfixed, ' cell(s) that hold saltwater but &
+        &have no conductance, storage, or stress, and receive no saltwater.'
+    end if
+    !
     ! Set unit number for zeta output
     if (this%izetaout /= 0) then
       ibinun = 1
@@ -510,6 +867,10 @@ contains
     ! deallocate arrays
     call mem_deallocate(this%zeta)
     call mem_deallocate(this%storage)
+    call mem_deallocate(this%iempty)
+    call mem_deallocate(this%cempty)
+    call mem_deallocate(this%cscale)
+    call mem_deallocate(this%ifreshpos)
 
     if (this%iconfiguration == FRESHWATER_ONE_FLUID) then
       call mem_deallocate(this%hsalt)
@@ -522,6 +883,9 @@ contains
     call mem_deallocate(this%izetaout)
     call mem_deallocate(this%intvg)
     call mem_deallocate(this%inoupstream)
+    call mem_deallocate(this%izerozonethk)
+    call mem_deallocate(this%ivertnewton)
+    call mem_deallocate(this%ifreshoffset)
     call mem_deallocate(this%reldensdiff)
     call mem_deallocate(this%alphaf)
     call mem_deallocate(this%alphas)
@@ -639,6 +1003,9 @@ contains
     call mem_allocate(this%izetaout, 'IZETAOUT', this%memoryPath)
     call mem_allocate(this%intvg, 'INTVG', this%memoryPath)
     call mem_allocate(this%inoupstream, 'INOUPSTREAM', this%memoryPath)
+    call mem_allocate(this%izerozonethk, 'IZEROZONETHK', this%memoryPath)
+    call mem_allocate(this%ivertnewton, 'IVERTNEWTON', this%memoryPath)
+    call mem_allocate(this%ifreshoffset, 'IFRESHOFFSET', this%memoryPath)
     call mem_allocate(this%alphaf, 'ALPHAF', this%memoryPath)
     call mem_allocate(this%alphas, 'ALPHAS', this%memoryPath)
     call mem_allocate(this%reldensdiff, 'RELDENSDIFF', this%memoryPath)
@@ -648,6 +1015,9 @@ contains
     this%izetaout = 0
     this%intvg = 0
     this%inoupstream = 0
+    this%izerozonethk = 0
+    this%ivertnewton = 0
+    this%ifreshoffset = 0
     this%reldensdiff = DEFAULT_RELDENSDIFF
     call this%set_alphas()
     this%hsalt_user = DZERO
@@ -669,6 +1039,11 @@ contains
     ! Allocate
     call mem_allocate(this%zeta, nodes, 'ZETA', this%memoryPath)
     call mem_allocate(this%storage, nodes, 'STORAGE', this%memoryPath)
+    ! empty-zone arrays: sized in swi_ar if the exchange turns the option on
+    call mem_allocate(this%iempty, 0, 'IEMPTY', this%memoryPath)
+    call mem_allocate(this%cempty, 0, 'CEMPTY', this%memoryPath)
+    call mem_allocate(this%cscale, 0, 'CSCALE', this%memoryPath)
+    call mem_allocate(this%ifreshpos, 0, 'IFRESHPOS', this%memoryPath)
 
     ! initialize
     do n = 1, nodes
@@ -886,6 +1261,90 @@ contains
                         this%alphas, this%hsaltold(n))
   end function get_zetaold
 
+  !> @brief Interface elevation used for the saturated cell fractions
+  !!
+  !! In a convertible cell the saltwater zone cannot extend above the water
+  !! table. Where the freshwater head is at or above the saltwater head the
+  !! interface is at or below both heads and is used as is. Where the
+  !! saltwater head is above the freshwater head the cell holds no freshwater
+  !! and the interface is above both heads; the saltwater zone then extends
+  !! to the head of this model: the saltwater head in the saltwater model, so
+  !! the saltwater column has a water table at its own head, and the
+  !! freshwater head in the freshwater model, so the salt column equals the
+  !! water column and the freshwater zone is empty. Both limits meet the
+  !! interface where the two heads are equal. Confined cells (iconv = 0) are
+  !! saturated to the top and use the interface as is.
+  !<
+  function get_zetasat(this, n, iconv, eps_fresh, eps_salt) result(zeta)
+    class(GwfSwiType), intent(in) :: this !< this instance
+    integer(I4B), intent(in) :: n !< cell number
+    integer(I4B), intent(in) :: iconv !< 0 confined, otherwise convertible
+    real(DP), optional, intent(in) :: eps_fresh !< perturbation for fresh head
+    real(DP), optional, intent(in) :: eps_salt !< perturbation for salt head
+    real(DP) :: zeta
+    ! local
+    real(DP) :: eps_f, eps_s
+    !
+    eps_f = DZERO
+    eps_s = DZERO
+    if (present(eps_fresh)) eps_f = eps_fresh
+    if (present(eps_salt)) eps_s = eps_salt
+    zeta = calc_zeta(this%alphaf, this%hfresh(n) + eps_f, &
+                     this%alphas, this%hsalt(n) + eps_s)
+    if (iconv /= 0) then
+      if (this%isaltwater == 1) then
+        zeta = min(zeta, this%hsalt(n) + eps_s)
+      else
+        zeta = min(zeta, this%hfresh(n) + eps_f)
+      end if
+    end if
+  end function get_zetasat
+
+  !> @brief Interface elevation used for the saturated cell fractions, from
+  !! the previous time-step heads (see get_zetasat)
+  !<
+  function get_zetasatold(this, n, iconv) result(zeta)
+    class(GwfSwiType), intent(in) :: this !< this instance
+    integer(I4B), intent(in) :: n !< cell number
+    integer(I4B), intent(in) :: iconv !< 0 confined, otherwise convertible
+    real(DP) :: zeta
+    !
+    zeta = calc_zeta(this%alphaf, this%hfreshold(n), &
+                     this%alphas, this%hsaltold(n))
+    if (iconv /= 0) then
+      if (this%isaltwater == 1) then
+        zeta = min(zeta, this%hsaltold(n))
+      else
+        zeta = min(zeta, this%hfreshold(n))
+      end if
+    end if
+  end function get_zetasatold
+
+  !> @brief Derivative of get_zetasat with respect to the head of this model:
+  !! -alphaf (freshwater) or alphas (saltwater) where the interface is used
+  !! as is, and one where it is limited to the head of this model
+  !<
+  function get_dzetasat(this, n, iconv) result(dz)
+    class(GwfSwiType), intent(in) :: this !< this instance
+    integer(I4B), intent(in) :: n !< cell number
+    integer(I4B), intent(in) :: iconv !< 0 confined, otherwise convertible
+    real(DP) :: dz
+    ! local
+    real(DP) :: zeta, hown
+    !
+    if (this%isaltwater == 1) then
+      dz = this%alphas
+      hown = this%hsalt(n)
+    else
+      dz = -this%alphaf
+      hown = this%hfresh(n)
+    end if
+    if (iconv /= 0) then
+      zeta = calc_zeta(this%alphaf, this%hfresh(n), this%alphas, this%hsalt(n))
+      if (zeta > hown) dz = DONE
+    end if
+  end function get_dzetasat
+
   !> @brief Calculate zeta surface
   !<
   subroutine update_zeta(this)
@@ -1094,12 +1553,18 @@ contains
     ! local
     type(GwfNpfType), pointer :: npf
     integer(I4B) :: isymcon, idiag, idiagm, iups, idn, jas
-    real(DP) :: cond, consterm, derv, term, topup, botup, zetaup
+    real(DP) :: cond, consterm, derv, term, topup, botup, zetaup, satup, dz
     !
     npf => this%npf
     jas = npf%dis%con%jas(ipos)
-    ! Vertical connections have no Newton contribution.
-    if (npf%dis%con%ihc(jas) == C3D_VERTICAL) return
+    ! Vertical connections have no Newton contribution, except in a two-fluid
+    ! simulation whose saltwater model tracks empty zones
+    if (npf%dis%con%ihc(jas) == C3D_VERTICAL) then
+      if (this%swi%ivertnewton /= 0) then
+        call swinpf_fn_vert(this, n, m, ipos, matrix_sln, rhs, idxglo, hnew)
+      end if
+      return
+    end if
     ! DEV_NO_UPSTREAM_WEIGHTING: the derivative below is the upstream cell's
     ! fraction derivative. An averaged conductance depends on both cells'
     ! fractions; that derivative is not implemented, so the flow term is
@@ -1123,14 +1588,21 @@ contains
     ! dS^f/dh^f = S'(h) + alphaf*S'(zeta); saltwater dS^s/dh^s = alphas*S'(zeta)
     cond = npf%condsat(jas)
     consterm = -cond * (hnew(iups) - hnew(idn))
-    zetaup = this%swi%get_zetanew(iups)
+    zetaup = this%swi%get_zetasat(iups, npf%icelltype(iups))
+    dz = this%swi%get_dzetasat(iups, npf%icelltype(iups))
     if (this%swi%isaltwater == 1) then
-      derv = this%swi%alphas * &
-             sQuadraticSaturationDerivative(topup, botup, zetaup, npf%satomega)
+      if (this%swi%izerozonethk /= 0) then
+        call swi_salt_condfrac(topup, botup, zetaup, satup, derv)
+        derv = dz * derv
+      else
+        derv = dz * &
+               sQuadraticSaturationDerivative(topup, botup, zetaup, &
+                                              npf%satomega)
+      end if
     else
       derv = sQuadraticSaturationDerivative(topup, botup, hnew(iups), &
-                                            npf%satomega) + &
-             this%swi%alphaf * &
+                                            npf%satomega) - &
+             dz * &
              sQuadraticSaturationDerivative(topup, botup, zetaup, npf%satomega)
     end if
     idiagm = npf%dis%con%ia(m)
@@ -1152,6 +1624,72 @@ contains
       call matrix_sln%add_value_pos(idxglo(idiagm), -term)
     end if
   end subroutine swinpf_fn_conn
+
+  !> @brief SWI NPF formulation: Newton terms for a vertical connection
+  !! (ZERO_ZONE_THICKNESS). The conductance factor from swi_vfactor depends on the
+  !! interfaces of the two cells; its derivatives with respect to this
+  !! model's heads in the two cells are added here. The derivatives with
+  !! respect to the other model's heads are added by the SWI-SWI Exchange
+  !! (swi_fn_cross_vert).
+  !<
+  subroutine swinpf_fn_vert(this, n, m, ipos, matrix_sln, rhs, idxglo, hnew)
+    class(SwiNpfFormulationType), intent(inout) :: this
+    integer(I4B), intent(in) :: n
+    integer(I4B), intent(in) :: m
+    integer(I4B), intent(in) :: ipos
+    class(MatrixBaseType), pointer, intent(inout) :: matrix_sln
+    real(DP), dimension(:), intent(inout) :: rhs
+    integer(I4B), dimension(:), intent(in) :: idxglo
+    real(DP), dimension(:), intent(in) :: hnew
+    ! local
+    type(GwfNpfType), pointer :: npf
+    integer(I4B) :: iu, il, jas
+    real(DP) :: factor, dfhfu, dfhfl, dfhsu, dfhsl, dfu, dfl
+    real(DP) :: dcdn, dcdm, dhd, csat
+    !
+    npf => this%npf
+    jas = npf%dis%con%jas(ipos)
+    if (npf%ibound(n) == 0 .or. npf%ibound(m) == 0) return
+    if (npf%dis%bot(n) > npf%dis%bot(m)) then
+      iu = n
+      il = m
+    else
+      iu = m
+      il = n
+    end if
+    csat = npf%condsat(jas)
+    call swi_vfactor(this%swi, npf, iu, il, factor, dfhfu, dfhfl, dfhsu, dfhsl)
+    ! -- a freshwater factor held at its lower limit does not vary
+    if (this%swi%izerozonethk == 0 .and. factor < DEM6) return
+    if (this%swi%isaltwater == 0) then
+      dfu = dfhfu
+      dfl = dfhfl
+    else
+      dfu = dfhsu
+      dfl = dfhsl
+    end if
+    if (n == il) then
+      dcdn = csat * dfl
+      dcdm = csat * dfu
+    else
+      dcdn = csat * dfu
+      dcdm = csat * dfl
+    end if
+    dhd = hnew(m) - hnew(n)
+    ! row n: q = c (h(m) - h(n)); row m: -q. Constant-head rows are not
+    ! changed (as in swinpf_fn_conn).
+    if (npf%ibound(n) > 0) then
+      call matrix_sln%add_value_pos(idxglo(npf%dis%con%ia(n)), dcdn * dhd)
+      call matrix_sln%add_value_pos(idxglo(ipos), dcdm * dhd)
+      rhs(n) = rhs(n) + dcdn * dhd * hnew(n) + dcdm * dhd * hnew(m)
+    end if
+    if (npf%ibound(m) > 0) then
+      call matrix_sln%add_value_pos(idxglo(npf%dis%con%ia(m)), -dcdm * dhd)
+      call matrix_sln%add_value_pos(idxglo(npf%dis%con%isym(ipos)), &
+                                    -dcdn * dhd)
+      rhs(m) = rhs(m) - dcdm * dhd * hnew(m) - dcdn * dhd * hnew(n)
+    end if
+  end subroutine swinpf_fn_vert
 
   !> @brief SWI NPF formulation: intercell (FLOW-JA-FACE) flow for connection
   !! ipos, using the same fluid-zone conductance as swinpf_fc so the cell-by-cell
@@ -1200,7 +1738,7 @@ contains
     integer(I4B) :: ihc, jas, ictn, ictm
     real(DP) :: hyn, hym, cond, condsw
     real(DP) :: satn_s, satm_s, tn, tm, bn, bm, tthkn, tthkm
-    real(DP) :: satn_f, satm_f, swn, swm
+    real(DP) :: satn_f, satm_f, swn, swm, dsdz
     !
     npf => this%npf
     condf = DZERO
@@ -1229,8 +1767,10 @@ contains
     !    forced convertible so the fraction is honored for confined cells too.
     !    Smoothing follows the Newton setting, as elsewhere.
     if (this%swi%inoupstream /= 0) then
-      call swi_thksat(tn, bn, this%swi%get_zetanew(n), satn_s, npf%inewton)
-      call swi_thksat(tm, bm, this%swi%get_zetanew(m), satm_s, npf%inewton)
+      call swi_thksat(tn, bn, this%swi%get_zetasat(n, npf%icelltype(n)), &
+                      satn_s, npf%inewton)
+      call swi_thksat(tm, bm, this%swi%get_zetasat(m, npf%icelltype(m)), &
+                      satm_s, npf%inewton)
       if (this%swi%isaltwater == 1) then
         satn_f = satn_s
         satm_f = satm_s
@@ -1266,8 +1806,17 @@ contains
     !    with the storage terms and not lagged.
     ictn = 1
     ictm = 1
-    call swi_thksat(tn, bn, this%swi%get_zetanew(n), satn_s, npf%inewton)
-    call swi_thksat(tm, bm, this%swi%get_zetanew(m), satm_s, npf%inewton)
+    if (this%swi%isaltwater == 1 .and. this%swi%izerozonethk /= 0) then
+      call swi_salt_condfrac(tn, bn, this%swi%get_zetasat(n, npf%icelltype(n)), &
+                             satn_s, dsdz)
+      call swi_salt_condfrac(tm, bm, this%swi%get_zetasat(m, npf%icelltype(m)), &
+                             satm_s, dsdz)
+    else
+      call swi_thksat(tn, bn, this%swi%get_zetasat(n, npf%icelltype(n)), &
+                      satn_s, npf%inewton)
+      call swi_thksat(tm, bm, this%swi%get_zetasat(m, npf%icelltype(m)), &
+                      satm_s, npf%inewton)
+    end if
     condsw = hcond(npf%ibound(n), npf%ibound(m), ictn, ictm, npf%inewton, ihc, &
                    npf%icellavg, npf%condsat(jas), hnew(n), hnew(m), &
                    satn_s, satm_s, hyn, hym, tn, tm, bn, bm, &
@@ -1286,8 +1835,10 @@ contains
     !    producing a zero/negative row -- a singular system, or an unphysical
     !    negative conductance where S^s > S^w -- without perturbing normally
     !    saturated cells.
-    condf = max(condf, npf%condsat(jas) * ZONE_MINIMUM_THICKNESS / &
-                min(tthkn, tthkm))
+    if (this%swi%izerozonethk == 0) then
+      condf = max(condf, npf%condsat(jas) * ZONE_MINIMUM_THICKNESS / &
+                  min(tthkn, tthkm))
+    end if
   end function swinpf_condf
 
   !> @brief SWI NPF formulation: vertical conductance for a connection between an
@@ -1323,7 +1874,7 @@ contains
     ! local
     type(GwfNpfType), pointer :: npf
     integer(I4B) :: iu, il, jas, ihc
-    real(DP) :: zface, band, hband, dydx, factor, sface, sup, hyn, hym
+    real(DP) :: factor, hyn, hym, d1, d2, d3, d4
     !
     npf => this%npf
     jas = npf%dis%con%jas(ipos)
@@ -1353,39 +1904,140 @@ contains
       iu = m
       il = n
     end if
-    zface = npf%dis%bot(iu)
-    !
-    ! -- each fluid passes if it is present at the face OR flows in its buoyant
-    !    direction (smooth "OR"): freshwater passes if fresh-at-face OR upflow;
-    !    saltwater passes if salt-at-face OR downflow (= 1 - upflow). Smoothing
-    !    scales: the interface switch smooths over a fraction of the thickness of
-    !    the cell that holds the tested interface; the flow-direction switch
-    !    smooths over the equivalent head band (a zeta change of `band` is a head
-    !    change of band/alpha). The fraction is VRESTRICT_SMOOTH_FRACTION.
-    if (this%swi%isaltwater == 0) then
-      ! freshwater: the tested interface zeta(iu) is in the UPPER cell
-      band = VRESTRICT_SMOOTH_FRACTION * (npf%dis%top(iu) - npf%dis%bot(iu))
-      hband = band / this%swi%alphaf
-      ! smoothed upflow indicator (1 for upflow, h_lower > h_upper; 0 for down)
-      call sSCurve((hnew(il) - hnew(iu)) + DHALF * hband, hband, dydx, sup)
-      ! sface = smoothed "fresh at the face" (interface in upper cell below face)
-      call sSCurve((zface - this%swi%get_zetanew(iu)) + DHALF * band, band, &
-                   dydx, sface)
-      factor = DONE - (DONE - sface) * (DONE - sup)
-    else
-      ! saltwater: the tested interface zeta(il) is in the LOWER cell
-      band = VRESTRICT_SMOOTH_FRACTION * (npf%dis%top(il) - npf%dis%bot(il))
-      hband = band / this%swi%alphas
-      ! smoothed upflow indicator (1 for upflow, h_lower > h_upper; 0 for down)
-      call sSCurve((hnew(il) - hnew(iu)) + DHALF * hband, hband, dydx, sup)
-      ! sface = smoothed "salt at the face" (interface in lower cell above face)
-      call sSCurve((this%swi%get_zetanew(il) - zface) + DHALF * band, band, &
-                   dydx, sface)
-      factor = DONE - (DONE - sface) * sup
-    end if
+    call swi_vfactor(this%swi, npf, iu, il, factor, d1, d2, d3, d4)
     ! -- reduce (not zero) to avoid a singular row where a fluid is blocked
-    condf = npf%condsat(jas) * max(factor, DEM6)
+    if (this%swi%izerozonethk == 0) then
+      condf = npf%condsat(jas) * max(factor, DEM6)
+    else
+      condf = npf%condsat(jas) * factor
+    end if
   end function swinpf_vcondf
+
+  !> @brief Saltwater fraction used for horizontal conductance, and its
+  !! derivative with respect to the interface elevation (the smoothed
+  !! saturated cell fraction). Shared by the conductance, its Newton terms,
+  !! and the exchange cross-flow derivative so that they stay consistent.
+  !<
+  subroutine swi_salt_condfrac(top, bot, zeta, sat, dsatdz)
+    real(DP), intent(in) :: top
+    real(DP), intent(in) :: bot
+    real(DP), intent(in) :: zeta
+    real(DP), intent(out) :: sat
+    real(DP), intent(out) :: dsatdz
+    sat = sQuadraticSaturation(top, bot, zeta)
+    dsatdz = sQuadraticSaturationDerivative(top, bot, zeta)
+  end subroutine swi_salt_condfrac
+
+  !> @brief Two-fluid vertical conductance factor and its derivatives.
+  !!
+  !! For the connection between upper cell iu and lower cell il, returns the
+  !! factor that multiplies the saturated vertical conductance in the model
+  !! that owns swi, and its derivatives with respect to the freshwater and
+  !! saltwater heads of the two cells. The interface depends on both heads
+  !! (zeta = -alphaf hf + alphas hs).
+  !!
+  !! Default: each fluid passes if it is at the face or flows in its buoyant
+  !! direction, combined with a smoothed upflow indicator sup. Freshwater
+  !! 1 - (1 - sface) (1 - sup); saltwater 1 - (1 - sface) sup.
+  !!
+  !! Empty zones (ZERO_ZONE_THICKNESS): the factor is taken from the donor cell by
+  !! the sign of the head difference, without smoothing of the direction.
+  !! Freshwater: 1 for upward flow, sface for downward flow. Saltwater:
+  !! sface for upward flow (interface in the lower cell at or above the
+  !! face), sdown for downward flow (saltwater in the upper cell). At zero
+  !! head difference the upward side is used for the value and derivatives.
+  !!
+  !! sface is smoothed over VRESTRICT_SMOOTH_FRACTION of the thickness of the
+  !! cell whose interface is tested; sdown over the same fraction of the upper
+  !! cell.
+  !<
+  subroutine swi_vfactor(swi, npf, iu, il, factor, dfhfu, dfhfl, dfhsu, &
+                         dfhsl)
+    class(GwfSwiType), intent(in) :: swi
+    type(GwfNpfType), pointer, intent(in) :: npf
+    integer(I4B), intent(in) :: iu
+    integer(I4B), intent(in) :: il
+    real(DP), intent(out) :: factor
+    real(DP), intent(out) :: dfhfu, dfhfl, dfhsu, dfhsl
+    ! local
+    real(DP) :: zface, band, bandu, hband, sup, dsup, sface, dsface
+    real(DP) :: sdown, dsdown, ziu, zil, shift
+    !
+    ! with empty zones tracked, the interface S-curves are shifted so that an
+    ! interface exactly at the face leaves the face fully open; otherwise they
+    ! are centred half a band from the face
+    shift = DHALF
+    if (swi%ivertnewton /= 0) shift = DONE
+    zface = npf%dis%bot(iu)
+    ziu = calc_zeta(swi%alphaf, swi%hfresh(iu), swi%alphas, swi%hsalt(iu))
+    zil = calc_zeta(swi%alphaf, swi%hfresh(il), swi%alphas, swi%hsalt(il))
+    if (swi%isaltwater == 0) then
+      band = VRESTRICT_SMOOTH_FRACTION * (npf%dis%top(iu) - npf%dis%bot(iu))
+      hband = band / swi%alphaf
+      call sSCurve((zface - ziu) + shift * band, band, dsface, sface)
+      dsface = -dsface / band ! d(sface)/d(zeta(iu))
+      if (swi%ivertnewton /= 0) then
+        ! directional: upward flow passes; downward flow needs freshwater at
+        ! the face of the upper cell
+        if (swi%hfresh(il) - swi%hfresh(iu) >= DZERO) then
+          factor = DONE
+          dfhfu = DZERO
+          dfhsu = DZERO
+        else
+          factor = sface
+          dfhfu = dsface * (-swi%alphaf)
+          dfhsu = dsface * swi%alphas
+        end if
+        dfhfl = DZERO
+        dfhsl = DZERO
+      else
+        call sSCurve((swi%hfresh(il) - swi%hfresh(iu)) + DHALF * hband, &
+                     hband, dsup, sup)
+        dsup = dsup / hband
+        factor = DONE - (DONE - sface) * (DONE - sup)
+        dfhfu = (DONE - sup) * dsface * (-swi%alphaf) - &
+                (DONE - sface) * dsup
+        dfhfl = (DONE - sface) * dsup
+        dfhsu = (DONE - sup) * dsface * swi%alphas
+        dfhsl = DZERO
+      end if
+    else
+      band = VRESTRICT_SMOOTH_FRACTION * (npf%dis%top(il) - npf%dis%bot(il))
+      hband = band / swi%alphas
+      call sSCurve((zil - zface) + shift * band, band, dsface, sface)
+      dsface = dsface / band ! d(sface)/d(zeta(il))
+      if (swi%izerozonethk /= 0) then
+        ! directional donor-phase flux: upward flow comes from the lower
+        ! cell (needs saltwater at the face), downward flow from the upper
+        ! cell (needs saltwater in it); no smoothing of the direction
+        if (swi%hsalt(il) - swi%hsalt(iu) >= DZERO) then
+          factor = sface
+          dfhsl = dsface * swi%alphas
+          dfhfl = dsface * (-swi%alphaf)
+          dfhsu = DZERO
+          dfhfu = DZERO
+        else
+          bandu = VRESTRICT_SMOOTH_FRACTION * (npf%dis%top(iu) - zface)
+          sdown = sQuadraticSaturation(zface + bandu, zface, ziu)
+          dsdown = sQuadraticSaturationDerivative(zface + bandu, zface, ziu)
+          factor = sdown
+          dfhsu = dsdown * swi%alphas
+          dfhfu = dsdown * (-swi%alphaf)
+          dfhsl = DZERO
+          dfhfl = DZERO
+        end if
+      else
+        call sSCurve((swi%hsalt(il) - swi%hsalt(iu)) + DHALF * hband, &
+                     hband, dsup, sup)
+        dsup = dsup / hband
+        factor = DONE - (DONE - sface) * sup
+        dfhsl = -(DONE - sface) * dsup + sup * dsface * swi%alphas
+        dfhsu = (DONE - sface) * dsup
+        dfhfl = sup * dsface * (-swi%alphaf)
+        dfhfu = DZERO
+      end if
+    end if
+  end subroutine swi_vfactor
 
   !> @brief SWI flow-reduction provider: factor for a withdrawal from cell n,
   !! and its derivative with respect to this model's head.
@@ -1578,6 +2230,25 @@ contains
     end if
   end subroutine swisto_set_old_ss_sy
 
+  !> @brief Saltwater share of the water column, S^s / S^w
+  !!
+  !! The freshwater compressible storage is the water-column (S^w) term less
+  !! the saltwater share of it, so the freshwater part is S^f / S^w of the
+  !! water-column term. In a confined cell S^w = 1 and the share is S^s.
+  !! S^s does not exceed S^w (get_zetasat), but the share is limited to one
+  !! for safety; an empty water column has no compressible storage.
+  !<
+  pure function salt_share(ssat, wsat) result(share)
+    real(DP), intent(in) :: ssat !< saltwater saturated cell fraction S^s
+    real(DP), intent(in) :: wsat !< water-column saturated cell fraction S^w
+    real(DP) :: share
+    if (wsat > DZERO) then
+      share = min(ssat / wsat, DONE)
+    else
+      share = DONE
+    end if
+  end function salt_share
+
   !> @brief SWI STO formulation: freshwater storage fill for cell n.
   !! The freshwater storage is the difference of two bottom-referenced
   !! columns, S^f = S^w - S^s: the water column (S^w) is filled by the STO
@@ -1601,7 +2272,7 @@ contains
     integer(I4B) :: idiag
     real(DP) :: tled, tp, bt, tthk
     real(DP) :: sc1, rho1, rho1old, sc2, rho2, rho2old
-    real(DP) :: snew, sold, ssnew, ssold, aterm, rhsterm, rate_s
+    real(DP) :: snew, sold, ssnew, ssold, aterm, rhsterm, rate_s, fsalt
     !
     sto => this%sto
     if (this%swi%ibound(n) < 1) return
@@ -1621,10 +2292,14 @@ contains
     !    SWI adds only the salt-column correction below
     !
     ! -- salt column (S^s) smoothed saturated cell fractions: S^s = sat(zeta)
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
-    ! -- compressible (Ss): subtract the saltwater fraction of the S^w term
+    ! -- compressible (Ss): subtract the saltwater share of the S^w term
     if (sto%iconvert(n) == 0) then
       sold = DONE
       snew = DONE
@@ -1642,8 +2317,9 @@ contains
     end if
     call SsTerms(sto%iconvert(n), sto%iorig_ss, sto%iconf_ss, tp, bt, &
                  rho1, rho1old, snew, sold, h_new(n), h_old(n), aterm, rhsterm)
-    aterm = aterm * ssnew
-    rhsterm = rhsterm * ssnew
+    fsalt = salt_share(ssnew, snew)
+    aterm = aterm * fsalt
+    rhsterm = rhsterm * fsalt
     call matrix_sln%add_value_pos(idxglo(idiag), -aterm)
     rhs(n) = rhs(n) - rhsterm
     !
@@ -1661,7 +2337,7 @@ contains
     end if
     rate_s = rho2old * tthk * ssold - rho2 * tthk * ssnew
     if (ssnew > DZERO .and. ssnew < DONE) then
-      aterm = -rho2 * this%swi%alphaf
+      aterm = rho2 * this%swi%get_dzetasat(n, sto%iconvert(n))
     else
       aterm = DZERO
     end if
@@ -1691,7 +2367,7 @@ contains
     type(GwfStoType), pointer :: sto
     integer(I4B) :: idiag
     real(DP) :: tled, tp, bt, tthk
-    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn
+    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn, zsat, dz
     !
     sto => this%sto
     if (this%swi%ibound(n) < 1) return
@@ -1711,15 +2387,18 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
+    zsat = this%swi%get_zetasat(n, sto%iconvert(n))
+    ssnew = sQuadraticSaturation(tp, bt, zsat, sto%satomega)
     if (ssnew > DZERO .and. ssnew < DONE) then
       sc2 = SyCapacity(sto%dis%area(n), this%swi%sy(n))
       rho2 = sc2 * tled
-      sderiv = sQuadraticSaturationDerivative(tp, bt, this%swi%get_zetanew(n), &
-                                              sto%satomega)
-      ! net salt tangent d(-rate_s)/dh = -alphaf*rho2*tthk*sderiv; the fc chord
-      ! was -alphaf*rho2, so the fn delta is alphaf*rho2*(1 - tthk*sderiv)
-      a_fn = this%swi%alphaf * rho2 * (DONE - tthk * sderiv)
+      sderiv = sQuadraticSaturationDerivative(tp, bt, zsat, sto%satomega)
+      dz = this%swi%get_dzetasat(n, sto%iconvert(n))
+      ! net salt tangent d(-rate_s)/dh = dz*rho2*tthk*sderiv, with dz the
+      ! derivative of the interface used for the fraction (-alphaf, or one
+      ! where it is limited to the head); the fc chord was dz*rho2, so the fn
+      ! delta is -dz*rho2*(1 - tthk*sderiv)
+      a_fn = -dz * rho2 * (DONE - tthk * sderiv)
       call matrix_sln%add_value_pos(idxglo(idiag), a_fn)
       rhs(n) = rhs(n) + a_fn * h_new(n)
     end if
@@ -1763,10 +2442,14 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
-    ! -- compressible (Ss): subtract the saltwater fraction from strgss and flowja
+    ! -- compressible (Ss): subtract the saltwater share from strgss and flowja
     if (sto%iconvert(n) == 0) then
       sold = DONE
       snew = DONE
@@ -1785,7 +2468,7 @@ contains
     call SsTerms(sto%iconvert(n), sto%iorig_ss, sto%iconf_ss, tp, bt, &
                  rho1, rho1old, snew, sold, h_new(n), h_old(n), &
                  aterm, rhsterm, rate)
-    rate = ssnew * rate
+    rate = salt_share(ssnew, snew) * rate
     sto%strgss(n) = sto%strgss(n) - rate
     flowja(idiag) = flowja(idiag) - rate
     !
@@ -1833,8 +2516,12 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
     ! -- compressible (Ss) over the salt column, driven by h^s. The saltwater
     !    zone is always fully saturated, so Ss applies over its whole thickness:
@@ -1871,7 +2558,7 @@ contains
     end if
     rate_s = rho2old * tthk * ssold - rho2 * tthk * ssnew
     if (ssnew > DZERO .and. ssnew < DONE) then
-      aterm = -rho2 * this%swi%alphas
+      aterm = -rho2 * this%swi%get_dzetasat(n, sto%iconvert(n))
     else
       aterm = DZERO
     end if
@@ -1897,7 +2584,7 @@ contains
     type(GwfStoType), pointer :: sto
     integer(I4B) :: idiag
     real(DP) :: tled, tp, bt, tthk
-    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn
+    real(DP) :: sc2, rho2, ssnew, sderiv, a_fn, zsat, dz
     !
     sto => this%sto
     tled = DONE / delt
@@ -1905,15 +2592,18 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
+    zsat = this%swi%get_zetasat(n, sto%iconvert(n))
+    ssnew = sQuadraticSaturation(tp, bt, zsat, sto%satomega)
     if (ssnew > DZERO .and. ssnew < DONE) then
       sc2 = SyCapacity(sto%dis%area(n), this%swi%sy(n))
       rho2 = sc2 * tled
-      sderiv = sQuadraticSaturationDerivative(tp, bt, this%swi%get_zetanew(n), &
-                                              sto%satomega)
-      ! net salt tangent d(rate_s)/dh^s = -alphas*rho2*tthk*sderiv; the fc chord
-      ! was -alphas*rho2, so the fn delta is alphas*rho2*(1 - tthk*sderiv)
-      a_fn = this%swi%alphas * rho2 * (DONE - tthk * sderiv)
+      sderiv = sQuadraticSaturationDerivative(tp, bt, zsat, sto%satomega)
+      dz = this%swi%get_dzetasat(n, sto%iconvert(n))
+      ! net salt tangent d(rate_s)/dh^s = -dz*rho2*tthk*sderiv, with dz the
+      ! derivative of the interface used for the fraction (alphas, or one
+      ! where it is limited to the head); the fc chord was -dz*rho2, so the fn
+      ! delta is dz*rho2*(1 - tthk*sderiv)
+      a_fn = dz * rho2 * (DONE - tthk * sderiv)
       call matrix_sln%add_value_pos(idxglo(idiag), a_fn)
       rhs(n) = rhs(n) + a_fn * h_new(n)
     end if
@@ -1949,8 +2639,12 @@ contains
     tp = sto%dis%top(n)
     bt = sto%dis%bot(n)
     tthk = tp - bt
-    ssnew = sQuadraticSaturation(tp, bt, this%swi%get_zetanew(n), sto%satomega)
-    ssold = sQuadraticSaturation(tp, bt, this%swi%get_zetaold(n), sto%satomega)
+    ssnew = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasat(n, sto%iconvert(n)), &
+                                 sto%satomega)
+    ssold = sQuadraticSaturation(tp, bt, &
+                                 this%swi%get_zetasatold(n, sto%iconvert(n)), &
+                                 sto%satomega)
     !
     ! -- compressible (Ss) rate
     sc1 = SsCapacity(sto%istor_coef, tp, bt, sto%dis%area(n), sto%ss(n))
