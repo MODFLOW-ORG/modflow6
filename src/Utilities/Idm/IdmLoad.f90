@@ -357,6 +357,11 @@ contains
     call mem_allocate(emempaths, LENMEMPATH, size(etypes), 'EXGMEMPATHS', &
                       input_mempath)
 
+    ! exchange subpackages do not support netcdf input; one empty
+    ! netcdf context is shared by all exchanges
+    allocate (nc_vars)
+    call nc_vars%init('EXG', '', 0, '')
+
     ! load exchanges for local models
     do n = 1, size(etypes)
       ! attributes for this exchange
@@ -437,10 +442,6 @@ contains
           ! create subpackage list
           call static_loader%create_subpkg_list()
 
-          ! exchange subpackages do not support netcdf input
-          allocate (nc_vars)
-          call nc_vars%init(static_loader%mf6_input%component_name, '', 0, '')
-
           ! load idm integrated subpackages (e.g. GNC, MVR)
           do m = 1, static_loader%subpkg_list%pnum
             call input_load(static_loader%subpkg_list%component_types(m), &
@@ -452,15 +453,15 @@ contains
                             efname, 'EXCHANGE', nc_vars, iout, subpkg=.true.)
           end do
 
-          call nc_vars%destroy()
-          deallocate (nc_vars)
-          nullify (nc_vars)
-
           call static_loader%destroy()
           deallocate (static_loader)
         end if
       end if
     end do
+
+    call nc_vars%destroy()
+    deallocate (nc_vars)
+    nullify (nc_vars)
 
     ! clean up temporary NCELLDIM for remote models
     do n = 1, size(mnames)
