@@ -728,6 +728,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-15, windows-2022]
+        exclude:
+          # macOS runs only after merge, to save macOS runner slots
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
     defaults:
       run:
         shell: bash
