@@ -331,6 +331,14 @@ def check_output(idx, test):
         f"Concentrations do not match with known solution. Max diff = {dmax}"
     )
 
+    # loading several exchanges must not store the same input variable twice
+    lstfiles = list(pl.Path(test.workspace).glob("mfsim*.lst"))
+    assert lstfiles, "No simulation list file found"
+    for fpth in lstfiles:
+        assert "Already existing variable" not in fpth.read_text(), (
+            f"Duplicate memory variable warning in {fpth.name}"
+        )
+
 
 @pytest.mark.parametrize("idx, name", cases)
 @pytest.mark.developmode
