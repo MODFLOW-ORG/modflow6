@@ -57,7 +57,7 @@ The generated files are rendered from the Jinja templates in `utils/idmloader/te
 
 1. `simnam_load` loads `mfsim.nam`, and `simtdis_load` the TDIS file.
 2. `load_models` loads each model's name file (`load_modelnam`), then each of its packages. For each package, `input_load` creates a static loader (`create_input_loader` in [`SourceLoad.F90`](src/Utilities/Idm/SourceLoad.F90)), loads the file, keeps the returned dynamic loader in the model's list, and loads its subpackages the same way. For a package listed in the name file that isn't integrated, the loader only opens its file, and the package reads it itself.
-3. `load_exchanges` loads the exchange files. Exchanges have static input only: an exchange whose definition has a `PERIOD` block is rejected.
+3. `load_exchanges` loads the exchange files, then each exchange's subpackages. Exchanges have static input only: an exchange or exchange subpackage whose definition has a `PERIOD` block is rejected.
 
 In a parallel run, each process loads only its own models, and the exchanges connected to them.
 
@@ -70,6 +70,16 @@ Each input is loaded with a scope, which sets what the loader prepares:
 - `ROOT`: the simulation name file.
 - `SIM`: TDIS, HPC, model name files and exchanges.
 - `MODEL`: model packages and their subpackages. Except for OC and STO, the model's grid shape is available to them.
+- `EXCHANGE`: exchange subpackages, e.g. GNC. Their cell ids use the grid shapes of the exchange's two models, found through the exchange's row number (`EXGID`), which each subpackage's input context holds.
+
+### Subpackage names
+
+A subpackage (a file named by a package's or exchange's `<TYPE>6 FILEIN` record, e.g. TVK, LAKTAB, GNC) is loaded into its own input path, named after its parent:
+
+- **Model package:** `<parent type>[<n>]-<type>[<m>]`, e.g. `__INPUT__/GWF1/NPF-TVK`, `__INPUT__/GWF1/LAK2-LAKTAB1`. `n` is the parent's position among the model's packages of its type, given only if a model can have several of that type. `m` is given only for subpackage types a parent can have several of.
+- **Exchange:** `<exchange type><row>-<type>`, e.g. `__INPUT__/EXG/GWFGWF1-GNC`, where `row` is the exchange's row in the simulation name file's EXCHANGES block.
+
+The parent's input context holds `<TYPE>6_MEMPATH`, the paths of its subpackages in the order their files are given. Use it rather than building the name.
 
 ### Sources
 
@@ -141,5 +151,5 @@ A parameter marked `developmode true` in its DFN file, or whose name starts with
 
 ## Known limitations
 
-- **Exchanges.** Exchange input is static only, and the input loader doesn't load an exchange's subpackages (e.g. GNC, MVR, OBS); the exchange opens them itself. Integrating one with `PERIOD` blocks, such as MVR, needs a design decision: dynamic loaders are kept in a list per model, and the model export code (`modelexports_create`) expects each entry to be a model with a grid.
-- **Packages that read their own input.** Those whose DFN files aren't in `dfns.txt` (e.g. IMS, ATS, OBS, TS, TAS, MVR, GNC) have no input context. Their files are opened by the input loader if listed in a model name file, and otherwise by the component that uses them (e.g. the solution for IMS, the parent package for TS and TAS).
+- **Exchanges.** Exchange input is static only. The input loader loads an exchange's subpackages (e.g. GNC), but rejects one with `PERIOD` blocks, such as MVR: dynamic loaders are kept in a list per model, and the model export code (`modelexports_create`) expects each entry to be a model with a grid.
+- **Packages that read their own input.** Those whose DFN files aren't in `dfns.txt` (e.g. IMS, ATS, OBS, TS, TAS, MVR) have no input context. Their files are opened by the input loader if listed in a model name file, and otherwise by the component that uses them (e.g. the solution for IMS, the parent package for TS and TAS).
