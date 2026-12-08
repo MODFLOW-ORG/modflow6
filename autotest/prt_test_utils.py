@@ -283,6 +283,19 @@ class FlopyReadmeCase:
         sim.register_solution_package(ems, [prt.name])
         return sim
 
+    @staticmethod
+    def fix_mp7_corner(mp7_pls):
+        """
+        The particle released at the center of the first cell passes exactly
+        through the cell's corner. PRT visits the x neighbor there, while the
+        neighbor MP7 visits depends on roundoff. Use the x neighbor for both.
+
+        Expects one-based node numbers.
+        """
+        corner = np.isclose(mp7_pls["x"], 1.0) & np.isclose(mp7_pls["y"], 9.0)
+        visit = corner & (mp7_pls["particleid"] == 4) & (mp7_pls["node"] == 11)
+        mp7_pls.loc[visit, "node"] = 2
+
 
 def check_track_data(
     track_bin: os.PathLike,
