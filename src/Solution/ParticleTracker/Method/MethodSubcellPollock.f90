@@ -63,16 +63,17 @@ contains
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
     ! local
-    type(FrameType) :: cell_frame, frame
+    type(FrameType) :: cell_frame, subcell_frame
 
     select type (subcell => this%subcell)
     type is (SubcellRectType)
-      ! Transform particle position into local subcell coordinates,
-      ! track particle across subcell, convert back to cell coords
-      ! (no rotation or z translation, these are done at cell level)
+      ! Save the cell frame, to restore after tracking
       cell_frame = particle%frame
-      frame = FrameType(subcell%xOrigin, subcell%yOrigin)
-      call particle%transform(frame)
+
+      ! Convert from cell to subcell coordinates (no rotation
+      ! or z translation, these are done at cell level)
+      subcell_frame = FrameType(subcell%xOrigin, subcell%yOrigin)
+      call particle%transform(subcell_frame)
 
       ! Clamp the particle into the subcell in case roundoff in the
       ! model-to-local coordinate transform (e.g. under grid rotation)
@@ -83,7 +84,9 @@ contains
       particle%z = min(max(particle%z, DZERO), subcell%dz)
 
       call this%track_subcell(subcell, particle, tmax)
-      call from_local(frame, particle%x, particle%y, particle%z)
+
+      ! Convert back to cell coordinates and restore the cell frame
+      call from_local(subcell_frame, particle%x, particle%y, particle%z)
       particle%frame = cell_frame
     end select
   end subroutine apply_msp

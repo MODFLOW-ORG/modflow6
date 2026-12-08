@@ -101,7 +101,7 @@ module ParticleModule
     real(DP), public :: tstop !< stop time
     real(DP), public :: ttrack !< time tracked so far
     real(DP), public :: tusertime !< last user tracking time reported
-    type(FrameType), public :: frame !< current local coordinate frame
+    type(FrameType), public :: frame !< current coordinate frame, relative to model coordinates
     logical(LGP), public :: advancing !< whether particle is still being tracked for current time step
     type(ParticleExitType), allocatable, public :: exits(:) !< most recent exits in the time step, for cycle detection
     integer(I4B), public :: nexits !< number of exits in the time step
@@ -425,37 +425,35 @@ contains
     this%tusertime(1:np) = source%tusertime(:)
   end subroutine copy_from
 
-  !> @brief Convert particle coordinates to a local frame.
+  !> @brief Move the particle into a local coordinate frame.
   !!
-  !! The frame is relative to the particle's current frame.
-  !! After converting coordinates back, be sure to reset the
-  !! particle's frame or restore the previous one.
+  !! Converts the particle's coordinates and updates its frame.
+  !! To move back, the caller must convert the coordinates with
+  !! from_local, then restore or reset the particle's frame.
   !<
   subroutine transform_coords(this, frame)
     use GeomUtilModule, only: compose, to_local
     class(ParticleType), intent(inout) :: this !< particle
-    type(FrameType), intent(in) :: frame !< local coordinate frame
+    type(FrameType), intent(in) :: frame !< local frame, relative to the particle's current frame
 
     call to_local(frame, this%x, this%y, this%z)
 
-    ! Compose is needed only because we have to untransform
-    ! coordinates: we may need to report a particle event
-    ! at any point in the tracking method hierarchy, so we
-    ! need to know how to map the particle position back to
-    ! model coords from coords local to the current domain.
+    ! Keep the particle's frame relative to model coordinates,
+    ! since events may be reported, in model coordinates, from
+    ! any level of the tracking method hierarchy.
     this%frame = compose(this%frame, frame)
   end subroutine transform_coords
 
-  !> @brief Reset particle coordinate transformation properties.
+  !> @brief Reset the particle's frame to model coordinates.
+  !! The particle's coordinates are not converted.
   subroutine reset_transform(this)
     class(ParticleType), intent(inout) :: this !< particle
 
     this%frame = FrameType()
   end subroutine reset_transform
 
-  !> @brief Return the particle's model coordinates,
-  !! inverting any applied transformation if needed.
-  !! The particle's state is not altered.
+  !> @brief Return the particle's position in model coordinates.
+  !! The particle is not altered.
   subroutine get_model_coords(this, x, y, z)
     use GeomUtilModule, only: from_local
     class(ParticleType), intent(in) :: this !< particle
