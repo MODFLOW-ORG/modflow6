@@ -1202,11 +1202,17 @@ contains
       call store_error('The TAC package cannot yet be used with the CSUB &
                        &package.')
     end if
+    ! -- GNC does not yet skip contributing cells a TAC package deactivates
+    if (this%ingnc > 0) then
+      call store_error('The TAC package cannot yet be used with the GNC &
+                       &package.')
+    end if
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       if (packobj%filtyp == 'UZF') then
         call store_error('The TAC package cannot yet be used with the UZF &
                          &package.')
+        exit
       end if
     end do
     if (count_errors() > 0) call store_error_filename(this%tac%input_fname)

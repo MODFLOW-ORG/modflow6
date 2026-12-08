@@ -71,6 +71,7 @@ module GwfTacModule
     real(DP), pointer :: cumadd => null() !< water added since the start
     real(DP), pointer :: cumrem => null() !< water removed since the start
     integer(I4B), dimension(:), pointer, contiguous :: chgnode => null() !< cells changed this time step
+    integer(I4B), dimension(:), pointer, contiguous :: chgheadu => null() !< user node of a change made with HEAD, or 0
     real(DP), dimension(:), pointer, contiguous :: chgadd => null() !< water added to each changed cell
     real(DP), dimension(:), pointer, contiguous :: chgrem => null() !< water removed from each changed cell
   contains
@@ -174,8 +175,8 @@ contains
   subroutine tac_rp(this)
     class(GwfTacType) :: this !< TAC package object
     ! -- local
-    integer(I4B), pointer :: iper => null()
-    integer(I4B), pointer :: nbound => null()
+    integer(I4B), pointer :: iper
+    integer(I4B), pointer :: nbound
     type(CharacterStringType), dimension(:), pointer, contiguous :: settings
     integer(I4B), dimension(:, :), pointer, contiguous :: cellid
     integer(I4B) :: i, k, n, nodeu, iaction
@@ -269,8 +270,8 @@ contains
   !> @brief Apply the period's changes at the first time step of the period
   !!
   !! Called after NPF and STO advance, so a reactivated cell takes this time
-  !! step's properties. An ATS retry finds no changes waiting and recomputes
-  !! the water added with the properties of the retried time step.
+  !! step's properties. An ATS retry applies no change again; it recomputes
+  !! the water added for the retried time step.
   !<
   subroutine tac_ad(this)
     use SimVariablesModule, only: iFailedStepRetry
@@ -337,18 +338,30 @@ contains
 
   !> @brief Recompute the water added to cells reactivated in a retried step
   !!
-  !! TVS may give the retried, shorter time step other properties. The
-  !! reactivation head is still the previous head.
+  !! TVS may give the retried, shorter time step other properties, and a
+  !! time-series HEAD another value.
   !<
   subroutine retry_added_volume(this)
     class(GwfTacType) :: this !< TAC package object
     ! -- local
+    real(DP), dimension(:), pointer, contiguous :: headinput
     integer(I4B) :: i, n
     real(DP) :: vol
     !
+    call mem_setptr(headinput, 'HEAD', this%input_mempath)
     do i = 1, this%nchg
       n = this%chgnode(i)
       if (this%istatus(n) == 0) cycle
+      ! -- HEAD may be a time series, now advanced for the retried step
+      if (this%chgheadu(i) > 0 .and. this%ibound(n) >= 0) then
+        call this%set_head(n, headinput(this%chgheadu(i)))
+        if (associated(this%sto)) call this%sto%reset_old_ss_sy(n)
+        vol = this%stored_volume(n, this%hold(n))
+        this%voladd = this%voladd + vol - this%chgadd(i)
+        this%cumadd = this%cumadd + vol - this%chgadd(i)
+        this%chgadd(i) = vol
+        cycle
+      end if
       ! -- a CHD cell and a cell reactivated dry hold no recorded water, and
       !    a zero volume is zero with any storage properties
       if (this%chgadd(i) == DZERO) cycle
@@ -388,6 +401,8 @@ contains
         h = this%hprevious(n)
       end if
       call this%reactivate(n, h)
+      ! -- an ATS retry reads a time-series HEAD again for the shorter step
+      if (iaction == TAC_HEAD) this%chgheadu(this%nchg) = nodeu
     end select
   end subroutine apply_change
 
@@ -585,6 +600,7 @@ contains
     !
     this%nchg = this%nchg + 1
     this%chgnode(this%nchg) = n
+    this%chgheadu(this%nchg) = 0
     if (reactivated) then
       this%chgrem(this%nchg) = DZERO
       this%chgadd(this%nchg) = vol
@@ -870,6 +886,7 @@ contains
     call mem_allocate(this%pendaction, nodes, 'PENDACTION', this%memoryPath)
     call mem_allocate(this%imark, nodes, 'IMARK', this%memoryPath)
     call mem_allocate(this%chgnode, nodes, 'CHGNODE', this%memoryPath)
+    call mem_allocate(this%chgheadu, nodes, 'CHGHEADU', this%memoryPath)
     call mem_allocate(this%dstatus, 0, 'DSTATUS', this%memoryPath)
     call mem_allocate(this%chgadd, nodes, 'CHGADD', this%memoryPath)
     call mem_allocate(this%chgrem, nodes, 'CHGREM', this%memoryPath)
@@ -882,6 +899,7 @@ contains
       this%pendaction(n) = 0
       this%imark(n) = 0
       this%chgnode(n) = 0
+      this%chgheadu(n) = 0
       this%chgadd(n) = DZERO
       this%chgrem(n) = DZERO
     end do
@@ -901,6 +919,7 @@ contains
       call mem_deallocate(this%pendaction)
       call mem_deallocate(this%imark)
       call mem_deallocate(this%chgnode)
+      call mem_deallocate(this%chgheadu)
       call mem_deallocate(this%dstatus)
       call mem_deallocate(this%chgadd)
       call mem_deallocate(this%chgrem)
