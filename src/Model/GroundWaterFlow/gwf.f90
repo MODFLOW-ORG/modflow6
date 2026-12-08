@@ -1543,6 +1543,7 @@ contains
     use GwfStoModule, only: sto_cr
     use GwfCsubModule, only: csub_cr
     use GwfTacModule, only: tac_cr
+    use FeatureFlagsModule, only: developmode
     use GwfMvrModule, only: mvr_cr
     use GwfHfbModule, only: hfb_cr
     use GwfIcModule, only: ic_cr
@@ -1627,6 +1628,8 @@ contains
         this%incsub = 1
         mempathcsub = mempath
       case ('TAC6')
+        call developmode('TAC is still under development, install the &
+          &nightly build or compile from source with IDEVELOPMODE = 1.')
         this%intac = 1
         mempathtac = mempath
       case ('IC6')
