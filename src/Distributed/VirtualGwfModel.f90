@@ -17,6 +17,7 @@ module VirtualGwfModelModule
     type(VirtualIntType), pointer :: npf_iangle3 => null()
     type(VirtualIntType), pointer :: npf_iwetdry => null()
     type(VirtualIntType), pointer :: inbuy => null()
+    type(VirtualIntType), pointer :: intac => null()
     type(VirtualInt1dType), pointer :: npf_icelltype => null()
     type(VirtualDbl1dType), pointer :: npf_k11 => null()
     type(VirtualDbl1dType), pointer :: npf_k22 => null()
@@ -83,6 +84,7 @@ contains
     call this%set(this%npf_iangle3%base(), 'IANGLE3', 'NPF', MAP_ALL_TYPE)
     call this%set(this%npf_iwetdry%base(), 'IWETDRY', 'NPF', MAP_ALL_TYPE)
     call this%set(this%inbuy%base(), 'INBUY', '', MAP_ALL_TYPE)
+    call this%set(this%intac%base(), 'INTAC', '', MAP_ALL_TYPE)
     call this%set(this%npf_icelltype%base(), 'ICELLTYPE', 'NPF', MAP_NODE_TYPE)
     call this%set(this%npf_k11%base(), 'K11', 'NPF', MAP_NODE_TYPE)
     call this%set(this%npf_k22%base(), 'K22', 'NPF', MAP_NODE_TYPE)
@@ -112,6 +114,7 @@ contains
       call this%map(this%npf_iangle3%base(), (/STG_AFT_MDL_DF/))
       call this%map(this%npf_iwetdry%base(), (/STG_AFT_MDL_DF/))
       call this%map(this%inbuy%base(), (/STG_AFT_MDL_DF/))
+      call this%map(this%intac%base(), (/STG_AFT_MDL_DF/))
 
     else if (stage == STG_BFR_CON_AR) then
 
@@ -123,9 +126,11 @@ contains
                     (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
       call this%map(this%x_old%base(), nr_nodes, &
                     (/STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
-      ! TAC status changes in model advance, so it is synchronized as ibound
-      call this%map(this%tacstatus%base(), nr_nodes, &
-                    (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
+      ! TAC status, only for a model with TAC; it changes in model advance
+      if (this%intac%get() > 0) then
+        call this%map(this%tacstatus%base(), nr_nodes, &
+                      (/STG_BFR_CON_AR, STG_BFR_EXG_AD, STG_BFR_EXG_CF/))
+      end if
       ! NPF
       call this%map(this%npf_icelltype%base(), nr_nodes, (/STG_BFR_CON_AR/))
       call this%map(this%npf_k11%base(), nr_nodes, (/STG_BFR_CON_AR/))
@@ -179,6 +184,7 @@ contains
     allocate (this%npf_iangle3)
     allocate (this%npf_iwetdry)
     allocate (this%inbuy)
+    allocate (this%intac)
     allocate (this%npf_icelltype)
     allocate (this%npf_k11)
     allocate (this%npf_k22)
@@ -200,6 +206,7 @@ contains
     deallocate (this%npf_iangle3)
     deallocate (this%npf_iwetdry)
     deallocate (this%inbuy)
+    deallocate (this%intac)
     deallocate (this%npf_icelltype)
     deallocate (this%npf_k11)
     deallocate (this%npf_k22)

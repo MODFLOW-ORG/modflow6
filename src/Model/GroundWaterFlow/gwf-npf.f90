@@ -134,6 +134,10 @@ module GwfNpfModule
     procedure :: allocate_scalars
     procedure :: rewet_check
     procedure :: is_tac_inactive
+    procedure :: tac_deactivate_cell
+    procedure :: tac_reactivate_cell
+    procedure :: tac_dry_hold
+    procedure :: tac_update_xt3d
     procedure :: hy_eff
     procedure :: calc_spdis
     procedure :: sav_spdis
@@ -2599,6 +2603,61 @@ contains
     inactive = .false.
     if (associated(this%itacstatus)) inactive = (this%itacstatus(n) == 0)
   end function is_tac_inactive
+
+  !> @brief Remove the saturated thickness of a cell a TAC package deactivates
+  !<
+  function tac_deactivate_cell(this, n) result(satsave)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP) :: satsave !< saturation before deactivation
+    !
+    satsave = this%sat(n)
+    this%sat(n) = DZERO
+  end function tac_deactivate_cell
+
+  !> @brief Set the saturation of a cell a TAC package reactivates
+  !!
+  !! A dry cell has none, and a confined cell takes back its saturation at
+  !! deactivation because it is not recalculated.
+  !<
+  subroutine tac_reactivate_cell(this, n, satsave, dry)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: satsave !< saturation at deactivation
+    logical(LGP), intent(in) :: dry !< cell is reactivated dry
+    !
+    if (dry) then
+      this%sat(n) = DZERO
+    else if (this%icelltype(n) == 0) then
+      this%sat(n) = satsave
+    end if
+  end subroutine tac_reactivate_cell
+
+  !> @brief Old head of a cell a TAC package reactivates dry
+  !!
+  !! The bottom for a cell that can rewet, as npf_ad sets it, or HDRY.
+  !<
+  function tac_dry_hold(this, n) result(h)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP) :: h !< old head
+    !
+    h = DHDRY
+    if (this%irewet > 0) then
+      if (this%wetdry(n) /= DZERO) h = this%dis%bot(n)
+    end if
+  end function tac_dry_hold
+
+  !> @brief Rebuild the XT3D terms of confined connections after a TAC change
+  !<
+  subroutine tac_update_xt3d(this)
+    class(GwfNpfType) :: this
+    !
+    if (this%ixt3d == 0) return
+    if (this%xt3d%lamatsaved .and. .not. this%xt3d%ldispersion) then
+      call this%xt3d%xt3d_fcpc(this%dis%nodes, .true.)
+    end if
+  end subroutine tac_update_xt3d
 
   !> @brief Print wet/dry message
   !<

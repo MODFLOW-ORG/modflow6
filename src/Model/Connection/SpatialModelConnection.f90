@@ -653,13 +653,14 @@ contains ! module procedures
   !! the source memory in the models/exchanges that are part
   !< of this interface.
   subroutine cfg_dv(this, var_name, subcomp_name, map_type, &
-                    sync_stages, exg_var_name)
+                    sync_stages, exg_var_name, src_flag_name)
     class(SpatialModelConnectionType) :: this !< this connection
     character(len=*) :: var_name !< name of variable, e.g. "K11"
     character(len=*) :: subcomp_name !< subcomponent, e.g. "NPF"
     integer(I4B) :: map_type !< type of variable map
     integer(I4B), dimension(:) :: sync_stages !< stages to sync
     character(len=*), optional :: exg_var_name !< needed for exchange variables, e.g. SIMVALS
+    character(len=*), optional :: src_flag_name !< map only from models where this scalar is nonzero
     ! local
     type(DistVarType), pointer :: dist_var => null()
     class(*), pointer :: obj
@@ -673,6 +674,7 @@ contains ! module procedures
     dist_var%map_type = map_type
     dist_var%sync_stages = sync_stages
     dist_var%exg_var_name = exg_var_name
+    if (present(src_flag_name)) dist_var%src_flag_name = src_flag_name
 
     obj => dist_var
     call this%iface_dist_vars%Add(obj)

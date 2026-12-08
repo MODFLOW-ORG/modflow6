@@ -12,6 +12,8 @@ Cases:
                   constant heads, then 6 m in the middle.
   - tac-nbrw    : HEADNBR_WEIGHTED with K of 4 m/d in cell 4; the middle cell
                   takes the conductance-weighted mean, (10 x 8 + 16 x 4) / 26.
+  - tac-nbrw-tvk : as tac-nbrw, with the K of cell 4 set by TVK in period 3;
+                  the weights use the new K.
   - tac-nbr-dry : convertible cells; cell 4 is dry (its bottom is above the
                   heads), and cell 3 is reactivated alone with HEADNEIGHBOR, so
                   its only neighbors are a TAC cell and a dry cell: it starts
@@ -32,6 +34,7 @@ from framework import TestFramework
 cases = [
     "tac-nbr",
     "tac-nbrw",
+    "tac-nbrw-tvk",
     "tac-nbr-dry",
     "tac-nbr-dry-nwt",
     "tac-nbr-conf-err",
@@ -47,6 +50,7 @@ block = [(0, 0, 1), (0, 0, 2), (0, 0, 3)]
 expected_start = {
     "tac-nbr": [8.0, 6.0, 4.0],
     "tac-nbrw": [8.0, (10.0 * 8.0 + 16.0 * 4.0) / 26.0, 4.0],
+    "tac-nbrw-tvk": [8.0, (10.0 * 8.0 + 16.0 * 4.0) / 26.0, 4.0],
 }
 
 
@@ -69,7 +73,9 @@ def build_models(idx, test):
     icelltype = int(dry)
     if name == "tac-nbr-conf-err":
         icelltype = [1, 1, 0, 1, 1]
-    flopy.mf6.ModflowGwfnpf(gwf, icelltype=icelltype, k=k)
+    npf = flopy.mf6.ModflowGwfnpf(gwf, icelltype=icelltype, k=k)
+    if name == "tac-nbrw-tvk":
+        npf.tvk.initialize(perioddata={2: [[(0, 0, 3), "K", 4.0]]})
     flopy.mf6.ModflowGwfic(gwf, strt=6.0)
     flopy.mf6.ModflowGwfsto(
         gwf, save_flows=True, iconvert=0, ss=ss, sy=0.0, transient={0: True}
@@ -77,7 +83,8 @@ def build_models(idx, test):
     flopy.mf6.ModflowGwfchd(
         gwf, stress_period_data=[[(0, 0, 0), 8.0], [(0, 0, ncol - 1), 4.0]]
     )
-    option = "HEADNBR_WEIGHTED" if name == "tac-nbrw" else "HEADNEIGHBOR"
+    weighted = name in ("tac-nbrw", "tac-nbrw-tvk")
+    option = "HEADNBR_WEIGHTED" if weighted else "HEADNEIGHBOR"
     deact = block[:2] if dry else block
     react = [block[1]] if name == "tac-nbr-err" or dry else block
     spd = {

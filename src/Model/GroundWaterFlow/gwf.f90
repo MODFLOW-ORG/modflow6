@@ -334,8 +334,8 @@ contains
     ! -- Allocate and read modules attached to model
     if (this%inic > 0) call this%ic%ic_ar(this%x)
     if (this%intac > 0) call this%tac%tac_ar(this%dis, this%ibound, this%x, &
-                                             this%npf, this%tacstatus, &
-                                             this%iss)
+                                             this%xold, this%npf, &
+                                             this%tacstatus, this%iss)
     if (this%innpf > 0) call this%npf%npf_ar(this%ic, this%vsc, this%ibound, &
                                              this%x)
     if (this%invsc > 0) call this%vsc%vsc_ar(this%ibound)
@@ -345,7 +345,10 @@ contains
     if (this%insto > 0) then
       call this%sto%sto_ar(this%dis, this%ibound)
       call create_sto_storage_provider(this%storage_provider, this%sto)
-      if (this%intac > 0) this%tac%provider => this%storage_provider
+      if (this%intac > 0) then
+        this%tac%provider => this%storage_provider
+        this%tac%sto => this%sto
+      end if
     end if
     if (this%incsub > 0) call this%csub%csub_ar(this%dis, this%ibound)
     if (this%inmvr > 0) call this%mvr%mvr_ar()
@@ -428,9 +431,6 @@ contains
     integer(I4B) :: irestore
     integer(I4B) :: ip, n
     !
-    ! -- TAC before the head is copied to the previous head
-    if (this%intac > 0) call this%tac%tac_ad()
-    !
     ! -- Reset state variable
     irestore = 0
     if (iFailedStepRetry > 0) irestore = 1
@@ -453,6 +453,9 @@ contains
     if (this%innpf > 0) call this%npf%npf_ad(this%dis%nodes, this%xold, &
                                              this%x, irestore)
     if (this%insto > 0) call this%sto%sto_ad()
+    !
+    ! -- TAC after NPF and STO have this time step's properties
+    if (this%intac > 0) call this%tac%tac_ad()
     if (this%incsub > 0) call this%csub%csub_ad(this%dis%nodes, this%x)
     if (this%inbuy > 0) call this%buy%buy_ad()
     if (this%inmvr > 0) call this%mvr%mvr_ad()
@@ -1211,21 +1214,23 @@ contains
 
   !> @brief Allocate model arrays, including the TAC cell status
   !!
-  !! Allocated for every GWF model so interface models can synchronize it.
+  !! The TAC cell status has no elements unless the model has a TAC package.
   !<
   subroutine gwf_allocate_arrays(this)
     use MemoryManagerModule, only: mem_allocate
     class(GwfModelType) :: this
     ! -- local
     integer(I4B) :: n
+    integer(I4B) :: ntac
     !
     call this%NumericalModelType%allocate_arrays()
-    call mem_allocate(this%tacstatus, this%dis%nodes, 'TACSTATUS', &
-                      this%memoryPath)
-    do n = 1, this%dis%nodes
+    ntac = 0
+    if (this%intac > 0) ntac = this%dis%nodes
+    call mem_allocate(this%tacstatus, ntac, 'TACSTATUS', this%memoryPath)
+    do n = 1, ntac
       this%tacstatus(n) = 1
     end do
-    this%npf%itacstatus => this%tacstatus
+    if (this%intac > 0) this%npf%itacstatus => this%tacstatus
   end subroutine gwf_allocate_arrays
 
   !> @brief GroundWater Flow Model Budget Entry
