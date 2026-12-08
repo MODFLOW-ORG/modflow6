@@ -71,7 +71,7 @@ contains
       ! track particle across subcell, convert back to cell coords
       ! (no rotation or z translation, these are done at cell level)
       cell_frame = particle%frame
-      frame = FrameType(origin=cmplx(subcell%xOrigin, subcell%yOrigin, DP))
+      frame = FrameType(subcell%xOrigin, subcell%yOrigin)
       call particle%transform(frame)
 
       ! Clamp the particle into the subcell in case roundoff in the

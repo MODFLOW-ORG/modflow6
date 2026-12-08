@@ -18,10 +18,15 @@ module GeomUtilModule
   !! Multiplying by the rotor's conjugate rotates clockwise.
   !<
   type :: FrameType
+    private
     complex(DP) :: rotor = (DONE, DZERO) !< cosine + i * sine of rotation angle
     complex(DP) :: origin = (DZERO, DZERO) !< x + i * y of local origin
     real(DP) :: zorigin = DZERO !< z of local origin
   end type FrameType
+
+  interface FrameType
+    module procedure :: new_frame
+  end interface FrameType
 
 contains
 
@@ -195,6 +200,22 @@ contains
       res(1) = (v(1) - sxy * res(2)) / sxx
     end if
   end function skew
+
+  !> @brief Make a frame from its origin and rotation.
+  pure function new_frame(xorigin, yorigin, zorigin, sinrot, cosrot) &
+    result(frame)
+    real(DP), intent(in) :: xorigin !< x of local origin
+    real(DP), intent(in) :: yorigin !< y of local origin
+    real(DP), intent(in), optional :: zorigin !< z of local origin
+    real(DP), intent(in), optional :: sinrot !< sine of rotation angle
+    real(DP), intent(in), optional :: cosrot !< cosine of rotation angle
+    type(FrameType) :: frame
+
+    frame%origin = cmplx(xorigin, yorigin, DP)
+    if (present(zorigin)) frame%zorigin = zorigin
+    if (present(sinrot) .and. present(cosrot)) &
+      frame%rotor = cmplx(cosrot, sinrot, DP)
+  end function new_frame
 
   !> @brief Compose frames, where the second is local to the first.
   pure function compose(outer, inner) result(frame)

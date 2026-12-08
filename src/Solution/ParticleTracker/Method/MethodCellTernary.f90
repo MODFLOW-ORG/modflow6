@@ -242,7 +242,7 @@ contains
       ! Transform model coordinates to local cell coordinates
       ! (translated/rotated but not scaled relative to model),
       ! track the particle over the cell, then transform back.
-      frame = FrameType(origin=cmplx(xO, yO, DP))
+      frame = FrameType(xO, yO)
       call particle%transform(frame)
       call this%track(particle, 2, tmax)
       call from_local(frame, particle%x, particle%y, particle%z)

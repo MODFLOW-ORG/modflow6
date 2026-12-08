@@ -587,9 +587,7 @@ contains
     real(DP), intent(in) :: v(4)
     type(FrameType) :: frame
 
-    frame%rotor = cmplx(cos(v(4) * DPIO180), sin(v(4) * DPIO180), DP)
-    frame%origin = cmplx(v(1), v(2), DP)
-    frame%zorigin = v(3)
+    frame = FrameType(v(1), v(2), v(3), sin(v(4) * DPIO180), cos(v(4) * DPIO180))
   end function make_frame
 
   subroutine test_transform_roundtrip(error)
@@ -629,8 +627,9 @@ contains
 
   subroutine test_compose(error)
     type(error_type), allocatable, intent(out) :: error
-    type(FrameType) :: t, a, c
-    real(DP) :: ex, ey, esr, ecr
+    type(FrameType) :: c
+    real(DP) :: ex, ey, ez, sr, cr, esr, ecr
+    real(DP) :: x0, y0, z0, x1, y1, z1
     integer(I4B) :: it, ia
     ! xo, yo, zo, angle(deg): identity / translate / rotate / both
     real(DP), parameter :: t4(4, 4) = reshape([ &
@@ -656,18 +655,31 @@ contains
 
     do it = 1, 4
       do ia = 1, 4
-        t = make_frame(t4(:, it))
-        a = make_frame(a4(:, ia))
-        c = compose(t, a)
-        ex = t%origin%re + (t%rotor%re * a%origin%re - t%rotor%im * a%origin%im)
-        ey = t%origin%im + (t%rotor%im * a%origin%re + t%rotor%re * a%origin%im)
+        c = compose(make_frame(t4(:, it)), make_frame(a4(:, ia)))
+
+        ! expected origin and rotation
+        sr = sin(t4(4, it) * DPIO180)
+        cr = cos(t4(4, it) * DPIO180)
+        ex = t4(1, it) + (cr * a4(1, ia) - sr * a4(2, ia))
+        ey = t4(2, it) + (sr * a4(1, ia) + cr * a4(2, ia))
+        ez = t4(3, it) + a4(3, ia)
         esr = sin((t4(4, it) + a4(4, ia)) * DPIO180)
         ecr = cos((t4(4, it) + a4(4, ia)) * DPIO180)
-        call check(error, is_close(c%origin%re, ex, atol=DEM7) .and. &
-                   is_close(c%origin%im, ey, atol=DEM7) .and. &
-                   is_close(c%zorigin, t%zorigin + a%zorigin, atol=DEM7) .and. &
-                   is_close(c%rotor%im, esr, atol=DEM7) .and. &
-                   is_close(c%rotor%re, ecr, atol=DEM7), &
+
+        ! local origin and a unit step along the local x axis
+        x0 = 0.0_DP
+        y0 = 0.0_DP
+        z0 = 0.0_DP
+        x1 = 1.0_DP
+        y1 = 0.0_DP
+        z1 = 0.0_DP
+        call from_local(c, x0, y0, z0)
+        call from_local(c, x1, y1, z1)
+        call check(error, is_close(x0, ex, atol=DEM7) .and. &
+                   is_close(y0, ey, atol=DEM7) .and. &
+                   is_close(z0, ez, atol=DEM7) .and. &
+                   is_close(x1 - x0, ecr, atol=DEM7) .and. &
+                   is_close(y1 - y0, esr, atol=DEM7), &
                    "compose mismatch, T "//to_string(it)// &
                    " A "//to_string(ia))
         if (allocated(error)) return
