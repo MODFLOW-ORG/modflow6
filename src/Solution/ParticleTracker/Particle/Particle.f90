@@ -49,6 +49,15 @@ module ParticleModule
     real(DP) :: ttrack !< exit time
   end type ParticleExitType
 
+  !> @brief A local coordinate frame, relative to model coordinates.
+  type FrameType
+    real(DP) :: xorigin = DZERO !< x origin
+    real(DP) :: yorigin = DZERO !< y origin
+    real(DP) :: zorigin = DZERO !< z origin
+    real(DP) :: sinrot = DZERO !< sine of rotation angle
+    real(DP) :: cosrot = DONE !< cosine of rotation angle
+  end type FrameType
+
   !> @brief Particle tracked by the PRT model.
   !!
   !! Record-type to conveniently shuffle a particle's
@@ -101,11 +110,7 @@ module ParticleModule
     real(DP), public :: tstop !< stop time
     real(DP), public :: ttrack !< time tracked so far
     real(DP), public :: tusertime !< last user tracking time reported
-    real(DP), public :: xorigin !< x origin for coordinate transformation from model to local
-    real(DP), public :: yorigin !< y origin for coordinate transformation from model to local
-    real(DP), public :: zorigin !< z origin for coordinate transformation from model to local
-    real(DP), public :: sinrot !< sine of rotation angle for coordinate transformation from model to local
-    real(DP), public :: cosrot !< cosine of rotation angle for coordinate transformation from model to local
+    type(FrameType), public :: frame !< current local coordinate frame
     logical(LGP), public :: transformed !< whether coordinates have been transformed from model to local
     logical(LGP), public :: advancing !< whether particle is still being tracked for current time step
     type(ParticleExitType), allocatable, public :: exits(:) !< most recent exits in the time step, for cycle detection
@@ -434,7 +439,9 @@ contains
   !!
   !! Apply a translation and/or rotation to particle coordinates.
   !! No rescaling. It's also possible to invert a transformation.
-  !! Be sure to reset the transformation after using it.
+  !! Inverting only converts the coordinates, it does not update
+  !! the particle's frame. Afterwards, be sure to reset the frame
+  !! or restore the previous one.
   !<
   subroutine transform_coords(this, xorigin, yorigin, zorigin, &
                               sinrot, cosrot, invert)
@@ -452,15 +459,20 @@ contains
                    xorigin, yorigin, zorigin, &
                    sinrot, cosrot, invert)
 
+    if (present(invert)) then
+      if (invert) return
+    end if
+
     ! Compose is needed only because we have to untransform
     ! coordinates: we may need to report a particle event
     ! at any point in the tracking method hierarchy, so we
     ! need to know how to map the particle position back to
     ! model coords from coords local to the current domain.
-    call compose(this%xorigin, this%yorigin, this%zorigin, &
-                 this%sinrot, this%cosrot, &
+    call compose(this%frame%xorigin, this%frame%yorigin, &
+                 this%frame%zorigin, &
+                 this%frame%sinrot, this%frame%cosrot, &
                  xorigin, yorigin, zorigin, &
-                 sinrot, cosrot, invert)
+                 sinrot, cosrot)
 
     this%transformed = .true.
   end subroutine transform_coords
@@ -469,12 +481,7 @@ contains
   subroutine reset_transform(this)
     class(ParticleType), intent(inout) :: this !< particle
 
-    this%xorigin = DZERO
-    this%yorigin = DZERO
-    this%zorigin = DZERO
-    this%sinrot = DZERO
-    this%cosrot = DONE
-    this%cosrot = DONE
+    this%frame = FrameType()
     this%transformed = .false.
   end subroutine reset_transform
 
@@ -482,7 +489,7 @@ contains
   !! inverting any applied transformation if needed.
   !! The particle's state is not altered.
   subroutine get_model_coords(this, x, y, z)
-    use GeomUtilModule, only: transform, compose
+    use GeomUtilModule, only: transform
     class(ParticleType), intent(in) :: this !< particle
     real(DP), intent(out) :: x !< x coordinate
     real(DP), intent(out) :: y !< y coordinate
@@ -490,8 +497,10 @@ contains
 
     if (this%transformed) then
       call transform(this%x, this%y, this%z, x, y, z, &
-                     this%xorigin, this%yorigin, this%zorigin, &
-                     this%sinrot, this%cosrot, invert=.true.)
+                     this%frame%xorigin, this%frame%yorigin, &
+                     this%frame%zorigin, &
+                     this%frame%sinrot, this%frame%cosrot, &
+                     invert=.true.)
     else
       x = this%x
       y = this%y

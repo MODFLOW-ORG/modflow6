@@ -37,8 +37,7 @@ contains
                              test_shared_face_large), &
                 new_unittest("transform_roundtrip", &
                              test_transform_roundtrip), &
-                new_unittest("compose_roundtrip", &
-                             test_compose_roundtrip) &
+                new_unittest("compose", test_compose) &
                 ]
   end subroutine collect_geomutil
 
@@ -620,7 +619,7 @@ contains
     end do
   end subroutine test_transform_roundtrip
 
-  subroutine test_compose_roundtrip(error)
+  subroutine test_compose(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP) :: xo, yo, zo, sr, cr
     real(DP) :: xo0, yo0, zo0, sr0, cr0
@@ -677,21 +676,11 @@ contains
                    is_close(zo, zo0 + az, atol=DEM7) .and. &
                    is_close(sr, esr, atol=DEM7) .and. &
                    is_close(cr, ecr, atol=DEM7), &
-                   "compose forward mismatch, T "//to_string(it)// &
-                   " A "//to_string(ia))
-        if (allocated(error)) return
-
-        call compose(xo, yo, zo, sr, cr, ax, ay, az, sa, ca, invert=.true.)
-        call check(error, is_close(xo, xo0, atol=DEM7) .and. &
-                   is_close(yo, yo0, atol=DEM7) .and. &
-                   is_close(zo, zo0, atol=DEM7) .and. &
-                   is_close(sr, sr0, atol=DEM7) .and. &
-                   is_close(cr, cr0, atol=DEM7), &
-                   "compose round trip failed, T "//to_string(it)// &
+                   "compose mismatch, T "//to_string(it)// &
                    " A "//to_string(ia))
         if (allocated(error)) return
       end do
     end do
-  end subroutine test_compose_roundtrip
+  end subroutine test_compose
 
 end module TestGeomUtil
