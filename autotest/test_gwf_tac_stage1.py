@@ -25,6 +25,9 @@ Cases:
                        uses XT3D (xfail).
   - tac-prtfmi-err   : as tac-fmi-err, with a PRT model, which reads the file
                        through its own flow model interface.
+  - tac-gnc-err      : TAC in a model with GNC (xfail).
+  - tac-gncexg-err   : a model with TAC joined to another by an exchange that
+                       uses GNC (xfail).
 """
 
 import flopy
@@ -44,6 +47,8 @@ cases = [
     "tac-fmi-err",
     "tac-prtfmi-err",
     "tac-xt3dexg-err",
+    "tac-gnc-err",
+    "tac-gncexg-err",
 ]
 nper = 3
 ncol = 5
@@ -59,6 +64,8 @@ errors = {
     "tac-fmi-err": "written by a model with a TAC",
     "tac-prtfmi-err": "written by a model with a TAC",
     "tac-xt3dexg-err": "connected with XT3D",
+    "tac-gnc-err": "cannot yet be used with the GNC",
+    "tac-gncexg-err": "connected with GNC",
 }
 
 
@@ -114,12 +121,14 @@ def add_gwf(sim, name, gwfname):
             perioddata={0: [[0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]},
         )
     flopy.mf6.ModflowGwftac(gwf, perioddata=spd)
-    flopy.mf6.ModflowGwfoc(
-        gwf,
-        head_filerecord=f"{gwfname}.hds",
-        budget_filerecord=f"{gwfname}.cbc",
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
-    )
+    # only tac-chd reads the output, and the FMI cases read the budget file
+    if name in ("tac-chd", "tac-fmi-err", "tac-prtfmi-err"):
+        flopy.mf6.ModflowGwfoc(
+            gwf,
+            head_filerecord=f"{gwfname}.hds",
+            budget_filerecord=f"{gwfname}.cbc",
+            saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        )
     return gwf
 
 
@@ -207,7 +216,13 @@ def build_models(idx, test):
             latent_heat_vaporization=2.45e6,
         )
         flopy.mf6.ModflowGwfgwe(sim, exgmnamea="gwf", exgmnameb="gwe")
-    elif name == "tac-xt3dexg-err":
+    elif name == "tac-gnc-err":
+        gwf = sim.get_model("gwf")
+        flopy.mf6.ModflowGwfgnc(
+            gwf, numgnc=1, numalphaj=1, gncdata=[[(0, 0, 1), (0, 0, 2), (0, 0, 3), 0.1]]
+        )
+    elif name in ("tac-xt3dexg-err", "tac-gncexg-err"):
+        xt3d = name == "tac-xt3dexg-err"
         gwf2 = flopy.mf6.ModflowGwf(sim, modelname="gwf2")
         flopy.mf6.ModflowGwfdis(
             gwf2, nlay=1, nrow=1, ncol=ncol, delr=100.0, delc=100.0, top=10.0, botm=0.0
@@ -215,7 +230,7 @@ def build_models(idx, test):
         flopy.mf6.ModflowGwfnpf(gwf2, icelltype=0, k=1.0)
         flopy.mf6.ModflowGwfic(gwf2, strt=6.0)
         flopy.mf6.ModflowGwfoc(gwf2)
-        flopy.mf6.ModflowGwfgwf(
+        gwfgwf = flopy.mf6.ModflowGwfgwf(
             sim,
             exgmnamea="gwf",
             exgmnameb="gwf2",
@@ -224,8 +239,16 @@ def build_models(idx, test):
                 [(0, 0, ncol - 1), (0, 0, 0), 1, 50.0, 50.0, 100.0, 0.0, 100.0]
             ],
             auxiliary=["ANGLDEGX", "CDIST"],
-            xt3d=True,
+            xt3d=xt3d,
         )
+        if not xt3d:
+            # ghost node: the exchange cells, with a contributing cell in gwf
+            gwfgwf.gnc.initialize(
+                numgnc=1,
+                numalphaj=1,
+                gncdata=[[(0, 0, ncol - 1), (0, 0, 0), (0, 0, ncol - 2), 0.1]],
+            )
+
     elif name == "tac-prt-err":
         add_prt(sim, "prt")
         flopy.mf6.ModflowGwfprt(sim, exgmnamea="gwf", exgmnameb="prt")
