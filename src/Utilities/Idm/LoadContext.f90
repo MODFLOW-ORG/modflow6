@@ -298,18 +298,18 @@ contains
     use MemoryManagerModule, only: mem_setptr
     class(LoadContextType) :: this
 
-    if (this%set_scalars) then
+    ! NBOUND is the number of rows read for any list input. A package
+    ! has one NBOUND, set by the last list block read.
+    call setptr(this%nbound, 'NBOUND', this%mf6_input%mempath)
+    this%nbound = 0
 
-      call setptr(this%nbound, 'NBOUND', this%mf6_input%mempath)
+    if (this%set_scalars) then
       call setval(this%naux, 'NAUX', this%mf6_input%mempath)
       call setval(this%ncpl, 'NCPL', this%mf6_input%mempath)
       call setval(this%nodes, 'NODES', this%mf6_input%mempath)
       call setval(this%boundnames, 'BOUNDNAMES', this%mf6_input%mempath)
       call setval(this%iprpak, 'IPRPAK', this%mf6_input%mempath)
       call setval(this%maxbound, this%named_bound, this%mf6_input%mempath)
-
-      ! reset nbound
-      this%nbound = 0
     end if
 
     if (this%set_mshape .and. &

@@ -495,9 +495,42 @@ contains
   !> @brief MODFLOW 6 tdis input load routine
   !<
   subroutine simtdis_load()
-    use SourceLoadModule, only: load_simtdis
-    ! load sim tdis file
-    call load_simtdis()
+    use SimVariablesModule, only: simfile, iout, idm_context
+    use MemoryHelperModule, only: create_mem_path
+    use MemoryManagerModule, only: mem_setptr
+    use SourceCommonModule, only: package_source_type
+    use NCFileVarsModule, only: NCFileVarsType
+    character(len=LENMEMPATH) :: input_mempath
+    character(len=:), pointer :: tdis6
+    type(NCFileVarsType), pointer :: nc_vars
+    logical(LGP) :: lexist
+
+    ! set pointer to the TDIS6 file name in the simulation name file input
+    input_mempath = create_mem_path('SIM', 'NAM', idm_context)
+    call mem_setptr(tdis6, 'TDIS6', input_mempath)
+
+    if (tdis6 == '') return
+    if (package_source_type(tdis6) /= 'MF6FILE') return
+
+    inquire (file=trim(adjustl(tdis6)), exist=lexist)
+    if (.not. lexist) then
+      write (errmsg, '(a)') &
+        'Simulation TIMING input file "'//trim(tdis6)//'" does not exist.'
+      call store_error(errmsg)
+      call store_error_filename(simfile)
+      return
+    end if
+
+    ! tdis and its subpackages (e.g. ATS) do not support netcdf input
+    allocate (nc_vars)
+    call nc_vars%init('SIM', '', 0, '')
+
+    ! load tdis and its subpackages
+    call input_load('SIM', 'TDIS', 'SIM', 'TDIS', 'TDIS6', tdis6, simfile, &
+                    'SIM', nc_vars, iout)
+
+    call nc_vars%destroy()
+    deallocate (nc_vars)
   end subroutine simtdis_load
 
   !> @brief retrieve list of model dynamic loaders

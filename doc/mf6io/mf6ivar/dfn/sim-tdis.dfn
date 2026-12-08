@@ -1,4 +1,5 @@
 # --------------------- sim tdis options ---------------------
+# mf6 subpackage utl-ats
 
 block options
 name time_units

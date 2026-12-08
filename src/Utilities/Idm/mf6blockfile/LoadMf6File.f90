@@ -653,6 +653,14 @@ contains
             call store_error(errmsg)
             call this%parser%StoreErrorUnit()
           end if
+          ! a negative row count from input is invalid; only a block without
+          ! a given dimension uses deferred sizing
+          if (nrows < 0) then
+            write (errmsg, '(3a,i0,a)') 'Dimension "', trim(shape_name), &
+              '" must not be negative (found ', nrows, ').'
+            call store_error(errmsg)
+            call this%parser%StoreErrorUnit()
+          end if
         end if
       end if
       ! -- else: shape variable not found; nrows stays at its initial -1, so
