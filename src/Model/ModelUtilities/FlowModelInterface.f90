@@ -63,6 +63,7 @@ module FlowModelInterfaceModule
     procedure :: allocate_scalars
     procedure :: check_bfr_cells
     procedure :: check_grid_connections
+    procedure :: model_string
     procedure :: deallocate_gwfpackages
     procedure :: finalize_bfr
     procedure :: finalize_hfr
@@ -603,7 +604,7 @@ contains
     logical(LGP) :: same
     ! -- formats
     character(len=*), parameter :: fmtconerr = &
-      "('Error in ',a,': models do not have the same cell connections. &
+      "('The flow model and ', a, ' do not have the same cell connections. &
       &Ensure discretization packages, including IDOMAIN, are identical.')"
     !
     ia = this%gfr%read_int_1d("IA")
@@ -627,8 +628,8 @@ contains
       end do
     end if
     if (.not. same) then
-      write (errmsg, fmtconerr) trim(this%text)
-      call store_error(errmsg, terminate=.TRUE.)
+      write (errmsg, fmtconerr) trim(this%model_string())
+      call store_error(errmsg)
     end if
   end subroutine check_grid_connections
 
@@ -642,16 +643,17 @@ contains
     integer(I4B) :: ncrbud
     ! -- formats
     character(len=*), parameter :: fmtnjaerr = &
-      "('The budget file has ', i0, ' flow model connections and this model &
-      &has ', i0, '. The grid of this model, including IDOMAIN, must be the &
-      &same as the grid of the flow model.')"
+      "('The budget file has ', i0, ' flow model connections and ', a, &
+      &' has ', i0, '. The model grid, including IDOMAIN, must be the same &
+      &as the grid of the flow model.')"
     !
     call this%bfr%initialize(this%iubud, this%iout, ncrbud)
     !
     ! -- check that the flow model and this model have the same connections
     if (this%bfr%hasimeth1flowja) then
       if (size(this%bfr%flowja) /= this%dis%con%nja) then
-        write (errmsg, fmtnjaerr) size(this%bfr%flowja), this%dis%con%nja
+        write (errmsg, fmtnjaerr) size(this%bfr%flowja), &
+          trim(this%model_string()), this%dis%con%nja
         call store_error(errmsg)
       end if
     end if
@@ -668,19 +670,23 @@ contains
   subroutine check_bfr_cells(this)
     class(FlowModelInterfaceType) :: this
     ! -- local
-    integer(I4B) :: i, iterm, nu
+    integer(I4B), parameter :: maxcells = 20
+    integer(I4B) :: i, iterm, nu, ncells
     logical(LGP) :: success
-    character(len=LINELENGTH) :: nodestr
+    character(len=LINELENGTH) :: nodestr, mstr
     ! -- formats
     character(len=*), parameter :: fmtcellerr = &
-      "('Cell ', a, ' is active in the flow model but not in this model. &
-      &The grid of this model, including IDOMAIN, must be the same as the &
-      &grid of the flow model.')"
+                "('Cell ', a, ' is active in the flow model but not in ', a, '.')"
+    character(len=*), parameter :: fmtncellerr = &
+      "('Cells active in the flow model but not in ', a, ': ', i0, &
+      &' (up to ', i0, ' are listed). The model grid, including IDOMAIN, &
+      &must be the same as the grid of the flow model.')"
     character(len=*), parameter :: fmtnodeerr = &
-      "('The budget file has ', i0, ' active flow model cells and this model &
-      &has ', i0, '. The grid of this model, including IDOMAIN, must be the &
-      &same as the grid of the flow model.')"
+      "('The budget file has ', i0, ' active flow model cells and ', a, &
+      &' has ', i0, '. The model grid, including IDOMAIN, must be the same &
+      &as the grid of the flow model.')"
     !
+    mstr = this%model_string()
     do iterm = 1, this%bfr%nbudterms
       call this%bfr%read_record(success)
       if (.not. success) exit
@@ -690,18 +696,25 @@ contains
             trim(adjustl(h%budtxt)) /= 'DATA-SAT') cycle
         ! -- a listed cell of this grid must be active in this model;
         !    numbers outside the grid are skipped, as in advance_bfr
+        ncells = 0
         do i = 1, h%nlist
           nu = this%bfr%nodesrc(i)
           if (nu < 1 .or. nu > this%dis%nodesuser) cycle
           if (this%dis%get_nodenumber(nu, 0) <= 0) then
-            call this%dis%nodeu_to_string(nu, nodestr)
-            write (errmsg, fmtcellerr) trim(adjustl(nodestr))
-            call store_error(errmsg)
-            exit
+            ncells = ncells + 1
+            if (ncells <= maxcells) then
+              call this%dis%nodeu_to_string(nu, nodestr)
+              write (errmsg, fmtcellerr) trim(adjustl(nodestr)), trim(mstr)
+              call store_error(errmsg)
+            end if
           end if
         end do
+        if (ncells > 0) then
+          write (errmsg, fmtncellerr) trim(mstr), ncells, maxcells
+          call store_error(errmsg)
+        end if
         if (h%nlist /= this%dis%nodes) then
-          write (errmsg, fmtnodeerr) h%nlist, this%dis%nodes
+          write (errmsg, fmtnodeerr) h%nlist, trim(mstr), this%dis%nodes
           call store_error(errmsg)
         end if
         exit
@@ -709,6 +722,20 @@ contains
     end do
     call this%bfr%rewind()
   end subroutine check_bfr_cells
+
+  !> @brief Return the model type and name for messages
+  !<
+  function model_string(this) result(str)
+    use MemoryManagerModule, only: mem_setptr
+    use MemoryHelperModule, only: create_mem_path
+    class(FlowModelInterfaceType) :: this
+    character(len=LINELENGTH) :: str
+    ! -- local
+    character(len=:), pointer :: macronym
+    !
+    call mem_setptr(macronym, 'MACRONYM', create_mem_path(this%name_model))
+    str = trim(macronym)//' model '//trim(this%name_model)
+  end function model_string
 
   !> @brief Advance the budget file reader
   !!
@@ -884,9 +911,9 @@ contains
     integer(I4B) :: nvalues
     ! -- formats
     character(len=*), parameter :: fmtheaderr = &
-      "('The head file has ', i0, ' values in each time step and this model &
-      &has ', i0, ' cells. The grid of this model must be the same as the &
-      &grid of the flow model.')"
+      "('The head file has ', i0, ' values in each time step and ', a, &
+      &' has ', i0, ' cells. The model grid must be the same as the grid of &
+      &the flow model.')"
     !
     call this%hfr%initialize(this%iuhds, this%iout)
     !
@@ -894,7 +921,8 @@ contains
     if (allocated(this%hfr%head)) then
       nvalues = this%hfr%nlay * size(this%hfr%head)
       if (nvalues /= this%dis%nodesuser) then
-        write (errmsg, fmtheaderr) nvalues, this%dis%nodesuser
+        write (errmsg, fmtheaderr) nvalues, trim(this%model_string()), &
+          this%dis%nodesuser
         call store_error(errmsg)
       end if
     end if

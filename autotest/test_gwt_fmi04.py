@@ -41,9 +41,12 @@ cases = [
 # text expected in the GWT listing for the cases that are errors
 errors = {
     f"{simname}idm": ("do not have the same discretization",),
-    f"{simname}con": ("do not have the same cell connections",),
+    f"{simname}con": ("flow model and GWT model GWTFMI04CON_GWT do not have",),
     f"{simname}nogr": ("flow model connections", "active flow model cells"),
-    f"{simname}cell": ("is active in the flow model but not in this model",),
+    f"{simname}cell": (
+        "Cell (1,1,6) is active in the flow model but not in GWT model",
+        "Cells active in the flow model but not in GWT model",
+    ),
     f"{simname}hds": ("values in each time step",),
 }
 
