@@ -148,7 +148,7 @@ Each user-specified tracking time is reported once per particle, at the earliest
 
 A cell exit at the end of a time step belongs to the time step that is ending. The cell exit record comes first, then the time step record, in the cell the particle has entered.
 
-A particle may reach two or more faces of a cell at the same time, at a corner or an edge. With Pollock's method the face is chosen by a fixed rule, and a lateral face is chosen over the top or bottom. With the ternary method the choice can depend on roundoff.
+A particle may reach two or more faces of a cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. Between lateral faces, Pollock's method chooses by a fixed rule. The ternary method chooses the face on the side of the line from the cell's center to the corner from which the particle approaches. If the particle is on that line, the choice may depend on roundoff.
 
 Times the PRT Model computes, such as cell exit times, carry roundoff error. A cell exit within roundoff of the end of a time step or of a tracking time is ordered as if it happened at the same time.
 
