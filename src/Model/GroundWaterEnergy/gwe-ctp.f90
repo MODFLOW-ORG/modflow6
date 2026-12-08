@@ -26,6 +26,8 @@ module GweCtpModule
     real(DP), dimension(:), pointer, contiguous :: tspvar => null() !< constant temperature array
     real(DP), dimension(:), pointer, contiguous :: ratectpin => null() !< simulated flows into constant temperature (excluding other CNTs)
     real(DP), dimension(:), pointer, contiguous :: ratectpout => null() !< simulated flows out of constant temperature (excluding to other CNTs)
+    real(DP), dimension(:), pointer, contiguous :: exgflowin => null() !< model's exchange flow into each cell
+    real(DP), dimension(:), pointer, contiguous :: exgflowout => null() !< model's exchange flow out of each cell
     character(len=LENVARNAME) :: depvartype = '' !< stores string of dependent variable type, depending on model type
   contains
     procedure :: bnd_rp => ctp_rp
@@ -99,6 +101,7 @@ contains
   subroutine ctp_allocate_arrays(this, nodelist, auxvar)
     ! -- modules
     use MemoryManagerModule, only: mem_allocate, mem_setptr, mem_checkin
+    use MemoryHelperModule, only: create_mem_path
     ! -- dummy
     class(GweCtpType) :: this
     integer(I4B), dimension(:), pointer, contiguous, optional :: nodelist
@@ -124,6 +127,11 @@ contains
     call mem_checkin(this%tspvar, 'TSPVAR', this%memoryPath, &
                      'TSPVAR', this%input_mempath)
     !
+    ! -- set pointers to the model's exchange flow arrays
+    call mem_setptr(this%exgflowin, 'EXGFLOWIN', &
+                    create_mem_path(this%name_model))
+    call mem_setptr(this%exgflowout, 'EXGFLOWOUT', &
+                    create_mem_path(this%name_model))
   end subroutine ctp_allocate_arrays
 
   !> @brief Constant temperature read and prepare (rp) routine
@@ -303,15 +311,13 @@ contains
           end if
         end do
         !
-        ! -- Flow from other models, which exchanges add to the
-        !    diagonal, is the residual left by the connections above.
-        q = this%flowja(idiag) + rate
-        rate = rate - q
-        if (q < DZERO) then
-          ratein = ratein - q
-        else
-          rateout = rateout + q
-        end if
+        ! -- Flow from other models. Exchanges fill the model's exchange
+        !    inflow and outflow arrays before model budgets are
+        !    calculated. Any other flow on a constant cell's diagonal
+        !    is left there as residual.
+        rate = rate + this%exgflowout(node) - this%exgflowin(node)
+        ratein = ratein + this%exgflowout(node)
+        rateout = rateout + this%exgflowin(node)
         !
         ! -- For CTP, store total flow in rhs so it is available for other
         !    calculations
@@ -372,6 +378,8 @@ contains
     call mem_deallocate(this%ratectpin)
     call mem_deallocate(this%ratectpout)
     call mem_deallocate(this%tspvar, 'TSPVAR', this%memoryPath)
+    nullify (this%exgflowin)
+    nullify (this%exgflowout)
   end subroutine ctp_da
 
   !> @brief Define labels used in list file

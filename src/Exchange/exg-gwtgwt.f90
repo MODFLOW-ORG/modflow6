@@ -446,29 +446,14 @@ contains
     class(GwtExchangeType) :: this !<  GwtExchangeType
     ! -- local
     integer(I4B) :: i
-    integer(I4B) :: n
-    integer(I4B) :: idiag
     !
     do i = 1, this%nexg
-      !
       if (associated(this%gwtmodel1)) then
-        n = this%nodem1(i)
-        if (this%gwtmodel1%ibound(n) /= 0) then
-          idiag = this%gwtmodel1%ia(n)
-          this%gwtmodel1%flowja(idiag) = &
-            this%gwtmodel1%flowja(idiag) + this%simvals(i)
-        end if
+        call this%gwtmodel1%add_exchange_flow(this%nodem1(i), this%simvals(i))
       end if
-      !
       if (associated(this%gwtmodel2)) then
-        n = this%nodem2(i)
-        if (this%gwtmodel2%ibound(n) /= 0) then
-          idiag = this%gwtmodel2%ia(n)
-          this%gwtmodel2%flowja(idiag) = &
-            this%gwtmodel2%flowja(idiag) - this%simvals(i)
-        end if
+        call this%gwtmodel2%add_exchange_flow(this%nodem2(i), -this%simvals(i))
       end if
-      !
     end do
   end subroutine gwt_gwt_add_to_flowja
 
