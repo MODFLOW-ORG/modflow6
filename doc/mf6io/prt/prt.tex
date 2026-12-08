@@ -126,7 +126,7 @@ The ISTATUS field indicates the status of the particle:
 \item \texttt{10}: particle terminated at stop time or end of simulation
 \end{description}
 
-A particle that repeats a closed loop of cells or subcells often enough that it would go round more than 1000 times before the end of the time step is terminated with status 9. Such loops can be numerical, for instance with XT3D or ghost nodes, or physical, for instance in a variable-density convection cell. Shorter time steps may let tracking continue.
+A particle that repeats a closed loop of cells or subcells often enough that it would go round more than 1000 times before the end of the time step is terminated with status 9. A warning reports the particle's release point and package, a cell in the loop, and the time to go round once. Such loops can be numerical, for instance with XT3D or ghost nodes, or physical, for instance in a variable-density convection cell. Shorter time steps may let tracking continue. Only loops with at most 50 cell and subcell exits are detected, so whether a particle is terminated can depend on the grid resolution.
 
 The IREASON field indicates the reason the particle track record was saved:
 
