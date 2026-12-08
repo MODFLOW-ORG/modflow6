@@ -2,19 +2,15 @@
 Particles tracked with the ternary method along internal subcell edges,
 in a field whose speed changes slightly along the flow.
 
-Every cell of a uniform grid is a CHD with head h = 20 - s - c*s**2,
-s = x - y at the cell center. Head depends only on s, so flow runs along
-(1, -1) everywhere, and particles released on the diagonal x + y = 10
-travel exactly along internal subcell edges, toward and away from cell
-centroids. The flow normal to these edges is zero, so the two subcells
-sharing an edge can compute it with opposite signs in floating point.
-Each particle should still travel to the cell in the bottom right corner
-without being terminated in a subcell with no exit face.
+Flow runs from the top left to the bottom right. Particles released on
+the diagonal should travel exactly along internal subcell edges, to the
+cell in the bottom right corner.
 """
 
 from pathlib import Path
 
 import flopy
+import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 from flopy.utils.gridutil import get_disv_kwargs
@@ -23,7 +19,7 @@ from prt_test_utils import get_model_name
 
 simname = "prtedget"
 # relative change in speed along the flow is about 2c per cell
-cs = [5e-12, 1e-11, 2e-11]
+cs = [2.239e-11, 1.778e-9, 4.467e-7]
 cases = [f"{simname}{i}" for i in range(len(cs))]
 nrow = ncol = 10
 top, botm = 1.0, [0.0]
@@ -130,13 +126,35 @@ def check_output(idx, test):
     assert (last.istatus == TERM_NO_EXITS).all(), last
 
 
+def plot_output(idx, test):
+    prt_ws = Path(test.workspace) / "prt"
+    trk = pd.read_csv(prt_ws / f"{get_model_name(test.name, 'prt')}.trk.csv")
+
+    fig, ax = plt.subplots(figsize=(6, 6))
+    for _, path in trk.groupby("irpt"):
+        ax.plot(path.x, path.y, color="tab:blue")
+    pts = release_points()
+    ax.plot([p[1] for p in pts], [p[2] for p in pts], "ko", ms=3, label="release")
+    ax.set_aspect("equal")
+    ax.set_xlim(0, ncol)
+    ax.set_ylim(0, nrow)
+    ax.set_xticks(range(ncol + 1))
+    ax.set_yticks(range(nrow + 1))
+    ax.grid(color="0.85")
+    ax.set_title(f"c = {cs[idx]}")
+    ax.legend()
+    fig.savefig(prt_ws / f"{test.name}.png")
+    plt.show()
+
+
 @pytest.mark.parametrize("idx, name", enumerate(cases))
-def test_mf6model(idx, name, function_tmpdir, targets):
+def test_mf6model(idx, name, function_tmpdir, targets, plot):
     test = TestFramework(
         name=name,
         workspace=function_tmpdir,
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
+        plot=lambda t: plot_output(idx, t) if plot else None,
         targets=targets,
         compare=None,
     )
