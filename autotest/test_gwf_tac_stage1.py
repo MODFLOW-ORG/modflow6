@@ -168,6 +168,23 @@ def add_prt(sim, prtname, fmi=False):
     return prt
 
 
+def add_exchange_gnc(sim, gwfgwf, ws):
+    """Write the simulation with a GNC file on the exchange: the exchange
+    cells, with a contributing cell in gwf. The file is written here, because
+    some flopy versions cannot write exchange GNC data, and the test does not
+    let the framework overwrite it."""
+    sim.write_simulation(silent=True)
+    gnc = "exchange.gnc"
+    (ws / gnc).write_text(
+        "BEGIN DIMENSIONS\n  NUMGNC 1\n  NUMALPHAJ 1\nEND DIMENSIONS\n"
+        f"BEGIN GNCDATA\n  1 1 {ncol}  1 1 1  1 1 {ncol - 1}  0.1\nEND GNCDATA\n"
+    )
+    path = ws / gwfgwf.filename
+    text = path.read_text()
+    i = text.lower().index("begin options") + len("begin options")
+    path.write_text(text[:i] + f"\n  GNC6 FILEIN {gnc}" + text[i:])
+
+
 def build_models(idx, test):
     name = cases[idx]
     if name == "tac-prtfmi-err":
@@ -242,12 +259,7 @@ def build_models(idx, test):
             xt3d=xt3d,
         )
         if not xt3d:
-            # ghost node: the exchange cells, with a contributing cell in gwf
-            gwfgwf.gnc.initialize(
-                numgnc=1,
-                numalphaj=1,
-                gncdata=[[(0, 0, ncol - 1), (0, 0, 0), (0, 0, ncol - 2), 0.1]],
-            )
+            add_exchange_gnc(sim, gwfgwf, test.workspace)
 
     elif name == "tac-prt-err":
         add_prt(sim, "prt")
@@ -292,6 +304,8 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         check=lambda t: check_output(idx, t),
         targets=targets,
         xfail=xfail,
+        # tac-gncexg-err writes its own exchange files
+        overwrite=name != "tac-gncexg-err",
         compare=None,
     )
     test.run()
