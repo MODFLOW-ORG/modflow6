@@ -223,11 +223,11 @@ contains
       ! Transform model coordinates to local cell coordinates
       ! (translated/rotated but not scaled relative to model),
       ! track the particle over the cell, then transform back.
-      call particle%transform( &
+      call particle%enter_frame( &
         FrameType(cell%xOrigin, cell%yOrigin, cell%zOrigin, &
                   cell%sinrot, cell%cosrot))
       call this%track(particle, 2, tmax)
-      call particle%untransform()
+      call particle%leave_frame()
     end select
   end subroutine apply_mcpq
 

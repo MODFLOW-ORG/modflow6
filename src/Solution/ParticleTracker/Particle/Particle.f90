@@ -6,7 +6,7 @@ module ParticleModule
   use MemoryManagerModule, only: mem_allocate, mem_deallocate, &
                                  mem_reallocate
   use ErrorUtilModule, only: pstop
-  use GeomUtilModule, only: FrameType, to_local, from_local
+  use GeomUtilModule, only: FrameType, to_frame, from_frame
   implicit none
   public
 
@@ -111,8 +111,8 @@ module ParticleModule
   contains
     procedure, public :: destroy => destroy_particle
     procedure, public :: get_model_coords
-    procedure, public :: transform => transform_coords
-    procedure, public :: untransform => untransform_coords
+    procedure, public :: enter_frame
+    procedure, public :: leave_frame
     procedure, public :: get_id
   end type ParticleType
 
@@ -429,26 +429,26 @@ contains
   end subroutine copy_from
 
   !> @brief Move the particle into a local coordinate frame.
-  subroutine transform_coords(this, frame)
+  subroutine enter_frame(this, frame)
     class(ParticleType), intent(inout) :: this !< particle
     type(FrameType), intent(in) :: frame !< local frame, relative to the particle's current frame
 
     if (this%nframes == MAX_FRAMES) &
       call pstop(1, "Too many particle coordinate frames")
-    call to_local(frame, this%x, this%y, this%z)
+    call to_frame(frame, this%x, this%y, this%z)
     this%nframes = this%nframes + 1
     this%frames(this%nframes) = frame
-  end subroutine transform_coords
+  end subroutine enter_frame
 
   !> @brief Move the particle out of its current local coordinate frame.
-  subroutine untransform_coords(this)
+  subroutine leave_frame(this)
     class(ParticleType), intent(inout) :: this !< particle
 
     if (this%nframes == 0) &
       call pstop(1, "Particle is not in a local coordinate frame")
-    call from_local(this%frames(this%nframes), this%x, this%y, this%z)
+    call from_frame(this%frames(this%nframes), this%x, this%y, this%z)
     this%nframes = this%nframes - 1
-  end subroutine untransform_coords
+  end subroutine leave_frame
 
   !> @brief Return the particle's position in model coordinates.
   !! The particle is not altered.
@@ -464,7 +464,7 @@ contains
     y = this%y
     z = this%z
     do i = this%nframes, 1, -1
-      call from_local(this%frames(i), x, y, z)
+      call from_frame(this%frames(i), x, y, z)
     end do
   end subroutine get_model_coords
 

@@ -8,7 +8,7 @@ module GeomUtilModule
   private
   public :: between, point_in_polygon, &
             get_node, get_ijk, get_jk, &
-            skew, FrameType, to_local, from_local, &
+            skew, FrameType, to_frame, from_frame, &
             area, polygon_extent, shared_face, clamp_bary
 
   !> @brief A local coordinate frame: a 2D rotation and 3D translation.
@@ -223,7 +223,7 @@ contains
   end function new_frame
 
   !> @brief Convert coordinates to the frame's local coordinates.
-  pure subroutine to_local(frame, x, y, z)
+  pure subroutine to_frame(frame, x, y, z)
     type(FrameType), intent(in) :: frame !< local coordinate frame
     real(DP), intent(inout) :: x, y, z !< coordinates
     complex(DP) :: p
@@ -234,10 +234,10 @@ contains
     x = real(p, DP)
     y = aimag(p)
     z = z - frame%zorigin
-  end subroutine to_local
+  end subroutine to_frame
 
   !> @brief Convert coordinates from the frame's local coordinates.
-  pure subroutine from_local(frame, x, y, z)
+  pure subroutine from_frame(frame, x, y, z)
     type(FrameType), intent(in) :: frame !< local coordinate frame
     real(DP), intent(inout) :: x, y, z !< coordinates
     complex(DP) :: p
@@ -246,7 +246,7 @@ contains
     x = real(p, DP)
     y = aimag(p)
     z = z + frame%zorigin
-  end subroutine from_local
+  end subroutine from_frame
 
   !> @brief Calculate polygon area, with vertices given in CW or CCW order.
   function area(xv, yv, cw) result(a)

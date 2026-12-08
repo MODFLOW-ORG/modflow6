@@ -4,7 +4,7 @@ module TestGeomUtil
                        to_string, unittest_type
   use GeomUtilModule, only: get_node, get_ijk, get_jk, point_in_polygon, &
                             skew, area, polygon_extent, shared_face, &
-                            FrameType, to_local, from_local
+                            FrameType, to_frame, from_frame
   use ConstantsModule, only: LINELENGTH, DEM7, DPIO180
   use MathUtilModule, only: is_close
   use DisvGeom, only: shared_edge
@@ -615,8 +615,8 @@ contains
       x = px
       y = py
       z = pz
-      call to_local(frame, x, y, z)
-      call from_local(frame, x, y, z)
+      call to_frame(frame, x, y, z)
+      call from_frame(frame, x, y, z)
       call check(error, is_close(x, px, atol=DEM7) .and. &
                  is_close(y, py, atol=DEM7) .and. &
                  is_close(z, pz, atol=DEM7), &
@@ -674,10 +674,10 @@ contains
         x1 = 1.0_DP
         y1 = 0.0_DP
         z1 = 0.0_DP
-        call from_local(a, x0, y0, z0)
-        call from_local(t, x0, y0, z0)
-        call from_local(a, x1, y1, z1)
-        call from_local(t, x1, y1, z1)
+        call from_frame(a, x0, y0, z0)
+        call from_frame(t, x0, y0, z0)
+        call from_frame(a, x1, y1, z1)
+        call from_frame(t, x1, y1, z1)
         call check(error, is_close(x0, ex, atol=DEM7) .and. &
                    is_close(y0, ey, atol=DEM7) .and. &
                    is_close(z0, ez, atol=DEM7) .and. &

@@ -67,7 +67,7 @@ contains
     type is (SubcellRectType)
       ! Convert from cell to subcell coordinates (no rotation
       ! or z translation, these are done at cell level)
-      call particle%transform(FrameType(subcell%xOrigin, subcell%yOrigin))
+      call particle%enter_frame(FrameType(subcell%xOrigin, subcell%yOrigin))
 
       ! Clamp the particle into the subcell in case roundoff in the
       ! model-to-local coordinate transform (e.g. under grid rotation)
@@ -78,7 +78,7 @@ contains
       particle%z = min(max(particle%z, DZERO), subcell%dz)
 
       call this%track_subcell(subcell, particle, tmax)
-      call particle%untransform()
+      call particle%leave_frame()
     end select
   end subroutine apply_msp
 
