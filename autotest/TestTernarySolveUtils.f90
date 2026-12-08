@@ -130,7 +130,8 @@ contains
     call check_small_gradients(error, DONE, DZERO, DONE)
   end subroutine test_small_gradients_wbb_zero
 
-  !> @brief Check positions against the exponential closed forms
+  !> @brief Check exits for consistency with the position at the exit time,
+  !! and positions against the exponential closed forms
   subroutine test_large_gradients(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: WAB = 2.0_DP
@@ -160,6 +161,15 @@ contains
       call traverse_triangle(1, 1e-12_DP, texit, alpexit, betexit, &
                              999, itrifaceexit, &
                              alp1, bet1, alp2, bet2, alpi, beti)
+      call check(error, itrifaceexit > 0, "no exit")
+      if (allocated(error)) return
+      call step_analytical(texit, alp, bet)
+      call check(error, abs(alp - alpexit) < 1e-12_DP .and. &
+                 abs(bet - betexit) < 1e-12_DP, &
+                 "waa = "//to_string(waa)//", wbb = "//to_string(wbb)// &
+                 ": exit alpha error "//to_string(alp - alpexit)// &
+                 ", exit beta error "//to_string(bet - betexit))
+      if (allocated(error)) return
       acoef = c1 - WAB / wbb * c2
       bcoef = WAB / wbb * c2 + WAB * BETSTART
       afact = acoef / waa
