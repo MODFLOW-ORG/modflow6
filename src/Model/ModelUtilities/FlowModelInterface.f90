@@ -457,6 +457,7 @@ contains
     ! -- local
     integer(I4B) :: user_nodes
     integer(I4B), allocatable :: idomain1d(:), idomain2d(:, :), idomain3d(:, :, :)
+    character(len=LENVARNAME) :: dis_type
     ! -- formats
     character(len=*), parameter :: fmtdiserr = &
       "('Error in ',a,': Models do not have the same discretization. &
@@ -466,8 +467,23 @@ contains
       "('Error in ',a,': models do not have the same discretization. &
       &Models have different IDOMAIN arrays. &
       &Ensure discretization packages, including IDOMAIN, are identical.')"
+    character(len=*), parameter :: fmttypeerr = &
+      "('The grid file is for a ', a, ' grid and ', a, ' uses a ', a, &
+      &' grid. Ensure discretization packages, including IDOMAIN, are &
+      &identical.')"
+    character(len=*), parameter :: fmtdimerr = &
+      "('The grid file dimensions differ from the dimensions of ', a, '. &
+      &Ensure discretization packages, including IDOMAIN, are identical.')"
 
     call this%gfr%initialize(this%iugrb)
+
+    ! check that the grid types are the same
+    call this%dis%get_dis_type(dis_type)
+    if (trim(this%gfr%grid_type) /= trim(dis_type)) then
+      write (errmsg, fmttypeerr) trim(this%gfr%grid_type), &
+        trim(this%model_string()), trim(dis_type)
+      call store_error(errmsg, terminate=.TRUE.)
+    end if
 
     ! load icelltype array
     if (this%gfr%has_variable("ICELLTYPE")) then
@@ -488,6 +504,12 @@ contains
             trim(this%text), user_nodes, this%dis%nodesuser
           call store_error(errmsg, terminate=.TRUE.)
         end if
+        if (this%gfr%read_int("NLAY") /= dis%nlay .or. &
+            this%gfr%read_int("NROW") /= dis%nrow .or. &
+            this%gfr%read_int("NCOL") /= dis%ncol) then
+          write (errmsg, fmtdimerr) trim(this%model_string())
+          call store_error(errmsg, terminate=.TRUE.)
+        end if
         idomain1d = this%gfr%read_int_1d("IDOMAIN")
         idomain3d = reshape(idomain1d, [ &
                             this%gfr%read_int("NCOL"), &
@@ -506,6 +528,11 @@ contains
         if (user_nodes /= this%dis%nodesuser) then
           write (errmsg, fmtdiserr) &
             trim(this%text), user_nodes, this%dis%nodesuser
+          call store_error(errmsg, terminate=.TRUE.)
+        end if
+        if (this%gfr%read_int("NLAY") /= dis%nlay .or. &
+            this%gfr%read_int("NCPL") /= dis%ncpl) then
+          write (errmsg, fmtdimerr) trim(this%model_string())
           call store_error(errmsg, terminate=.TRUE.)
         end if
         idomain1d = this%gfr%read_int_1d("IDOMAIN")
@@ -540,6 +567,11 @@ contains
         if (user_nodes /= this%dis%nodesuser) then
           write (errmsg, fmtdiserr) &
             trim(this%text), user_nodes, this%dis%nodesuser
+          call store_error(errmsg, terminate=.TRUE.)
+        end if
+        if (this%gfr%read_int("NROW") /= dis%nrow .or. &
+            this%gfr%read_int("NCOL") /= dis%ncol) then
+          write (errmsg, fmtdimerr) trim(this%model_string())
           call store_error(errmsg, terminate=.TRUE.)
         end if
         idomain1d = this%gfr%read_int_1d("IDOMAIN")

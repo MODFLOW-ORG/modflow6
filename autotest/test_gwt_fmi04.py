@@ -9,8 +9,8 @@ Cases:
                    error (xfail).
   - gwtfmi04usg  : GWF and GWT use the same DISU grid; GWT reads the grid,
                    budget, and head files.
-  - gwtfmi04con  : GWT uses DISU with two cells disconnected; the grid file
-                   connection check is an error (xfail).
+  - gwtfmi04con  : GWF uses DISU and GWT has two cells disconnected; the
+                   grid file connection check is an error (xfail).
   - gwtfmi04nogr : the IDOMAIN arrays differ and there is no grid file; the
                    budget file connection and active cell count checks are
                    errors (xfail).
@@ -19,6 +19,10 @@ Cases:
                    is an error (xfail).
   - gwtfmi04hds  : GWT has one column fewer than GWF; the head file check is
                    an error (xfail).
+  - gwtfmi04typ  : GWT uses DISU and the grid file is for DIS; the grid type
+                   check is an error (xfail).
+  - gwtfmi04shp  : GWT has 2 rows of 5 columns, the same number of cells as
+                   GWF; the grid file dimension check is an error (xfail).
 """
 
 import flopy
@@ -36,6 +40,8 @@ cases = [
     f"{simname}nogr",
     f"{simname}cell",
     f"{simname}hds",
+    f"{simname}typ",
+    f"{simname}shp",
 ]
 
 # text expected in the GWT listing for the cases that are errors
@@ -48,7 +54,12 @@ errors = {
         "Cells active in the flow model but not in GWT model",
     ),
     f"{simname}hds": ("values in each time step",),
+    f"{simname}typ": ("grid file is for a DIS grid and GWT model",),
+    f"{simname}shp": ("grid file dimensions differ from the dimensions of GWT",),
 }
+
+# cases with a DISU flow model
+disu_gwf = (f"{simname}usg", f"{simname}con")
 
 # cases that do not give FMI the grid file
 nogrid = (f"{simname}nogr", f"{simname}cell", f"{simname}hds")
@@ -75,7 +86,7 @@ def build_gwf_sim(name, ws, mf6):
     idomain = np.ones((nlay, nrow, ncol), dtype=int)
     if name == f"{simname}cell":
         idomain[0, 0, 2] = 0
-    if name == f"{simname}usg":
+    if name in disu_gwf:
         flopy.mf6.ModflowGwfdisu(gwf, **row_disu())
     else:
         flopy.mf6.ModflowGwfdis(
@@ -95,7 +106,7 @@ def build_gwf_sim(name, ws, mf6):
         save_specific_discharge=True,
         save_saturation=True,
     )
-    if name == f"{simname}usg":
+    if name in disu_gwf:
         chd_spd = {0: [[(0,), 1.0, 1.0], [(ncol - 1,), 0.0, 0.0]]}
     else:
         chd_spd = {0: [[(0, 0, 0), 1.0, 1.0], [(0, 0, ncol - 1), 0.0, 0.0]]}
@@ -150,30 +161,34 @@ def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=nper, perioddata=tdis_pd)
     flopy.mf6.ModflowIms(sim, linear_acceleration="BICGSTAB")
     gwt = flopy.mf6.ModflowGwt(sim, modelname=gwt_name, save_flows=True)
-    if name == f"{simname}usg":
+    if name in (f"{simname}usg", f"{simname}typ"):
         flopy.mf6.ModflowGwtdisu(gwt, **row_disu())
     elif name == f"{simname}con":
         flopy.mf6.ModflowGwtdisu(gwt, **disconnected_disu())
     else:
-        idomain = np.ones((nlay, nrow, ncol), dtype=int)
+        nr, nc = nrow, ncol
+        if name == f"{simname}hds":
+            nc = ncol - 1
+        elif name == f"{simname}shp":
+            nr, nc = 2, ncol // 2
+        idomain = np.ones((nlay, nr, nc), dtype=int)
         if name in (f"{simname}idm", f"{simname}nogr", f"{simname}cell"):
             idomain[0, 0, ncol // 2] = 0
-        nc = ncol - 1 if name == f"{simname}hds" else ncol
         flopy.mf6.ModflowGwtdis(
             gwt,
             nlay=nlay,
-            nrow=nrow,
+            nrow=nr,
             ncol=nc,
             delr=delr,
             delc=delc,
             top=top,
             botm=botm,
-            idomain=idomain[:, :, :nc],
+            idomain=idomain,
         )
     flopy.mf6.ModflowGwtic(gwt, strt=0.0)
     flopy.mf6.ModflowGwtmst(gwt, porosity=porosity)
     flopy.mf6.ModflowGwtadv(gwt, scheme="UPSTREAM")
-    grb = f"{gwf_name}.disu.grb" if name == f"{simname}usg" else f"{gwf_name}.dis.grb"
+    grb = f"{gwf_name}.disu.grb" if name in disu_gwf else f"{gwf_name}.dis.grb"
     pd = [
         ("GWFGRID", gwf_ws / grb, None),
         ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud", None),
