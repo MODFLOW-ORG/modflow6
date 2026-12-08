@@ -29,6 +29,13 @@ Cases:
                   in period 3; its only active neighbor is the constant head of
                   8 m, so the retried step keeps the neighbor value and adds
                   the water at 8 m once.
+  - tac-acct-ats-ts: as tac-acct-ats, with the HEAD of cell 2 given by a time
+                  series falling from 9 m to 5 m in period 3; the retried step
+                  reads the series for its own, shorter length, so it adds the
+                  same water as a run that starts period 3 with that length.
+  - tac-acct-sssy: convertible cells with a specific yield of 0.1 and a
+                  specific storage of 1e-4; the water held adds the specific
+                  storage term, SS times the area times h squared over 2.
   - tac-acct-ss : confined cells with a specific storage of 1e-4; the water held
                   is measured from the cell middle (5 m), as STO measures it.
 
@@ -56,6 +63,8 @@ cases = [
     "tac-acct-ats",
     "tac-acct-ats-tvs",
     "tac-acct-ats-nbr",
+    "tac-acct-ats-ts",
+    "tac-acct-sssy",
     "tac-acct-ss",
 ]
 nper = 4
@@ -87,13 +96,26 @@ hreact = 9.0
 # head of the only active neighbor of cell 2 in period 3 (the constant head)
 hneighbor = 8.0
 chd_cols = (0, ncol - 1)
-ats_cases = ("tac-acct-ats", "tac-acct-ats-tvs", "tac-acct-ats-nbr")
+ats_cases = ("tac-acct-ats", "tac-acct-ats-tvs", "tac-acct-ats-nbr", "tac-acct-ats-ts")
+# HEAD of cell 2 in tac-acct-ats-ts, falling through period 3
+head_ts = [(0.0, hreact), (2.0, hreact), (3.0, 5.0), (4.0, 5.0)]
+# length of the retried reactivation step: a failed step is halved, and the
+# tries of 1 d and 0.5 d fail
+dt_retry = 0.25
 
 
 def build_models(idx, test):
     name = cases[idx]
+    if name == "tac-acct-ats-ts":
+        # the reference starts period 3 with the retried length and never fails
+        ref = build_sim(name, test.workspace / "ref", dt3=dt_retry, fail=False)
+        return [build_sim(name, test.workspace), ref]
+    return build_sim(name, test.workspace), None
+
+
+def build_sim(name, ws, dt3=1.0, fail=True):
     conv = name != "tac-acct-ss"
-    sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=test.workspace, exe_name="mf6")
+    sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=ws, exe_name="mf6")
     tdis = flopy.mf6.ModflowTdis(sim, nper=nper, perioddata=[(1.0, 1, 1.0)] * nper)
     ims_kw = {}
     ats = name in ats_cases
@@ -101,12 +123,16 @@ def build_models(idx, test):
         # steps keep their length (dtadj of one); a failed step is halved
         tdis.ats.initialize(
             maxats=nper,
-            perioddata=[(kper, 1.0, 1e-3, 1.0, 1.0, 2.0) for kper in range(nper)],
+            perioddata=[
+                (kper, dt3 if kper == 2 else 1.0, 1e-3, 1.0, 1.0, 2.0)
+                for kper in range(nper)
+            ],
         )
         outer = (
             OUTER_MAXIMUM_ATS_TVS if name == "tac-acct-ats-tvs" else OUTER_MAXIMUM_ATS
         )
-        ims_kw = {"outer_maximum": outer}
+        if fail:
+            ims_kw = {"outer_maximum": outer}
     flopy.mf6.ModflowIms(sim, inner_dvclose=1e-10, outer_dvclose=1e-10, **ims_kw)
     gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
     flopy.mf6.ModflowGwfdis(
@@ -118,7 +144,7 @@ def build_models(idx, test):
         gwf,
         save_flows=True,
         iconvert=int(conv),
-        ss=0.0 if conv else ss,
+        ss=ss if name in ("tac-acct-ss", "tac-acct-sssy") else 0.0,
         sy=sy if conv else 0.0,
         transient={0: True},
     )
@@ -148,26 +174,38 @@ def build_models(idx, test):
     flopy.mf6.ModflowGwfchd(
         gwf, stress_period_data=[[(0, 0, 0), 8.0], [(0, 0, ncol - 1), 4.0]]
     )
-    flopy.mf6.ModflowGwftac(
+    if name == "tac-acct-ats-nbr":
+        react2 = [(0, 0, 1), "HEADNEIGHBOR"]
+    elif name == "tac-acct-ats-ts":
+        react2 = [(0, 0, 1), "HEAD", "hts"]
+    else:
+        react2 = [(0, 0, 1), "HEAD", hreact]
+    # the reference run (fail False) is read only for its DATA-TAC record
+    tac = flopy.mf6.ModflowGwftac(
         gwf,
-        cellstatus_filerecord=f"{name}.cellstatus",
+        cellstatus_filerecord=f"{name}.cellstatus" if fail else None,
         perioddata={
             1: [[(0, 0, 1), "INACTIVE"], [(0, 0, 2), "INACTIVE"]],
-            2: [
-                [(0, 0, 1), "HEADNEIGHBOR"]
-                if name == "tac-acct-ats-nbr"
-                else [(0, 0, 1), "HEAD", hreact]
-            ],
+            2: [react2],
             3: [[(0, 0, 2), "HEADPREVIOUS"]],
         },
     )
+    if name == "tac-acct-ats-ts":
+        tac.ts.initialize(
+            filename=f"{name}.tac.ts",
+            timeseries=head_ts,
+            time_series_namerecord="hts",
+            interpolation_methodrecord="linear",
+        )
     flopy.mf6.ModflowGwfoc(
         gwf,
-        head_filerecord=f"{name}.hds",
+        head_filerecord=f"{name}.hds" if fail else None,
         budget_filerecord=f"{name}.cbc",
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")]
+        if fail
+        else [("BUDGET", "ALL")],
     )
-    return sim, None
+    return sim
 
 
 def held_in_cell(name, h, j=None, kper=0, t=(0.0, 0.0)):
@@ -178,6 +216,9 @@ def held_in_cell(name, h, j=None, kper=0, t=(0.0, 0.0)):
         return sy_tvs * area * h
     if name == "tac-acct-ats-tvs" and j == 2 and kper >= 3:
         return sy_mean(*t) * area * h
+    if name == "tac-acct-sssy":
+        # specific storage of a convertible cell below its top, h above bottom
+        return sy * area * h + ss * area * h * h / 2.0
     if name != "tac-acct-ss":
         return sy * area * h
     return ss * area * thick * (h - thick / 2.0)
@@ -185,7 +226,8 @@ def held_in_cell(name, h, j=None, kper=0, t=(0.0, 0.0)):
 
 def check_output(idx, test):
     name = cases[idx]
-    stotext = "STO-SS" if name == "tac-acct-ss" else "STO-SY"
+    stotexts = {"tac-acct-ss": ["STO-SS"], "tac-acct-sssy": ["STO-SS", "STO-SY"]}
+    stotexts = stotexts.get(name, ["STO-SY"])
     hds = flopy.utils.HeadFile(test.workspace / f"{name}.hds")
     steps = hds.get_kstpkper()
     h = hds.get_alldata()[:, 0, 0, :]
@@ -219,8 +261,14 @@ def check_output(idx, test):
     added_per = [added[np.array(kpers) == kper].sum() for kper in range(nper)]
     first3 = kpers.index(2)
     t3 = (times[first3], times[first3 + 1])
-    h3 = hneighbor if name == "tac-acct-ats-nbr" else hreact
-    expected = held_in_cell(name, h3, 1, 2, t3)
+    if name == "tac-acct-ats-ts":
+        # the retried step has the length the reference starts period 3 with
+        assert np.isclose(delt[first3], dt_retry), delt[first3]
+        ref = flopy.utils.CellBudgetFile(test.workspace / "ref" / f"{name}.cbc")
+        expected = ref.get_data(text="DATA-TAC", kstpkper=(0, 2))[0]["VOLADDED"].sum()
+    else:
+        h3 = hneighbor if name == "tac-acct-ats-nbr" else hreact
+        expected = held_in_cell(name, h3, 1, 2, t3)
     assert np.isclose(added_per[2], expected, rtol=1e-10), (added_per[2], expected)
     first4 = kpers.index(3)
     t4 = (times[first4], times[first4 + 1])
@@ -244,8 +292,10 @@ def check_output(idx, test):
     assert np.array_equal(status, expected), status
 
     for i in range(1, len(steps)):
-        sto = cbc.get_data(text=stotext, kstpkper=steps[i])[0]
-        release = sto.sum() * delt[i]
+        release = 0.0
+        for text in stotexts:
+            sto = cbc.get_data(text=text, kstpkper=steps[i])[0]
+            release += sto.sum() * delt[i]
         change = held(i) - held(i - 1)
         assert np.isclose(
             change, -release + added[i] - removed[i], rtol=1e-8, atol=1e-6

@@ -94,7 +94,7 @@ reader urword
 tagged false
 optional false
 longname file name of cell status output
-description name of the binary output file to write the status of each cell (1 active, 0 inactive) as CELLSTATUS, in the format of a head file, when a status changes.
+description name of the binary output file to write the status of each cell (1 active, 0 inactive) as CELLSTATUS, in the format of a head file, at the end of the first time step and of each time step in which a status changes.
 
 # --------------------- gwf tac griddata ---------------------
 
