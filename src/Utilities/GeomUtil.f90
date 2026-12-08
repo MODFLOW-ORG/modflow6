@@ -13,9 +13,9 @@ module GeomUtilModule
 
   !> @brief A local coordinate frame: a 2D rotation and 3D translation.
   !!
-  !! The rotation is stored as a rotor, a complex number of length 1
-  !! representing an angle: r = cos(a) + i sin(a). Treating a point as
-  !! a complex number p = x + iy, the product
+  !! The rotation is stored as a unit complex number representing an
+  !! angle: r = cos(a) + i sin(a). Treating a point as a complex number
+  !! p = x + iy, the product
   !!
   !!   r * p = (x cos(a) - y sin(a)) + i (x sin(a) + y cos(a))
   !!
@@ -24,7 +24,7 @@ module GeomUtilModule
   !<
   type :: FrameType
     private
-    complex(DP) :: rotor = (DONE, DZERO) !< rotation of local axes, counterclockwise
+    complex(DP) :: rotation = (DONE, DZERO) !< rotation of local axes, counterclockwise
     complex(DP) :: origin = (DZERO, DZERO) !< x + i * y of local origin
     real(DP) :: zorigin = DZERO !< z of local origin
   end type FrameType
@@ -219,7 +219,7 @@ contains
     frame%origin = cmplx(xorigin, yorigin, DP)
     if (present(zorigin)) frame%zorigin = zorigin
     if (present(sinrot) .and. present(cosrot)) &
-      frame%rotor = cmplx(cosrot, sinrot, DP)
+      frame%rotation = cmplx(cosrot, sinrot, DP)
   end function new_frame
 
   !> @brief Convert coordinates to the frame's local coordinates.
@@ -230,7 +230,7 @@ contains
 
     ! Subtract the origin before rotating, to preserve
     ! precision when model coordinates are large.
-    p = conjg(frame%rotor) * (cmplx(x, y, DP) - frame%origin)
+    p = conjg(frame%rotation) * (cmplx(x, y, DP) - frame%origin)
     x = real(p, DP)
     y = aimag(p)
     z = z - frame%zorigin
@@ -242,7 +242,7 @@ contains
     real(DP), intent(inout) :: x, y, z !< coordinates
     complex(DP) :: p
 
-    p = frame%origin + frame%rotor * cmplx(x, y, DP)
+    p = frame%origin + frame%rotation * cmplx(x, y, DP)
     x = real(p, DP)
     y = aimag(p)
     z = z + frame%zorigin
