@@ -370,7 +370,7 @@ contains
     !
     ! -- Save TSP flows
     call this%tsp_ot_flowja(this%nja, this%flowja, icbcfl, icbcun)
-    if (this%infmi > 0) call this%fmi%fmi_ot_flow(icbcfl, icbcun)
+    call this%fmi%fmi_ot_flow(icbcfl, icbcun)
     if (this%inssm > 0) then
       call this%ssm%ssm_ot_flow(icbcfl=icbcfl, ibudfl=0, icbcun=icbcun)
     end if
@@ -763,6 +763,8 @@ contains
                this%depvartype)
     call fmi_cr(this%fmi, this%name, mempathfmi, this%infmi, this%iout, &
                 this%eqnsclfac, this%depvartype)
+    ! -- without an FMI file, the model's SAVE_FLOWS option applies to FMI
+    if (this%infmi == 0) this%fmi%ipakcb = this%ipakcb
     call adv_cr(this%adv, this%name, mempathadv, this%inadv, this%iout, &
                 this%fmi, this%eqnsclfac)
     call ssm_cr(this%ssm, this%name, mempathssm, this%inssm, this%iout, &
