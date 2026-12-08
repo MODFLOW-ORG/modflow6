@@ -4,7 +4,7 @@ module TestGeomUtil
                        to_string, unittest_type
   use GeomUtilModule, only: get_node, get_ijk, get_jk, point_in_polygon, &
                             skew, area, polygon_extent, shared_face, &
-                            FrameType, compose, to_local, from_local
+                            FrameType, to_local, from_local
   use ConstantsModule, only: LINELENGTH, DEM7, DPIO180
   use MathUtilModule, only: is_close
   use DisvGeom, only: shared_edge
@@ -37,7 +37,7 @@ contains
                              test_shared_face_large), &
                 new_unittest("transform_roundtrip", &
                              test_transform_roundtrip), &
-                new_unittest("compose", test_compose) &
+                new_unittest("nested_frames", test_nested_frames) &
                 ]
   end subroutine collect_geomutil
 
@@ -625,9 +625,9 @@ contains
     end do
   end subroutine test_transform_roundtrip
 
-  subroutine test_compose(error)
+  subroutine test_nested_frames(error)
     type(error_type), allocatable, intent(out) :: error
-    type(FrameType) :: c
+    type(FrameType) :: t, a
     real(DP) :: ex, ey, ez, sr, cr, esr, ecr
     real(DP) :: x0, y0, z0, x1, y1, z1
     integer(I4B) :: it, ia
@@ -655,7 +655,8 @@ contains
 
     do it = 1, 4
       do ia = 1, 4
-        c = compose(make_frame(t4(:, it)), make_frame(a4(:, ia)))
+        t = make_frame(t4(:, it))
+        a = make_frame(a4(:, ia))
 
         ! expected origin and rotation
         sr = sin(t4(4, it) * DPIO180)
@@ -673,18 +674,20 @@ contains
         x1 = 1.0_DP
         y1 = 0.0_DP
         z1 = 0.0_DP
-        call from_local(c, x0, y0, z0)
-        call from_local(c, x1, y1, z1)
+        call from_local(a, x0, y0, z0)
+        call from_local(t, x0, y0, z0)
+        call from_local(a, x1, y1, z1)
+        call from_local(t, x1, y1, z1)
         call check(error, is_close(x0, ex, atol=DEM7) .and. &
                    is_close(y0, ey, atol=DEM7) .and. &
                    is_close(z0, ez, atol=DEM7) .and. &
                    is_close(x1 - x0, ecr, atol=DEM7) .and. &
                    is_close(y1 - y0, esr, atol=DEM7), &
-                   "compose mismatch, T "//to_string(it)// &
+                   "nested frames mismatch, T "//to_string(it)// &
                    " A "//to_string(ia))
         if (allocated(error)) return
       end do
     end do
-  end subroutine test_compose
+  end subroutine test_nested_frames
 
 end module TestGeomUtil

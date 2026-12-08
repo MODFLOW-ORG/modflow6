@@ -9,7 +9,7 @@ module MethodCellPollockModule
   use CellRectModule, only: CellRectType, create_cell_rect
   use SubcellRectModule, only: SubcellRectType, create_subcell_rect
   use ParticleModule, only: ParticleType
-  use GeomUtilModule, only: FrameType, from_local
+  use GeomUtilModule, only: FrameType
   implicit none
 
   private
@@ -134,8 +134,6 @@ contains
     class(MethodCellPollockType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
-    ! local
-    type(FrameType) :: frame
 
     select type (cell => this%cell)
     type is (CellRectType)
@@ -145,12 +143,11 @@ contains
       ! Transform model coordinates to local cell coordinates
       ! (translated/rotated but not scaled relative to model),
       ! track the particle over the cell, then transform back.
-      frame = FrameType(cell%xOrigin, cell%yOrigin, cell%zOrigin, &
-                        cell%sinrot, cell%cosrot)
-      call particle%transform(frame)
+      call particle%transform( &
+        FrameType(cell%xOrigin, cell%yOrigin, cell%zOrigin, &
+                  cell%sinrot, cell%cosrot))
       call this%track(particle, 2, tmax)
-      call from_local(frame, particle%x, particle%y, particle%z)
-      call particle%reset_transform()
+      call particle%untransform()
     end select
   end subroutine apply_mcp
 

@@ -10,7 +10,7 @@ module MethodCellTernaryModule
   use CellDefnModule
   use SubcellTriModule, only: SubcellTriType, create_subcell_tri
   use ParticleModule
-  use GeomUtilModule, only: area, FrameType, from_local
+  use GeomUtilModule, only: area, FrameType
   use ConstantsModule, only: DZERO, DONE, DTWO, DSIX
   use GeomUtilModule, only: point_in_polygon
   implicit none
@@ -170,7 +170,6 @@ contains
     integer(I4B) :: i
     real(DP) :: xO, yO
     real(DP), allocatable :: xs(:), ys(:)
-    type(FrameType) :: frame
 
     ! (Re)allocate type-bound arrays
     select type (cell => this%cell)
@@ -242,11 +241,9 @@ contains
       ! Transform model coordinates to local cell coordinates
       ! (translated/rotated but not scaled relative to model),
       ! track the particle over the cell, then transform back.
-      frame = FrameType(xO, yO)
-      call particle%transform(frame)
+      call particle%transform(FrameType(xO, yO))
       call this%track(particle, 2, tmax)
-      call from_local(frame, particle%x, particle%y, particle%z)
-      call particle%reset_transform()
+      call particle%untransform()
     end select
   end subroutine apply_mct
 

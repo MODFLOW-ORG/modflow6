@@ -6,7 +6,7 @@ module ParticleModule
   use MemoryManagerModule, only: mem_allocate, mem_deallocate, &
                                  mem_reallocate
   use ErrorUtilModule, only: pstop
-  use GeomUtilModule, only: FrameType
+  use GeomUtilModule, only: FrameType, to_local, from_local
   implicit none
   public
 
@@ -49,6 +49,9 @@ module ParticleModule
     real(DP) :: ttrack !< exit time
   end type ParticleExitType
 
+  !> Maximum number of nested local coordinate frames (cell, subcell)
+  integer(I4B), parameter :: MAX_FRAMES = 2
+
   !> @brief Particle tracked by the PRT model.
   !!
   !! Record-type to conveniently shuffle a particle's
@@ -65,10 +68,9 @@ module ParticleModule
   !! trelease. An optional label may be provided, but
   !! need not be unique.
   !!
-  !! Particles carry a coordinate transform along with
-  !! themselves, instead of just letting the tracking
-  !! methods handle transforms, because we may need to
-  !! report an event at any time in model coordinates.
+  !! Particles remember which local coordinate frames
+  !! they are in, since we may need to report an event
+  !! in model coordinates at any time.
   !<
   type ParticleType
     private
@@ -101,7 +103,8 @@ module ParticleModule
     real(DP), public :: tstop !< stop time
     real(DP), public :: ttrack !< time tracked so far
     real(DP), public :: tusertime !< last user tracking time reported
-    type(FrameType), public :: frame !< current coordinate frame, relative to model coordinates
+    type(FrameType) :: frames(MAX_FRAMES) !< local coordinate frames, outermost first
+    integer(I4B) :: nframes = 0 !< number of local frames the particle is in
     logical(LGP), public :: advancing !< whether particle is still being tracked for current time step
     type(ParticleExitType), allocatable, public :: exits(:) !< most recent exits in the time step, for cycle detection
     integer(I4B), public :: nexits !< number of exits in the time step
@@ -109,7 +112,7 @@ module ParticleModule
     procedure, public :: destroy => destroy_particle
     procedure, public :: get_model_coords
     procedure, public :: transform => transform_coords
-    procedure, public :: reset_transform
+    procedure, public :: untransform => untransform_coords
     procedure, public :: get_id
   end type ParticleType
 
@@ -288,7 +291,7 @@ contains
   !> @brief Load a particle from the particle store.
   !!
   !! This routine is used to initialize a particle for tracking.
-  !! The advancing flag and coordinate transformation are reset.
+  !! The advancing flag and coordinate frames are reset.
   !<
   subroutine get(this, particle, imdl, iprp, ip)
     class(ParticleStoreType), intent(inout) :: this !< particle store
@@ -297,7 +300,7 @@ contains
     integer(I4B), intent(in) :: iprp !< index of particle release package particle originated in
     integer(I4B), intent(in) :: ip !< index into the particle list
 
-    call particle%reset_transform()
+    particle%nframes = 0
     particle%imdl = imdl
     particle%iprp = iprp
     particle%irpt = this%irpt(ip)
@@ -426,45 +429,43 @@ contains
   end subroutine copy_from
 
   !> @brief Move the particle into a local coordinate frame.
-  !!
-  !! Converts the particle's coordinates and updates its frame.
-  !! To move back, the caller must convert the coordinates with
-  !! from_local, then restore or reset the particle's frame.
-  !<
   subroutine transform_coords(this, frame)
-    use GeomUtilModule, only: compose, to_local
     class(ParticleType), intent(inout) :: this !< particle
     type(FrameType), intent(in) :: frame !< local frame, relative to the particle's current frame
 
+    if (this%nframes == MAX_FRAMES) &
+      call pstop(1, "Too many particle coordinate frames")
     call to_local(frame, this%x, this%y, this%z)
-
-    ! Keep the particle's frame relative to model coordinates,
-    ! since events may be reported, in model coordinates, from
-    ! any level of the tracking method hierarchy.
-    this%frame = compose(this%frame, frame)
+    this%nframes = this%nframes + 1
+    this%frames(this%nframes) = frame
   end subroutine transform_coords
 
-  !> @brief Reset the particle's frame to model coordinates.
-  !! The particle's coordinates are not converted.
-  subroutine reset_transform(this)
+  !> @brief Move the particle out of its current local coordinate frame.
+  subroutine untransform_coords(this)
     class(ParticleType), intent(inout) :: this !< particle
 
-    this%frame = FrameType()
-  end subroutine reset_transform
+    if (this%nframes == 0) &
+      call pstop(1, "Particle is not in a local coordinate frame")
+    call from_local(this%frames(this%nframes), this%x, this%y, this%z)
+    this%nframes = this%nframes - 1
+  end subroutine untransform_coords
 
   !> @brief Return the particle's position in model coordinates.
   !! The particle is not altered.
   subroutine get_model_coords(this, x, y, z)
-    use GeomUtilModule, only: from_local
     class(ParticleType), intent(in) :: this !< particle
     real(DP), intent(out) :: x !< x coordinate
     real(DP), intent(out) :: y !< y coordinate
     real(DP), intent(out) :: z !< z coordinate
+    ! local
+    integer(I4B) :: i
 
     x = this%x
     y = this%y
     z = this%z
-    call from_local(this%frame, x, y, z)
+    do i = this%nframes, 1, -1
+      call from_local(this%frames(i), x, y, z)
+    end do
   end subroutine get_model_coords
 
   !> @brief Return the number of particles.

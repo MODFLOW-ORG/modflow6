@@ -5,7 +5,7 @@ module MethodSubcellPollockModule
   use MethodSubcellModule, only: MethodSubcellType
   use SubcellRectModule, only: SubcellRectType, create_subcell_rect
   use ParticleModule, only: ParticleType
-  use GeomUtilModule, only: FrameType, from_local
+  use GeomUtilModule, only: FrameType
   use PrtFmiModule, only: PrtFmiType
   use BaseDisModule, only: DisBaseType
   use CellModule, only: CellType
@@ -62,18 +62,12 @@ contains
     class(MethodSubcellPollockType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
-    ! local
-    type(FrameType) :: cell_frame, subcell_frame
 
     select type (subcell => this%subcell)
     type is (SubcellRectType)
-      ! Save the cell frame, to restore after tracking
-      cell_frame = particle%frame
-
       ! Convert from cell to subcell coordinates (no rotation
       ! or z translation, these are done at cell level)
-      subcell_frame = FrameType(subcell%xOrigin, subcell%yOrigin)
-      call particle%transform(subcell_frame)
+      call particle%transform(FrameType(subcell%xOrigin, subcell%yOrigin))
 
       ! Clamp the particle into the subcell in case roundoff in the
       ! model-to-local coordinate transform (e.g. under grid rotation)
@@ -84,10 +78,7 @@ contains
       particle%z = min(max(particle%z, DZERO), subcell%dz)
 
       call this%track_subcell(subcell, particle, tmax)
-
-      ! Convert back to cell coordinates and restore the cell frame
-      call from_local(subcell_frame, particle%x, particle%y, particle%z)
-      particle%frame = cell_frame
+      call particle%untransform()
     end select
   end subroutine apply_msp
 

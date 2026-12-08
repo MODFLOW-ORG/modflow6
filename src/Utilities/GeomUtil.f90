@@ -8,7 +8,7 @@ module GeomUtilModule
   private
   public :: between, point_in_polygon, &
             get_node, get_ijk, get_jk, &
-            skew, FrameType, compose, to_local, from_local, &
+            skew, FrameType, to_local, from_local, &
             area, polygon_extent, shared_face, clamp_bary
 
   !> @brief A local coordinate frame: a 2D rotation and 3D translation.
@@ -216,17 +216,6 @@ contains
     if (present(sinrot) .and. present(cosrot)) &
       frame%rotor = cmplx(cosrot, sinrot, DP)
   end function new_frame
-
-  !> @brief Compose frames, where the second is local to the first.
-  pure function compose(outer, inner) result(frame)
-    type(FrameType), intent(in) :: outer !< outer frame
-    type(FrameType), intent(in) :: inner !< inner frame, relative to outer
-    type(FrameType) :: frame !< inner frame, relative to whatever outer is
-
-    frame%rotor = outer%rotor * inner%rotor
-    frame%origin = outer%origin + outer%rotor * inner%origin
-    frame%zorigin = outer%zorigin + inner%zorigin
-  end function compose
 
   !> @brief Convert coordinates to the frame's local coordinates.
   pure subroutine to_local(frame, x, y, z)
