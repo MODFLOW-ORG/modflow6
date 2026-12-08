@@ -1,17 +1,19 @@
 module GwfGweExchangeModule
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: LENPACKAGENAME
+  use ConstantsModule, only: DONE, LENPACKAGENAME
   use ListsModule, only: basemodellist, baseexchangelist, &
                          baseconnectionlist
   use SimModule, only: store_error
   use SimVariablesModule, only: errmsg
-  use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
+  use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList, &
+                                GetBaseExchangeFromList
   use SpatialModelConnectionModule, only: SpatialModelConnectionType, &
                                           get_smc_from_list
   use GweGweConnectionModule, only: GweGweConnectionType, CastAsGweGweConnection
   use GwfGwfConnectionModule, only: GwfGwfConnectionType, CastAsGwfGwfConnection
   use GwfGwfExchangeModule, only: GwfExchangeType, &
                                   GetGwfExchangeFromList
+  use SwfGwfExchangeModule, only: SwfGwfExchangeType
   use BaseModelModule, only: BaseModelType, GetBaseModelFromList
   use GwfModule, only: GwfModelType
   use GweModule, only: GweModelType
@@ -36,6 +38,7 @@ module GwfGweExchangeModule
     procedure, private :: gwfbnd2gwefmi
     procedure, private :: gwfconn2gweconn
     procedure, private :: link_connections
+    procedure, private :: add_unmatched_exchanges
 
   end type GwfGweExchangeType
 
@@ -327,7 +330,10 @@ contains
     class(GwfExchangeType), pointer :: gwfEx => null()
     integer(I4B) :: ic1, ic2, iex
     integer(I4B) :: gwfConnIdx, gwfExIdx
+    integer(I4B), dimension(:), allocatable :: linked !< ids of flow exchanges with a transport exchange
     logical(LGP) :: areEqual
+    !
+    allocate (linked(0))
     !
     ! loop over all connections
     gweloop: do ic1 = 1, baseconnectionlist%Count()
@@ -375,6 +381,7 @@ contains
               ' (using interface model) for GWE model ', &
               trim(gweModel%name)
             gwfConnIdx = ic2
+            linked = [linked, gwfConn%gwfExchange%id]
             call this%link_connections(gweConn, gwfConn)
             exit gwfloop
           end if
@@ -415,6 +422,7 @@ contains
                 ' to ', trim(gwfEx%name), ' for GWE model ', &
                 trim(gweModel%name)
               gwfExIdx = iex
+              linked = [linked, gwfEx%id]
               if (gweConn%owns_exchange) then
                 gweConn%gweExchange%gwfsimvals => gwfEx%simvals
                 call mem_checkin(gweConn%gweExchange%gwfsimvals, &
@@ -450,7 +458,62 @@ contains
       end if
       !
     end do gweloop
+    !
+    call this%add_unmatched_exchanges(gwfModel, gweModel, linked)
   end subroutine gwfconn2gweconn
+
+  !> @brief Give FMI the flow exchanges that have no matching transport exchange
+  !<
+  subroutine add_unmatched_exchanges(this, gwfModel, gweModel, linked)
+    ! -- dummy
+    class(GwfGweExchangeType) :: this !< this exchange
+    type(GwfModelType), pointer :: gwfModel !< the flow model
+    type(GweModelType), pointer :: gweModel !< the transport model
+    integer(I4B), dimension(:), intent(in) :: linked !< ids of flow exchanges with a transport exchange
+    ! -- local
+    class(BaseExchangeType), pointer :: exg
+    class(SpatialModelConnectionType), pointer :: conn
+    class(GwfGwfConnectionType), pointer :: gwfConn
+    class(*), pointer :: objPtr
+    integer(I4B) :: i
+    !
+    do i = 1, baseexchangelist%Count()
+      exg => GetBaseExchangeFromList(baseexchangelist, i)
+      select type (exg)
+      class is (GwfExchangeType)
+        if (any(linked == exg%id)) cycle
+        if (associated(exg%model1, gwfModel)) then
+          call gweModel%fmi%add_flow_exchange(exg%nodem1, exg%simvals, DONE)
+        end if
+        if (associated(exg%model2, gwfModel)) then
+          call gweModel%fmi%add_flow_exchange(exg%nodem2, exg%simvals, -DONE)
+        end if
+      class is (SwfGwfExchangeType)
+        if (associated(exg%gwfmodel, gwfModel)) then
+          call gweModel%fmi%add_flow_exchange(exg%nodegwf, exg%simvals, -DONE)
+        end if
+      end select
+    end do
+    !
+    ! -- an exchange that uses an interface model belongs to its connections,
+    !    one for each model, and is not in the list of exchanges
+    do i = 1, baseconnectionlist%Count()
+      conn => get_smc_from_list(baseconnectionlist, i)
+      if (.not. associated(conn%owner, gwfModel)) cycle
+      objPtr => conn
+      gwfConn => CastAsGwfGwfConnection(objPtr)
+      associate (gwfExg => gwfConn%gwfExchange)
+        if (any(linked == gwfExg%id)) cycle
+        if (associated(gwfExg%model1, gwfModel)) then
+          call gweModel%fmi%add_flow_exchange(gwfExg%nodem1, &
+                                              gwfExg%simvals, DONE)
+        else
+          call gweModel%fmi%add_flow_exchange(gwfExg%nodem2, &
+                                              gwfExg%simvals, -DONE)
+        end if
+      end associate
+    end do
+  end subroutine add_unmatched_exchanges
 
   !> @brief Links a GWE connection to its GWF counterpart
   !<

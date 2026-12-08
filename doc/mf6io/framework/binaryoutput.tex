@@ -690,6 +690,7 @@ The remaining flow terms in table \ref{table:gwtbud} are all written using IMETH
 \texttt{DECAY-AQUEOUS} & 1 & solute aqueous decay; array of size (NCELLS) \\
 \texttt{STORAGE-SORBED} & 1 & solute sorbed storage; array of size (NCELLS) \\
 \texttt{DECAY-SORBED} & 1 & solute sorbed decay; array of size (NCELLS) \\
+\texttt{EXCHANGE-OUTFLOW} & 1 & mass flow out through flow exchanges with no matching transport exchange; array of size (NCELLS) \\
 \texttt{SOURCE-SINK MIX} & 6 & mass flow from SSM sources and sinks \\
 \texttt{CNC} & 6 & mass flow for constant-concentration cells \\
 \texttt{SRC} & 6 & mass flow for specified mass source cells \\
@@ -727,6 +728,7 @@ The remaining flow terms in table \ref{table:gwebud} are all written using IMETH
 \texttt{STORAGE-CELLBLK} & 1 & energy aqueous storage; array of size (NCELLS) \\
 \texttt{DECAY-AQUEOUS} & 1 & energy aqueous decay; array of size (NCELLS) \\
 \texttt{DECAY-SOLID} & 1 & energy solid decay; array of size (NCELLS) \\
+\texttt{EXCHANGE-OUTFLOW} & 1 & energy flow out through flow exchanges with no matching transport exchange; array of size (NCELLS) \\
 \texttt{SOURCE-SINK MIX} & 6 & energy flow to and from SSM sources and sinks \\
 \texttt{CTP} & 6 & energy flow for constant-temperature cells \\
 \texttt{ESL} & 6 & energy flow for specified energy source loading cells \\

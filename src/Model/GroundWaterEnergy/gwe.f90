@@ -506,7 +506,7 @@ contains
     if (this%inest > 0) call this%est%est_cq(this%dis%nodes, this%x, this%xold, &
                                              this%flowja)
     if (this%inssm > 0) call this%ssm%ssm_cq(this%flowja)
-    if (this%infmi > 0) call this%fmi%fmi_cq(this%x, this%flowja)
+    call this%fmi%fmi_cq(this%x, this%flowja)
     !
     ! -- Go through packages and call cq routines.  cf() routines are called
     !    first to regenerate non-linear terms to be consistent with the final
@@ -548,7 +548,7 @@ contains
     call this%budget%reset()
     if (this%inest > 0) call this%est%est_bd(isuppress_output, this%budget)
     if (this%inssm > 0) call this%ssm%ssm_bd(isuppress_output, this%budget)
-    if (this%infmi > 0) call this%fmi%fmi_bd(isuppress_output, this%budget)
+    call this%fmi%fmi_bd(isuppress_output, this%budget)
     if (this%inmvt > 0) call this%mvt%mvt_bd()
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)

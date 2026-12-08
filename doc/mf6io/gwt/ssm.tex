@@ -10,6 +10,8 @@ The SSM Package is used to add or remove solute mass from GWT model cells based 
 
 \noindent The auxiliary method and the SPC6 file input method can both be used for a GWT model, but only one approach can be assigned per GWF stress package.   If a flow package specified in the SOURCES or FILEINPUT blocks is also represented using an advanced transport package (SFT, LKT, MWT, or UZT), then the advanced transport package will override SSM calculations for that package.
 
+A GWF-GWF Exchange with no matching transport exchange is treated like a GWF stress package under the default condition: water entering a cell through the exchange has a concentration of zero, and water leaving has the calculated concentration of the cell.  This applies when the GWF Model is in the same simulation, whether or not the SSM Package is used.  The solute mass that leaves is reported as EXCHANGE-OUTFLOW in the GWT Model budget.  To give inflow a simulated concentration, add a GWT Model on the other side and a GWT-GWT Exchange.
+
 \vspace{5mm}
 \subsubsection{Structure of Blocks}
 \lstinputlisting[style=blockdefinition]{./mf6ivar/tex/gwt-ssm-options.dat}
