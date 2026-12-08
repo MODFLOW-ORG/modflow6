@@ -1,23 +1,50 @@
 """
 Tests that a GWT model can read the GWF model's binary grid
-file via the FMI package's GWFGRID entry, and that the grid
-check fails if the IDOMAIN arrays differ.
+file via the FMI package's GWFGRID entry, and that FMI stops
+with an error when the GWF files do not match the GWT grid.
 
 Cases:
-  - gwtfmi04      : GWT reads the grid, budget, and head files.
-  - gwtfmi04idm   : the IDOMAIN arrays differ; the grid file check is an
-                    error (xfail).
-  - gwtfmi04nogr  : the IDOMAIN arrays differ and there is no grid file; the
-                    budget file connection check is an error (xfail).
+  - gwtfmi04     : GWT reads the grid, budget, and head files.
+  - gwtfmi04idm  : the IDOMAIN arrays differ; the grid file check is an
+                   error (xfail).
+  - gwtfmi04con  : GWT uses DISU with two cells disconnected; the grid file
+                   connection check is an error (xfail).
+  - gwtfmi04nogr : the IDOMAIN arrays differ and there is no grid file; the
+                   budget file connection check is an error (xfail).
+  - gwtfmi04cell : a different cell is inactive in each model, so the number
+                   of connections matches; the budget file active cell check
+                   is an error (xfail).
+  - gwtfmi04hds  : GWT has one column fewer than GWF; the head file check is
+                   an error (xfail).
 """
 
 import flopy
 import numpy as np
 import pytest
+from flopy.utils.gridutil import get_disu_kwargs
 from framework import TestFramework
 
 simname = "gwtfmi04"
-cases = [simname, f"{simname}idm", f"{simname}nogr"]
+cases = [
+    simname,
+    f"{simname}idm",
+    f"{simname}con",
+    f"{simname}nogr",
+    f"{simname}cell",
+    f"{simname}hds",
+]
+
+# text expected in the GWT listing for the cases that are errors
+errors = {
+    f"{simname}idm": "do not have the same discretization",
+    f"{simname}con": "do not have the same cell connections",
+    f"{simname}nogr": "flow model connections",
+    f"{simname}cell": "is active in the flow model but not in this model",
+    f"{simname}hds": "values in each time step",
+}
+
+# cases that do not give FMI the grid file
+nogrid = (f"{simname}nogr", f"{simname}cell", f"{simname}hds")
 
 nlay, nrow, ncol = 1, 1, 10
 delr = delc = 1.0
@@ -38,6 +65,9 @@ def build_gwf_sim(name, ws, mf6):
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=nper, perioddata=tdis_pd)
     flopy.mf6.ModflowIms(sim)
     gwf = flopy.mf6.ModflowGwf(sim, modelname=gwf_name, save_flows=True)
+    idomain = np.ones((nlay, nrow, ncol), dtype=int)
+    if name == f"{simname}cell":
+        idomain[0, 0, 2] = 0
     flopy.mf6.ModflowGwfdis(
         gwf,
         nlay=nlay,
@@ -47,6 +77,7 @@ def build_gwf_sim(name, ws, mf6):
         delc=delc,
         top=top,
         botm=botm,
+        idomain=idomain,
     )
     flopy.mf6.ModflowGwfic(gwf, strt=1.0)
     flopy.mf6.ModflowGwfnpf(
@@ -70,6 +101,28 @@ def build_gwf_sim(name, ws, mf6):
     return sim
 
 
+def disconnected_disu():
+    """DISU input for the GWT grid with cells 5 and 6 not connected."""
+    d = get_disu_kwargs(nlay, nrow, ncol, delr, delc, top, botm)
+    cut = (4, 5)
+    iac, ja, ihc, cl12, hwva = [], [], [], [], []
+    ipos = 0
+    for n in range(d["nodes"]):
+        count = 0
+        for i in range(ipos, ipos + d["iac"][n]):
+            if (n, d["ja"][i]) in (cut, cut[::-1]):
+                continue
+            ja.append(d["ja"][i])
+            ihc.append(d["ihc"][i])
+            cl12.append(d["cl12"][i])
+            hwva.append(d["hwva"][i])
+            count += 1
+        ipos += d["iac"][n]
+        iac.append(count)
+    d.update(nja=len(ja), iac=iac, ja=ja, ihc=ihc, cl12=cl12, hwva=hwva)
+    return d
+
+
 def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
     gwf_name = get_model_name(name, "gwf")
     gwt_name = get_model_name(name, "gwt")
@@ -77,20 +130,24 @@ def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=nper, perioddata=tdis_pd)
     flopy.mf6.ModflowIms(sim, linear_acceleration="BICGSTAB")
     gwt = flopy.mf6.ModflowGwt(sim, modelname=gwt_name, save_flows=True)
-    idomain = np.ones((nlay, nrow, ncol), dtype=int)
-    if "idm" in name or "nogr" in name:
-        idomain[0, 0, ncol // 2] = 0
-    flopy.mf6.ModflowGwtdis(
-        gwt,
-        nlay=nlay,
-        nrow=nrow,
-        ncol=ncol,
-        delr=delr,
-        delc=delc,
-        top=top,
-        botm=botm,
-        idomain=idomain,
-    )
+    if name == f"{simname}con":
+        flopy.mf6.ModflowGwtdisu(gwt, **disconnected_disu())
+    else:
+        idomain = np.ones((nlay, nrow, ncol), dtype=int)
+        if name in (f"{simname}idm", f"{simname}nogr", f"{simname}cell"):
+            idomain[0, 0, ncol // 2] = 0
+        nc = ncol - 1 if name == f"{simname}hds" else ncol
+        flopy.mf6.ModflowGwtdis(
+            gwt,
+            nlay=nlay,
+            nrow=nrow,
+            ncol=nc,
+            delr=delr,
+            delc=delc,
+            top=top,
+            botm=botm,
+            idomain=idomain[:, :, :nc],
+        )
     flopy.mf6.ModflowGwtic(gwt, strt=0.0)
     flopy.mf6.ModflowGwtmst(gwt, porosity=porosity)
     flopy.mf6.ModflowGwtadv(gwt, scheme="UPSTREAM")
@@ -99,7 +156,7 @@ def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
         ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud", None),
         ("GWFHEAD", gwf_ws / f"{gwf_name}.hds", None),
     ]
-    if "nogr" in name:
+    if name in nogrid:
         pd = pd[1:]
     flopy.mf6.ModflowGwtfmi(gwt, packagedata=pd)
     flopy.mf6.ModflowGwtssm(gwt, sources=[("CHD-1", "AUX", "CONCENTRATION")])
@@ -121,13 +178,9 @@ def build_models(idx, test):
 
 
 def check_output(idx, test):
-    if "idm" in test.name:
-        buff = test.buffs[1]
-        assert any("do not have the same discretization" in l for l in buff)
-        return
-    if "nogr" in test.name:
-        buff = test.buffs[1]
-        assert any("flow model connections" in l for l in buff)
+    if test.name in errors:
+        buff = " ".join(" ".join(test.buffs[1]).split())
+        assert errors[test.name] in buff, f"expected: {errors[test.name]}"
         return
 
     gwt_name = get_model_name(test.name, "gwt")
@@ -151,6 +204,6 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
         compare=None,
-        xfail=[False, "idm" in name or "nogr" in name],
+        xfail=[False, name in errors],
     )
     test.run()

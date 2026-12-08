@@ -61,6 +61,8 @@ module FlowModelInterfaceModule
     procedure :: allocate_arrays
     procedure :: allocate_gwfpackages
     procedure :: allocate_scalars
+    procedure :: check_bfr_cells
+    procedure :: check_grid_connections
     procedure :: deallocate_gwfpackages
     procedure :: finalize_bfr
     procedure :: finalize_hfr
@@ -585,8 +587,50 @@ contains
     if (allocated(idomain2d)) deallocate (idomain2d)
     if (allocated(idomain1d)) deallocate (idomain1d)
 
+    ! check that the cells are connected the same way
+    call this%check_grid_connections()
+
     call this%gfr%finalize()
   end subroutine read_grid
+
+  !> @brief Check the cell connections of the grid file against this model
+  !<
+  subroutine check_grid_connections(this)
+    class(FlowModelInterfaceType) :: this
+    ! -- local
+    integer(I4B), allocatable :: ia(:), ja(:)
+    integer(I4B) :: n, ipos
+    logical(LGP) :: same
+    ! -- formats
+    character(len=*), parameter :: fmtconerr = &
+      "('Error in ',a,': models do not have the same cell connections. &
+      &Ensure discretization packages, including IDOMAIN, are identical.')"
+    !
+    ia = this%gfr%read_int_1d("IA")
+    ja = this%gfr%read_int_1d("JA")
+    same = size(ia) == size(this%dis%con%iausr) .and. &
+           size(ja) == size(this%dis%con%jausr)
+    if (same) then
+      do n = 1, size(ia)
+        if (ia(n) /= this%dis%con%iausr(n)) then
+          same = .false.
+          exit
+        end if
+      end do
+    end if
+    if (same) then
+      do ipos = 1, size(ja)
+        if (ja(ipos) /= this%dis%con%jausr(ipos)) then
+          same = .false.
+          exit
+        end if
+      end do
+    end if
+    if (.not. same) then
+      write (errmsg, fmtconerr) trim(this%text)
+      call store_error(errmsg, terminate=.TRUE.)
+    end if
+  end subroutine check_grid_connections
 
   !> @brief Initialize the budget file reader
   !!
@@ -611,7 +655,61 @@ contains
         call store_error(errmsg)
       end if
     end if
+    !
+    ! -- check that the flow model and this model have the same active cells
+    call this%check_bfr_cells()
   end subroutine initialize_bfr
+
+  !> @brief Check the active cells of the budget file against this model
+  !!
+  !! The DATA-SPDIS or DATA-SAT record of the first time step lists every
+  !! active cell of the flow model by user node number.
+  !<
+  subroutine check_bfr_cells(this)
+    class(FlowModelInterfaceType) :: this
+    ! -- local
+    integer(I4B) :: i, nu
+    integer(I4B) :: iterm
+    logical :: success
+    character(len=LINELENGTH) :: nodestr
+    ! -- formats
+    character(len=*), parameter :: fmtcellerr = &
+      "('Cell ', a, ' is active in the flow model but not in this model. &
+      &The grid of this model, including IDOMAIN, must be the same as the &
+      &grid of the flow model.')"
+    character(len=*), parameter :: fmtnodeerr = &
+      "('The budget file has ', i0, ' active flow model cells and this model &
+      &has ', i0, '. The grid of this model, including IDOMAIN, must be the &
+      &same as the grid of the flow model.')"
+    !
+    do iterm = 1, this%bfr%nbudterms
+      call this%bfr%read_record(success)
+      if (.not. success) exit
+      select type (h => this%bfr%header)
+      type is (BudgetFileHeaderType)
+        if (trim(adjustl(h%budtxt)) /= 'DATA-SPDIS' .and. &
+            trim(adjustl(h%budtxt)) /= 'DATA-SAT') cycle
+        ! -- a listed cell of this grid must be active in this model;
+        !    numbers outside the grid are skipped, as in advance_bfr
+        do i = 1, h%nlist
+          nu = this%bfr%nodesrc(i)
+          if (nu < 1 .or. nu > this%dis%nodesuser) cycle
+          if (this%dis%get_nodenumber(nu, 0) <= 0) then
+            call this%dis%nodeu_to_string(nu, nodestr)
+            write (errmsg, fmtcellerr) trim(adjustl(nodestr))
+            call store_error(errmsg)
+            exit
+          end if
+        end do
+        if (h%nlist /= this%dis%nodes) then
+          write (errmsg, fmtnodeerr) h%nlist, this%dis%nodes
+          call store_error(errmsg)
+        end if
+        exit
+      end select
+    end do
+    call this%bfr%rewind()
+  end subroutine check_bfr_cells
 
   !> @brief Advance the budget file reader
   !!
@@ -783,9 +881,24 @@ contains
   !> @brief Initialize the head file reader
   subroutine initialize_hfr(this)
     class(FlowModelInterfaceType) :: this
+    ! -- local
+    integer(I4B) :: nvalues
+    ! -- formats
+    character(len=*), parameter :: fmtheaderr = &
+      "('The head file has ', i0, ' values in each time step and this model &
+      &has ', i0, ' cells. The grid of this model must be the same as the &
+      &grid of the flow model.')"
+    !
     call this%hfr%initialize(this%iuhds, this%iout)
-    ! todo: need to run through the head terms
-    ! and do some checking
+    !
+    ! -- check that the head file has one value for every cell of this model
+    if (allocated(this%hfr%head)) then
+      nvalues = this%hfr%nlay * size(this%hfr%head)
+      if (nvalues /= this%dis%nodesuser) then
+        write (errmsg, fmtheaderr) nvalues, this%dis%nodesuser
+        call store_error(errmsg)
+      end if
+    end if
   end subroutine initialize_hfr
 
   !> @brief Advance the head file reader
