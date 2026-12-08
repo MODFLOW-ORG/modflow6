@@ -708,7 +708,8 @@ contains
     character(len=LINELENGTH) :: nodestr, mstr
     ! -- formats
     character(len=*), parameter :: fmtcellerr = &
-                "('Cell ', a, ' is active in the flow model but not in ', a, '.')"
+      "('Cell ', a, ' is active in the flow model but not in ', &
+      &a, '.')"
     character(len=*), parameter :: fmtncellerr = &
       "('Cells active in the flow model but not in ', a, ': ', i0, &
       &' (up to ', i0, ' are listed). The model grid, including IDOMAIN, &
