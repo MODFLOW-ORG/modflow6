@@ -425,7 +425,8 @@ def check_output(test, snapshot):
     mp7_pls["particlegroup"] = mp7_pls["particlegroup"] + 1
     mp7_pls["node"] = mp7_pls["node"] + 1
     mp7_pls["k"] = mp7_pls["k"] + 1
-    FlopyReadmeCase.fix_mp7_corner(mp7_pls)
+    # MP7's neighbor at the first corner depends on roundoff, PRT's is cell 2
+    mp7_pls.loc[(mp7_pls["particleid"] == 4) & (mp7_pls["node"] == 11), "node"] = 2
 
     # apply reference time to mp7 results (mp7 reports relative times)
     mp7_pls["time"] = mp7_pls["time"]
