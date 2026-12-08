@@ -10,6 +10,7 @@ module GwfDrngInputModule
   public GwfDrngParamFoundType
   public gwf_drng_multi_package
   public gwf_drng_is_advanced
+  public gwf_drng_developmode
   public gwf_drng_subpackages
 
   type GwfDrngParamFoundType
@@ -35,6 +36,7 @@ module GwfDrngInputModule
 
   logical :: gwf_drng_multi_package = .true.
   logical :: gwf_drng_is_advanced = .false.
+  logical :: gwf_drng_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_drng_subpackages(*) = &

@@ -10,6 +10,7 @@ module GwfEvtaInputModule
   public GwfEvtaParamFoundType
   public gwf_evta_multi_package
   public gwf_evta_is_advanced
+  public gwf_evta_developmode
   public gwf_evta_subpackages
 
   type GwfEvtaParamFoundType
@@ -37,6 +38,7 @@ module GwfEvtaInputModule
 
   logical :: gwf_evta_multi_package = .true.
   logical :: gwf_evta_is_advanced = .false.
+  logical :: gwf_evta_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_evta_subpackages(*) = &

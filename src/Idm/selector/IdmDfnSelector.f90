@@ -22,6 +22,7 @@ module IdmDfnSelectorModule
   public :: block_definitions
   public :: idm_multi_package
   public :: idm_is_advanced
+  public :: idm_developmode
   public :: idm_subpackages
   public :: idm_integrated
   public :: idm_component
@@ -176,6 +177,37 @@ contains
     end select
     return
   end function idm_is_advanced
+
+  function idm_developmode(component, subcomponent) result(developmode)
+    character(len=*), intent(in) :: component
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (component)
+    case ('SIM')
+      developmode = sim_idm_developmode(subcomponent)
+    case ('GWF')
+      developmode = gwf_idm_developmode(subcomponent)
+    case ('GWT')
+      developmode = gwt_idm_developmode(subcomponent)
+    case ('GWE')
+      developmode = gwe_idm_developmode(subcomponent)
+    case ('CHF')
+      developmode = chf_idm_developmode(subcomponent)
+    case ('OLF')
+      developmode = olf_idm_developmode(subcomponent)
+    case ('PRT')
+      developmode = prt_idm_developmode(subcomponent)
+    case ('EXG')
+      developmode = exg_idm_developmode(subcomponent)
+    case ('UTL')
+      developmode = utl_idm_developmode(subcomponent)
+    case default
+      call store_error('Idm selector component not found; '//&
+                       &'component="'//trim(component)//&
+                       &'", subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function idm_developmode
 
   function idm_subpackages(component, subcomponent) result(subpackages)
     character(len=*), intent(in) :: component

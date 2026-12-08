@@ -10,6 +10,7 @@ module GweUzeInputModule
   public GweUzeParamFoundType
   public gwe_uze_multi_package
   public gwe_uze_is_advanced
+  public gwe_uze_developmode
   public gwe_uze_subpackages
 
   type GweUzeParamFoundType
@@ -56,6 +57,7 @@ module GweUzeInputModule
 
   logical :: gwe_uze_multi_package = .true.
   logical :: gwe_uze_is_advanced = .true.
+  logical :: gwe_uze_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_uze_subpackages(*) = &

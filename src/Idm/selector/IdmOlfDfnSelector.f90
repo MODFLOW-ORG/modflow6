@@ -26,6 +26,7 @@ module IdmOlfDfnSelectorModule
   public :: olf_block_definitions
   public :: olf_idm_multi_package
   public :: olf_idm_is_advanced
+  public :: olf_idm_developmode
   public :: olf_idm_subpackages
   public :: olf_idm_integrated
 
@@ -232,6 +233,44 @@ contains
     end select
     return
   end function olf_idm_is_advanced
+
+  function olf_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('NAM')
+      developmode = olf_nam_developmode
+    case ('DIS2D')
+      developmode = olf_dis2d_developmode
+    case ('DISV2D')
+      developmode = olf_disv2d_developmode
+    case ('DFW')
+      developmode = olf_dfw_developmode
+    case ('IC')
+      developmode = olf_ic_developmode
+    case ('OC')
+      developmode = olf_oc_developmode
+    case ('CDB')
+      developmode = olf_cdb_developmode
+    case ('CHD')
+      developmode = olf_chd_developmode
+    case ('FLW')
+      developmode = olf_flw_developmode
+    case ('PCP')
+      developmode = olf_pcp_developmode
+    case ('EVP')
+      developmode = olf_evp_developmode
+    case ('STO')
+      developmode = olf_sto_developmode
+    case ('ZDG')
+      developmode = olf_zdg_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="OLF"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function olf_idm_developmode
 
   function olf_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

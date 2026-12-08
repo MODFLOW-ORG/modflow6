@@ -10,6 +10,7 @@ module OlfPcpInputModule
   public OlfPcpParamFoundType
   public olf_pcp_multi_package
   public olf_pcp_is_advanced
+  public olf_pcp_developmode
   public olf_pcp_subpackages
 
   type OlfPcpParamFoundType
@@ -35,6 +36,7 @@ module OlfPcpInputModule
 
   logical :: olf_pcp_multi_package = .true.
   logical :: olf_pcp_is_advanced = .false.
+  logical :: olf_pcp_developmode = .false.
 
   character(len=16), parameter :: &
     olf_pcp_subpackages(*) = &

@@ -10,6 +10,7 @@ module UtlTvkInputModule
   public UtlTvkParamFoundType
   public utl_tvk_multi_package
   public utl_tvk_is_advanced
+  public utl_tvk_developmode
   public utl_tvk_subpackages
 
   type UtlTvkParamFoundType
@@ -26,6 +27,7 @@ module UtlTvkInputModule
 
   logical :: utl_tvk_multi_package = .false.
   logical :: utl_tvk_is_advanced = .false.
+  logical :: utl_tvk_developmode = .false.
 
   character(len=16), parameter :: &
     utl_tvk_subpackages(*) = &

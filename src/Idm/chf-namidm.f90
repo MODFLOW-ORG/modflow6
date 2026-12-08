@@ -10,6 +10,7 @@ module ChfNamInputModule
   public ChfNamParamFoundType
   public chf_nam_multi_package
   public chf_nam_is_advanced
+  public chf_nam_developmode
   public chf_nam_subpackages
 
   type ChfNamParamFoundType
@@ -27,6 +28,7 @@ module ChfNamInputModule
 
   logical :: chf_nam_multi_package = .false.
   logical :: chf_nam_is_advanced = .false.
+  logical :: chf_nam_developmode = .true.
 
   character(len=16), parameter :: &
     chf_nam_subpackages(*) = &

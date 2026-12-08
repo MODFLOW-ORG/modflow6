@@ -1,0 +1,3 @@
+section = "documentation"
+subsection = "stress"
+description = "The table of block names in the MF6IO guide appendix was missing the CHDG, DRNG, GHBG, RIVG and WELG Packages. They are now listed."

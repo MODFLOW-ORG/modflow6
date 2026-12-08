@@ -10,6 +10,7 @@ module ChfStoInputModule
   public ChfStoParamFoundType
   public chf_sto_multi_package
   public chf_sto_is_advanced
+  public chf_sto_developmode
   public chf_sto_subpackages
 
   type ChfStoParamFoundType
@@ -21,6 +22,7 @@ module ChfStoInputModule
 
   logical :: chf_sto_multi_package = .false.
   logical :: chf_sto_is_advanced = .false.
+  logical :: chf_sto_developmode = .false.
 
   character(len=16), parameter :: &
     chf_sto_subpackages(*) = &

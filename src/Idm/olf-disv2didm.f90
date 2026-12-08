@@ -10,6 +10,7 @@ module OlfDisv2dInputModule
   public OlfDisv2dParamFoundType
   public olf_disv2d_multi_package
   public olf_disv2d_is_advanced
+  public olf_disv2d_developmode
   public olf_disv2d_subpackages
 
   type OlfDisv2dParamFoundType
@@ -40,6 +41,7 @@ module OlfDisv2dInputModule
 
   logical :: olf_disv2d_multi_package = .false.
   logical :: olf_disv2d_is_advanced = .false.
+  logical :: olf_disv2d_developmode = .false.
 
   character(len=16), parameter :: &
     olf_disv2d_subpackages(*) = &

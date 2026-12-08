@@ -10,6 +10,7 @@ module ChfChdInputModule
   public ChfChdParamFoundType
   public chf_chd_multi_package
   public chf_chd_is_advanced
+  public chf_chd_developmode
   public chf_chd_subpackages
 
   type ChfChdParamFoundType
@@ -35,6 +36,7 @@ module ChfChdInputModule
 
   logical :: chf_chd_multi_package = .true.
   logical :: chf_chd_is_advanced = .false.
+  logical :: chf_chd_developmode = .false.
 
   character(len=16), parameter :: &
     chf_chd_subpackages(*) = &

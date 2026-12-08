@@ -10,6 +10,7 @@ module ExgGwegweInputModule
   public ExgGwegweParamFoundType
   public exg_gwegwe_multi_package
   public exg_gwegwe_is_advanced
+  public exg_gwegwe_developmode
   public exg_gwegwe_subpackages
 
   type ExgGwegweParamFoundType
@@ -44,6 +45,7 @@ module ExgGwegweInputModule
 
   logical :: exg_gwegwe_multi_package = .true.
   logical :: exg_gwegwe_is_advanced = .false.
+  logical :: exg_gwegwe_developmode = .false.
 
   character(len=16), parameter :: &
     exg_gwegwe_subpackages(*) = &

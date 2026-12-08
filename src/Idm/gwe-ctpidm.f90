@@ -10,6 +10,7 @@ module GweCtpInputModule
   public GweCtpParamFoundType
   public gwe_ctp_multi_package
   public gwe_ctp_is_advanced
+  public gwe_ctp_developmode
   public gwe_ctp_subpackages
 
   type GweCtpParamFoundType
@@ -35,6 +36,7 @@ module GweCtpInputModule
 
   logical :: gwe_ctp_multi_package = .true.
   logical :: gwe_ctp_is_advanced = .false.
+  logical :: gwe_ctp_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_ctp_subpackages(*) = &

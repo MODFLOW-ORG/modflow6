@@ -10,6 +10,7 @@ module GweCndInputModule
   public GweCndParamFoundType
   public gwe_cnd_multi_package
   public gwe_cnd_is_advanced
+  public gwe_cnd_developmode
   public gwe_cnd_subpackages
 
   type GweCndParamFoundType
@@ -28,6 +29,7 @@ module GweCndInputModule
 
   logical :: gwe_cnd_multi_package = .false.
   logical :: gwe_cnd_is_advanced = .false.
+  logical :: gwe_cnd_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_cnd_subpackages(*) = &

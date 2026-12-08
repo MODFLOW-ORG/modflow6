@@ -10,6 +10,7 @@ module PrtNamInputModule
   public PrtNamParamFoundType
   public prt_nam_multi_package
   public prt_nam_is_advanced
+  public prt_nam_developmode
   public prt_nam_subpackages
 
   type PrtNamParamFoundType
@@ -24,6 +25,7 @@ module PrtNamInputModule
 
   logical :: prt_nam_multi_package = .false.
   logical :: prt_nam_is_advanced = .false.
+  logical :: prt_nam_developmode = .false.
 
   character(len=16), parameter :: &
     prt_nam_subpackages(*) = &
