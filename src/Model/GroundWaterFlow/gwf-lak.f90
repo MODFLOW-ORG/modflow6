@@ -2430,7 +2430,10 @@ contains
     integer(I4B), intent(in) :: iconn !< lake connection
     logical(LGP) :: inactive
     !
-    inactive = (this%tacstatus(this%gwfconn(iconn)) == 0)
+    inactive = .false.
+    if (size(this%tacstatus) > 0) then
+      inactive = (this%tacstatus(this%gwfconn(iconn)) == 0)
+    end if
   end function tac_inactive
 
   !> @brief Calculate the groundwater-lake flow at a provided stage and

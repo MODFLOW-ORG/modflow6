@@ -21,6 +21,8 @@ Cases:
   - tac-prt-err      : a GWF model with TAC coupled to a PRT model (xfail).
   - tac-fmi-err      : a GWT model reads the budget file of a GWF model with TAC
                        (the GWF run succeeds, the GWT run is xfail).
+  - tac-xt3dexg-err   : a model with TAC joined to another by an exchange that
+                       uses XT3D (xfail).
   - tac-prtfmi-err   : as tac-fmi-err, with a PRT model, which reads the file
                        through its own flow model interface.
 """
@@ -41,6 +43,7 @@ cases = [
     "tac-prt-err",
     "tac-fmi-err",
     "tac-prtfmi-err",
+    "tac-xt3dexg-err",
 ]
 nper = 3
 ncol = 5
@@ -55,6 +58,7 @@ errors = {
     "tac-prt-err": "cannot yet be used with a PRT",
     "tac-fmi-err": "written by a model with a TAC",
     "tac-prtfmi-err": "written by a model with a TAC",
+    "tac-xt3dexg-err": "connected with XT3D",
 }
 
 
@@ -203,6 +207,25 @@ def build_models(idx, test):
             latent_heat_vaporization=2.45e6,
         )
         flopy.mf6.ModflowGwfgwe(sim, exgmnamea="gwf", exgmnameb="gwe")
+    elif name == "tac-xt3dexg-err":
+        gwf2 = flopy.mf6.ModflowGwf(sim, modelname="gwf2")
+        flopy.mf6.ModflowGwfdis(
+            gwf2, nlay=1, nrow=1, ncol=ncol, delr=100.0, delc=100.0, top=10.0, botm=0.0
+        )
+        flopy.mf6.ModflowGwfnpf(gwf2, icelltype=0, k=1.0)
+        flopy.mf6.ModflowGwfic(gwf2, strt=6.0)
+        flopy.mf6.ModflowGwfoc(gwf2)
+        flopy.mf6.ModflowGwfgwf(
+            sim,
+            exgmnamea="gwf",
+            exgmnameb="gwf2",
+            nexg=1,
+            exchangedata=[
+                [(0, 0, ncol - 1), (0, 0, 0), 1, 50.0, 50.0, 100.0, 0.0, 100.0]
+            ],
+            auxiliary=["ANGLDEGX", "CDIST"],
+            xt3d=True,
+        )
     elif name == "tac-prt-err":
         add_prt(sim, "prt")
         flopy.mf6.ModflowGwfprt(sim, exgmnamea="gwf", exgmnameb="prt")

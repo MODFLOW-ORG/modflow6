@@ -1,7 +1,7 @@
 module GwfInterfaceModelModule
   use KindModule, only: I4B, DP
   use ConstantsModule, only: DZERO
-  use MemoryManagerModule, only: mem_allocate
+  use MemoryManagerModule, only: mem_allocate, mem_reallocate
   use MemoryHelperModule, only: create_mem_path
   use NumericalModelModule, only: NumericalModelType
   use GwfModule, only: GwfModelType, CastAsGwfModel
@@ -84,6 +84,7 @@ contains
     type(GwfNpfOptionsType) :: npfOptions
     type(GwfBuyInputDataType) :: buyData
     class(*), pointer :: disPtr
+    integer(I4B) :: n
 
     this%moffset = 0
 
@@ -111,6 +112,14 @@ contains
     this%ja => this%dis%con%ja
 
     call this%allocate_arrays()
+
+    ! TAC status of the interface cells, synchronized from models with TAC
+    call mem_reallocate(this%tacstatus, this%dis%nodes, 'TACSTATUS', &
+                        this%memoryPath)
+    do n = 1, this%dis%nodes
+      this%tacstatus(n) = 1
+    end do
+    this%npf%itacstatus => this%tacstatus
 
   end subroutine gwfifm_df
 
