@@ -30,12 +30,8 @@ contains
 
   !> @brief Traverse triangular cell
   !!
-  !! Exit times within roundoff of each other (is_close) are tied, and
-  !! ties go to the lowest-numbered face, so face 0, the cell face, comes
-  !! first. A particle aimed exactly at a cell corner reaches the cell
-  !! face and an internal face at the same time, but the times are
-  !! computed separately and can differ in the last few bits, which would
-  !! let roundoff decide which neighbor the particle enters.
+  !! Exit times within roundoff are tied, as at a cell corner.
+  !! Ties go to the lowest-numbered face, so the cell face first.
   !<
   subroutine traverse_triangle(isolv, tol, texit, &
                                alpexit, betexit, &
@@ -439,8 +435,7 @@ contains
             ! Can't exit along beta = 0
             texit = huge(DONE)
           else
-            ! get alpt and check it, allowing roundoff past either end,
-            ! where the face meets an internal face at a cell corner
+            ! get alpt and check it, allowing roundoff at corners
             call get_t_alpt(DZERO, t, alpt)
             if ((alpt .ge. -DSAME) .and. (alpt .le. DONE + DSAME)) then
               ! alpt within the edge, so exit found

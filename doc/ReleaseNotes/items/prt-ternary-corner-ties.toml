@@ -1,3 +1,0 @@
-section = "fixes"
-subsection = "model"
-description = "In a Particle Tracking (PRT) Model, a particle in a non-rectangular DISV cell reaching a cell corner exactly could pass through either neighboring cell on its way to the diagonal cell, depending on roundoff, which can vary with the compiler and its floating point optimizations. The neighbor no longer depends on roundoff."

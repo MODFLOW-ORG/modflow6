@@ -27,17 +27,10 @@ arithmetic and differ in the last few bits. Within roundoff, the tie
 goes to the lateral face, so every particle passes through the right
 neighbor in zero time, then down into the cell below it.
 
-test_ternary_corner aims ternary particles at a cell's corner, where a
-subcell's cell face meets the internal edge to the next subcell. Flow is
-uniform along (1, -2) on a uniform grid, every cell a CHD at exactly
-linear heads, so every cell is the same in exact math. In each interior
-cell a particle released in the right subcell, at an exactly
-representable point, heads for the cell's lower-right corner, where the
-subcell's cell face meets its internal edge. The crossing point computed
-on the cell face lands a few bits past the corner or short of it,
-depending on the cell. Within roundoff, the crossing counts as on the
-cell face, so every particle passes through the right neighbor in zero
-time, then down into the diagonal cell.
+test_ternary_corner aims ternary particles at a cell corner in uniform
+flow. The computed crossing point can land a few bits past the corner.
+Every particle leaves through the cell face of its subcell, so it passes
+through the right neighbor in zero time, then into the diagonal cell.
 """
 
 from pathlib import Path
