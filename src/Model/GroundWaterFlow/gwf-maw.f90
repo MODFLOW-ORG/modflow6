@@ -6032,7 +6032,9 @@ contains
     logical(LGP) :: active
     !
     active = (this%iboundconn(jpos) /= 0)
-    if (active) active = (this%tacstatus(this%gwfnodes(jpos)) /= 0)
+    if (active .and. size(this%tacstatus) > 0) then
+      active = (this%tacstatus(this%gwfnodes(jpos)) /= 0)
+    end if
   end function conn_active
 
   !> @brief Get the gwfnode for connection
