@@ -7,10 +7,13 @@ Cases:
   - gwtfmi04     : GWT reads the grid, budget, and head files.
   - gwtfmi04idm  : the IDOMAIN arrays differ; the grid file check is an
                    error (xfail).
+  - gwtfmi04usg  : GWF and GWT use the same DISU grid; GWT reads the grid,
+                   budget, and head files.
   - gwtfmi04con  : GWT uses DISU with two cells disconnected; the grid file
                    connection check is an error (xfail).
   - gwtfmi04nogr : the IDOMAIN arrays differ and there is no grid file; the
-                   budget file connection check is an error (xfail).
+                   budget file connection and active cell count checks are
+                   errors (xfail).
   - gwtfmi04cell : a different cell is inactive in each model, so the number
                    of connections matches; the budget file active cell check
                    is an error (xfail).
@@ -28,6 +31,7 @@ simname = "gwtfmi04"
 cases = [
     simname,
     f"{simname}idm",
+    f"{simname}usg",
     f"{simname}con",
     f"{simname}nogr",
     f"{simname}cell",
@@ -36,11 +40,11 @@ cases = [
 
 # text expected in the GWT listing for the cases that are errors
 errors = {
-    f"{simname}idm": "do not have the same discretization",
-    f"{simname}con": "do not have the same cell connections",
-    f"{simname}nogr": "flow model connections",
-    f"{simname}cell": "is active in the flow model but not in this model",
-    f"{simname}hds": "values in each time step",
+    f"{simname}idm": ("do not have the same discretization",),
+    f"{simname}con": ("do not have the same cell connections",),
+    f"{simname}nogr": ("flow model connections", "active flow model cells"),
+    f"{simname}cell": ("is active in the flow model but not in this model",),
+    f"{simname}hds": ("values in each time step",),
 }
 
 # cases that do not give FMI the grid file
@@ -68,24 +72,30 @@ def build_gwf_sim(name, ws, mf6):
     idomain = np.ones((nlay, nrow, ncol), dtype=int)
     if name == f"{simname}cell":
         idomain[0, 0, 2] = 0
-    flopy.mf6.ModflowGwfdis(
-        gwf,
-        nlay=nlay,
-        nrow=nrow,
-        ncol=ncol,
-        delr=delr,
-        delc=delc,
-        top=top,
-        botm=botm,
-        idomain=idomain,
-    )
+    if name == f"{simname}usg":
+        flopy.mf6.ModflowGwfdisu(gwf, **row_disu())
+    else:
+        flopy.mf6.ModflowGwfdis(
+            gwf,
+            nlay=nlay,
+            nrow=nrow,
+            ncol=ncol,
+            delr=delr,
+            delc=delc,
+            top=top,
+            botm=botm,
+            idomain=idomain,
+        )
     flopy.mf6.ModflowGwfic(gwf, strt=1.0)
     flopy.mf6.ModflowGwfnpf(
         gwf,
         save_specific_discharge=True,
         save_saturation=True,
     )
-    chd_spd = {0: [[(0, 0, 0), 1.0, 1.0], [(0, 0, ncol - 1), 0.0, 0.0]]}
+    if name == f"{simname}usg":
+        chd_spd = {0: [[(0,), 1.0, 1.0], [(ncol - 1,), 0.0, 0.0]]}
+    else:
+        chd_spd = {0: [[(0, 0, 0), 1.0, 1.0], [(0, 0, ncol - 1), 0.0, 0.0]]}
     flopy.mf6.ModflowGwfchd(
         gwf,
         pname="CHD-1",
@@ -99,6 +109,13 @@ def build_gwf_sim(name, ws, mf6):
         saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
     return sim
+
+
+def row_disu():
+    """DISU input for the grid, with the vertices specific discharge needs."""
+    return get_disu_kwargs(
+        nlay, nrow, ncol, delr, delc, top, botm, return_vertices=True
+    )
 
 
 def disconnected_disu():
@@ -130,7 +147,9 @@ def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=nper, perioddata=tdis_pd)
     flopy.mf6.ModflowIms(sim, linear_acceleration="BICGSTAB")
     gwt = flopy.mf6.ModflowGwt(sim, modelname=gwt_name, save_flows=True)
-    if name == f"{simname}con":
+    if name == f"{simname}usg":
+        flopy.mf6.ModflowGwtdisu(gwt, **row_disu())
+    elif name == f"{simname}con":
         flopy.mf6.ModflowGwtdisu(gwt, **disconnected_disu())
     else:
         idomain = np.ones((nlay, nrow, ncol), dtype=int)
@@ -151,8 +170,9 @@ def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
     flopy.mf6.ModflowGwtic(gwt, strt=0.0)
     flopy.mf6.ModflowGwtmst(gwt, porosity=porosity)
     flopy.mf6.ModflowGwtadv(gwt, scheme="UPSTREAM")
+    grb = f"{gwf_name}.disu.grb" if name == f"{simname}usg" else f"{gwf_name}.dis.grb"
     pd = [
-        ("GWFGRID", gwf_ws / f"{gwf_name}.dis.grb", None),
+        ("GWFGRID", gwf_ws / grb, None),
         ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud", None),
         ("GWFHEAD", gwf_ws / f"{gwf_name}.hds", None),
     ]
@@ -180,7 +200,8 @@ def build_models(idx, test):
 def check_output(idx, test):
     if test.name in errors:
         buff = " ".join(" ".join(test.buffs[1]).split())
-        assert errors[test.name] in buff, f"expected: {errors[test.name]}"
+        for text in errors[test.name]:
+            assert text in buff, f"expected: {text}"
         return
 
     gwt_name = get_model_name(test.name, "gwt")

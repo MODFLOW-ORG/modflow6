@@ -668,9 +668,8 @@ contains
   subroutine check_bfr_cells(this)
     class(FlowModelInterfaceType) :: this
     ! -- local
-    integer(I4B) :: i, nu
-    integer(I4B) :: iterm
-    logical :: success
+    integer(I4B) :: i, iterm, nu
+    logical(LGP) :: success
     character(len=LINELENGTH) :: nodestr
     ! -- formats
     character(len=*), parameter :: fmtcellerr = &
