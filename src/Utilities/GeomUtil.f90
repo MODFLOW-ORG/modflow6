@@ -243,18 +243,16 @@ contains
     end if
   end subroutine transform
 
-  !> @brief Compose an affine transform onto an existing one, or remove (invert) it.
+  !> @brief Compose an affine transform onto an existing one.
   subroutine compose(xorigin, yorigin, zorigin, &
                      sinrot, cosrot, &
                      xorigin_new, yorigin_new, zorigin_new, &
-                     sinrot_new, cosrot_new, &
-                     invert)
+                     sinrot_new, cosrot_new)
     ! -- dummy
     real(DP) :: xorigin, yorigin, zorigin !< cumulative transform T, origin (in/out)
     real(DP) :: sinrot, cosrot !< cumulative transform T, rotation as (sin, cos) (in/out)
     real(DP), optional :: xorigin_new, yorigin_new, zorigin_new !< transform A to compose, origin
     real(DP), optional :: sinrot_new, cosrot_new !< transform A to compose, rotation as (sin, cos)
-    logical(LGP), optional :: invert !< whether to remove A rather than compose it
     ! -- local
     logical(LGP) :: ltranslate, lrotate, linvert
     real(DP) :: xa, ya, za, sa, ca !< transform A (origin, then sin/cos of phi)
@@ -264,7 +262,7 @@ contains
     call defaults(xa, ya, za, sa, ca, linvert, &
                   ltranslate, lrotate, &
                   xorigin_new, yorigin_new, zorigin_new, &
-                  sinrot_new, cosrot_new, invert)
+                  sinrot_new, cosrot_new)
 
     ! -- Copy existing transformation into working copy
     x0 = xorigin
@@ -274,34 +272,16 @@ contains
     c0 = cosrot
 
     ! -- Given transformations A = (a, phi) and T = (t, alpha)
-    ! --   forward:  alpha' = alpha + phi,   t' = t + R(alpha) a
-    ! --   inverse:  alpha  = alpha' - phi,  t  = t' - R(alpha' - phi) a
-    if (.not. linvert) then
-      if (lrotate) then
-        ! -- alpha' = alpha + phi
-        sinrot = ca * s0 + sa * c0
-        cosrot = ca * c0 - sa * s0
-      end if
-      if (ltranslate) then
-        ! -- t' = t + R(alpha) a, with R(alpha) built from the incoming (s0, c0)
-        xorigin = x0 + (c0 * xa - s0 * ya)
-        yorigin = y0 + (s0 * xa + c0 * ya)
-        zorigin = z0 + za
-      end if
-    else
-      if (lrotate) then
-        ! -- alpha = alpha' - phi
-        ! -- (sinrot, cosrot) now hold R(alpha' - phi)
-        sinrot = ca * s0 - sa * c0
-        cosrot = ca * c0 + sa * s0
-      end if
-      if (ltranslate) then
-        ! -- t = t' - R(alpha' - phi) a. For phi = 0 this is t' - R(alpha') a.
-        ! -- if A carries no rotation, (sinrot, cosrot) still hold R(alpha').
-        xorigin = x0 - (cosrot * xa - sinrot * ya)
-        yorigin = y0 - (sinrot * xa + cosrot * ya)
-        zorigin = z0 - za
-      end if
+    ! --   alpha' = alpha + phi,   t' = t + R(alpha) a
+    if (lrotate) then
+      sinrot = ca * s0 + sa * c0
+      cosrot = ca * c0 - sa * s0
+    end if
+    if (ltranslate) then
+      ! -- R(alpha) is built from the incoming (s0, c0)
+      xorigin = x0 + (c0 * xa - s0 * ya)
+      yorigin = y0 + (s0 * xa + c0 * ya)
+      zorigin = z0 + za
     end if
   end subroutine compose
 

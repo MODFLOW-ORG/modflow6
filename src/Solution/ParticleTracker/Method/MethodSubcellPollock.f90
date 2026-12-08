@@ -4,7 +4,7 @@ module MethodSubcellPollockModule
   use MethodModule, only: LEVEL_SUBFEATURE
   use MethodSubcellModule, only: MethodSubcellType
   use SubcellRectModule, only: SubcellRectType, create_subcell_rect
-  use ParticleModule, only: ParticleType
+  use ParticleModule, only: ParticleType, FrameType
   use PrtFmiModule, only: PrtFmiType
   use BaseDisModule, only: DisBaseType
   use CellModule, only: CellType
@@ -66,6 +66,7 @@ contains
     real(DP) :: y_origin
     real(DP) :: sinrot
     real(DP) :: cosrot
+    type(FrameType) :: frame
 
     select type (subcell => this%subcell)
     type is (SubcellRectType)
@@ -79,6 +80,7 @@ contains
       y_origin = subcell%yOrigin
       sinrot = subcell%sinrot
       cosrot = subcell%cosrot
+      frame = particle%frame
       call particle%transform(x_origin, y_origin)
 
       ! Clamp the particle into the subcell in case roundoff in the
@@ -91,6 +93,7 @@ contains
 
       call this%track_subcell(subcell, particle, tmax)
       call particle%transform(x_origin, y_origin, invert=.true.)
+      particle%frame = frame
     end select
   end subroutine apply_msp
 
