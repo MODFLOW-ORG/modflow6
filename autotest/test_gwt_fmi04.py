@@ -2,6 +2,13 @@
 Tests that a GWT model can read the GWF model's binary grid
 file via the FMI package's GWFGRID entry, and that the grid
 check fails if the IDOMAIN arrays differ.
+
+Cases:
+  - gwtfmi04      : GWT reads the grid, budget, and head files.
+  - gwtfmi04idm   : the IDOMAIN arrays differ; the grid file check is an
+                    error (xfail).
+  - gwtfmi04nogr  : the IDOMAIN arrays differ and there is no grid file; the
+                    budget file connection check is an error (xfail).
 """
 
 import flopy
@@ -10,7 +17,7 @@ import pytest
 from framework import TestFramework
 
 simname = "gwtfmi04"
-cases = [simname, f"{simname}idm"]
+cases = [simname, f"{simname}idm", f"{simname}nogr"]
 
 nlay, nrow, ncol = 1, 1, 10
 delr = delc = 1.0
@@ -71,7 +78,7 @@ def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
     flopy.mf6.ModflowIms(sim, linear_acceleration="BICGSTAB")
     gwt = flopy.mf6.ModflowGwt(sim, modelname=gwt_name, save_flows=True)
     idomain = np.ones((nlay, nrow, ncol), dtype=int)
-    if "idm" in name:
+    if "idm" in name or "nogr" in name:
         idomain[0, 0, ncol // 2] = 0
     flopy.mf6.ModflowGwtdis(
         gwt,
@@ -92,6 +99,8 @@ def build_gwt_sim(name, gwf_ws, gwt_ws, mf6):
         ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud", None),
         ("GWFHEAD", gwf_ws / f"{gwf_name}.hds", None),
     ]
+    if "nogr" in name:
+        pd = pd[1:]
     flopy.mf6.ModflowGwtfmi(gwt, packagedata=pd)
     flopy.mf6.ModflowGwtssm(gwt, sources=[("CHD-1", "AUX", "CONCENTRATION")])
     flopy.mf6.ModflowGwtoc(
@@ -116,6 +125,10 @@ def check_output(idx, test):
         buff = test.buffs[1]
         assert any("do not have the same discretization" in l for l in buff)
         return
+    if "nogr" in test.name:
+        buff = test.buffs[1]
+        assert any("flow model connections" in l for l in buff)
+        return
 
     gwt_name = get_model_name(test.name, "gwt")
     fpth = test.workspace / "gwt" / f"{gwt_name}.ucn"
@@ -138,6 +151,6 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
         compare=None,
-        xfail=[False, "idm" in name],
+        xfail=[False, "idm" in name or "nogr" in name],
     )
     test.run()

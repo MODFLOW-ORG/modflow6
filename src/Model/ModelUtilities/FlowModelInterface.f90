@@ -589,12 +589,28 @@ contains
   end subroutine read_grid
 
   !> @brief Initialize the budget file reader
+  !!
+  !! The flow model connections in the budget file must match the
+  !! connections of this model.
+  !<
   subroutine initialize_bfr(this)
     class(FlowModelInterfaceType) :: this
     integer(I4B) :: ncrbud
+    ! -- formats
+    character(len=*), parameter :: fmtnjaerr = &
+      "('The budget file has ', i0, ' flow model connections and this model &
+      &has ', i0, '. The grid of this model, including IDOMAIN, must be the &
+      &same as the grid of the flow model.')"
+    !
     call this%bfr%initialize(this%iubud, this%iout, ncrbud)
-    ! todo: need to run through the budget terms
-    ! and do some checking
+    !
+    ! -- check that the flow model and this model have the same connections
+    if (this%bfr%hasimeth1flowja) then
+      if (size(this%bfr%flowja) /= this%dis%con%nja) then
+        write (errmsg, fmtnjaerr) size(this%bfr%flowja), this%dis%con%nja
+        call store_error(errmsg)
+      end if
+    end if
   end subroutine initialize_bfr
 
   !> @brief Advance the budget file reader
