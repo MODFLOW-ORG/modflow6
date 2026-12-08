@@ -13,13 +13,18 @@ module GeomUtilModule
 
   !> @brief A local coordinate frame: a 2D rotation and 3D translation.
   !!
-  !! The x and y coordinates are treated as a complex number, x + iy.
-  !! Multiplying by the rotor rotates counterclockwise by its angle.
-  !! Multiplying by the rotor's conjugate rotates clockwise.
+  !! The rotation is stored as a rotor, a complex number of length 1
+  !! representing an angle: r = cos(a) + i sin(a). Treating a point as
+  !! a complex number p = x + iy, the product
+  !!
+  !!   r * p = (x cos(a) - y sin(a)) + i (x sin(a) + y cos(a))
+  !!
+  !! is the point rotated counterclockwise about the origin by angle a.
+  !! Multiplying by the conjugate, cos(a) - i sin(a), rotates it back.
   !<
   type :: FrameType
     private
-    complex(DP) :: rotor = (DONE, DZERO) !< cosine + i * sine of rotation angle
+    complex(DP) :: rotor = (DONE, DZERO) !< rotation of local axes, counterclockwise
     complex(DP) :: origin = (DZERO, DZERO) !< x + i * y of local origin
     real(DP) :: zorigin = DZERO !< z of local origin
   end type FrameType
