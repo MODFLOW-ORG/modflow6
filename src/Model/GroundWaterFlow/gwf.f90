@@ -770,6 +770,10 @@ contains
     do i = 1, this%nja
       this%flowja(i) = DZERO
     end do
+    do i = 1, this%dis%nodes
+      this%exgflowin(i) = DZERO
+      this%exgflowout(i) = DZERO
+    end do
     if (this%innpf > 0) call this%npf%npf_cq(this%x, this%flowja)
     if (this%inbuy > 0) call this%buy%buy_cq(this%x, this%flowja)
     if (this%inhfb > 0) call this%hfb%hfb_cq(this%x, this%flowja)

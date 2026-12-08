@@ -26,6 +26,8 @@ module ChdModule
     real(DP), dimension(:), pointer, contiguous :: head => null() !< constant head array
     real(DP), dimension(:), pointer, contiguous :: ratechdin => null() !simulated flows into constant head (excluding other chds)
     real(DP), dimension(:), pointer, contiguous :: ratechdout => null() !simulated flows out of constant head (excluding to other chds)
+    real(DP), dimension(:), pointer, contiguous :: exgflowin => null() !< model's exchange flow into each cell
+    real(DP), dimension(:), pointer, contiguous :: exgflowout => null() !< model's exchange flow out of each cell
   contains
     procedure :: bnd_rp => chd_rp
     procedure :: bnd_ad => chd_ad
@@ -118,6 +120,12 @@ contains
     ! -- checkin constant head array input context pointer
     call mem_checkin(this%head, 'HEAD', this%memoryPath, &
                      'HEAD', this%input_mempath)
+    !
+    ! -- set pointers to the model's exchange flow arrays
+    call mem_setptr(this%exgflowin, 'EXGFLOWIN', &
+                    create_mem_path(this%name_model))
+    call mem_setptr(this%exgflowout, 'EXGFLOWOUT', &
+                    create_mem_path(this%name_model))
   end subroutine chd_allocate_arrays
 
   !> @brief Constant concentration/temperature read and prepare (rp) routine
@@ -299,6 +307,14 @@ contains
           end if
         end do
         !
+        ! -- Flow from other models. Exchanges fill the model's exchange
+        !    inflow and outflow arrays before model budgets are
+        !    calculated. Any other flow on a constant-head cell's
+        !    diagonal is left there as residual.
+        rate = rate + this%exgflowout(node) - this%exgflowin(node)
+        ratein = ratein + this%exgflowout(node)
+        rateout = rateout + this%exgflowin(node)
+        !
         ! -- For chd, store total flow in rhs so it is available for other
         !    calculations
         this%rhs(i) = -rate
@@ -356,6 +372,8 @@ contains
     call mem_deallocate(this%ratechdin)
     call mem_deallocate(this%ratechdout)
     call mem_deallocate(this%head, 'HEAD', this%memoryPath)
+    nullify (this%exgflowin)
+    nullify (this%exgflowout)
   end subroutine chd_da
 
   !> @brief Define the list heading that is written to iout when PRINT_INPUT

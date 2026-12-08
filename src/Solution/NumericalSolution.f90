@@ -1904,7 +1904,8 @@ contains
       call mp%model_cq(this%icnvg, isuppress_output)
     end do
     !
-    ! -- Calculate flow for each exchange
+    ! -- Calculate flow for each exchange. This must come before model
+    !    budgets: CHD rates include exchange flow.
     do ic = 1, this%exchangelist%Count()
       cp => GetNumericalExchangeFromList(this%exchangelist, ic)
       call cp%exg_cq(isgcnvg, isuppress_output, this%id)
