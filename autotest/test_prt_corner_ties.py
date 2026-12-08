@@ -26,6 +26,11 @@ from the horizontal one, so the two travel times come from different
 arithmetic and differ in the last few bits. Within roundoff, the tie
 goes to the lateral face, so every particle passes through the right
 neighbor in zero time, then down into the cell below it.
+
+test_ternary_corner aims ternary particles at a cell corner in uniform
+flow. The computed crossing point can land a few bits past the corner.
+Every particle leaves through the cell face of its subcell, so it passes
+through the right neighbor in zero time, then into the diagonal cell.
 """
 
 from pathlib import Path
@@ -333,4 +338,126 @@ def test_ternary_edge(function_tmpdir, targets):
     assert not went_down, (
         f"particles {went_down} went through the cell below (cell {TERN_BELOW}) "
         f"instead of the right neighbor (cell {TERN_RIGHT}) at an edge tie"
+    )
+
+
+CORNER_N = 8
+CORNER_DIR = (1.0, 2.0)  # flow along (1, -2)
+CORNER_S = 0.0625  # release at the corner - s * (1, -2), in the right subcell
+
+
+def corner_disv():
+    return get_disv_kwargs(1, CORNER_N, CORNER_N, 1.0, 1.0, top, botm)
+
+
+def corner_points():
+    a, b = CORNER_DIR
+    pts = []
+    for i in range(1, CORNER_N - 2):
+        for j in range(1, CORNER_N - 2):
+            x, y = j + 1.0, CORNER_N - i - 1.0  # lower-right corner of (i, j)
+            pts.append((i, j, x - CORNER_S * a, y + CORNER_S * b))
+    return pts
+
+
+def run_corner_gwf(ws, mf6):
+    a, b = CORNER_DIR
+    sim = flopy.mf6.MFSimulation(sim_name="gwf", exe_name=mf6, sim_ws=ws)
+    ternary_tdis(sim)
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="gwf", save_flows=True)
+    flopy.mf6.ModflowGwfdisv(gwf, **corner_disv())
+    flopy.mf6.ModflowGwfnpf(
+        gwf, icelltype=0, save_specific_discharge=True, save_saturation=True
+    )
+    flopy.mf6.ModflowGwfic(gwf, strt=10.0)
+    flopy.mf6.ModflowGwfchd(
+        gwf,
+        stress_period_data=[
+            [
+                (0, i * CORNER_N + j),
+                10.0 - 0.1 * (a * (j + 0.5) - b * (CORNER_N - i - 0.5)),
+            ]
+            for i in range(CORNER_N)
+            for j in range(CORNER_N)
+        ],
+    )
+    flopy.mf6.ModflowGwfoc(
+        gwf,
+        budget_filerecord="gwf.bud",
+        head_filerecord="gwf.hds",
+        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+    )
+    flopy.mf6.ModflowIms(sim)
+    sim.write_simulation(silent=True)
+    assert sim.run_simulation(silent=True)[0]
+
+
+def run_corner_prt(ws, gwf_ws, mf6, pts):
+    sim = flopy.mf6.MFSimulation(sim_name="prt", exe_name=mf6, sim_ws=ws)
+    sim.simulation_data.float_precision = 17
+    sim.simulation_data.float_characters = 26
+    ternary_tdis(sim)
+    prt = flopy.mf6.ModflowPrt(sim, modelname="prt")
+    flopy.mf6.ModflowPrtdisv(prt, **corner_disv())
+    flopy.mf6.ModflowPrtmip(prt, porosity=porosity)
+    flopy.mf6.ModflowPrtprp(
+        prt,
+        pname="prp1",
+        filename="prt.prp",
+        nreleasepts=len(pts),
+        packagedata=[
+            [k, (0, i * CORNER_N + j), x, y, 0.5] for k, (i, j, x, y) in enumerate(pts)
+        ],
+        nreleasetimes=1,
+        releasetimes=[(0.0,)],
+        dev_forceternary=True,
+    )
+    flopy.mf6.ModflowPrtoc(prt, pname="oc", trackcsv_filerecord=["prt.trk.csv"])
+    gwf_ws = Path(gwf_ws).absolute()
+    flopy.mf6.ModflowPrtfmi(
+        prt,
+        packagedata=[
+            ("GWFHEAD", gwf_ws / "gwf.hds"),
+            ("GWFBUDGET", gwf_ws / "gwf.bud"),
+        ],
+    )
+    ems = flopy.mf6.ModflowEms(sim, pname="ems", filename="prt.ems")
+    sim.register_solution_package(ems, [prt.name])
+    sim.write_simulation(silent=True)
+    assert sim.run_simulation(silent=True)[0]
+
+
+@pytest.mark.developmode
+def test_ternary_corner(function_tmpdir, targets):
+    mf6 = targets["mf6"]
+    gwf_ws = function_tmpdir / "gwf"
+    prt_ws = function_tmpdir / "prt"
+    pts = corner_points()
+    run_corner_gwf(gwf_ws, mf6)
+    run_corner_prt(prt_ws, gwf_ws, mf6, pts)
+
+    trk = pd.read_csv(prt_ws / "prt.trk.csv")
+    assert trk.irpt.nunique() == len(pts)
+    went_down = []
+    for k, (i, j, x, y) in enumerate(pts):
+        ptrk = trk[trk.irpt == k + 1].reset_index(drop=True)
+        assert (np.diff(ptrk.t) >= 0).all(), f"times decrease:\n{ptrk}"
+        exits = ptrk[ptrk.ireason == EXIT].reset_index(drop=True)
+        start = i * CORNER_N + j + 1
+        right, below, diagonal = start + 1, start + CORNER_N, start + CORNER_N + 1
+        first, second, third = exits.iloc[0], exits.iloc[1], exits.iloc[2]
+        corner = (j + 1.0, CORNER_N - i - 1.0)
+        # premise: the particle leaves the release cell at the corner
+        assert first.icell == start, ptrk.head(4)
+        assert np.allclose([first.x, first.y], corner, rtol=0, atol=1e-10), (
+            f"particle {k + 1} doesn't reach the corner:\n{ptrk.head(4)}"
+        )
+        # it crosses a neighbor at the corner, then enters the diagonal cell
+        assert third.icell == diagonal, ptrk.head(5)
+        if second.icell != right:
+            assert second.icell == below, ptrk.head(4)
+            went_down.append(k + 1)
+    assert not went_down, (
+        f"particles {went_down} went through the cell below instead of "
+        "the right neighbor at a corner tie"
     )

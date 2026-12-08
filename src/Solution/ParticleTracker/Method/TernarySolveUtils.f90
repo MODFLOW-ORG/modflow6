@@ -2,8 +2,8 @@ module TernarySolveUtils
 
   use KindModule, only: I4B, DP, LGP
   use GeomUtilModule, only: skew
-  use ConstantsModule, only: DPREC, DZERO, DONE
-  use MathUtilModule, only: f1d, zero_ch, zero_br
+  use ConstantsModule, only: DPREC, DZERO, DONE, DSAME
+  use MathUtilModule, only: f1d, zero_ch, zero_br, is_close
   use ErrorUtilModule, only: pstop
 
   private
@@ -29,6 +29,10 @@ module TernarySolveUtils
 contains
 
   !> @brief Traverse triangular cell
+  !!
+  !! Exit times within roundoff are tied, as at a cell corner.
+  !! Ties go to the lowest-numbered face, so the cell face first.
+  !<
   subroutine traverse_triangle(isolv, tol, texit, &
                                alpexit, betexit, &
                                itrifaceenter, itrifaceexit, &
@@ -78,15 +82,18 @@ contains
 
     ! Note that while the numbering of triangle faces is generally zero-based
     ! (0, 1, 2), itrifaceexit, which gets passed out, is one-based (1, 2, 3).
-    if (texit .eq. texit0) then
+    if (is_close(texit0, texit)) then
+      texit = texit0
       alpexit = alpexit0
       betexit = betexit0
       itrifaceexit = 1
-    else if (texit .eq. texit1) then
+    else if (is_close(texit1, texit)) then
+      texit = texit1
       alpexit = alpexit1
       betexit = betexit1
       itrifaceexit = 2
-    else if (texit .eq. texit2) then
+    else
+      texit = texit2
       alpexit = alpexit2
       betexit = betexit2
       itrifaceexit = 3
@@ -428,12 +435,12 @@ contains
             ! Can't exit along beta = 0
             texit = huge(DONE)
           else
-            ! get alpt and check it
+            ! get alpt and check it, allowing roundoff at corners
             call get_t_alpt(DZERO, t, alpt)
-            if ((alpt .ge. DZERO) .and. (alpt .le. DONE)) then
+            if ((alpt .ge. -DSAME) .and. (alpt .le. DONE + DSAME)) then
               ! alpt within the edge, so exit found
               texit = t
-              alpexit = alpt
+              alpexit = min(max(alpt, DZERO), DONE)
               betexit = DZERO
             else
               ! alpt not within the edge, so not an exit
