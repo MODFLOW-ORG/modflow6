@@ -8,8 +8,21 @@ module GeomUtilModule
   private
   public :: between, point_in_polygon, &
             get_node, get_ijk, get_jk, &
-            skew, transform, compose, &
+            skew, FrameType, compose, to_local, from_local, &
             area, polygon_extent, shared_face, clamp_bary
+
+  !> @brief A local coordinate frame: a 2D rotation and 3D translation.
+  !!
+  !! The x and y coordinates are treated as a complex number, x + iy.
+  !! Multiplying by the rotor rotates counterclockwise by its angle.
+  !! Multiplying by the rotor's conjugate rotates clockwise.
+  !<
+  type :: FrameType
+    complex(DP) :: rotor = (DONE, DZERO) !< cosine + i * sine of rotation angle
+    complex(DP) :: origin = (DZERO, DZERO) !< x + i * y of local origin
+    real(DP) :: zorigin = DZERO !< z of local origin
+  end type FrameType
+
 contains
 
   !> @brief Check if a value is between two other values (inclusive).
@@ -183,161 +196,42 @@ contains
     end if
   end function skew
 
-  !> @brief Apply a 3D translation and optional 2D rotation to coordinates.
-  subroutine transform(xin, yin, zin, &
-                       xout, yout, zout, &
-                       xorigin, yorigin, zorigin, &
-                       sinrot, cosrot, &
-                       invert)
-    ! -- dummy
-    real(DP) :: xin, yin, zin !< input coordinates
-    real(DP) :: xout, yout, zout !< output coordinates
-    real(DP), optional :: xorigin, yorigin, zorigin !< origin coordinates
-    real(DP), optional :: sinrot, cosrot !< sine and cosine of rotation
-    logical(LGP), optional :: invert !< whether to invert
-    ! -- local
-    logical(LGP) :: ltranslate, lrotate, linvert
-    real(DP) :: x, y
-    real(DP) :: lxorigin, lyorigin, lzorigin
-    real(DP) :: lsinrot, lcosrot
+  !> @brief Compose frames, where the second is local to the first.
+  pure function compose(outer, inner) result(frame)
+    type(FrameType), intent(in) :: outer !< outer frame
+    type(FrameType), intent(in) :: inner !< inner frame, relative to outer
+    type(FrameType) :: frame !< inner frame, relative to whatever outer is
 
-    ! -- Process option arguments and set defaults and flags
-    call defaults(lxorigin, lyorigin, lzorigin, &
-                  lsinrot, lcosrot, linvert, &
-                  ltranslate, lrotate, &
-                  xorigin, yorigin, zorigin, &
-                  sinrot, cosrot, invert)
+    frame%rotor = outer%rotor * inner%rotor
+    frame%origin = outer%origin + outer%rotor * inner%origin
+    frame%zorigin = outer%zorigin + inner%zorigin
+  end function compose
 
-    ! -- Apply transformation or its inverse
-    if (.not. linvert) then
-      ! -- Apply transformation to coordinates
-      if (ltranslate) then
-        xout = xin - lxorigin
-        yout = yin - lyorigin
-        zout = zin - lzorigin
-      else
-        xout = lxorigin
-        yout = lyorigin
-        zout = lzorigin
-      end if
-      if (lrotate) then
-        x = xout
-        y = yout
-        xout = x * lcosrot + y * lsinrot
-        yout = -x * lsinrot + y * lcosrot
-      end if
-    else
-      ! -- Apply inverse of transformation to coordinates
-      if (lrotate) then
-        x = xin * lcosrot - yin * lsinrot
-        y = xin * lsinrot + yin * lcosrot
-      else
-        x = xin
-        y = yin
-      end if
-      if (ltranslate) then
-        xout = x + lxorigin
-        yout = y + lyorigin
-        zout = zin + lzorigin
-      end if
-    end if
-  end subroutine transform
+  !> @brief Convert coordinates to the frame's local coordinates.
+  pure subroutine to_local(frame, x, y, z)
+    type(FrameType), intent(in) :: frame !< local coordinate frame
+    real(DP), intent(inout) :: x, y, z !< coordinates
+    complex(DP) :: p
 
-  !> @brief Compose an affine transform onto an existing one.
-  subroutine compose(xorigin, yorigin, zorigin, &
-                     sinrot, cosrot, &
-                     xorigin_new, yorigin_new, zorigin_new, &
-                     sinrot_new, cosrot_new)
-    ! -- dummy
-    real(DP) :: xorigin, yorigin, zorigin !< cumulative transform T, origin (in/out)
-    real(DP) :: sinrot, cosrot !< cumulative transform T, rotation as (sin, cos) (in/out)
-    real(DP), optional :: xorigin_new, yorigin_new, zorigin_new !< transform A to compose, origin
-    real(DP), optional :: sinrot_new, cosrot_new !< transform A to compose, rotation as (sin, cos)
-    ! -- local
-    logical(LGP) :: ltranslate, lrotate, linvert
-    real(DP) :: xa, ya, za, sa, ca !< transform A (origin, then sin/cos of phi)
-    real(DP) :: x0, y0, z0, s0, c0 !< incoming T (origin, then sin/cos of its angle)
+    ! Subtract the origin before rotating, to preserve
+    ! precision when model coordinates are large.
+    p = conjg(frame%rotor) * (cmplx(x, y, DP) - frame%origin)
+    x = real(p, DP)
+    y = aimag(p)
+    z = z - frame%zorigin
+  end subroutine to_local
 
-    ! -- Process option arguments and set defaults and flags
-    call defaults(xa, ya, za, sa, ca, linvert, &
-                  ltranslate, lrotate, &
-                  xorigin_new, yorigin_new, zorigin_new, &
-                  sinrot_new, cosrot_new)
+  !> @brief Convert coordinates from the frame's local coordinates.
+  pure subroutine from_local(frame, x, y, z)
+    type(FrameType), intent(in) :: frame !< local coordinate frame
+    real(DP), intent(inout) :: x, y, z !< coordinates
+    complex(DP) :: p
 
-    ! -- Copy existing transformation into working copy
-    x0 = xorigin
-    y0 = yorigin
-    z0 = zorigin
-    s0 = sinrot
-    c0 = cosrot
-
-    ! -- Given transformations A = (a, phi) and T = (t, alpha)
-    ! --   alpha' = alpha + phi,   t' = t + R(alpha) a
-    if (lrotate) then
-      sinrot = ca * s0 + sa * c0
-      cosrot = ca * c0 - sa * s0
-    end if
-    if (ltranslate) then
-      ! -- R(alpha) is built from the incoming (s0, c0)
-      xorigin = x0 + (c0 * xa - s0 * ya)
-      yorigin = y0 + (s0 * xa + c0 * ya)
-      zorigin = z0 + za
-    end if
-  end subroutine compose
-
-  !> @brief Process arguments and set defaults. Internal use only.
-  subroutine defaults(xorigin, yorigin, zorigin, &
-                      sinrot, cosrot, &
-                      invert, translate, rotate, &
-                      xorigin_opt, yorigin_opt, zorigin_opt, &
-                      sinrot_opt, cosrot_opt, invert_opt)
-    ! -- dummy
-    real(DP) :: xorigin, yorigin, zorigin
-    real(DP) :: sinrot, cosrot
-    logical(LGP) :: invert, translate, rotate
-    real(DP), optional :: xorigin_opt, yorigin_opt, zorigin_opt
-    real(DP), optional :: sinrot_opt, cosrot_opt
-    logical(LGP), optional :: invert_opt
-
-    translate = .false.
-    xorigin = DZERO
-    if (present(xorigin_opt)) then
-      xorigin = xorigin_opt
-      translate = .true.
-    end if
-    yorigin = DZERO
-    if (present(yorigin_opt)) then
-      yorigin = yorigin_opt
-      translate = .true.
-    end if
-    zorigin = DZERO
-    if (present(zorigin_opt)) then
-      zorigin = zorigin_opt
-      translate = .true.
-    end if
-    rotate = .false.
-    sinrot = DZERO
-    cosrot = DONE
-    if (present(sinrot_opt)) then
-      sinrot = sinrot_opt
-      if (present(cosrot_opt)) then
-        cosrot = cosrot_opt
-      else
-        ! -- If sinrot_opt is specified but cosrot_opt is not,
-        ! -- default to corresponding non-negative cosrot
-        cosrot = dsqrt(DONE - sinrot * sinrot)
-      end if
-      rotate = .true.
-    else if (present(cosrot_opt)) then
-      cosrot = cosrot_opt
-      ! -- cosrot_opt is specified but sinrot_opt is not, so
-      ! -- default to corresponding non-negative sinrot
-      sinrot = dsqrt(DONE - cosrot * cosrot)
-      rotate = .true.
-    end if
-    invert = .false.
-    if (present(invert_opt)) invert = invert_opt
-  end subroutine defaults
+    p = frame%origin + frame%rotor * cmplx(x, y, DP)
+    x = real(p, DP)
+    y = aimag(p)
+    z = z + frame%zorigin
+  end subroutine from_local
 
   !> @brief Calculate polygon area, with vertices given in CW or CCW order.
   function area(xv, yv, cw) result(a)

@@ -4,7 +4,8 @@ module MethodSubcellPollockModule
   use MethodModule, only: LEVEL_SUBFEATURE
   use MethodSubcellModule, only: MethodSubcellType
   use SubcellRectModule, only: SubcellRectType, create_subcell_rect
-  use ParticleModule, only: ParticleType, FrameType
+  use ParticleModule, only: ParticleType
+  use GeomUtilModule, only: FrameType, from_local
   use PrtFmiModule, only: PrtFmiType
   use BaseDisModule, only: DisBaseType
   use CellModule, only: CellType
@@ -62,26 +63,16 @@ contains
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
     ! local
-    real(DP) :: x_origin
-    real(DP) :: y_origin
-    real(DP) :: sinrot
-    real(DP) :: cosrot
-    type(FrameType) :: frame
+    type(FrameType) :: cell_frame, frame
 
     select type (subcell => this%subcell)
     type is (SubcellRectType)
       ! Transform particle position into local subcell coordinates,
-      ! track particle across subcell, convert back to model coords
-      ! (sinrot and cosrot should be 0 and 1, respectively, i.e. no
-      ! rotation, also no z translation; only x and y translations,
-      ! since subcell%zOrigin is always 0 -- z is translated once,
-      ! at the cell level, not again here)
-      x_origin = subcell%xOrigin
-      y_origin = subcell%yOrigin
-      sinrot = subcell%sinrot
-      cosrot = subcell%cosrot
-      frame = particle%frame
-      call particle%transform(x_origin, y_origin)
+      ! track particle across subcell, convert back to cell coords
+      ! (no rotation or z translation, these are done at cell level)
+      cell_frame = particle%frame
+      frame = FrameType(origin=cmplx(subcell%xOrigin, subcell%yOrigin, DP))
+      call particle%transform(frame)
 
       ! Clamp the particle into the subcell in case roundoff in the
       ! model-to-local coordinate transform (e.g. under grid rotation)
@@ -92,8 +83,8 @@ contains
       particle%z = min(max(particle%z, DZERO), subcell%dz)
 
       call this%track_subcell(subcell, particle, tmax)
-      call particle%transform(x_origin, y_origin, invert=.true.)
-      particle%frame = frame
+      call from_local(frame, particle%x, particle%y, particle%z)
+      particle%frame = cell_frame
     end select
   end subroutine apply_msp
 
