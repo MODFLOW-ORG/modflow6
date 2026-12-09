@@ -15,7 +15,9 @@ module GwfModule
   use GwfVscModule, only: GwfVscType
   use GwfHfbModule, only: GwfHfbType
   use GwfStoModule, only: GwfStoType
+  use StorageProviderModule, only: StorageProviderType
   use GwfCsubModule, only: GwfCsubType
+  use GwfTacModule, only: GwfTacType
   use GwfMvrModule, only: GwfMvrType
   use BudgetModule, only: BudgetType
   use GwfOcModule, only: GwfOcType
@@ -41,7 +43,9 @@ module GwfModule
     type(GwfBuyType), pointer :: buy => null() ! buoyancy package
     type(GwfVscType), pointer :: vsc => null() ! viscosity package
     type(GwfStoType), pointer :: sto => null() ! storage package
+    class(StorageProviderType), pointer :: storage_provider => null() ! STO volumes
     type(GwfCsubType), pointer :: csub => null() ! subsidence package
+    type(GwfTacType), pointer :: tac => null() ! transient active cell package
     type(GwfOcType), pointer :: oc => null() ! output control package
     type(GhostNodeType), pointer :: gnc => null() ! ghost node correction package
     type(GwfHfbType), pointer :: hfb => null() ! hydraulic flow barrier package
@@ -54,6 +58,8 @@ module GwfModule
     integer(I4B), pointer :: inbuy => null() ! unit number BUY
     integer(I4B), pointer :: invsc => null() ! unit number VSC
     integer(I4B), pointer :: insto => null() ! STO enabled flag
+    integer(I4B), pointer :: intac => null() ! TAC enabled flag
+    integer(I4B), dimension(:), pointer, contiguous :: tacstatus => null() ! 0 if a TAC package holds the cell inactive
     integer(I4B), pointer :: incsub => null() ! unit number CSUB
     integer(I4B), pointer :: inmvr => null() ! unit number MVR
     integer(I4B), pointer :: inhfb => null() ! unit number HFB
@@ -86,6 +92,8 @@ module GwfModule
     procedure :: get_iasym => gwf_get_iasym
     ! -- private
     procedure :: allocate_scalars
+    procedure :: allocate_arrays => gwf_allocate_arrays
+    procedure, private :: tac_check_packages
     procedure :: package_create
     procedure :: ftype_check
     procedure :: gwf_ot_obs
@@ -108,7 +116,7 @@ module GwfModule
   character(len=LENPACKAGETYPE), dimension(GWF_NBASEPKG) :: GWF_BASEPKG
   data GWF_BASEPKG/'DIS6 ', 'DISV6', 'DISU6', '     ', '     ', & !  5
                   &'NPF6 ', 'BUY6 ', 'VSC6 ', 'GNC6 ', '     ', & ! 10
-                  &'HFB6 ', 'STO6 ', 'IC6  ', 'CSUB6', '     ', & ! 15
+                  &'HFB6 ', 'STO6 ', 'IC6  ', 'CSUB6', 'TAC6 ', & ! 15
                   &'MVR6 ', 'OC6  ', 'OBS6 ', '     ', '     ', & ! 20
                   &30*'     '/ ! 50
 
@@ -315,6 +323,8 @@ contains
   !!
   !<
   subroutine gwf_ar(this)
+    ! -- modules
+    use StoStorageProviderModule, only: create_sto_storage_provider
     ! -- dummy
     class(GwfModelType) :: this
     ! -- locals
@@ -323,13 +333,23 @@ contains
     !
     ! -- Allocate and read modules attached to model
     if (this%inic > 0) call this%ic%ic_ar(this%x)
+    if (this%intac > 0) call this%tac%tac_ar(this%dis, this%ibound, this%x, &
+                                             this%xold, this%npf, &
+                                             this%tacstatus, this%iss)
     if (this%innpf > 0) call this%npf%npf_ar(this%ic, this%vsc, this%ibound, &
                                              this%x)
     if (this%invsc > 0) call this%vsc%vsc_ar(this%ibound)
     if (this%inbuy > 0) call this%buy%buy_ar(this%npf, this%ibound)
     if (this%inhfb > 0) call this%hfb%hfb_ar(this%ibound, this%xt3d, this%dis, &
                                              this%invsc, this%vsc)
-    if (this%insto > 0) call this%sto%sto_ar(this%dis, this%ibound)
+    if (this%insto > 0) then
+      call this%sto%sto_ar(this%dis, this%ibound)
+      call create_sto_storage_provider(this%storage_provider, this%sto)
+      if (this%intac > 0) then
+        this%tac%provider => this%storage_provider
+        this%tac%sto => this%sto
+      end if
+    end if
     if (this%incsub > 0) call this%csub%csub_ar(this%dis, this%ibound)
     if (this%inmvr > 0) call this%mvr%mvr_ar()
     if (this%inobs > 0) call this%obs%gwf_obs_ar(this%ic, this%x, this%flowja)
@@ -351,6 +371,9 @@ contains
       if (this%inbuy > 0) call this%buy%buy_ar_bnd(packobj, this%x)
       if (this%invsc > 0) call this%vsc%vsc_ar_bnd(packobj)
     end do
+    !
+    ! -- packages TAC does not yet support
+    if (this%intac > 0) call this%tac_check_packages()
   end subroutine gwf_ar
 
   !> @brief GroundWater Flow Model Read and Prepare
@@ -385,6 +408,9 @@ contains
       call packobj%bnd_rp_log()
       call packobj%bnd_rp_obs()
     end do
+    !
+    ! -- TAC reads its entries here and applies them in tac_ad
+    if (this%intac > 0) call this%tac%tac_rp()
     !
     ! -- Check for steady state period
     call this%steady_period_check()
@@ -427,6 +453,9 @@ contains
     if (this%innpf > 0) call this%npf%npf_ad(this%dis%nodes, this%xold, &
                                              this%x, irestore)
     if (this%insto > 0) call this%sto%sto_ad()
+    !
+    ! -- TAC after NPF and STO have this time step's properties
+    if (this%intac > 0) call this%tac%tac_ad()
     if (this%incsub > 0) call this%csub%csub_ad(this%dis%nodes, this%x)
     if (this%inbuy > 0) call this%buy%buy_ad()
     if (this%inmvr > 0) call this%mvr%mvr_ad()
@@ -937,6 +966,7 @@ contains
       call this%npf%npf_save_model_flows(this%flowja, icbcfl, icbcun)
     end if
     if (this%incsub > 0) call this%csub%csub_save_model_flows(icbcfl, icbcun)
+    if (this%intac > 0) call this%tac%tac_save_model_flows(icbcfl, icbcun)
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       call packobj%bnd_ot_model_flows(icbcfl=icbcfl, ibudfl=0, icbcun=icbcun)
@@ -1030,6 +1060,12 @@ contains
       ipflag = 1
       call this%budget%budget_ot(kstp, kper, this%iout)
     end if
+    !
+    ! -- TAC water account, kept apart from the model budget, and cell status
+    if (this%intac > 0) then
+      call this%tac%tac_ot_account(ibudfl)
+      call this%tac%tac_ot_cellstatus()
+    end if
 
     ! -- Write to budget csv every time step
     call this%budget%writecsv(totim)
@@ -1097,8 +1133,12 @@ contains
     call this%buy%buy_da()
     call this%vsc%vsc_da()
     call this%gnc%gnc_da()
+    if (associated(this%storage_provider)) then
+      deallocate (this%storage_provider)
+    end if
     call this%sto%sto_da()
     call this%csub%csub_da()
+    call this%tac%tac_da()
     call this%budget%budget_da()
     call this%hfb%hfb_da()
     call this%mvr%mvr_da()
@@ -1115,6 +1155,7 @@ contains
     deallocate (this%gnc)
     deallocate (this%sto)
     deallocate (this%csub)
+    deallocate (this%tac)
     deallocate (this%budget)
     deallocate (this%hfb)
     deallocate (this%mvr)
@@ -1136,16 +1177,67 @@ contains
     call mem_deallocate(this%inbuy)
     call mem_deallocate(this%invsc)
     call mem_deallocate(this%insto)
+    call mem_deallocate(this%intac)
     call mem_deallocate(this%incsub)
     call mem_deallocate(this%inmvr)
     call mem_deallocate(this%inhfb)
     call mem_deallocate(this%ingnc)
     call mem_deallocate(this%iss)
     call mem_deallocate(this%inewtonur)
+    call mem_deallocate(this%tacstatus)
     !
     ! -- NumericalModelType
     call this%NumericalModelType%model_da()
   end subroutine gwf_da
+
+  !> @brief Stop if the model has a package TAC does not yet support
+  !<
+  subroutine tac_check_packages(this)
+    class(GwfModelType) :: this
+    ! -- local
+    class(BndType), pointer :: packobj
+    integer(I4B) :: ip
+    !
+    if (this%incsub > 0) then
+      call store_error('The TAC package cannot yet be used with the CSUB &
+                       &package.')
+    end if
+    ! -- GNC does not yet skip contributing cells a TAC package deactivates
+    if (this%ingnc > 0) then
+      call store_error('The TAC package cannot yet be used with the GNC &
+                       &package.')
+    end if
+    do ip = 1, this%bndlist%Count()
+      packobj => GetBndFromList(this%bndlist, ip)
+      if (packobj%filtyp == 'UZF') then
+        call store_error('The TAC package cannot yet be used with the UZF &
+                         &package.')
+        exit
+      end if
+    end do
+    if (count_errors() > 0) call store_error_filename(this%tac%input_fname)
+  end subroutine tac_check_packages
+
+  !> @brief Allocate model arrays, including the TAC cell status
+  !!
+  !! The TAC cell status has no elements unless the model has a TAC package.
+  !<
+  subroutine gwf_allocate_arrays(this)
+    use MemoryManagerModule, only: mem_allocate
+    class(GwfModelType) :: this
+    ! -- local
+    integer(I4B) :: n
+    integer(I4B) :: ntac
+    !
+    call this%NumericalModelType%allocate_arrays()
+    ntac = 0
+    if (this%intac > 0) ntac = this%dis%nodes
+    call mem_allocate(this%tacstatus, ntac, 'TACSTATUS', this%memoryPath)
+    do n = 1, ntac
+      this%tacstatus(n) = 1
+    end do
+    if (this%intac > 0) this%npf%itacstatus => this%tacstatus
+  end subroutine gwf_allocate_arrays
 
   !> @brief GroundWater Flow Model Budget Entry
   !!
@@ -1215,6 +1307,7 @@ contains
     call mem_allocate(this%inbuy, 'INBUY', this%memoryPath)
     call mem_allocate(this%invsc, 'INVSC', this%memoryPath)
     call mem_allocate(this%insto, 'INSTO', this%memoryPath)
+    call mem_allocate(this%intac, 'INTAC', this%memoryPath)
     call mem_allocate(this%incsub, 'INCSUB', this%memoryPath)
     call mem_allocate(this%inmvr, 'INMVR', this%memoryPath)
     call mem_allocate(this%inhfb, 'INHFB', this%memoryPath)
@@ -1229,6 +1322,7 @@ contains
     this%inbuy = 0
     this%invsc = 0
     this%insto = 0
+    this%intac = 0
     this%incsub = 0
     this%inmvr = 0
     this%inhfb = 0
@@ -1454,6 +1548,8 @@ contains
     use GwfVscModule, only: vsc_cr
     use GwfStoModule, only: sto_cr
     use GwfCsubModule, only: csub_cr
+    use GwfTacModule, only: tac_cr
+    use FeatureFlagsModule, only: developmode
     use GwfMvrModule, only: mvr_cr
     use GwfHfbModule, only: hfb_cr
     use GwfIcModule, only: ic_cr
@@ -1485,6 +1581,7 @@ contains
     character(len=LENMEMPATH) :: mempathnpf = ''
     character(len=LENMEMPATH) :: mempathoc = ''
     character(len=LENMEMPATH) :: mempathsto = ''
+    character(len=LENMEMPATH) :: mempathtac = ''
     character(len=LENMEMPATH) :: mempathvsc = ''
     !
     ! -- set input model memory path
@@ -1536,6 +1633,11 @@ contains
       case ('CSUB6')
         this%incsub = 1
         mempathcsub = mempath
+      case ('TAC6')
+        call developmode('TAC is still under development, install the &
+          &nightly build or compile from source with IDEVELOPMODE = 1.')
+        this%intac = 1
+        mempathtac = mempath
       case ('IC6')
         this%inic = 1
         mempathic = mempath
@@ -1567,6 +1669,7 @@ contains
     call csub_cr(this%csub, this%name, mempathcsub, this%insto, &
                  this%sto%packName, this%incsub, this%iout)
     call ic_cr(this%ic, this%name, mempathic, this%inic, this%iout, this%dis)
+    call tac_cr(this%tac, this%name, mempathtac, this%intac, this%iout)
     call mvr_cr(this%mvr, this%name, this%inmvr, this%iout, this%dis)
     call oc_cr(this%oc, this%name, mempathoc, this%inoc, this%iout)
     call gwf_obs_cr(this%obs, this%inobs)

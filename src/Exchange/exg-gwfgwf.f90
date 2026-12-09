@@ -77,6 +77,7 @@ module GwfGwfExchangeModule
     procedure :: exg_ac => gwf_gwf_ac
     procedure :: exg_mc => gwf_gwf_mc
     procedure :: exg_ar => gwf_gwf_ar
+    procedure, private :: tac_in_model
     procedure :: exg_rp => gwf_gwf_rp
     procedure :: exg_ad => gwf_gwf_ad
     procedure :: exg_cf => gwf_gwf_cf
@@ -425,6 +426,17 @@ contains
     ! -- dummy
     class(GwfExchangeType) :: this !<  GwfExchangeType
     !
+    ! -- GNC does not yet skip contributing cells a TAC package deactivates
+    if (this%ingnc > 0) then
+      if (this%tac_in_model(this%gwfmodel1) .or. &
+          this%tac_in_model(this%gwfmodel2)) then
+        write (errmsg, '(3a)') 'A TAC package cannot yet be used in a model &
+          &connected with GNC through exchange ', trim(this%name), '.'
+        call store_error(errmsg)
+        call store_error_filename(this%filename)
+      end if
+    end if
+    !
     ! -- If mover is active, then call ar routine
     if (this%inmvr > 0) call this%mvr%mvr_ar()
     !
@@ -434,6 +446,17 @@ contains
     ! -- Observation AR
     call this%obs%obs_ar()
   end subroutine gwf_gwf_ar
+
+  !> @brief Return true if a local model has a TAC package
+  !<
+  function tac_in_model(this, model) result(has_tac)
+    class(GwfExchangeType) :: this !<  GwfExchangeType
+    class(GwfModelType), pointer, intent(in) :: model !< model on one side
+    logical(LGP) :: has_tac
+    !
+    has_tac = .false.
+    if (associated(model)) has_tac = (model%intac > 0)
+  end function tac_in_model
 
   !> @brief Read and prepare
   !!

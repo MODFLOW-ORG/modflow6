@@ -17,7 +17,8 @@ module GwfStoModule
                              sQSaturation, sLinearSaturation
   use BaseDisModule, only: DisBaseType
   use NumericalPackageModule, only: NumericalPackageType
-  use GwfStorageUtilsModule, only: SsCapacity, SyCapacity, SsTerms, SyTerms
+  use GwfStorageUtilsModule, only: SsCapacity, SyCapacity, SsTerms, SyTerms, &
+                                   StoredVolume
   use TvsModule, only: TvsType, tvs_cr
   use MatrixBaseModule
   use GwfStoExtModule, only: GwfStoFormContainerType, &
@@ -69,15 +70,19 @@ module GwfStoModule
     procedure :: sto_da
     procedure :: allocate_scalars
     procedure :: add_sto_formulation
+    procedure :: stored_volume
     ! private
     procedure, private :: allocate_arrays
     procedure, private :: source_options
     procedure, private :: source_data
     procedure, private :: log_options
     procedure, private :: save_old_ss_sy
+    procedure, public :: reset_old_ss_sy
     procedure, private :: fc_default_sto
     procedure, private :: fn_default_sto
     procedure, private :: cq_default_sto
+    procedure, private :: stored_volume_default_sto
+    procedure :: stored_volume_previous
 
   end type
 
@@ -96,6 +101,7 @@ module GwfStoModule
     procedure :: cq => default_storage_cq
     procedure :: bd => default_storage_bd
     procedure :: save_flows => default_storage_save_flows
+    procedure :: stored_volume => default_storage_stored_volume
   end type DefaultStorageFormulationType
 
 contains
@@ -606,7 +612,7 @@ contains
   !<
   function default_storage_is_active(this, n) result(is_active)
     class(DefaultStorageFormulationType), intent(inout) :: this !< default formulation
-    integer(I4B), intent(in) :: n !< node number
+    integer(I4B), intent(in) :: n !< reduced node number
     logical(LGP) :: is_active !< always false for the default formulation
     is_active = .false.
   end function default_storage_is_active
@@ -627,6 +633,98 @@ contains
     integer(I4B), intent(in) :: iprint !< print flag
     integer(I4B), intent(in) :: ibinun !< cell-by-cell file unit number
   end subroutine default_storage_save_flows
+
+  !> @brief Water held in cell n at head h for the default formulation
+  !<
+  function default_storage_stored_volume(this, n, h) result(vol)
+    class(DefaultStorageFormulationType), intent(in) :: this !< default formulation
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< stored volume
+    vol = this%sto%stored_volume_default_sto(n, h)
+  end function default_storage_stored_volume
+
+  !> @brief Water held in cell n at head h, relative to an empty cell
+  !!
+  !! Calculated by the storage formulation that handles the cell.
+  !<
+  function stored_volume(this, n, h) result(vol)
+    class(GwfStoType), intent(in) :: this !< GwfStoType object
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< stored volume
+    ! local
+    integer(I4B) :: iform
+
+    iform = this%iformulation(n)
+    if (iform == DEFAULT_STORAGE) then
+      vol = this%default_form%stored_volume(n, h)
+    else
+      if (.not. this%sto_formulations(iform)%is_active) then
+        write (errmsg, '(a,i0,a,i0)') 'No storage formulation ', iform, &
+          ' is registered for cell ', n
+        call store_error(errmsg, terminate=.true.)
+      end if
+      vol = this%sto_formulations(iform)%form%stored_volume(n, h)
+    end if
+  end function stored_volume
+
+  !> @brief Water held in cell n at head h from the STO storage terms
+  !!
+  !! Measured as in StoredVolume, at the current storage properties.
+  !<
+  function stored_volume_default_sto(this, n, h, ssn, syn) result(vol)
+    class(GwfStoType), intent(in) :: this !< GwfStoType object
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP), intent(in), optional :: ssn !< specific storage, if not the current
+    real(DP), intent(in), optional :: syn !< specific yield, if not the current
+    real(DP) :: vol !< stored volume
+    ! local
+    real(DP) :: tp, bt, sc1, sc2, sn, ssv, syv
+
+    tp = this%dis%top(n)
+    bt = this%dis%bot(n)
+    if (this%iconvert(n) == 0) then
+      sn = DONE
+    else
+      sn = sQuadraticSaturation(tp, bt, h, this%satomega)
+    end if
+    ssv = this%ss(n)
+    syv = this%sy(n)
+    if (present(ssn)) ssv = ssn
+    if (present(syn)) syv = syn
+    sc1 = SsCapacity(this%istor_coef, tp, bt, this%dis%area(n), ssv)
+    sc2 = SyCapacity(this%dis%area(n), syv)
+    vol = StoredVolume(this%iconvert(n), this%iorig_ss, this%iconf_ss, tp, bt, &
+                       sc1, sc2, sn, h)
+  end function stored_volume_default_sto
+
+  !> @brief Water held in cell n at head h with the specific storage and
+  !! yield of the previous time step
+  !!
+  !! Valid at the first time step of a stress period, after sto_rp has saved
+  !! the previous values.
+  !<
+  function stored_volume_previous(this, n, h) result(vol)
+    class(GwfStoType), intent(in) :: this !< GwfStoType object
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< stored volume
+    ! local
+    real(DP) :: ssv, syv
+    !
+    if (this%iformulation(n) /= DEFAULT_STORAGE .or. &
+        this%integratechanges == 0) then
+      vol = this%stored_volume(n, h)
+      return
+    end if
+    ssv = this%ss(n)
+    syv = this%sy(n)
+    if (associated(this%oldss)) ssv = this%oldss(n)
+    if (associated(this%oldsy)) syv = this%oldsy(n)
+    vol = this%stored_volume_default_sto(n, h, ssv, syv)
+  end function stored_volume_previous
 
   !> @brief Standard flow calculation for the storage
   !<
@@ -1173,6 +1271,18 @@ contains
       end if
     end do
   end subroutine source_data
+
+  !> @brief Use the current specific storage and yield of cell n as its old
+  !! values, so a cell that was not in the model has no property change
+  !<
+  subroutine reset_old_ss_sy(this, n)
+    class(GwfStoType) :: this !< GwfStoType object
+    integer(I4B), intent(in) :: n !< reduced node number
+    !
+    if (this%integratechanges == 0) return
+    if (associated(this%oldss)) this%oldss(n) = this%ss(n)
+    if (associated(this%oldsy)) this%oldsy(n) = this%sy(n)
+  end subroutine reset_old_ss_sy
 
   !> @brief Save old storage property values
   !!

@@ -23,6 +23,7 @@ module DistVariableModule
                              !! 3 = exchange based (connections crossing model boundaries)
     character(len=LENVARNAME) :: exg_var_name !< needed for exchange variables, e.g. SIMVALS
     integer(I4B), dimension(:), allocatable :: sync_stages !< when to sync, e.g. (/ BEFORE_AD, BEFORE_CF /)
+    character(len=LENVARNAME) :: src_flag_name = '' !< if set, map only from models where this scalar is nonzero
   end type DistVarType
 
 contains
