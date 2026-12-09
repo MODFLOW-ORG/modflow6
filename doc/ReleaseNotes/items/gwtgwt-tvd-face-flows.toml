@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "In GWT-GWT and GWE-GWE simulations using TVD or UTVD advection, or XT3D dispersion or conduction, FLOW-JA-FACE in the budget file misreported flows for faces between cells next to an exchange, giving those cells a nonzero residual. The reported flows now match the solution. Concentrations and temperatures were not affected."

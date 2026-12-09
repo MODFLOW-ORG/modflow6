@@ -815,11 +815,7 @@ def check_output(idx, test):
             fjf = fjf.flatten()
             res = fjf[ia[:-1]]
             errmsg = f"min or max flowja residual too large {res.min()} {res.max()}"
-            # TVD face flows next to the exchange are not yet copied from
-            # the interface model, so the residual check is limited to
-            # upstream and central weighting.
-            if scheme[idx] in ("upstream", "central"):
-                assert np.allclose(res, 0.0, atol=1.0e-6), errmsg
+            assert np.allclose(res, 0.0, atol=1.0e-6), errmsg
 
 
 @pytest.mark.parametrize(("idx", "name"), cases)
