@@ -10,7 +10,7 @@ module MethodCellTernaryModule
   use CellDefnModule
   use SubcellTriModule, only: SubcellTriType, create_subcell_tri
   use ParticleModule
-  use GeomUtilModule, only: area, transform
+  use GeomUtilModule, only: area, FrameType
   use ConstantsModule, only: DZERO, DONE, DTWO, DSIX
   use GeomUtilModule, only: point_in_polygon
   implicit none
@@ -168,7 +168,7 @@ contains
     real(DP), intent(in) :: tmax
     ! local
     integer(I4B) :: i
-    real(DP) :: x, y, z, xO, yO
+    real(DP) :: xO, yO
     real(DP), allocatable :: xs(:), ys(:)
 
     ! (Re)allocate type-bound arrays
@@ -218,11 +218,8 @@ contains
 
       ! Cell vertices
       do i = 1, this%nverts
-        x = cell%defn%polyvert(1, i)
-        y = cell%defn%polyvert(2, i)
-        call transform(x, y, DZERO, x, y, z, xO, yO)
-        this%xvert(i) = x
-        this%yvert(i) = y
+        this%xvert(i) = cell%defn%polyvert(1, i) - xO
+        this%yvert(i) = cell%defn%polyvert(2, i) - yO
       end do
 
       ! Top, bottom, and thickness
@@ -244,10 +241,9 @@ contains
       ! Transform model coordinates to local cell coordinates
       ! (translated/rotated but not scaled relative to model),
       ! track the particle over the cell, then transform back.
-      call particle%transform(xO, yO)
+      call particle%enter_frame(FrameType(xO, yO))
       call this%track(particle, 2, tmax)
-      call particle%transform(xO, yO, invert=.true.)
-      call particle%reset_transform()
+      call particle%leave_frame()
     end select
   end subroutine apply_mct
 

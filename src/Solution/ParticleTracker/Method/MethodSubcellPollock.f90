@@ -4,7 +4,8 @@ module MethodSubcellPollockModule
   use MethodModule, only: LEVEL_SUBFEATURE
   use MethodSubcellModule, only: MethodSubcellType
   use SubcellRectModule, only: SubcellRectType, create_subcell_rect
-  use ParticleModule, only: ParticleType, FrameType
+  use ParticleModule, only: ParticleType
+  use GeomUtilModule, only: FrameType
   use PrtFmiModule, only: PrtFmiType
   use BaseDisModule, only: DisBaseType
   use CellModule, only: CellType
@@ -61,27 +62,12 @@ contains
     class(MethodSubcellPollockType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
-    ! local
-    real(DP) :: x_origin
-    real(DP) :: y_origin
-    real(DP) :: sinrot
-    real(DP) :: cosrot
-    type(FrameType) :: frame
 
     select type (subcell => this%subcell)
     type is (SubcellRectType)
-      ! Transform particle position into local subcell coordinates,
-      ! track particle across subcell, convert back to model coords
-      ! (sinrot and cosrot should be 0 and 1, respectively, i.e. no
-      ! rotation, also no z translation; only x and y translations,
-      ! since subcell%zOrigin is always 0 -- z is translated once,
-      ! at the cell level, not again here)
-      x_origin = subcell%xOrigin
-      y_origin = subcell%yOrigin
-      sinrot = subcell%sinrot
-      cosrot = subcell%cosrot
-      frame = particle%frame
-      call particle%transform(x_origin, y_origin)
+      ! Convert from cell to subcell coordinates (no rotation
+      ! or z translation, these are done at cell level)
+      call particle%enter_frame(FrameType(subcell%xOrigin, subcell%yOrigin))
 
       ! Clamp the particle into the subcell in case roundoff in the
       ! model-to-local coordinate transform (e.g. under grid rotation)
@@ -92,8 +78,7 @@ contains
       particle%z = min(max(particle%z, DZERO), subcell%dz)
 
       call this%track_subcell(subcell, particle, tmax)
-      call particle%transform(x_origin, y_origin, invert=.true.)
-      particle%frame = frame
+      call particle%leave_frame()
     end select
   end subroutine apply_msp
 

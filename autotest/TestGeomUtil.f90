@@ -4,7 +4,7 @@ module TestGeomUtil
                        to_string, unittest_type
   use GeomUtilModule, only: get_node, get_ijk, get_jk, point_in_polygon, &
                             skew, area, polygon_extent, shared_face, &
-                            transform, compose
+                            FrameType, to_frame, from_frame
   use ConstantsModule, only: LINELENGTH, DEM7, DPIO180
   use MathUtilModule, only: is_close
   use DisvGeom, only: shared_edge
@@ -37,7 +37,7 @@ contains
                              test_shared_face_large), &
                 new_unittest("transform_roundtrip", &
                              test_transform_roundtrip), &
-                new_unittest("compose", test_compose) &
+                new_unittest("nested_frames", test_nested_frames) &
                 ]
   end subroutine collect_geomutil
 
@@ -582,10 +582,18 @@ contains
 
   end subroutine
 
+  !> @brief Make a frame from x, y, z origin and rotation angle (degrees).
+  function make_frame(v) result(frame)
+    real(DP), intent(in) :: v(4)
+    type(FrameType) :: frame
+
+    frame = FrameType(v(1), v(2), v(3), sin(v(4) * DPIO180), cos(v(4) * DPIO180))
+  end function make_frame
+
   subroutine test_transform_roundtrip(error)
     type(error_type), allocatable, intent(out) :: error
-    real(DP) :: xo, yo, zo, sr, cr, ang
-    real(DP) :: px, py, pz, qx, qy, qz, rx, ry, rz
+    type(FrameType) :: frame
+    real(DP) :: px, py, pz, x, y, z
     integer(I4B) :: i
     ! xo, yo, zo, angle(deg): identity / translate / rotate / both
     real(DP), parameter :: frames(4, 4) = reshape([ &
@@ -603,28 +611,25 @@ contains
     py = -4.1_DP
     pz = 0.7_DP
     do i = 1, 4
-      xo = frames(1, i)
-      yo = frames(2, i)
-      zo = frames(3, i)
-      ang = frames(4, i) * DPIO180
-      sr = sin(ang)
-      cr = cos(ang)
-      call transform(px, py, pz, qx, qy, qz, xo, yo, zo, sr, cr)
-      call transform(qx, qy, qz, rx, ry, rz, xo, yo, zo, sr, cr, invert=.true.)
-      call check(error, is_close(rx, px, atol=DEM7) .and. &
-                 is_close(ry, py, atol=DEM7) .and. &
-                 is_close(rz, pz, atol=DEM7), &
+      frame = make_frame(frames(:, i))
+      x = px
+      y = py
+      z = pz
+      call to_frame(frame, x, y, z)
+      call from_frame(frame, x, y, z)
+      call check(error, is_close(x, px, atol=DEM7) .and. &
+                 is_close(y, py, atol=DEM7) .and. &
+                 is_close(z, pz, atol=DEM7), &
                  "transform round trip failed, frame "//to_string(i))
       if (allocated(error)) return
     end do
   end subroutine test_transform_roundtrip
 
-  subroutine test_compose(error)
+  subroutine test_nested_frames(error)
     type(error_type), allocatable, intent(out) :: error
-    real(DP) :: xo, yo, zo, sr, cr
-    real(DP) :: xo0, yo0, zo0, sr0, cr0
-    real(DP) :: ax, ay, az, sa, ca
-    real(DP) :: ex, ey, esr, ecr
+    type(FrameType) :: t, a
+    real(DP) :: ex, ey, ez, sr, cr, esr, ecr
+    real(DP) :: x0, y0, z0, x1, y1, z1
     integer(I4B) :: it, ia
     ! xo, yo, zo, angle(deg): identity / translate / rotate / both
     real(DP), parameter :: t4(4, 4) = reshape([ &
@@ -650,37 +655,39 @@ contains
 
     do it = 1, 4
       do ia = 1, 4
-        xo0 = t4(1, it)
-        yo0 = t4(2, it)
-        zo0 = t4(3, it)
-        sr0 = sin(t4(4, it) * DPIO180)
-        cr0 = cos(t4(4, it) * DPIO180)
-        ax = a4(1, ia)
-        ay = a4(2, ia)
-        az = a4(3, ia)
-        sa = sin(a4(4, ia) * DPIO180)
-        ca = cos(a4(4, ia) * DPIO180)
+        t = make_frame(t4(:, it))
+        a = make_frame(a4(:, ia))
 
-        xo = xo0
-        yo = yo0
-        zo = zo0
-        sr = sr0
-        cr = cr0
-        call compose(xo, yo, zo, sr, cr, ax, ay, az, sa, ca)
-        ex = xo0 + (cr0 * ax - sr0 * ay)
-        ey = yo0 + (sr0 * ax + cr0 * ay)
-        esr = ca * sr0 + sa * cr0
-        ecr = ca * cr0 - sa * sr0
-        call check(error, is_close(xo, ex, atol=DEM7) .and. &
-                   is_close(yo, ey, atol=DEM7) .and. &
-                   is_close(zo, zo0 + az, atol=DEM7) .and. &
-                   is_close(sr, esr, atol=DEM7) .and. &
-                   is_close(cr, ecr, atol=DEM7), &
-                   "compose mismatch, T "//to_string(it)// &
+        ! expected origin and rotation
+        sr = sin(t4(4, it) * DPIO180)
+        cr = cos(t4(4, it) * DPIO180)
+        ex = t4(1, it) + (cr * a4(1, ia) - sr * a4(2, ia))
+        ey = t4(2, it) + (sr * a4(1, ia) + cr * a4(2, ia))
+        ez = t4(3, it) + a4(3, ia)
+        esr = sin((t4(4, it) + a4(4, ia)) * DPIO180)
+        ecr = cos((t4(4, it) + a4(4, ia)) * DPIO180)
+
+        ! local origin and a unit step along the local x axis
+        x0 = 0.0_DP
+        y0 = 0.0_DP
+        z0 = 0.0_DP
+        x1 = 1.0_DP
+        y1 = 0.0_DP
+        z1 = 0.0_DP
+        call from_frame(a, x0, y0, z0)
+        call from_frame(t, x0, y0, z0)
+        call from_frame(a, x1, y1, z1)
+        call from_frame(t, x1, y1, z1)
+        call check(error, is_close(x0, ex, atol=DEM7) .and. &
+                   is_close(y0, ey, atol=DEM7) .and. &
+                   is_close(z0, ez, atol=DEM7) .and. &
+                   is_close(x1 - x0, ecr, atol=DEM7) .and. &
+                   is_close(y1 - y0, esr, atol=DEM7), &
+                   "nested frames mismatch, T "//to_string(it)// &
                    " A "//to_string(ia))
         if (allocated(error)) return
       end do
     end do
-  end subroutine test_compose
+  end subroutine test_nested_frames
 
 end module TestGeomUtil
