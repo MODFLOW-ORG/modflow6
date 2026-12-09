@@ -147,6 +147,7 @@ def plot_output(idx, test):
     plt.show()
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets, plot):
     test = TestFramework(
