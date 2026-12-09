@@ -869,7 +869,8 @@ contains
     end do
   end subroutine sto_calc_volume
 
-  !> @brief Save the compressible storage volume and previous saturation
+  !> @brief Save the compressible storage volume, previous saturation, and
+  !! specific yield
   !<
   subroutine sto_save_volume(this, ibinun)
     ! -- dummy variables
@@ -877,14 +878,14 @@ contains
     integer(I4B), intent(in) :: ibinun !< budget file unit number
     ! -- local variables
     character(len=16) :: text
-    character(len=16), dimension(2) :: auxtxt
-    real(DP), dimension(2) :: a
+    character(len=16), dimension(3) :: auxtxt
+    real(DP), dimension(3) :: a
     integer(I4B) :: n
     integer(I4B) :: naux
     !
     text = '     DATA-STOVOL'
-    naux = 2
-    auxtxt(:) = ['             vss', '          satold']
+    naux = 3
+    auxtxt(:) = ['             vss', '          satold', '              sy']
     call this%dis%record_srcdst_list_header(text, this%name_model, &
                                             this%packName, this%name_model, &
                                             this%packName, naux, auxtxt, ibinun, &
@@ -892,6 +893,7 @@ contains
     do n = 1, this%dis%nodes
       a(1) = this%vss(n)
       a(2) = this%satold(n)
+      a(3) = this%sy(n)
       call this%dis%record_mf6_list_entry(ibinun, n, n, DZERO, naux, a)
     end do
   end subroutine sto_save_volume

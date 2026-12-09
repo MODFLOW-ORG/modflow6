@@ -10,6 +10,11 @@ Cases:
               returns it when the cell is rewet.
   - decay   : the same, except that the reservoir decays while the cell is dry,
               at the rate given for its phase.
+  - fmi     : the nodecay case with the standard formulation and flows read
+              from the budget file; with the storage volumes saved, the
+              stranded mass matches the coupled simulation, and without them,
+              more mass stays held after the cell rewets and a warning is
+              written.
 
 Each case runs with the standard formulation, in which the drained cell is
 inactive for transport and rewet by the flow model, and with the Newton
@@ -40,7 +45,7 @@ nper = len(heads)
 DRY = -1.0e29
 
 
-def build_model(ws, exe, decay, newton):
+def build_model(ws, exe, decay, newton, savvol=False):
     sim = flopy.mf6.MFSimulation(sim_name="d", sim_ws=str(ws), exe_name=exe)
     flopy.mf6.ModflowTdis(sim, nper=nper, perioddata=[(perlen, 1, 1.0)] * nper)
     solver = {
@@ -83,7 +88,13 @@ def build_model(ws, exe, decay, newton):
         **rewet,
     )
     flopy.mf6.ModflowGwfsto(
-        gwf, iconvert=1, ss=0.0, sy=sy, transient={0: True}, save_flows=True
+        gwf,
+        iconvert=1,
+        ss=0.0,
+        sy=sy,
+        transient={0: True},
+        save_flows=True,
+        save_storage_volume=savvol,
     )
     flopy.mf6.ModflowGwfchd(
         gwf,
@@ -101,10 +112,17 @@ def build_model(ws, exe, decay, newton):
         saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
 
+    add_transport(sim, solver, decay)
+    flopy.mf6.ModflowGwfgwt(sim, exgtype="GWF6-GWT6", exgmnamea="f", exgmnameb="t")
+    sim.write_simulation(silent=True)
+    return sim
+
+
+def add_transport(sim, solver, decay, fmi=None):
     gwt = flopy.mf6.ModflowGwt(sim, modelname="t", save_flows=True)
-    sim.register_ims_package(
-        flopy.mf6.ModflowIms(sim, filename="t.ims", **solver), ["t"]
-    )
+    ims = flopy.mf6.ModflowIms(sim, filename="t.ims", **solver)
+    if fmi is None:
+        sim.register_ims_package(ims, ["t"])
     flopy.mf6.ModflowGwtdis(
         gwt, nlay=nlay, nrow=nrow, ncol=ncol, delr=delr, delc=delc, top=top, botm=botm
     )
@@ -128,9 +146,8 @@ def build_model(ws, exe, decay, newton):
         budget_filerecord="t.cbc",
         saverecord=[("CONCENTRATION", "ALL"), ("BUDGET", "ALL")],
     )
-    flopy.mf6.ModflowGwfgwt(sim, exgtype="GWF6-GWT6", exgmnamea="f", exgmnameb="t")
-    sim.write_simulation(silent=True)
-    return sim
+    if fmi is not None:
+        flopy.mf6.ModflowGwtfmi(gwt, packagedata=fmi)
 
 
 @pytest.mark.parametrize("newton", [False, True], ids=["standard", "newton"])
@@ -227,3 +244,48 @@ def test_stranded_dry_cell(function_tmpdir, targets, decay, newton):
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+@pytest.mark.parametrize("savvol", [True, False], ids=["savvol", "nosavvol"])
+def test_stranded_dry_cell_fmi(function_tmpdir, targets, savvol):
+    exe = str(targets["mf6"])
+    flow_ws = function_tmpdir / "coupled"
+    sim = build_model(flow_ws, exe, False, False, savvol=savvol)
+    success, buff = sim.run_simulation(silent=True)
+    assert success, f"simulation failed\n{buff}"
+
+    ws = function_tmpdir / "transport"
+    sim = flopy.mf6.MFSimulation(sim_name="t", sim_ws=str(ws), exe_name=exe)
+    flopy.mf6.ModflowTdis(sim, nper=nper, perioddata=[(perlen, 1, 1.0)] * nper)
+    solver = {
+        "complexity": "complex",
+        "outer_dvclose": 1e-8,
+        "inner_dvclose": 1e-9,
+        "linear_acceleration": "bicgstab",
+    }
+    fmi = [
+        ("GWFBUDGET", str(flow_ws / "f.cbc")),
+        ("GWFHEAD", str(flow_ws / "f.hds")),
+    ]
+    add_transport(sim, solver, False, fmi=fmi)
+    sim.write_simulation(silent=True)
+    success, buff = sim.run_simulation(silent=True)
+    assert success, f"simulation failed\n{buff}"
+
+    def stranded(path):
+        sf = flopy.utils.HeadFile(path / "t.strand.bin", text="STRANDED")
+        return np.array([sf.get_data(totim=t)[0, 0, 0] for t in sf.get_times()])
+
+    ref, st = stranded(flow_ws), stranded(ws)
+    warning = "went dry while flows were read from a budget file"
+    warned = warning in " ".join((ws / "mfsim.lst").read_text().split())
+    if savvol:
+        assert np.allclose(st, ref, rtol=1e-6, atol=ref.max() * 1e-9), (
+            f"stranded mass {st} against the coupled simulation {ref}"
+        )
+        assert not warned, "a warning about the specific yield was written"
+    else:
+        assert st[-1] > ref[-1] + ref.max() * 1e-6, (
+            f"stranded mass at the end {st[-1]} is not above {ref[-1]}"
+        )
+        assert warned, "no warning about the specific yield was written"

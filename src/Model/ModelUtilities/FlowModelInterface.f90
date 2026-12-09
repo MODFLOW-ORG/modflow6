@@ -328,9 +328,16 @@ contains
         this%gwfsatprev(n) = DONE
       end do
       !
-      ! -- the specific yield is not in a budget file
-      call mem_allocate(this%gwfsy, 1, 'GWFSY', this%memoryPath)
-      this%gwfsy(1) = DZERO
+      ! -- the specific yield is saved with the storage volumes
+      this%igwfsy = this%igwfstovol
+      if (this%igwfsy == 0) then
+        call mem_allocate(this%gwfsy, 1, 'GWFSY', this%memoryPath)
+      else
+        call mem_allocate(this%gwfsy, nodes, 'GWFSY', this%memoryPath)
+      end if
+      do n = 1, size(this%gwfsy)
+        this%gwfsy(n) = DZERO
+      end do
       ! allocate and initialize cell type array. if the FMI is in a separate
       ! simulation from the GWF model, we expect cell type to have been read
       ! already if the binary grid file was provided to FMI. otherwise don't
@@ -920,6 +927,7 @@ contains
               if (nr <= 0) cycle
               this%gwfvss(nr) = this%bfr%auxvar(1, i)
               this%gwfsatprev(nr) = this%bfr%auxvar(2, i)
+              this%gwfsy(nr) = this%bfr%auxvar(3, i)
             end do
           case ('STO-SS')
             do nu = 1, this%dis%nodesuser
