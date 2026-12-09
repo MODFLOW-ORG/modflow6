@@ -112,7 +112,8 @@ module GwfSfrInputModule
   character(len=16), parameter :: &
     gwf_sfr_subpackages(*) = &
     [ &
-    'UTL-SFRTAB      ' &
+    'UTL-SFRTAB      ', &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &

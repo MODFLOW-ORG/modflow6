@@ -66,7 +66,7 @@ module GweSfeInputModule
   character(len=16), parameter :: &
     gwe_sfe_subpackages(*) = &
     [ &
-    '                ' &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &

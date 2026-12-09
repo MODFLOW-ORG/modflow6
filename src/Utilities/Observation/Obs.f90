@@ -126,15 +126,14 @@
 !<
 module ObsModule
 
-  use KindModule, only: DP, I4B
+  use KindModule, only: DP, I4B, LGP
   use ArrayHandlersModule, only: ExpandArray
   use BaseDisModule, only: DisBaseType
-  use BlockParserModule, only: BlockParserType
-  use ConstantsModule, only: LENBIGLINE, LENFTYPE, LENOBSNAME, &
+  use ConstantsModule, only: LENFTYPE, LENOBSNAME, &
                              LENOBSTYPE, LENPACKAGENAME, LENBOUNDNAME, &
                              LINELENGTH, NAMEDBOUNDFLAG, MAXCHARLEN, &
-                             MAXOBSTYPES, LENHUGELINE, DNODATA, &
-                             TABLEFT
+                             MAXOBSTYPES, DNODATA, &
+                             TABLEFT, LENMEMPATH
   use TableModule, only: TableType, table_cr
   use InputOutputModule, only: UPCASE, openfile, GetUnit, GetFileFromPath
   use ListModule, only: ListType
@@ -164,20 +163,19 @@ module ObsModule
     character(len=2*LENPACKAGENAME + 4), public :: pkgName = '' !< package name
     character(len=LENFTYPE), public :: filtyp = '' !< package file type
     logical, pointer, public :: active => null() !> logical indicating if a observation is active
+    character(len=LENMEMPATH), public :: input_mempath = '' !< input context mempath
     type(ObsContainerType), dimension(:), pointer, public :: pakobs => null() !< package observations
     type(ObsDataType), dimension(:), pointer, public :: obsData => null() !< observation data
     ! -- Private members
     integer(I4B), private :: iprecision = 2 ! 2=double; 1=single
     integer(I4B), private :: idigits = 0
     character(len=LINELENGTH), private :: outputFilename = ''
-    character(len=LINELENGTH), private :: blockTypeFound = ''
     character(len=20), private :: obsfmtcont = ''
     logical, private :: echo = .false.
     logical, private :: more
     type(ListType), private :: obsList
     type(ObsOutputListType), pointer, private :: obsOutputList => null()
     class(DisBaseType), pointer, private :: dis => null()
-    type(BlockParserType), private :: parser
     !
     ! -- table object
     type(TableType), pointer :: obstab => null()
@@ -192,6 +190,8 @@ module ObsModule
     procedure, public :: SaveOneSimval
     procedure, public :: StoreObsType
     procedure, public :: allocate_scalars
+    procedure, public :: obs_set_input
+    procedure, public :: obs_set_input_mempath
     ! -- Private procedures
     procedure, private :: build_headers
     procedure, private :: define_fmts
@@ -202,9 +202,9 @@ module ObsModule
     procedure, private :: obs_ar1
     procedure, private :: obs_ar2
     procedure, private :: set_obs_array
-    procedure, private :: read_observations
-    procedure, private :: read_obs_blocks
-    procedure, private :: read_obs_options
+    procedure, private :: source_observations
+    procedure, private :: source_obs_blocks
+    procedure, private :: source_obs_options
     procedure, private :: write_obs_simvals
   end type ObsType
 
@@ -298,9 +298,6 @@ contains
     this%pkgName = pkgname
     this%filtyp = filtyp
     this%dis => dis
-    !
-    ! -- Initialize block parser
-    call this%parser%Initialize(this%inUnitObs, this%iout)
   end subroutine obs_df
 
   !> @brief Allocate and read package observations
@@ -523,6 +520,46 @@ contains
     this%inputFilename = ''
   end subroutine allocate_scalars
 
+  !> @brief Set the observation input from the parent package
+  !!
+  !! The parent input context stores the memory path of its OBS6 input
+  !! as OBS6_MEMPATH, if an OBS6 file was given.
+  !<
+  subroutine obs_set_input(this, parent_mempath, iout)
+    use MemoryManagerModule, only: mem_setptr, get_isize
+    use CharacterStringModule, only: CharacterStringType
+    class(ObsType), intent(inout) :: this
+    character(len=*), intent(in) :: parent_mempath !< parent input mempath
+    integer(I4B), intent(in) :: iout !< unit to log the input file open
+    type(CharacterStringType), dimension(:), pointer, contiguous :: mempaths
+    character(len=LENMEMPATH) :: mempath
+    integer(I4B) :: isize
+    call get_isize('OBS6_MEMPATH', parent_mempath, isize)
+    if (isize > 0) then
+      call mem_setptr(mempaths, 'OBS6_MEMPATH', parent_mempath)
+      mempath = mempaths(1)
+      call this%obs_set_input_mempath(mempath, iout)
+    end if
+  end subroutine obs_set_input
+
+  !> @brief Set the observation input mempath
+  !!
+  !! The input is read from the input context. The input file is opened
+  !! only so that errors can report it.
+  !<
+  subroutine obs_set_input_mempath(this, input_mempath, iout)
+    use MemoryManagerExtModule, only: mem_set_value
+    class(ObsType), intent(inout) :: this
+    character(len=*), intent(in) :: input_mempath !< OBS input mempath
+    integer(I4B), intent(in) :: iout !< unit to log the input file open
+    logical(LGP) :: found
+    this%input_mempath = input_mempath
+    call mem_set_value(this%inputFilename, 'INPUT_FNAME', this%input_mempath, &
+                       found)
+    this%inUnitObs = GetUnit()
+    call openfile(this%inUnitObs, iout, this%inputFilename, 'OBS')
+  end subroutine obs_set_input_mempath
+
   !> @brief Read observation options and output formats
   !!
   !!  Subroutine to read the options block in the observation input file and
@@ -543,7 +580,7 @@ contains
       write (this%iout, 10) trim(pkgname)
       !
       ! -- Read Options block
-      call this%read_obs_options()
+      call this%source_obs_options()
       !
       ! -- define output formats
       call this%define_fmts()
@@ -566,7 +603,7 @@ contains
     character(len=LENOBSTYPE) :: obsTypeID
     class(ObserveType), pointer :: obsrv => null()
     !
-    call this%read_observations()
+    call this%source_observations()
     ! -- allocate and set observation array
     call this%get_obs_array(this%npakobs, this%pakobs)
     !
@@ -589,115 +626,66 @@ contains
     end if
   end subroutine obs_ar2
 
-  !> @brief Read observation options block
+  !> @brief Source observation options
   !!
-  !!  Subroutine to read the options block in the observation input file.
-  !!
+  !!  Subroutine to set the observation options from the input context.
   !<
-  subroutine read_obs_options(this)
+  subroutine source_obs_options(this)
+    use MemoryManagerModule, only: mem_setptr, get_isize
     ! -- dummy
     class(ObsType) :: this
     ! -- local
-    integer(I4B) :: iin
-    integer(I4B) :: ierr
-    integer(I4B) :: localprecision
-    integer(I4B) :: localdigits
-    character(len=40) :: keyword
-    character(len=LINELENGTH) :: fname
-    type(ListType), pointer :: lineList => null()
-    logical :: continueread, found, endOfBlock
+    integer(I4B), pointer :: digits
+    integer(I4B) :: localdigits, isize
+    logical(LGP) :: found_digits, found_print
     ! -- formats
 10  format('No options block found in OBS input. Defaults will be used.')
 40  format('Text output number of digits of precision set to: ', i2)
 50  format('Text output number of digits set to internal representation (G0).')
 60  format(/, 'Processing observation options:',/)
     !
-    localprecision = 0
     localdigits = -1
-    lineList => null()
-    !
-    ! -- Find and store file name
-    iin = this%inUnitObs
-    inquire (unit=iin, name=fname)
-    this%inputFilename = fname
-    !
-    ! -- Read Options block
-    continueread = .false.
-    ierr = 0
-    !
-    ! -- get BEGIN line of OPTIONS block
-    call this%parser%GetBlock('OPTIONS', found, ierr, &
-                              supportOpenClose=.true., blockRequired=.false.)
-    if (ierr /= 0) then
-      ! end of file
-      errmsg = 'End-of-file encountered while searching for'// &
-               ' OPTIONS in OBS '// &
-               'input file "'//trim(this%inputFilename)//'"'
-      call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
-    elseif (.not. found) then
-      this%blockTypeFound = ''
-      if (this%iout > 0) write (this%iout, 10)
+    call get_isize('DIGITS', this%input_mempath, isize)
+    found_digits = (isize >= 0)
+    if (found_digits) then
+      call mem_setptr(digits, 'DIGITS', this%input_mempath)
+      localdigits = digits
     end if
+    call get_isize('PRINT_INPUT', this%input_mempath, isize)
+    found_print = (isize >= 0)
     !
-    ! -- parse OPTIONS entries
-    if (found) then
+    if (.not. (found_digits .or. found_print)) then
+      if (this%iout > 0) write (this%iout, 10)
+    else
       write (this%iout, 60)
-      readblockoptions: do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(keyword)
-        select case (keyword)
-        case ('DIGITS')
-          !
-          ! -- error if digits already read
-          if (localdigits /= -1) then
-            errmsg = 'Error in OBS input: DIGITS has already been defined'
-            call store_error(errmsg)
-            exit readblockoptions
-          end if
-          !
-          ! -- Specifies number of significant digits used writing simulated
-          !    values to a text file. Default is stored digits.
-          !
-          ! -- Read integer value
-          localdigits = this%parser%GetInteger()
-          !
-          ! -- Set localdigits to valid value: 0, or 2 to 16
-          if (localdigits == 0) then
-            write (this%iout, 50)
-          else if (localdigits < 1) then
-            errmsg = 'Error in OBS input: Invalid value for DIGITS option'
-            call store_error(errmsg)
-            exit readblockoptions
-          else
-            if (localdigits < 2) localdigits = 2
-            if (localdigits > 16) localdigits = 16
-            write (this%iout, 40) localdigits
-          end if
-        case ('PRINT_INPUT')
-          this%echo = .true.
-          write (this%iout, '(a)') 'The PRINT_INPUT option has been specified.'
-        case default
-          errmsg = 'Error in OBS input: Unrecognized option: '// &
-                   trim(keyword)
+      if (found_digits) then
+        ! -- Set localdigits to valid value: 0, or 2 to 16
+        if (localdigits == 0) then
+          write (this%iout, 50)
+        else if (localdigits < 1) then
+          errmsg = 'Error in OBS input: Invalid value for DIGITS option'
           call store_error(errmsg)
-          exit readblockoptions
-        end select
-      end do readblockoptions
+        else
+          if (localdigits < 2) localdigits = 2
+          if (localdigits > 16) localdigits = 16
+          write (this%iout, 40) localdigits
+        end if
+      end if
+      if (found_print) then
+        this%echo = .true.
+        write (this%iout, '(a)') 'The PRINT_INPUT option has been specified.'
+      end if
     end if
     !
     if (count_errors() > 0) then
-      call this%parser%StoreErrorUnit()
+      call store_error_unit(this%inUnitObs)
     end if
     !
     write (this%iout, '(1x)')
     !
     ! -- Assign type variables
-    if (localprecision > 0) this%iprecision = localprecision
     if (localdigits >= 0) this%idigits = localdigits
-  end subroutine read_obs_options
-
+  end subroutine source_obs_options
   !> @brief Define observation output formats
   !!
   !!  Subroutine to define observation output formats.
@@ -718,24 +706,21 @@ contains
     end if
   end subroutine define_fmts
 
-  !> @brief Read observations
+  !> @brief Source observations
   !!
-  !!  Subroutine to read the observations from the observation input file
-  !!  and build headers for the observation output files.
-  !!
+  !!  Subroutine to set the observations from the input context and build
+  !!  headers for the observation output files.
   !<
-  subroutine read_observations(this)
+  subroutine source_observations(this)
     ! -- dummy
     class(ObsType) :: this
-    ! -- local
     !
-    ! -- Read CONTINUOUS blocks and store observations
-    call this%read_obs_blocks(this%outputFilename)
+    ! -- Set CONTINUOUS block observations
+    call this%source_obs_blocks()
     !
     ! -- build headers
     call this%build_headers()
-  end subroutine read_observations
-
+  end subroutine source_observations
   !> @brief Get the number of observations
   !!
   !!  Function to get the number of observationns in this ObsType object.
@@ -914,35 +899,53 @@ contains
     obsrv => GetObsFromList(this%obsList, indx)
   end function get_obs
 
-  !> @brief Read observation blocks
+  !> @brief Source observation blocks
   !!
-  !!  Subroutine to read CONTIGUOUS block from the observation input file.
-  !!
+  !!  Subroutine to set the observations of each CONTINUOUS block from the
+  !!  input context, and open each block's output file.
   !<
-  subroutine read_obs_blocks(this, fname)
+  subroutine source_obs_blocks(this)
+    use MemoryManagerModule, only: mem_setptr, get_isize
+    use MemoryManagerExtModule, only: memorystore_release
+    use CharacterStringModule, only: CharacterStringType
     ! -- dummy
     class(ObsType), intent(inout) :: this
-    character(len=*), intent(inout) :: fname
     ! -- local
-    integer(I4B) :: ierr, indexobsout, numspec
-    logical :: fmtd, found, endOfBlock
-    character(len=LENBIGLINE) :: pnamein, fnamein
-    character(len=LENHUGELINE) :: line
-    character(len=LINELENGTH) :: btagfound, message, word
-    character(len=LINELENGTH) :: title
-    character(len=LINELENGTH) :: tag
-    character(len=20) :: accarg, bin, fmtarg
+    type(CharacterStringType), dimension(:), pointer, contiguous :: &
+      obsnames, obstypes, ids, fnames
+    integer(I4B), dimension(:), pointer, contiguous :: blocknum, binary
+    integer(I4B) :: iblock, irow, nblock, nrow, indexobsout, numspec
+    logical :: fmtd
+    character(len=LINELENGTH) :: fname, fnamein, title, tag, btag
+    character(len=LENOBSNAME) :: obsname
+    character(len=LENOBSTYPE) :: obstype
+    character(len=LINELENGTH) :: id
+    character(len=20) :: accarg, fmtarg
     type(ObserveType), pointer :: obsrv => null()
     type(ObsOutputType), pointer :: obsOutput => null()
     integer(I4B) :: ntabrows
     integer(I4B) :: ntabcols
     !
-    ! -- initialize local variables
-    numspec = -1
-    errmsg = ''
+    ! -- set pointers to input context
+    call get_isize('OBS_OUTPUT_FNAME', this%input_mempath, nblock)
+    call get_isize('OBSNAME', this%input_mempath, nrow)
+    if (nblock > 0) then
+      call mem_setptr(fnames, 'OBS_OUTPUT_FNAME', this%input_mempath)
+      call mem_setptr(binary, 'BINARY', this%input_mempath)
+    else
+      nblock = 0
+    end if
+    if (nrow > 0) then
+      call mem_setptr(obsnames, 'OBSNAME', this%input_mempath)
+      call mem_setptr(obstypes, 'OBSTYPE', this%input_mempath)
+      call mem_setptr(ids, 'ID', this%input_mempath)
+      call mem_setptr(blocknum, 'CONTINUOUSNUM', this%input_mempath)
+    else
+      nrow = 0
+    end if
     !
-    inquire (unit=this%parser%iuactive, name=pnamein)
-    call GetFileFromPath(pnamein, fnamein)
+    call GetFileFromPath(this%inputFilename, fnamein)
+    btag = 'CONTINUOUS'
     !
     if (this%echo) then
       !
@@ -968,42 +971,20 @@ contains
       call this%obstab%initialize_column(tag, 80, alignment=TABLEFT)
     end if
     !
-    found = .true.
-    readblocks: do
-      if (.not. found) exit
+    irow = 1
+    do iblock = 1, nblock
       !
-      call this%parser%GetBlock('*', found, ierr, .true., .false., btagfound)
-      if (.not. found) then
-        exit readblocks
-      end if
-      this%blockTypeFound = btagfound
-      !
-      ! Get keyword, which should be FILEOUT
-      call this%parser%GetStringCaps(word)
-      if (word /= 'FILEOUT') then
-        call store_error('CONTINUOUS keyword must be followed by '// &
-                         '"FILEOUT" then by filename.')
-        cycle
-      end if
-      !
-      ! -- get name of output file
-      call this%parser%GetString(fname)
-      ! Fname is the output file name defined in the BEGIN line of the block.
-      if (fname == '') then
-        message = 'Error reading OBS input file, likely due to bad'// &
-                  ' block or missing file name.'
-        call store_error(message)
-        cycle
-      else if (this%obsOutputList%ContainsFile(fname)) then
+      ! -- output file name from the block header
+      fname = fnames(iblock)
+      if (this%obsOutputList%ContainsFile(fname)) then
         errmsg = 'OBS outfile "'//trim(fname)// &
                  '" is provided more than once.'
         call store_error(errmsg)
         cycle
       end if
       !
-      ! -- look for BINARY option
-      call this%parser%GetStringCaps(bin)
-      if (bin == 'BINARY') then
+      ! -- BINARY option
+      if (binary(iblock) == 1) then
         fmtarg = FORM
         accarg = ACCESS
         fmtd = .false.
@@ -1025,36 +1006,27 @@ contains
       obsOutput => this%obsOutputList%Get(indexobsout)
       obsOutput%FormattedOutput = fmtd
       !
-      ! -- process lines defining observations
-      select case (btagfound)
-      case ('CONTINUOUS')
+      ! -- construct a continuous observation from each row of this block
+      do while (irow <= nrow)
+        if (blocknum(irow) /= iblock) exit
+        obsname = obsnames(irow)
+        obstype = obstypes(irow)
+        id = ids(irow)
+        call ConstructObservation(obsrv, obsname, obstype, id, numspec, &
+                                  fmtd, indexobsout, this%obsData)
         !
-        ! -- construct a continuous observation from each line in the block
-        readblockcontinuous: do
-          call this%parser%GetNextLine(endOfBlock)
-          if (endOfBlock) exit
-          call this%parser%GetCurrentLine(line)
-          call ConstructObservation(obsrv, line, numspec, fmtd, &
-                                    indexobsout, this%obsData, &
-                                    this%parser%iuactive)
-          !
-          ! -- increment number of observations
-          !    to be written to this output file.
-          obsOutput => this%obsOutputList%Get(indexobsout)
-          obsOutput%nobs = obsOutput%nobs + 1
-          call AddObsToList(this%obsList, obsrv)
-          !
-          ! -- write line to the observation table
-          if (this%echo) then
-            call obsrv%WriteTo(this%obstab, btagfound, fname)
-          end if
-        end do readblockcontinuous
-      case default
-        errmsg = 'Error: Observation block type not recognized: '// &
-                 trim(btagfound)
-        call store_error(errmsg)
-      end select
-    end do readblocks
+        ! -- increment number of observations
+        !    to be written to this output file.
+        obsOutput%nobs = obsOutput%nobs + 1
+        call AddObsToList(this%obsList, obsrv)
+        !
+        ! -- write line to the observation table
+        if (this%echo) then
+          call obsrv%WriteTo(this%obstab, btag, fname)
+        end if
+        irow = irow + 1
+      end do
+    end do
     !
     ! -- finalize the observation table
     if (this%echo) then
@@ -1063,9 +1035,17 @@ contains
     !
     ! -- determine if error condition occurs
     if (count_errors() > 0) then
-      call this%parser%StoreErrorUnit()
+      call store_error_unit(this%inUnitObs)
     end if
-  end subroutine read_obs_blocks
+    !
+    ! -- release the input, which has been copied
+    call memorystore_release('OBSNAME', this%input_mempath)
+    call memorystore_release('OBSTYPE', this%input_mempath)
+    call memorystore_release('ID', this%input_mempath)
+    call memorystore_release('CONTINUOUSNUM', this%input_mempath)
+    call memorystore_release('OBS_OUTPUT_FNAME', this%input_mempath)
+    call memorystore_release('BINARY', this%input_mempath)
+  end subroutine source_obs_blocks
 
   !> @brief Write observation data
   !!

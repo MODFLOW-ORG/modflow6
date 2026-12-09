@@ -1,6 +1,7 @@
 # --------------------- exg gwfgwf options ---------------------
 # flopy multi-package
 # mf6 subpackage gwf-gnc
+# mf6 subpackage utl-obs
 
 block options
 name auxiliary

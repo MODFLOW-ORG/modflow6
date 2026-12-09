@@ -161,6 +161,9 @@ def parse_mf6var_file(fname):
             v = line[istart:].strip()
             if k in vd:
                 raise ValueError(f"Attribute already exists in dictionary: {k}")
+            # a linelength shape only sets the input string length
+            if k == "shape" and v.lower() == "linelength":
+                continue
             vd[k] = v
 
     if len(vd) > 0:

@@ -562,6 +562,7 @@ contains
     type(CharacterStringType), dimension(:), contiguous, &
       pointer :: slnmnames
     integer(I4B), dimension(:), contiguous, pointer :: blocknum
+    integer(I4B), dimension(:), contiguous, pointer :: group_num
     character(len=LINELENGTH) :: stype, fname
     character(len=:), allocatable :: mnames
     type(SolutionGroupType), pointer :: sgp
@@ -570,6 +571,7 @@ contains
     integer(I4B) :: isoln
     integer(I4B) :: isgpsoln
     integer(I4B) :: sgid
+    integer(I4B) :: gnum
     integer(I4B) :: glo_mid
     integer(I4B) :: loc_idx
     integer(I4B) :: i, j, istat, mxiter
@@ -587,12 +589,13 @@ contains
     call mem_setptr(slnfname, 'SLNFNAME', input_mempath)
     call mem_setptr(slnmnames, 'SLNMNAMES', input_mempath)
     call mem_setptr(blocknum, 'SOLUTIONGROUPNUM', input_mempath)
+    call mem_setptr(group_num, 'GROUP_NUM', input_mempath)
     !
     ! -- open solution group logging block
     write (iout, '(/1x,a)') 'READING SOLUTIONGROUP'
     !
     ! -- initialize
-    sgid = 0 ! integer id of soln group, tracks with blocknum
+    sgid = 0 ! integer id of soln group, tracks with the header group number
     isoln = 0 ! cumulative solution number
     !
     ! -- create solution groups
@@ -606,10 +609,13 @@ contains
       fname = slnfname(i)
       mnames = slnmnames(i)
 
-      if (blocknum(i) /= sgid) then
+      ! -- group number from the header of this row's block
+      gnum = group_num(blocknum(i))
+
+      if (gnum /= sgid) then
         !
         ! -- check for new soln group
-        if (blocknum(i) == sgid + 1) then
+        if (gnum == sgid + 1) then
           !
           ! -- error check completed group
           call solution_group_check(sgp, sgid, isgpsoln)
@@ -619,7 +625,7 @@ contains
           isgpsoln = 0 ! solution counter for this solution group
           !
           ! -- set sgid
-          sgid = blocknum(i)
+          sgid = gnum
           !
           ! -- create new soln group and add to global list
           call solutiongroup_create(sgp, sgid)
@@ -627,7 +633,7 @@ contains
         else
           write (errmsg, '(a,i0,a,i0,a)') &
             'Solution group blocks are not listed consecutively. Found ', &
-            blocknum(i), ' when looking for ', sgid + 1, '.'
+            gnum, ' when looking for ', sgid + 1, '.'
           call store_error(errmsg, terminate)
         end if
       end if

@@ -105,7 +105,7 @@ module GwfMawInputModule
   character(len=16), parameter :: &
     gwf_maw_subpackages(*) = &
     [ &
-    '                ' &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &
