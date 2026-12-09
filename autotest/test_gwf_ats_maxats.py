@@ -13,7 +13,7 @@ ROW1 = (0, 0.5, 0.1, 1.0, 2.0, 5.0)
 ROW2 = (1, 0.5, 0.1, 1.0, 2.0, 5.0)
 cases = {
     "match": (2, [ROW1, ROW2], None),
-    "too-high": (2, [ROW1], "PERIODDATA row count (1) does not match MAXATS (2)"),
+    "too-high": (2, [ROW1], "PERIODDATA block has 1 rows, but MAXATS is 2."),
     "too-low": (
         1,
         [ROW1, ROW2],

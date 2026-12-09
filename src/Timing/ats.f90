@@ -267,8 +267,8 @@ contains
     ! -- check row count; the loader rejects more rows than MAXATS
     if (nbound < this%maxats) then
       write (errmsg, '(a,i0,a,i0,a)') &
-        'PERIODDATA row count (', nbound, ') does not match MAXATS (', &
-        this%maxats, ').'
+        'PERIODDATA block has ', nbound, ' rows, but MAXATS is ', &
+        this%maxats, '.'
       call store_error(errmsg)
       call store_error_filename(this%input_fname)
     end if

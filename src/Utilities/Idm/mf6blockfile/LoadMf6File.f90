@@ -654,8 +654,11 @@ contains
             call this%parser%StoreErrorUnit()
           end if
           ! a negative row count from input is invalid; only a block without
-          ! a given dimension uses deferred sizing
-          if (nrows < 0) then
+          ! a given dimension uses deferred sizing. A negative sum comes from
+          ! per-row counts (e.g. NLAKECONN), which the package checks itself.
+          if (is_sum_shape .and. nrows < 0) then
+            nrows = -1
+          else if (nrows < 0) then
             write (errmsg, '(3a,i0,a)') 'Dimension "', trim(shape_name), &
               '" must not be negative (found ', nrows, ').'
             call store_error(errmsg)

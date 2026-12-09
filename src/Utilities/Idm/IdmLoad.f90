@@ -120,7 +120,7 @@ contains
     character(len=*), intent(in) :: modelname
     character(len=*), intent(in) :: modelfname
     character(len=*), intent(in) :: parent_scope !< load_scope of this package, e.g. MODEL or EXCHANGE
-    type(NCFileVarsType), pointer, intent(in) :: nc_vars
+    type(NCFileVarsType), pointer, optional, intent(in) :: nc_vars !< model netcdf input, absent if not supported
     integer(I4B), intent(in) :: iout
     logical(LGP), optional, intent(in) :: subpkg !< pkgname is a subpackage name
     class(StaticPkgLoadBaseType), pointer :: static_loader
@@ -307,11 +307,9 @@ contains
     use SourceCommonModule, only: idm_subcomponent_type, ifind_charstr, &
                                   inlen_check
     use SourceLoadModule, only: create_input_loader, remote_model_ndim
-    use NCFileVarsModule, only: NCFileVarsType
     integer(I4B), intent(in) :: iout
     type(DistributedSimType), pointer :: ds
     integer(I4B), dimension(:), pointer :: model_loadmask
-    type(NCFileVarsType), pointer :: nc_vars
     type(CharacterStringType), dimension(:), contiguous, &
       pointer :: etypes !< exg types
     type(CharacterStringType), dimension(:), contiguous, &
@@ -356,11 +354,6 @@ contains
     ! allocate mempaths array for exchanges
     call mem_allocate(emempaths, LENMEMPATH, size(etypes), 'EXGMEMPATHS', &
                       input_mempath)
-
-    ! exchange subpackages do not support netcdf input; one empty
-    ! netcdf context is shared by all exchanges
-    allocate (nc_vars)
-    call nc_vars%init('EXG', '', 0, '')
 
     ! load exchanges for local models
     do n = 1, size(etypes)
@@ -442,7 +435,8 @@ contains
           ! create subpackage list
           call static_loader%create_subpkg_list()
 
-          ! load idm integrated subpackages (e.g. GNC, MVR)
+          ! load idm integrated subpackages (e.g. GNC, MVR), which do
+          ! not support netcdf input
           do m = 1, static_loader%subpkg_list%pnum
             call input_load(static_loader%subpkg_list%component_types(m), &
                             static_loader%subpkg_list%subcomponent_types(m), &
@@ -450,7 +444,7 @@ contains
                             static_loader%subpkg_list%subcomponent_names(m), &
                             static_loader%subpkg_list%pkgtypes(m), &
                             static_loader%subpkg_list%filenames(m), &
-                            efname, 'EXCHANGE', nc_vars, iout, subpkg=.true.)
+                            efname, 'EXCHANGE', iout=iout, subpkg=.true.)
           end do
 
           call static_loader%destroy()
@@ -458,10 +452,6 @@ contains
         end if
       end if
     end do
-
-    call nc_vars%destroy()
-    deallocate (nc_vars)
-    nullify (nc_vars)
 
     ! clean up temporary NCELLDIM for remote models
     do n = 1, size(mnames)
@@ -499,10 +489,8 @@ contains
     use MemoryHelperModule, only: create_mem_path
     use MemoryManagerModule, only: mem_setptr
     use SourceCommonModule, only: package_source_type
-    use NCFileVarsModule, only: NCFileVarsType
     character(len=LENMEMPATH) :: input_mempath
     character(len=:), pointer :: tdis6
-    type(NCFileVarsType), pointer :: nc_vars
     logical(LGP) :: lexist
 
     ! set pointer to the TDIS6 file name in the simulation name file input
@@ -521,16 +509,10 @@ contains
       return
     end if
 
-    ! tdis and its subpackages (e.g. ATS) do not support netcdf input
-    allocate (nc_vars)
-    call nc_vars%init('SIM', '', 0, '')
-
-    ! load tdis and its subpackages
+    ! load tdis and its subpackages (e.g. ATS), which do not support
+    ! netcdf input
     call input_load('SIM', 'TDIS', 'SIM', 'TDIS', 'TDIS6', tdis6, simfile, &
-                    'SIM', nc_vars, iout)
-
-    call nc_vars%destroy()
-    deallocate (nc_vars)
+                    'SIM', iout=iout)
   end subroutine simtdis_load
 
   !> @brief retrieve list of model dynamic loaders
