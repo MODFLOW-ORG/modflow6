@@ -1,17 +1,19 @@
 module GwfGwtExchangeModule
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: LENPACKAGENAME, LINELENGTH
+  use ConstantsModule, only: DONE, LENPACKAGENAME, LINELENGTH
   use ListsModule, only: basemodellist, baseexchangelist, &
                          baseconnectionlist
   use SimModule, only: store_error
   use SimVariablesModule, only: errmsg
-  use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
+  use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList, &
+                                GetBaseExchangeFromList
   use SpatialModelConnectionModule, only: SpatialModelConnectionType, &
                                           get_smc_from_list
   use GwtGwtConnectionModule, only: GwtGwtConnectionType, CastAsGwtGwtConnection
   use GwfGwfConnectionModule, only: GwfGwfConnectionType, CastAsGwfGwfConnection
   use GwfGwfExchangeModule, only: GwfExchangeType, &
                                   GetGwfExchangeFromList
+  use SwfGwfExchangeModule, only: SwfGwfExchangeType
   use GwtGwtExchangeModule, only: GwtExchangeType
   use BaseModelModule, only: BaseModelType, GetBaseModelFromList
   use GwfModule, only: GwfModelType
@@ -38,6 +40,7 @@ module GwfGwtExchangeModule
     procedure, private :: gwfbnd2gwtfmi
     procedure, private :: gwfconn2gwtconn
     procedure, private :: link_connections
+    procedure, private :: add_unmatched_exchanges
 
   end type GwfGwtExchangeType
 
@@ -340,7 +343,10 @@ contains
     class(GwtExchangeType), pointer :: gwtExg => null()
     integer(I4B) :: ic1, ic2, iex
     integer(I4B) :: gwfConnIdx, gwfExIdx
+    integer(I4B), dimension(:), allocatable :: linked !< ids of flow exchanges with a transport exchange
     logical(LGP) :: areEqual
+    !
+    allocate (linked(0))
     !
     ! loop over all connections
     gwtloop: do ic1 = 1, baseconnectionlist%Count()
@@ -388,6 +394,7 @@ contains
               ' (using interface model) for GWT model ', &
               trim(gwtModel%name)
             gwfConnIdx = ic2
+            linked = [linked, gwfExg%id]
             call this%link_connections(gwtConn, gwfConn)
             exit gwfloop
           end if
@@ -421,6 +428,7 @@ contains
                 trim(gwtExg%name), ' to ', trim(gwfExg%name), ' for GWT model ', &
                 trim(gwtModel%name)
               gwfExIdx = iex
+              linked = [linked, gwfExg%id]
               if (gwtConn%owns_exchange) then
                 gwtExg%gwfsimvals => gwfExg%simvals
                 call mem_checkin(gwtExg%gwfsimvals, &
@@ -457,11 +465,66 @@ contains
       !
     end do gwtloop
     !
+    call this%add_unmatched_exchanges(gwfModel, gwtModel, linked)
+    !
     ! -- report errors
     if (count_errors() > 0) then
       call store_error_filename(this%filename)
     end if
   end subroutine gwfconn2gwtconn
+
+  !> @brief Give FMI the flow exchanges that have no matching transport exchange
+  !<
+  subroutine add_unmatched_exchanges(this, gwfModel, gwtModel, linked)
+    ! -- dummy
+    class(GwfGwtExchangeType) :: this !< this exchange
+    type(GwfModelType), pointer :: gwfModel !< the flow model
+    type(GwtModelType), pointer :: gwtModel !< the transport model
+    integer(I4B), dimension(:), intent(in) :: linked !< ids of flow exchanges with a transport exchange
+    ! -- local
+    class(BaseExchangeType), pointer :: exg
+    class(SpatialModelConnectionType), pointer :: conn
+    class(GwfGwfConnectionType), pointer :: gwfConn
+    class(*), pointer :: objPtr
+    integer(I4B) :: i
+    !
+    do i = 1, baseexchangelist%Count()
+      exg => GetBaseExchangeFromList(baseexchangelist, i)
+      select type (exg)
+      class is (GwfExchangeType)
+        if (any(linked == exg%id)) cycle
+        if (associated(exg%model1, gwfModel)) then
+          call gwtModel%fmi%add_flow_exchange(exg%nodem1, exg%simvals, DONE)
+        end if
+        if (associated(exg%model2, gwfModel)) then
+          call gwtModel%fmi%add_flow_exchange(exg%nodem2, exg%simvals, -DONE)
+        end if
+      class is (SwfGwfExchangeType)
+        if (associated(exg%gwfmodel, gwfModel)) then
+          call gwtModel%fmi%add_flow_exchange(exg%nodegwf, exg%simvals, -DONE)
+        end if
+      end select
+    end do
+    !
+    ! -- an exchange that uses an interface model belongs to its connections,
+    !    one for each model, and is not in the list of exchanges
+    do i = 1, baseconnectionlist%Count()
+      conn => get_smc_from_list(baseconnectionlist, i)
+      if (.not. associated(conn%owner, gwfModel)) cycle
+      objPtr => conn
+      gwfConn => CastAsGwfGwfConnection(objPtr)
+      associate (gwfExg => gwfConn%gwfExchange)
+        if (any(linked == gwfExg%id)) cycle
+        if (associated(gwfExg%model1, gwfModel)) then
+          call gwtModel%fmi%add_flow_exchange(gwfExg%nodem1, &
+                                              gwfExg%simvals, DONE)
+        else
+          call gwtModel%fmi%add_flow_exchange(gwfExg%nodem2, &
+                                              gwfExg%simvals, -DONE)
+        end if
+      end associate
+    end do
+  end subroutine add_unmatched_exchanges
 
   !> @brief Links a GWT connection to its GWF counterpart
   !<

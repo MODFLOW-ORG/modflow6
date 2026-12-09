@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "In a GWT or GWE model whose flow model has an exchange with no matching transport exchange, water leaving through the flow exchange left its solute or energy behind, so concentrations or temperatures near the exchange could be too high. Outflow now carries the concentration or temperature of the cell. It is reported as EXCHANGE-OUTFLOW in the model budget. Inflow still has a concentration or temperature of zero."
