@@ -142,26 +142,17 @@ The IREASON field indicates the reason the particle track record was saved:
 
 By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Each event is reported in its own record, so a particle can have several records with the same time.
 
-A particle's records are written in order of time. Within a time step, records with the same time are written in this order:
+A particle's records are written in order of time, and the records of one time step before those of the next. Records with the same time are written in the order the events happen to the particle, by these rules:
 
-\begin{enumerate} \itemsep0pt \parskip0pt \parsep0pt
-\item release
-\item tracking time
-\item cell exit
-\item on entering a cell or starting a time step in one: weak sink, then drop to the water table
-\item end of time step
-\item termination
-\end{enumerate}
+\begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
+\item The release record is the particle's first record, and a termination record is its last.
+\item Each user-specified tracking time is reported once per particle. It gives the particle's position when that time is reached, before anything else happens to the particle at that time except its release. A tracking time equal to the release time is reported at the release point, immediately after the release record. A tracking time equal to a cell exit time is reported in the cell the particle is leaving, before the cell exit record.
+\item An event at the end of a time step belongs to the time step that is ending. The time step record follows the time step's other records at that time, except a termination, and gives the particle's position at the start of the next time step. After a cell exit at the end of a time step, it is in the cell the particle has entered.
+\end{itemize}
 
-Items 3 and 4 may repeat if the particle passes through several cells in no time.
+A particle may reach two or more faces of a cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. In a rectangular cell, a face normal to the cell's x axis is chosen over one normal to its y axis. Other cells are divided into triangles, one per lateral face, that meet at the cell's center. A particle reaching a corner of such a cell exits through the face of the triangle it is in. If it is on the line between two triangles, the choice may depend on roundoff.
 
-Each user-specified tracking time is reported once per particle, at the earliest opportunity. A tracking time equal to a cell exit time is reported in the cell the particle is leaving, before the cell exit record. A tracking time equal to the end of a time step is reported in the time step that is ending, before the time step record. A tracking time equal to the particle's release time is reported at the release point, immediately after the release record.
-
-A cell exit at the end of a time step belongs to the time step that is ending. The cell exit record comes first, then the time step record, in the cell the particle has entered.
-
-A particle may reach two or more faces of a cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. Between lateral faces, Pollock's method chooses by a fixed rule. The ternary method divides a cell into triangles, one per lateral face, that meet at the cell's center. A particle reaching a corner exits through the face of the triangle it is in. If it is on the line between two triangles, the choice may depend on roundoff.
-
-Times the PRT Model computes, such as cell exit times, carry roundoff error. A cell exit within roundoff of the end of a time step or of a tracking time is ordered as if it happened at the same time.
+Times and positions the PRT Model computes carry roundoff error. Events within roundoff of each other are treated as happening at the same time and are ordered by the rules above. A computed time, such as a cell exit time or the end of the simulation, may be moved onto the end of a time step or a tracking time. In the same way, a particle within roundoff of the water table is not dry.
 
 The binary particle track file contains the same particle track data in a record-based binary format explained in the Particle Track File subsection of the Description of Binary Output Files section.
 
