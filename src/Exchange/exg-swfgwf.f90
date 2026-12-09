@@ -24,7 +24,6 @@ module SwfGwfExchangeModule
   use GwfModule, only: GwfModelType
   use SwfModule, only: SwfModelType
   use MatrixBaseModule
-  use TableModule, only: TableType, table_cr
 
   implicit none
   private
@@ -41,6 +40,7 @@ module SwfGwfExchangeModule
     character(len=LINELENGTH), pointer :: filename => null() !< name of the input file
     integer(I4B), pointer :: ipr_input => null() !< flag to print input
     integer(I4B), pointer :: ipr_flow => null() !< print flag for cell by cell flows
+    integer(I4B), pointer :: ipakcb => null() !< save flag for cell by cell flows
 
     integer(I4B), pointer :: ifixedcond => null() !< conductance is fixed as product of bedleak and cfact
 
@@ -55,10 +55,6 @@ module SwfGwfExchangeModule
 
     integer(I4B), pointer :: inobs => null() !< unit number for GWF-GWF observations
     type(ObsType), pointer :: obs => null() !< observation object
-
-    ! -- table objects
-    type(TableType), pointer :: outputtab1 => null()
-    type(TableType), pointer :: outputtab2 => null()
 
   contains
 
@@ -80,8 +76,8 @@ module SwfGwfExchangeModule
     procedure :: get_wetted_perimeter
     procedure :: swf_gwf_add_to_flowja
     procedure, private :: swf_gwf_chd_bd
-    !todo: procedure :: swf_gwf_bdsav_model
     procedure :: swf_gwf_bdsav
+    procedure, private :: swf_gwf_bdsav_model
     procedure :: connects_model => swf_gwf_connects_model
 
     procedure, pass(this) :: noder
@@ -352,6 +348,7 @@ contains
     deallocate (this%filename)
     call mem_deallocate(this%ipr_input)
     call mem_deallocate(this%ipr_flow)
+    call mem_deallocate(this%ipakcb)
     call mem_deallocate(this%ifixedcond)
     call mem_deallocate(this%nexg)
     call mem_deallocate(this%inobs)
@@ -373,12 +370,14 @@ contains
     !
     call mem_allocate(this%ipr_input, 'IPR_INPUT', this%memoryPath)
     call mem_allocate(this%ipr_flow, 'IPR_FLOW', this%memoryPath)
+    call mem_allocate(this%ipakcb, 'IPAKCB', this%memoryPath)
     call mem_allocate(this%ifixedcond, 'IFIXEDCOND', this%memoryPath)
     call mem_allocate(this%nexg, 'NEXG', this%memoryPath)
     call mem_allocate(this%inobs, 'INOBS', this%memoryPath)
     !
     this%ipr_input = 0
     this%ipr_flow = 0
+    this%ipakcb = 0
     this%ifixedcond = 0
     this%nexg = 0
     this%inobs = 0
@@ -721,28 +720,26 @@ contains
 
   !> @brief Budget save
   !!
-  !! Output individual flows to listing file and binary budget files
+  !! Save exchange flows to each model's budget file and
+  !! save observations
   !<
   subroutine swf_gwf_bdsav(this)
+    ! -- modules
+    use ConstantsModule, only: DONE
     ! -- dummy
     class(SwfGwfExchangeType) :: this !<  SwfGwfExchangeType
-    ! -- local
-    integer(I4B) :: icbcfl, ibudfl
-    ! !
-    ! ! -- budget for model1
-    ! if (associated(this%swfmodel1)) then
-    !   call this%swf_gwf_bdsav_model(this%swfmodel1, this%gwfmodel2%name)
-    ! end if
-    ! !
-    ! ! -- budget for model2
-    ! if (associated(this%gwfmodel2)) then
-    !   call this%swf_gwf_bdsav_model(this%gwfmodel2, this%swfmodel1%name)
-    ! end if
     !
-    ! -- Set icbcfl, ibudfl to zero so that flows will be printed and
-    !    saved, if the options were set in the MVR package
-    icbcfl = 1
-    ibudfl = 1
+    ! -- Save exchange flows to each model's budget file
+    if (this%ipakcb /= 0) then
+      call this%swf_gwf_bdsav_model(this%swfmodel%dis, this%swfmodel%oc, &
+                                    this%swfmodel%name, this%nodeswf, &
+                                    this%gwfmodel%dis, this%gwfmodel%name, &
+                                    this%nodegwf, DONE)
+      call this%swf_gwf_bdsav_model(this%gwfmodel%dis, this%gwfmodel%oc, &
+                                    this%gwfmodel%name, this%nodegwf, &
+                                    this%swfmodel%dis, this%swfmodel%name, &
+                                    this%nodeswf, -DONE)
+    end if
     !
     ! -- Calculate and write simulated values for observations
     if (this%inobs /= 0) then
@@ -750,164 +747,51 @@ contains
     end if
   end subroutine swf_gwf_bdsav
 
-  ! subroutine swf_gwf_bdsav_model(this, model, neighbor_name)
-  !   ! -- modules
-  !   use ConstantsModule, only: DZERO, LENBUDTXT, LENPACKAGENAME
-  !   use TdisModule, only: kstp, kper
-  !   ! -- dummy
-  !   class(SwfGwfExchangeType) :: this !< this exchange
-  !   class(NumericalModelType), pointer :: model !< the model to save budget for
-  !   character(len=*), intent(in) :: neighbor_name !< name of the connected neighbor model
-  !   ! -- local
-  !   character(len=LENPACKAGENAME + 4) :: packname
-  !   character(len=LENBUDTXT), dimension(1) :: budtxt
-  !   type(TableType), pointer :: output_tab
-  !   character(len=20) :: nodestr
-  !   character(len=LENBOUNDNAME) :: bname
-  !   integer(I4B) :: ntabrows
-  !   integer(I4B) :: nodeu
-  !   integer(I4B) :: i, n1, n2, n1u, n2u
-  !   integer(I4B) :: ibinun
-  !   real(DP) :: ratin, ratout, rrate
-  !   logical(LGP) :: is_for_model1
-  !   real(DP), dimension(this%naux) :: auxrow
-  !   !
-  !   budtxt(1) = '    FLOW-JA-FACE'
-  !   packname = 'EXG '//this%name
-  !   packname = adjustr(packname)
-  !   if (associated(model, this%swfmodel1)) then
-  !     output_tab => this%outputtab1
-  !     is_for_model1 = .true.
-  !   else
-  !     output_tab => this%outputtab2
-  !     is_for_model1 = .false.
-  !   end if
-  !   !
-  !   ! -- update output tables
-  !   if (this%ipr_flow /= 0) then
-  !     !
-  !     ! -- update titles
-  !     if (model%oc%oc_save('BUDGET')) then
-  !       call output_tab%set_title(packname)
-  !     end if
-  !     !
-  !     ! -- set table kstp and kper
-  !     call output_tab%set_kstpkper(kstp, kper)
-  !     !
-  !     ! -- update maxbound of tables
-  !     ntabrows = 0
-  !     do i = 1, this%nexg
-  !       n1 = this%nodeswf(i)
-  !       n2 = this%nodegwf(i)
-  !       !
-  !       ! -- If both cells are active then calculate flow rate
-  !       if (this%swfmodel1%ibound(n1) /= 0 .and. &
-  !           this%gwfmodel2%ibound(n2) /= 0) then
-  !         ntabrows = ntabrows + 1
-  !       end if
-  !     end do
-  !     if (ntabrows > 0) then
-  !       call output_tab%set_maxbound(ntabrows)
-  !     end if
-  !   end if
-  !   !
-  !   ! -- Print and write budget terms
-  !   !
-  !   ! -- Set binary unit numbers for saving flows
-  !   if (this%ipakcb /= 0) then
-  !     ibinun = model%oc%oc_save_unit('BUDGET')
-  !   else
-  !     ibinun = 0
-  !   end if
-  !   !
-  !   ! -- If save budget flag is zero for this stress period, then
-  !   !    shut off saving
-  !   if (.not. model%oc%oc_save('BUDGET')) ibinun = 0
-  !   !
-  !   ! -- If cell-by-cell flows will be saved as a list, write header.
-  !   if (ibinun /= 0) then
-  !     call model%dis%record_srcdst_list_header(budtxt(1), &
-  !                                              model%name, &
-  !                                              this%name, &
-  !                                              neighbor_name, &
-  !                                              this%name, &
-  !                                              this%naux, this%auxname, &
-  !                                              ibinun, this%nexg, &
-  !                                              model%iout)
-  !   end if
-  !   !
-  !   ! Initialize accumulators
-  !   ratin = DZERO
-  !   ratout = DZERO
-  !   !
-  !   ! -- Loop through all exchanges
-  !   do i = 1, this%nexg
-  !     !
-  !     ! -- Assign boundary name
-  !     if (this%inamedbound > 0) then
-  !       bname = this%boundname(i)
-  !     else
-  !       bname = ''
-  !     end if
-  !     !
-  !     ! -- Calculate the flow rate between n1 and n2
-  !     rrate = DZERO
-  !     n1 = this%nodeswf(i)
-  !     n2 = this%nodegwf(i)
-  !     !
-  !     ! -- If both cells are active then calculate flow rate
-  !     if (this%v_model1%ibound%get(n1) /= 0 .and. &
-  !         this%v_model2%ibound%get(n2) /= 0) then
-  !       rrate = this%simvals(i)
-  !       !
-  !       ! -- Print the individual rates to model list files if requested
-  !       if (this%ipr_flow /= 0) then
-  !         if (model%oc%oc_save('BUDGET')) then
-  !           !
-  !           ! -- set nodestr and write outputtab table
-  !           if (is_for_model1) then
-  !             nodeu = model%dis%get_nodeuser(n1)
-  !             call model%dis%nodeu_to_string(nodeu, nodestr)
-  !             call output_tab%print_list_entry(i, trim(adjustl(nodestr)), &
-  !                                              rrate, bname)
-  !           else
-  !             nodeu = model%dis%get_nodeuser(n2)
-  !             call model%dis%nodeu_to_string(nodeu, nodestr)
-  !             call output_tab%print_list_entry(i, trim(adjustl(nodestr)), &
-  !                                              -rrate, bname)
-  !           end if
-  !         end if
-  !       end if
-  !       if (rrate < DZERO) then
-  !         ratout = ratout - rrate
-  !       else
-  !         ratin = ratin + rrate
-  !       end if
-  !     end if
-  !     !
-  !     ! -- If saving cell-by-cell flows in list, write flow
-  !     n1u = this%v_model1%dis_get_nodeuser(n1)
-  !     n2u = this%v_model2%dis_get_nodeuser(n2)
-  !     if (ibinun /= 0) then
-  !       if (is_for_model1) then
-  ! if (size(auxrow) > 0) then
-  !   auxrow(:) = this%auxvar(:, i)
-  ! end if
-!         call model%dis%record_mf6_list_entry(ibinun, n1u, n2u, rrate, &
-  !                                              this%naux, auxrow, &
-  !                                              .false., .false.)
-  !       else
-  !         call model%dis%record_mf6_list_entry(ibinun, n2u, n1u, -rrate, &
-  !                                              this%naux, auxrow, &
-  !                                              .false., .false.)
-  !       end if
-  !     end if
-  !     !
-  !   end do
-  !   !
-  !   ! -- Return
-  !   return
-  ! end subroutine swf_gwf_bdsav_model
+  !> @brief Save exchange flows to one model's budget file
+  !!
+  !! Write a FLOW-JA-FACE list with one entry per exchange: the cell in
+  !! this model, the cell in the other model, and the flow into this
+  !! model's cell.
+  !<
+  subroutine swf_gwf_bdsav_model(this, dis, oc, model_name, nodes, &
+                                 dis_other, other_name, nodes_other, sgn)
+    ! -- modules
+    use ConstantsModule, only: LENBUDTXT, LENAUXNAME
+    use BaseDisModule, only: DisBaseType
+    use OutputControlModule, only: OutputControlType
+    ! -- dummy
+    class(SwfGwfExchangeType) :: this !<  SwfGwfExchangeType
+    class(DisBaseType), intent(inout) :: dis !< this model's discretization
+    class(OutputControlType), intent(inout) :: oc !< this model's output control
+    character(len=*), intent(in) :: model_name !< this model's name
+    integer(I4B), dimension(:), intent(in) :: nodes !< exchange cells in this model
+    class(DisBaseType), intent(inout) :: dis_other !< other model's discretization
+    character(len=*), intent(in) :: other_name !< other model's name
+    integer(I4B), dimension(:), intent(in) :: nodes_other !< exchange cells in the other model
+    real(DP), intent(in) :: sgn !< sign that makes simvals flow into this model
+    ! -- local
+    character(len=LENBUDTXT) :: budtxt
+    character(len=LENAUXNAME), dimension(0) :: auxname
+    real(DP), dimension(0) :: auxrow
+    integer(I4B) :: ibinun
+    integer(I4B) :: i
+    integer(I4B) :: n1u, n2u
+    !
+    if (.not. oc%oc_save('BUDGET')) return
+    ibinun = oc%oc_save_unit('BUDGET')
+    if (ibinun == 0) return
+    !
+    budtxt = '    FLOW-JA-FACE'
+    call dis%record_srcdst_list_header(budtxt, model_name, this%name, &
+                                       other_name, this%name, 0, auxname, &
+                                       ibinun, this%nexg, dis%iout)
+    do i = 1, this%nexg
+      n1u = dis%get_nodeuser(nodes(i))
+      n2u = dis_other%get_nodeuser(nodes_other(i))
+      call dis%record_mf6_list_entry(ibinun, n1u, n2u, sgn * this%simvals(i), &
+                                     0, auxrow, .false., .false.)
+    end do
+  end subroutine swf_gwf_bdsav_model
 
   !> @brief Output
   !!
