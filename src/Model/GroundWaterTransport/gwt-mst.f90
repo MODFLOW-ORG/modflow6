@@ -1139,18 +1139,19 @@ contains
           ! -- the reservoir holds the retained part of that water.  The flow
           !    model reports no specific yield storage flow for the time step
           !    in which a cell goes dry, so the water it releases is taken
-          !    from the specific yield; when flows are read from a file, it is
-          !    not known, and the solute of the released water returns only
-          !    in part when the cell rewets.
+          !    from the specific yield, which a budget file holds only if the
+          !    storage volumes were saved; otherwise the solute of the
+          !    released water returns only in part when the cell rewets.
           released = DZERO
           if (this%fmi%igwfsy /= 0) then
             released = this%fmi%gwfsy(n) * ds * vcell
           else if (.not. this%warned_drysy) then
             write (warnmsg, '(a)') 'At least one cell went dry while flows &
-              &were read from a file, which does not give the specific yield. &
-              &The solute of the water the cell held is stranded, and only &
-              &the share carried by water retained against drainage returns &
-              &when the cell rewets.'
+              &were read from a budget file without the specific yield. The &
+              &solute of the water the cell held is stranded, and only the &
+              &share carried by water retained against drainage returns when &
+              &the cell rewets. Save the storage volumes with the &
+              &SAVE_STORAGE_VOLUME option of the STO Package.'
             call store_warning(warnmsg)
             this%warned_drysy = .true.
           end if
