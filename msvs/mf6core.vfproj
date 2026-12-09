@@ -290,6 +290,7 @@
 				<File RelativePath="..\src\Idm\utl-hpcidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-laktabidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-ncfidm.f90"/>
+				<File RelativePath="..\src\Idm\utl-obsidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-sfrtabidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-spcaidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-spcidm.f90"/>

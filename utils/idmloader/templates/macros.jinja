@@ -45,8 +45,10 @@ InputBlockDefinitionType( &
     '{{ b.name }}', & ! blockname
     {{ b.required | value }}, & ! required
     {{ b.aggregate | value }}, & ! aggregate
-    {{ b.block_var | value }} & ! block_variable
-    ){%- endmacro %}
+    {{ b.block_var | value }}{% if b.block_var_tag %}, & ! block_variable
+    block_variable_tag='{{ b.block_var_tag }}' & ! block variable tag
+{% else %} & ! block_variable
+{% endif %}    ){%- endmacro %}
 
 {% macro null_block_inline() -%}
 InputBlockDefinitionType &

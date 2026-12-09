@@ -39,6 +39,7 @@ module InputDefinitionModule
     logical(LGP) :: aggregate = .false. !< is this structarray style input
     logical(LGP) :: block_variable = .false. !< does this block have a block variable
     logical(LGP) :: timeseries = .false. !< does this block support timeseries
+    character(len=LINELENGTH) :: block_variable_tag = '' !< tag of the block variable param, if defined
   end type InputBlockDefinitionType
 
 end module InputDefinitionModule

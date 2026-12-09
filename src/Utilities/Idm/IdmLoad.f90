@@ -187,7 +187,7 @@ contains
     use ModelPackageInputsModule, only: ModelPackageInputsType
     use NCFileVarsModule, only: NCFileVarsType
     use SourceLoadModule, only: open_source_file, netcdf_context
-    use IdmDfnSelectorModule, only: idm_integrated
+    use SourceCommonModule, only: idm_model_pkg_integrated
     type(ModelPackageInputsType), intent(inout) :: model_pkg_inputs
     integer(i4B), intent(in) :: iout
     type(NCFileVarsType), pointer :: nc_vars
@@ -201,9 +201,9 @@ contains
     do itype = 1, size(model_pkg_inputs%pkglist)
       ! load package instances
       do ipkg = 1, model_pkg_inputs%pkglist(itype)%pnum
-        if (idm_integrated(model_pkg_inputs%component_type, &
-                           model_pkg_inputs%pkglist(itype)%subcomponent_type)) &
-          then
+        if (idm_model_pkg_integrated( &
+            model_pkg_inputs%component_type, &
+            model_pkg_inputs%pkglist(itype)%subcomponent_type)) then
           ! only load if model pkg can read from input context
           call input_load(model_pkg_inputs%component_type, &
                           model_pkg_inputs%pkglist(itype)%subcomponent_type, &

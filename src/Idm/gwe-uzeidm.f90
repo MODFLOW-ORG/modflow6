@@ -60,7 +60,7 @@ module GweUzeInputModule
   character(len=16), parameter :: &
     gwe_uze_subpackages(*) = &
     [ &
-    '                ' &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &

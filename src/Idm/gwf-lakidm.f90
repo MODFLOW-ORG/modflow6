@@ -105,7 +105,8 @@ module GwfLakInputModule
   character(len=16), parameter :: &
     gwf_lak_subpackages(*) = &
     [ &
-    'UTL-LAKTAB      ' &
+    'UTL-LAKTAB      ', &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &
