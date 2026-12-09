@@ -18,6 +18,7 @@ default_value 1
 block perioddata
 name perioddata
 type recarray iperats dt0 dtmin dtmax dtadj dtfailadj
+shape (maxats)
 reader urword
 optional false
 longname stress period ats time information

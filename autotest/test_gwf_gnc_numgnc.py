@@ -18,6 +18,7 @@ cases = {
         [ROW, [(0, 0, 1), (0, 0, 2), (0, 0, 0), 0.25]],
         "line count exceeds input dimension. Expected rows=1",
     ),
+    "negative": (-1, [ROW], 'Dimension "NUMGNC" must not be negative'),
 }
 
 

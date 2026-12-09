@@ -31,7 +31,7 @@ module SimTdisInputModule
   character(len=16), parameter :: &
     sim_tdis_subpackages(*) = &
     [ &
-    '                ' &
+    'UTL-ATS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &
