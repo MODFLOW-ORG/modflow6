@@ -46,11 +46,12 @@ module GwtMstModule
     '      STORAGE-ET', '        DECAY-ET', '      ET-DEPOSIT', &
     '  RECHARGE-FLUSH'/
   !
-  ! -- records of the stranded mass state file: masses, then held fractions
+  ! -- records of the stranded mass state file: masses, then the water volume
+  !    and drained fractions the reservoirs hold
   integer(I4B), parameter :: NSTRANDSTATE = 6
   character(len=LENBUDTXT), dimension(NSTRANDSTATE) :: txtstrandstate
   data txtstrandstate/'  DATA-STRAND-AQ', ' DATA-STRAND-SRB', &
-    '  DATA-STRAND-ET', '    DATA-HELD-AQ', '   DATA-HELD-SRB', &
+    '  DATA-STRAND-ET', ' DATA-HELD-WATER', '   DATA-HELD-SRB', &
     '    DATA-HELD-ET'/
 
   !> @brief Enumerator that defines the decay options
@@ -100,6 +101,7 @@ module GwtMstModule
     integer(I4B), pointer :: ioutstrandstate => null() !< unit number for stranded mass state output
     integer(I4B), pointer :: instrandstate => null() !< unit number for stranded mass state input
     logical :: warned_sy = .false. !< specific yield above the mobile porosity has been reported
+    logical :: warned_drysy = .false. !< a cell that went dry without the specific yield has been reported
     logical :: uzt_active = .false. !< the model has a UZT Package, which turns stranded mass off
     logical :: held_pending = .false. !< the initial stranded mass is checked in the first time step
     logical :: warned_firststep = .false. !< a first time step without a stored saturation has been reported
@@ -135,7 +137,6 @@ module GwtMstModule
     procedure :: mst_cq_dcy_srb
     procedure :: mst_cq_strand
     procedure :: mst_ad
-    procedure, private :: mst_held_grow
     procedure, private :: mst_check_initial
     procedure, private :: mst_read_strand_state
     procedure, private :: mst_save_strand_state
@@ -343,7 +344,7 @@ contains
   subroutine mst_fc_strand(this, nodes, nja, matrix_sln, idxglo, rhs, cnew)
     ! -- modules
     use TdisModule, only: delt
-    use StrandedMassModule, only: return_fraction, retained_volume, &
+    use StrandedMassModule, only: return_fraction, exchange_volume, &
                                   flush_fraction, deposit_fraction
     ! -- dummy
     class(GwtMstType) :: this !< GwtMstType object
@@ -359,7 +360,7 @@ contains
     real(DP) :: hhcof, rrhs
     real(DP) :: vcell, volfracm, rhobm
     real(DP) :: sat_new, sat_old, ds, dw
-    real(DP) :: vret, released, fret, mret, vdrained, gdep
+    real(DP) :: vex, released, fret, mret, vdrained, gdep
     !
     tled = DONE / delt
     call this%mst_solute_free()
@@ -402,42 +403,45 @@ contains
               flush_fraction(this%qrch(n), delt, vdrained))
       rhs(n) = rhs(n) - mret * tled
       !
+      ! -- water left behind in the drained part of the cell keeps its
+      !    solute; water taken back from it returns the share of the aqueous
+      !    reservoir it holds, which is known from the previous time step and
+      !    so is explicit
+      vex = exchange_volume(sat_old - sat_new, vcell, this%thetam(n), released)
+      hhcof = DZERO
+      rrhs = DZERO
+      if (vex > DZERO) then
+        hhcof = -vex * tled
+      else if (vex < DZERO) then
+        rrhs = -this%strand%stranded_aqueous0(n) * &
+               return_fraction(-vex, this%strand%vol_aq0(n)) * tled
+      end if
+      !
       if (sat_new < sat_old) then
         !
-        ! -- draining: solute in residual water and all of the sorbed mass
-        !    are held out of the mobile domain.  The isotherm is linearized
-        !    about cnew in the same way as the sorption term.
+        ! -- draining: all of the sorbed mass of the drained part is held out
+        !    of the mobile domain.  The isotherm is linearized about cnew in
+        !    the same way as the sorption term, and the isotherm is not
+        !    created unless sorption is active.
         ds = sat_old - sat_new
-        !
-        ! -- water that is retained against drainage keeps its solute
-        vret = retained_volume(ds, vcell, this%thetam(n), released)
-        hhcof = -vret * tled
-        rrhs = DZERO
-        !
-        ! -- the sorbed phase contributes only when sorption is active, and
-        !    the isotherm is not created otherwise
         if (this%isrb /= SORPTION_OFF) then
           hhcof = hhcof - ds * vcell * volfracm * rhobm * &
                   this%isotherm%derivative(cnew, n) * tled
-          rrhs = ds * vcell * volfracm * rhobm * &
+          rrhs = rrhs + ds * vcell * volfracm * rhobm * &
                  (this%isotherm%value(cnew, n) - &
                   this%isotherm%derivative(cnew, n) * cnew(n)) * tled
         end if
-        idiag = this%dis%con%ia(n)
-        call matrix_sln%add_value_pos(idxglo(idiag), hhcof)
-        rhs(n) = rhs(n) + rrhs
       else if (sat_new > sat_old) then
         !
-        ! -- rewetting: the share of the reservoir that the newly wetted
-        !    volume holds returns as a mass source, which is known from the
-        !    previous time step and so is explicit
+        ! -- rewetting: the share of the sorbed reservoir that the newly
+        !    wetted part holds returns as an explicit mass source
         dw = sat_new - sat_old
-        rrhs = -(this%strand%stranded_aqueous0(n) * &
-                 return_fraction(dw, this%strand%held_aq0(n)) + &
-                 this%strand%stranded_sorbed0(n) * &
-                 return_fraction(dw, this%strand%held_srb0(n))) * tled
-        rhs(n) = rhs(n) + rrhs
+        rrhs = rrhs - this%strand%stranded_sorbed0(n) * &
+               return_fraction(dw, this%strand%held_srb0(n)) * tled
       end if
+      idiag = this%dis%con%ia(n)
+      call matrix_sln%add_value_pos(idxglo(idiag), hhcof)
+      rhs(n) = rhs(n) + rrhs
     end do
   end subroutine mst_fc_strand
 
@@ -554,21 +558,35 @@ contains
       end do
     end if
     !
-    ! -- masses cannot be negative and held fractions are between 0 and 1
+    ! -- masses and the held water volume cannot be negative and held
+    !    fractions are between 0 and 1
     if (count_errors() == 0) then
       do n = 1, this%dis%nodes
         if (this%strand%stranded_aqueous(n) < DZERO .or. &
             this%strand%stranded_sorbed(n) < DZERO .or. &
             this%strand%stranded_et(n) < DZERO .or. &
-            this%strand%held_aq(n) < DZERO .or. &
-            this%strand%held_aq(n) > DONE .or. &
+            this%strand%vol_aq(n) < DZERO .or. &
             this%strand%held_srb(n) < DZERO .or. &
             this%strand%held_srb(n) > DONE .or. &
             this%strand%held_et(n) < DZERO .or. &
             this%strand%held_et(n) > DONE) then
           call this%dis%noder_to_string(n, cellid)
           write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives a negative &
-            &stranded mass or a held fraction outside 0 to 1 for cell '// &
+            &stranded mass or held water volume, or a held fraction outside 0 &
+            &to 1, for cell '// &
+            trim(adjustl(cellid))//'.'
+          call store_error(errmsg)
+          exit
+        end if
+      end do
+      !
+      ! -- aqueous stranded mass is dissolved in the water the reservoir holds
+      do n = 1, this%dis%nodes
+        if (this%strand%stranded_aqueous(n) > DZERO .and. &
+            this%strand%vol_aq(n) <= DZERO) then
+          call this%dis%noder_to_string(n, cellid)
+          write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives aqueous &
+            &stranded mass but no held water volume for cell '// &
             trim(adjustl(cellid))//'.'
           call store_error(errmsg)
           exit
@@ -612,7 +630,7 @@ contains
     case (3)
       arr => this%strand%stranded_et
     case (4)
-      arr => this%strand%held_aq
+      arr => this%strand%vol_aq
     case (5)
       arr => this%strand%held_srb
     case default
@@ -1037,7 +1055,7 @@ contains
     ! -- modules
     use TdisModule, only: delt
     use StrandedMassModule, only: strand_rate_sorbed, return_fraction, &
-                                  retained_volume, flush_fraction, &
+                                  exchange_volume, flush_fraction, &
                                   deposit_fraction
     ! -- dummy
     class(GwtMstType) :: this !< GwtMstType object
@@ -1052,7 +1070,7 @@ contains
     real(DP) :: daq, dsrb, det
     real(DP) :: vcell, volfracm, rhobm
     real(DP) :: sat_new, sat_old, ds, dw
-    real(DP) :: released, vdrain
+    real(DP) :: released, vdrain, vex
     real(DP) :: mdep, mret, mflush, met, fret, vdrained
     logical :: decay_strand
     !
@@ -1077,7 +1095,7 @@ contains
       !    previous time step ended with, so repeating it changes nothing
       this%strand%stranded_aqueous(n) = this%strand%stranded_aqueous0(n)
       this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed0(n)
-      this%strand%held_aq(n) = this%strand%held_aq0(n)
+      this%strand%vol_aq(n) = this%strand%vol_aq0(n)
       this%strand%held_srb(n) = this%strand%held_srb0(n)
       this%strand%stranded_et(n) = this%strand%stranded_et0(n)
       this%strand%held_et(n) = this%strand%held_et0(n)
@@ -1116,9 +1134,30 @@ contains
         if (sat_old > sat_new) then
           ds = sat_old - sat_new
           vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
+          maq = ds * vcell * this%thetam(n) * cold(n)
+          !
+          ! -- the reservoir holds the retained part of that water.  The flow
+          !    model reports no specific yield storage flow for the time step
+          !    in which a cell goes dry, so the water it releases is taken
+          !    from the specific yield; when flows are read from a file, it is
+          !    not known, and the solute of the released water returns only
+          !    in part when the cell rewets.
           released = DZERO
-          if (this%fmi%igwfstrgsy /= 0) released = this%fmi%gwfstrgsy(n) * delt
-          maq = retained_volume(ds, vcell, this%thetam(n), released) * cold(n)
+          if (this%fmi%igwfsy /= 0) then
+            released = this%fmi%gwfsy(n) * ds * vcell
+          else if (.not. this%warned_drysy) then
+            write (warnmsg, '(a)') 'At least one cell went dry while flows &
+              &were read from a file, which does not give the specific yield. &
+              &The solute of the water the cell held is stranded, and only &
+              &the share carried by water retained against drainage returns &
+              &when the cell rewets.'
+            call store_warning(warnmsg)
+            this%warned_drysy = .true.
+          end if
+          vex = exchange_volume(ds, vcell, this%thetam(n), released)
+          if (maq > DZERO) then
+            this%strand%vol_aq(n) = this%strand%vol_aq(n) + max(vex, DZERO)
+          end if
           this%ratesto(n) = this%ratesto(n) + maq * tled
           if (this%isrb /= SORPTION_OFF) then
             volfracm = this%get_volfracm(n)
@@ -1126,7 +1165,7 @@ contains
                                       this%isotherm%value(cold, n), delt) * delt
             this%ratesrb(n) = this%ratesrb(n) + msrb * tled
           end if
-          call this%mst_held_grow(n, ds, maq, msrb)
+          if (msrb > DZERO) this%strand%held_srb(n) = this%strand%held_srb(n) + ds
           this%strand%stranded_aqueous(n) = &
             this%strand%stranded_aqueous(n) + maq
           this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) + msrb
@@ -1155,10 +1194,25 @@ contains
       maq = DZERO
       msrb = DZERO
       fret = DZERO
+      !
+      ! -- water left behind in the drained part of the cell takes its solute
+      !    into the aqueous reservoir; a constant concentration cell has no
+      !    storage term, so it strands nothing.  Water taken back from the
+      !    drained part returns the share of the reservoir it holds; water
+      !    beyond what the reservoir holds returns without solute.
+      vex = exchange_volume(sat_old - sat_new, vcell, this%thetam(n), released)
+      if (vex > DZERO .and. this%ibound(n) > 0) then
+        maq = vex * cnew(n)
+        if (maq > DZERO) this%strand%vol_aq(n) = this%strand%vol_aq(n) + vex
+      else if (vex < DZERO) then
+        maq = -this%strand%stranded_aqueous(n) * &
+              return_fraction(-vex, this%strand%vol_aq(n))
+        this%strand%vol_aq(n) = max(this%strand%vol_aq(n) + vex, DZERO)
+      end if
+      !
       if (sat_new < sat_old .and. this%ibound(n) > 0) then
         !
-        ! -- draining, mass leaves the mobile domain; a constant concentration
-        !    cell has no storage term, so it strands nothing
+        ! -- draining, sorbed mass leaves the mobile domain
         ds = sat_old - sat_new
         !
         ! -- the flow model cannot drain more water than the mobile domain
@@ -1174,21 +1228,17 @@ contains
           call store_warning(warnmsg)
           this%warned_sy = .true.
         end if
-        maq = retained_volume(ds, vcell, this%thetam(n), released) * cnew(n)
         if (this%isrb /= SORPTION_OFF) then
           msrb = strand_rate_sorbed(ds, vcell, volfracm, rhobm, &
                                     this%isotherm%value(cnew, n), delt) * delt
         end if
-        call this%mst_held_grow(n, ds, maq, msrb)
+        if (msrb > DZERO) this%strand%held_srb(n) = this%strand%held_srb(n) + ds
       else if (sat_new > sat_old) then
         !
-        ! -- rewetting, mass returns to the mobile domain
+        ! -- rewetting, sorbed and deposited mass returns to the mobile domain
         dw = sat_new - sat_old
-        maq = -this%strand%stranded_aqueous(n) * &
-              return_fraction(dw, this%strand%held_aq(n))
         msrb = -this%strand%stranded_sorbed(n) * &
                return_fraction(dw, this%strand%held_srb(n))
-        this%strand%held_aq(n) = max(this%strand%held_aq(n) - dw, DZERO)
         this%strand%held_srb(n) = max(this%strand%held_srb(n) - dw, DZERO)
         fret = return_fraction(dw, this%strand%held_et(n))
         this%strand%held_et(n) = max(this%strand%held_et(n) - dw, DZERO)
@@ -1259,24 +1309,6 @@ contains
       end if
     end do
   end subroutine mst_cq_strand
-
-  !> @brief Extend the drained fraction of each reservoir that gains mass
-  !!
-  !! The mass held is spread over the part of the cell that drained while it
-  !! was added, so a drainage that adds nothing to a reservoir does not
-  !! extend the part that reservoir represents.
-  !<
-  subroutine mst_held_grow(this, n, ds, maq, msrb)
-    ! -- dummy
-    class(GwtMstType) :: this !< GwtMstType object
-    integer(I4B), intent(in) :: n !< cell number
-    real(DP), intent(in) :: ds !< decrease in saturation over the step
-    real(DP), intent(in) :: maq !< mass added to the aqueous reservoir
-    real(DP), intent(in) :: msrb !< mass added to the sorbed reservoir
-    !
-    if (maq > DZERO) this%strand%held_aq(n) = this%strand%held_aq(n) + ds
-    if (msrb > DZERO) this%strand%held_srb(n) = this%strand%held_srb(n) + ds
-  end subroutine mst_held_grow
 
   !> @brief Advance the stranded mass reservoirs to a new time step
   !!

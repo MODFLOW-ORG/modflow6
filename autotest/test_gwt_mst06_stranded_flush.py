@@ -349,7 +349,7 @@ deposit_errors = {
     "negative": (
         True,
         -10.0,
-        "gives a negative stranded mass or a held fraction outside 0 to 1",
+        "or a held fraction outside 0 to 1",
     ),
 }
 

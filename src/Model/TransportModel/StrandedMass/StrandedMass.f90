@@ -12,7 +12,7 @@ module StrandedMassModule
   implicit none
   private
   public :: StrandedMassType
-  public :: strand_rate_sorbed, retained_volume
+  public :: strand_rate_sorbed, exchange_volume
   public :: return_fraction, decay_amount, flush_fraction, deposit_fraction
 
   !> @brief Stranded mass reservoirs for one transport domain
@@ -24,13 +24,13 @@ module StrandedMassModule
     integer(I4B), pointer :: nodes => null() !< number of cells
     real(DP), dimension(:), pointer, contiguous :: stranded_aqueous => null() !< mass stranded from residual water
     real(DP), dimension(:), pointer, contiguous :: stranded_sorbed => null() !< mass stranded from the solid phase
-    real(DP), dimension(:), pointer, contiguous :: held_aq => null() !< drained fraction of the cell that the aqueous reservoir represents
+    real(DP), dimension(:), pointer, contiguous :: vol_aq => null() !< volume of water the aqueous reservoir holds
     real(DP), dimension(:), pointer, contiguous :: held_srb => null() !< drained fraction of the cell that the sorbed reservoir represents
     real(DP), dimension(:), pointer, contiguous :: stranded_et => null() !< solute left in the drained part of the cell by evapotranspiration
     real(DP), dimension(:), pointer, contiguous :: held_et => null() !< drained fraction of the cell that the evapotranspiration reservoir represents
     real(DP), dimension(:), pointer, contiguous :: stranded_aqueous0 => null() !< mass stranded from residual water at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: stranded_sorbed0 => null() !< mass stranded from the solid phase at the start of the time step
-    real(DP), dimension(:), pointer, contiguous :: held_aq0 => null() !< aqueous drained fraction at the start of the time step
+    real(DP), dimension(:), pointer, contiguous :: vol_aq0 => null() !< water volume of the aqueous reservoir at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: held_srb0 => null() !< sorbed drained fraction at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: stranded_et0 => null() !< evapotranspiration reservoir at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: held_et0 => null() !< evapotranspiration drained fraction at the start of the time step
@@ -65,13 +65,13 @@ contains
                       this%memoryPath)
     call mem_allocate(this%stranded_sorbed, nodes, 'STRANDED_SORBED', &
                       this%memoryPath)
-    call mem_allocate(this%held_aq, nodes, 'HELD_AQ', this%memoryPath)
+    call mem_allocate(this%vol_aq, nodes, 'VOL_AQ', this%memoryPath)
     call mem_allocate(this%held_srb, nodes, 'HELD_SRB', this%memoryPath)
     call mem_allocate(this%stranded_aqueous0, nodes, 'STRANDED_AQ0', &
                       this%memoryPath)
     call mem_allocate(this%stranded_sorbed0, nodes, 'STRANDED_SRB0', &
                       this%memoryPath)
-    call mem_allocate(this%held_aq0, nodes, 'HELD_AQ0', this%memoryPath)
+    call mem_allocate(this%vol_aq0, nodes, 'VOL_AQ0', this%memoryPath)
     call mem_allocate(this%held_srb0, nodes, 'HELD_SRB0', this%memoryPath)
     call mem_allocate(this%stranded_et, nodes, 'STRANDED_ET', this%memoryPath)
     call mem_allocate(this%held_et, nodes, 'HELD_ET', this%memoryPath)
@@ -86,11 +86,11 @@ contains
     do n = 1, nodes
       this%stranded_aqueous(n) = DZERO
       this%stranded_sorbed(n) = DZERO
-      this%held_aq(n) = DZERO
+      this%vol_aq(n) = DZERO
       this%held_srb(n) = DZERO
       this%stranded_aqueous0(n) = DZERO
       this%stranded_sorbed0(n) = DZERO
-      this%held_aq0(n) = DZERO
+      this%vol_aq0(n) = DZERO
       this%held_srb0(n) = DZERO
       this%stranded_et(n) = DZERO
       this%held_et(n) = DZERO
@@ -109,11 +109,11 @@ contains
 
     call mem_deallocate(this%stranded_aqueous)
     call mem_deallocate(this%stranded_sorbed)
-    call mem_deallocate(this%held_aq)
+    call mem_deallocate(this%vol_aq)
     call mem_deallocate(this%held_srb)
     call mem_deallocate(this%stranded_aqueous0)
     call mem_deallocate(this%stranded_sorbed0)
-    call mem_deallocate(this%held_aq0)
+    call mem_deallocate(this%vol_aq0)
     call mem_deallocate(this%held_srb0)
     call mem_deallocate(this%stranded_et)
     call mem_deallocate(this%held_et)
@@ -145,7 +145,7 @@ contains
     do n = 1, this%nodes
       this%stranded_aqueous0(n) = this%stranded_aqueous(n)
       this%stranded_sorbed0(n) = this%stranded_sorbed(n)
-      this%held_aq0(n) = this%held_aq(n)
+      this%vol_aq0(n) = this%vol_aq(n)
       this%held_srb0(n) = this%held_srb(n)
       this%stranded_et0(n) = this%stranded_et(n)
       this%held_et0(n) = this%held_et(n)
@@ -161,7 +161,7 @@ contains
     do n = 1, this%nodes
       this%stranded_aqueous(n) = this%stranded_aqueous0(n)
       this%stranded_sorbed(n) = this%stranded_sorbed0(n)
-      this%held_aq(n) = this%held_aq0(n)
+      this%vol_aq(n) = this%vol_aq0(n)
       this%held_srb(n) = this%held_srb0(n)
       this%stranded_et(n) = this%stranded_et0(n)
       this%held_et(n) = this%held_et0(n)
@@ -183,29 +183,30 @@ contains
     rate = ds * vcell * volfracm * rhob * sval / delt
   end function strand_rate_sorbed
 
-  !> @brief Volume of water that stays behind when a cell drains
+  !> @brief Water exchanged with the drained part of a cell over a step
   !!
-  !! The change in mobile water volume less the water released to storage.
+  !! The decrease in mobile water volume less the water released to specific
+  !! yield storage; positive when water stays behind, negative when it returns.
   !<
-  pure function retained_volume(dsat, vcell, thetam, released) result(vret)
+  pure function exchange_volume(dsat, vcell, thetam, released) result(vex)
     real(DP), intent(in) :: dsat !< decrease in saturation over the step
     real(DP), intent(in) :: vcell !< cell volume
     real(DP), intent(in) :: thetam !< mobile domain porosity
     real(DP), intent(in) :: released !< water volume released to storage
-    real(DP) :: vret
+    real(DP) :: vex
 
-    vret = dsat * vcell * thetam - released
-    if (vret < DZERO) vret = DZERO
-  end function retained_volume
+    vex = dsat * vcell * thetam - released
+  end function exchange_volume
 
   !> @brief Share of the reservoirs returned by rewetting
   !!
-  !! The share of the drained part of the cell that rewets, so that a full
-  !! cycle returns exactly what it stranded, however small the drained part.
+  !! The share of the drained fraction, or of the water volume, that a
+  !! reservoir represents that returns, so that a full cycle returns exactly
+  !! what it stranded, however small the drained part.
   !<
   pure function return_fraction(dw, held) result(f)
-    real(DP), intent(in) :: dw !< increase in saturation over the step
-    real(DP), intent(in) :: held !< drained fraction the reservoir represents
+    real(DP), intent(in) :: dw !< saturation or water volume that returns
+    real(DP), intent(in) :: held !< drained fraction or water volume of the reservoir
     real(DP) :: f
 
     if (dw <= DZERO .or. held <= DZERO) then
