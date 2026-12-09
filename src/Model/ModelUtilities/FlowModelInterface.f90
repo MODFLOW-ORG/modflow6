@@ -37,11 +37,13 @@ module FlowModelInterfaceModule
     real(DP), dimension(:), pointer, contiguous :: gwfstrgsy => null() !< pointer to flow model QSTOSY
     real(DP), dimension(:), pointer, contiguous :: gwfvss => null() !< pointer to flow model compressible storage volume
     real(DP), dimension(:), pointer, contiguous :: gwfsatprev => null() !< flow model saturation at the end of the previous time step
+    real(DP), dimension(:), pointer, contiguous :: gwfsy => null() !< pointer to flow model specific yield
     integer(I4B), dimension(:), pointer, contiguous :: gwfceltyp => null() !< pointer to flow model NPF icelltype
     integer(I4B), pointer :: igwfspdis => null() !< indicates if gwfspdis is available
     integer(I4B), pointer :: igwfstrgss => null() !< indicates if gwfstrgss is available
     integer(I4B), pointer :: igwfstrgsy => null() !< indicates if gwfstrgsy is available
     integer(I4B), pointer :: igwfstovol => null() !< indicates if gwfvss and gwfsatprev are available
+    integer(I4B), pointer :: igwfsy => null() !< indicates if gwfsy is available
     integer(I4B), pointer :: igwfceltyp => null() !< indicates if gwfceltyp is available
     integer(I4B), pointer :: iubud => null() !< unit number GWF budget file
     integer(I4B), pointer :: iuhds => null() !< unit number GWF head file
@@ -183,6 +185,7 @@ contains
       call mem_deallocate(this%gwfstrgsy)
       call mem_deallocate(this%gwfvss)
       call mem_deallocate(this%gwfsatprev)
+      call mem_deallocate(this%gwfsy)
       call mem_deallocate(this%gwfceltyp)
     end if
     !
@@ -199,6 +202,7 @@ contains
     call mem_deallocate(this%igwfstrgss)
     call mem_deallocate(this%igwfstrgsy)
     call mem_deallocate(this%igwfstovol)
+    call mem_deallocate(this%igwfsy)
     call mem_deallocate(this%igwfceltyp)
     call mem_deallocate(this%iubud)
     call mem_deallocate(this%iuhds)
@@ -231,6 +235,7 @@ contains
     call mem_allocate(this%igwfstrgss, 'IGWFSTRGSS', this%memoryPath)
     call mem_allocate(this%igwfstrgsy, 'IGWFSTRGSY', this%memoryPath)
     call mem_allocate(this%igwfstovol, 'IGWFSTOVOL', this%memoryPath)
+    call mem_allocate(this%igwfsy, 'IGWFSY', this%memoryPath)
     call mem_allocate(this%igwfceltyp, 'IGWFCELTYP', this%memoryPath)
     call mem_allocate(this%iubud, 'IUBUD', this%memoryPath)
     call mem_allocate(this%iuhds, 'IUHDS', this%memoryPath)
@@ -247,6 +252,7 @@ contains
     this%igwfstrgss = 0
     this%igwfstrgsy = 0
     this%igwfstovol = 0
+    this%igwfsy = 0
     this%igwfceltyp = 0
     this%iubud = 0
     this%iuhds = 0
@@ -321,6 +327,10 @@ contains
         this%gwfvss(n) = DZERO
         this%gwfsatprev(n) = DONE
       end do
+      !
+      ! -- the specific yield is not in a budget file
+      call mem_allocate(this%gwfsy, 1, 'GWFSY', this%memoryPath)
+      this%gwfsy(1) = DZERO
       ! allocate and initialize cell type array. if the FMI is in a separate
       ! simulation from the GWF model, we expect cell type to have been read
       ! already if the binary grid file was provided to FMI. otherwise don't

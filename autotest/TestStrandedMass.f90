@@ -6,7 +6,7 @@ module TestStrandedMass
   use testdrive, only: check, error_type, new_unittest, test_failed, &
                        to_string, unittest_type
   use StrandedMassModule, only: StrandedMassType, strand_rate_sorbed, &
-                                retained_volume, return_fraction, decay_amount, &
+                                exchange_volume, return_fraction, decay_amount, &
                                 flush_fraction, deposit_fraction
 
   implicit none
@@ -20,7 +20,7 @@ contains
     testsuite = [ &
                 new_unittest("retained_no_drainage", &
                              test_retained_no_drainage), &
-                new_unittest("retained_volume", test_retained_volume), &
+                new_unittest("exchange_volume", test_exchange_volume), &
                 new_unittest("strand_rate_linear", test_strand_rate_linear), &
                 new_unittest("return_fraction_saturated", &
                              test_return_fraction_saturated), &
@@ -44,16 +44,16 @@ contains
   subroutine test_retained_no_drainage(error)
     type(error_type), allocatable, intent(out) :: error
 
-    call check(error, retained_volume(DZERO, 100.0_DP, 0.3_DP, DZERO) == DZERO)
+    call check(error, exchange_volume(DZERO, 100.0_DP, 0.3_DP, DZERO) == DZERO)
     if (allocated(error)) return
     call check(error, strand_rate_sorbed(DZERO, 100.0_DP, 0.9_DP, 1600.0_DP, &
                                          0.2_DP, 1.0_DP) == DZERO)
     if (allocated(error)) return
   end subroutine test_retained_no_drainage
 
-  !> @brief Water retained against drainage is what the flow model does not release
+  !> @brief Water exchanged with the drained part is what the flow model does not release
   !<
-  subroutine test_retained_volume(error)
+  subroutine test_exchange_volume(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP) :: ds, vcell, thetam, sy, released, thickness
 
@@ -66,21 +66,29 @@ contains
     ! water that stays behind is the rest of it
     sy = 0.15_DP
     released = sy * ds * thickness * (vcell / thickness)
-    call check(error, is_close(retained_volume(ds, vcell, thetam, released), &
+    call check(error, is_close(exchange_volume(ds, vcell, thetam, released), &
                                (thetam - sy) * ds * vcell))
     if (allocated(error)) return
 
     ! a specific yield equal to the porosity retains nothing
     sy = thetam
     released = sy * ds * vcell
-    call check(error, retained_volume(ds, vcell, thetam, released) == DZERO)
+    call check(error, exchange_volume(ds, vcell, thetam, released) == DZERO)
     if (allocated(error)) return
 
-    ! a specific yield greater than the porosity cannot retain a negative volume
+    ! a specific yield greater than the porosity takes water back
     released = 2.0_DP * thetam * ds * vcell
-    call check(error, retained_volume(ds, vcell, thetam, released) == DZERO)
+    call check(error, is_close(exchange_volume(ds, vcell, thetam, released), &
+                               -thetam * ds * vcell))
     if (allocated(error)) return
-  end subroutine test_retained_volume
+
+    ! a rising water table takes back the water that stays behind
+    sy = 0.15_DP
+    released = -sy * ds * vcell
+    call check(error, is_close(exchange_volume(-ds, vcell, thetam, released), &
+                               -(thetam - sy) * ds * vcell))
+    if (allocated(error)) return
+  end subroutine test_exchange_volume
 
   !> @brief Sorbed mass stranded by drainage, for a linear isotherm
   !<
@@ -225,7 +233,7 @@ contains
     released = 0.15_DP * ds * vcell
 
     ! drain, holding the solute of the retained water and all of the sorbate
-    stranded = retained_volume(ds, vcell, thetam, released) * conc + &
+    stranded = exchange_volume(ds, vcell, thetam, released) * conc + &
                strand_rate_sorbed(ds, vcell, volfracm, rhob, kd * conc, delt) * &
                delt
 
@@ -251,14 +259,14 @@ contains
     ! -- the end of a time step
     strand%stranded_aqueous(1) = 1.0_DP
     strand%stranded_sorbed(1) = 2.0_DP
-    strand%held_aq(1) = 0.3_DP
+    strand%vol_aq(1) = 0.3_DP
     strand%held_srb(1) = 0.4_DP
     strand%stranded_et(1) = 3.0_DP
     strand%held_et(1) = 0.5_DP
     call strand%advance()
     call check(error, strand%stranded_aqueous0(1) == 1.0_DP .and. &
                strand%stranded_sorbed0(1) == 2.0_DP .and. &
-               strand%held_aq0(1) == 0.3_DP .and. &
+               strand%vol_aq0(1) == 0.3_DP .and. &
                strand%held_srb0(1) == 0.4_DP, &
                'advance did not store the reservoirs')
     if (allocated(error)) return
@@ -266,14 +274,14 @@ contains
     ! -- a time step that fails changes the reservoirs and is repeated
     strand%stranded_aqueous(1) = 5.0_DP
     strand%stranded_sorbed(1) = 6.0_DP
-    strand%held_aq(1) = 0.7_DP
+    strand%vol_aq(1) = 0.7_DP
     strand%held_srb(1) = 0.8_DP
     strand%stranded_et(1) = 7.0_DP
     strand%held_et(1) = 0.9_DP
     call strand%restore()
     call check(error, strand%stranded_aqueous(1) == 1.0_DP .and. &
                strand%stranded_sorbed(1) == 2.0_DP .and. &
-               strand%held_aq(1) == 0.3_DP .and. &
+               strand%vol_aq(1) == 0.3_DP .and. &
                strand%held_srb(1) == 0.4_DP .and. &
                strand%stranded_et(1) == 3.0_DP .and. &
                strand%held_et(1) == 0.5_DP, &

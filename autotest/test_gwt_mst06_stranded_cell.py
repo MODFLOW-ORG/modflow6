@@ -229,13 +229,13 @@ def net_in(cum, term):
     return cum[col_in] - cum[f"{term}_OUT"]
 
 
-# records of the STRANDED_STATE file: masses, then the fraction of the cell
-# that holds each reservoir
+# records of the STRANDED_STATE file: masses, then the water volume the
+# aqueous reservoir holds and the fraction of the cell that holds the others
 STATE_RECORDS = (
     "STRAND-AQ",
     "STRAND-SRB",
     "STRAND-ET",
-    "HELD-AQ",
+    "HELD-WATER",
     "HELD-SRB",
     "HELD-ET",
 )

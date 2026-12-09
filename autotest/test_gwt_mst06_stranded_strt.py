@@ -1,18 +1,19 @@
 """
 Tests the stranded mass state of the MST Package (STRANDED_STATE FILEIN and
-FILEOUT), which gives the stranded masses and the drained fraction of the cell
-that holds each, at the start of a simulation or at its end.
+FILEOUT), which gives the stranded masses, the water volume that holds the
+aqueous mass, and the drained fraction of the cell that holds the others, at
+the start of a simulation or at its end.
 
 A single cell, 10 m on each side and 10 m thick, starts half saturated with no
-solute in the water. The specific yield equals the porosity, so no water is
-retained against drainage and only the initial stranded mass is held. The
-initial state is written by the test and held in the drained half of the cell.
+solute in the water. The specific yield is half the porosity, and the initial
+state, written by the test, holds the stranded mass in the water retained in
+the drained half of the cell.
 
 Cases:
-  - refill   : clean water injected at 25 m3/d raises the saturation from 0.5
+  - refill   : clean water injected at 12.5 m3/d raises the saturation from 0.5
                to 0.95; each time step returns the initial mass in proportion
-               to the rise over the 0.5 drained at the start, so 90 percent
-               is returned and the cell ends at 9 g/m3.
+               to the retained water taken back, so 90 percent is returned
+               and the cell ends at 9 g/m3.
   - decay    : the cell stays drained with aqueous and sorbed stranded mass,
                which decay at their own rates as exact exponentials.
   - fmi      : the refill case with flows read from a budget file, after a
@@ -36,9 +37,9 @@ Cases:
                storage volumes saved matches the coupled simulation; without
                them, it does not.
   - errors   : FILEIN with LEGACY_STORAGE, sorbed mass without sorption, a
-               negative mass, stranded mass in a cell that starts saturated, a
-               missing record, and a record for the wrong number of cells are
-               errors (xfail).
+               negative mass, aqueous mass without held water, stranded mass
+               in a cell that starts saturated, a missing record, and a record
+               for the wrong number of cells are errors (xfail).
 """
 
 import os
@@ -53,18 +54,19 @@ top, botm = 10.0, 0.0
 delr = delc = 10.0
 vcell = delr * delc * (top - botm)
 porosity = 0.1
+sy = 0.5 * porosity
 rhob, kd = 1500.0, 1.0e-4
 strt0 = 5.0
 mass0 = 1000.0
-qin = 25.0
+qin = 12.5
 # saturation rises by qin / (sy * area * thickness) per day
-dsdt = qin / (porosity * vcell)
+dsdt = qin / (sy * vcell)
 state_in = "gwt.state.in"
 state_out = "gwt.state.bin"
 filein = {"stranded_state_fileinrecord": [(state_in,)]}
 
 
-def add_flow(sim, strt, periods, ss=0.0, sy=porosity, savvol=False):
+def add_flow(sim, strt, periods, ss=0.0, sy=sy, savvol=False):
     def add_ims(fname):
         return flopy.mf6.ModflowIms(
             sim,
@@ -199,8 +201,9 @@ def check_refill(ws, t0=0.0):
 
 # inject clean water for 1.8 d, which raises the saturation to 0.95
 refill = [(1.8, qin)]
-# the initial mass, held in the drained half of the cell
-state0 = {"STRAND-AQ": mass0, "HELD-AQ": 0.5}
+# the initial mass, held in the water retained in the drained half of the cell
+held0 = (porosity - sy) * 0.5 * vcell
+state0 = {"STRAND-AQ": mass0, "HELD-WATER": held0}
 
 
 def test_refill(function_tmpdir, targets):
@@ -336,7 +339,7 @@ def restart_state(path):
     return {
         name: state_series(path / state_out, name)[1][-1]
         for name in ("STRAND-AQ", "STRAND-SRB", "STRAND-ET")
-        + ("HELD-AQ", "HELD-SRB", "HELD-ET")
+        + ("HELD-WATER", "HELD-SRB", "HELD-ET")
     }
 
 
@@ -406,8 +409,9 @@ def test_restart_held(function_tmpdir, targets):
     # the mass is held in the 0.2 of the cell that drained, not the 0.6
     # drained at the restart
     state = restart_state(ws / "first")
-    for name in ("HELD-AQ", "HELD-SRB"):
-        assert np.isclose(state[name], 0.2, rtol=1e-6), f"{name} {state[name]}"
+    assert np.isclose(state["HELD-SRB"], 0.2, rtol=1e-6), f"{state['HELD-SRB']}"
+    water = (porosity - held_flow["sy"]) * 0.2 * vcell
+    assert np.isclose(state["HELD-WATER"], water, rtol=1e-6), f"{state['HELD-WATER']}"
     assert state["STRAND-AQ"] > 0.0 and state["STRAND-SRB"] > 0.0, f"{state}"
     # the state was saved at every time step, and the last is read
     times, _ = state_series(ws / "first" / state_out, "STRAND-AQ")
@@ -619,9 +623,15 @@ error_cases = {
     ),
     "negative": (
         {},
-        {"STRAND-AQ": -mass0, "HELD-AQ": 0.5},
+        {"STRAND-AQ": -mass0, "HELD-WATER": held0},
         strt0,
-        "gives a negative stranded mass or a held fraction outside 0 to 1",
+        "gives a negative stranded mass or held water volume",
+    ),
+    "nowater": (
+        {},
+        {"STRAND-AQ": mass0, "HELD-WATER": 0.0},
+        strt0,
+        "gives aqueous stranded mass but no held water volume",
     ),
     "saturated": (
         {},
