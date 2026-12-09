@@ -244,6 +244,7 @@ contains
   subroutine ats_source_perioddata(this)
     ! -- modules
     use MemoryManagerModule, only: mem_setptr
+    use MemoryManagerExtModule, only: memorystore_release
     ! -- dummy
     class(AtsType) :: this
     ! -- local
@@ -282,6 +283,14 @@ contains
       this%dtadj(n) = dtadj(n)
       this%dtfailadj(n) = dtfailadj(n)
     end do
+    !
+    ! -- release the input, which has been copied
+    call memorystore_release('IPERATS', this%input_mempath)
+    call memorystore_release('DT0', this%input_mempath)
+    call memorystore_release('DTMIN', this%input_mempath)
+    call memorystore_release('DTMAX', this%input_mempath)
+    call memorystore_release('DTADJ', this%input_mempath)
+    call memorystore_release('DTFAILADJ', this%input_mempath)
     !
     write (iout, '(1x,a)') 'END READING ATS PERIODDATA'
   end subroutine ats_source_perioddata
