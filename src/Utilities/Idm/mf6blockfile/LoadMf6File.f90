@@ -549,7 +549,8 @@ contains
   !!
   !<
   subroutine parse_structarray_block(this, iblk)
-    use StructArrayModule, only: StructArrayType, constructStructArray
+    use StructArrayModule, only: StructArrayType, constructStructArray, &
+                                 destructStructArray
     use LoadContextModule, only: LoadContextType, is_feature_keystring
     class(LoadMf6FileType) :: this
     integer(I4B), intent(in) :: iblk
@@ -668,6 +669,11 @@ contains
       end if
       ! -- else: shape variable not found; nrows stays at its initial -1, so
       !    the block falls back to deferred sizing
+    end if
+
+    ! a repeated block replaces the reader of the previous instance
+    if (associated(this%structarray)) then
+      call destructStructArray(this%structarray)
     end if
 
     ! create a structured array; use a larger deferred init for blocks with no
