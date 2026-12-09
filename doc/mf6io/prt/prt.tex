@@ -142,7 +142,7 @@ The IREASON field indicates the reason the particle track record was saved:
 
 By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Each event is reported in its own record, so a particle can have several records with the same time.
 
-A particle's records are written in order of time, and the records of one time step before those of the next. Records with the same time are written in the order the events happen to the particle, by these rules:
+A particle's records are written in order of time, and the records of one time step before those of the next. Records with the same time follow the particle's path. A particle can pass through several cells at the same time, for instance at a corner or when it passes down through dry cells. Its records for each cell come in turn: entering a weak sink cell, then dropping to the water table, then leaving the cell. These rules place the other records:
 
 \begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
 \item The release record is the particle's first record, and a termination record is its last.
