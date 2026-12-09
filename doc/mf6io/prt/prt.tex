@@ -126,7 +126,7 @@ The ISTATUS field indicates the status of the particle:
 \item \texttt{10}: particle terminated at stop time or end of simulation
 \end{description}
 
-A particle that repeats a closed loop of cells or subcells often enough that it would go round more than 1000 times before the end of the time step is terminated with status 9. A warning reports the particle's release point and package, a cell in the loop, and the time to go round once. Such loops can be numerical, for instance with XT3D or ghost nodes, or physical, for instance in a variable-density convection cell. Shorter time steps may let tracking continue. Only loops with at most 50 cell and subcell exits are detected, so whether a particle is terminated can depend on the grid resolution.
+A particle that cycles, i.e., revisits a closed loop of cells or subcells fast enough that it would complete at least 1000 laps before the end of the time step, is terminated with status 9 and a warning. A cycle requires flows that circulate. Variable-density flow can circulate physically, for instance in a convection cell. With XT3D or ghost nodes, the flow across a face also depends on heads in neighboring cells and can be directed from lower to higher head. The computed flows can then circulate even with constant density, where real groundwater flow cannot. Shorter time steps may let tracking continue, because fewer laps fit before the end of a shorter time step and the flows may change in the next. Only short loops are detected, of up to 50 cells, or fewer in cells divided into triangles or subcells, so whether a particle is terminated can depend on the grid resolution.
 
 The IREASON field indicates the reason the particle track record was saved:
 
@@ -140,19 +140,29 @@ The IREASON field indicates the reason the particle track record was saved:
 \item \texttt{6}: particle dropped to water table
 \end{description}
 
-By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Each event is reported in its own record, so a particle can have several records with the same time.
+By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Because distinct events may coincide, several of a particle's records may report the same time. Coincident records may be differentiated by their cell, status, or reason.
 
-A particle's records are written in order of time, and the records of one time step before those of the next. Records with the same time follow the particle's path. A particle can pass through several cells at the same time, for instance at a corner or when it passes down through dry cells. Its records for each cell come in turn: entering a weak sink cell, then dropping to the water table, then leaving the cell. These rules place the other records:
+The PRT Model reports events by the following principles:
+
+\begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
+\item Each event is reported once, even one falling exactly on a boundary in space or time, such as a cell face or the end of a time step.
+\item Events within roundoff of each other in space or time are made to coincide exactly and are then ordered by the rules below. This makes results less sensitive to roundoff error.
+\item An event is reported at the earliest opportunity.
+\item A particle's records are written in order of time.
+\end{itemize}
+
+It follows that:
 
 \begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
 \item The release record is the particle's first record, and a termination record is its last.
+\item Records with the same time follow the particle's path. A particle can pass through several cells at the same time, for instance at a corner or when it passes down through dry cells. Its records for each cell come in turn: entering a weak sink cell, then dropping to the water table, then leaving the cell.
 \item Each user-specified tracking time is reported once per particle. It gives the particle's position when that time is reached, before anything else happens to the particle at that time except its release. A tracking time equal to the release time is reported at the release point, immediately after the release record. A tracking time equal to a cell exit time is reported in the cell the particle is leaving, before the cell exit record.
 \item An event at the end of a time step belongs to the time step that is ending. The time step record follows the time step's other records at that time, except a termination, and gives the particle's position at the start of the next time step. After a cell exit at the end of a time step, it is in the cell the particle has entered.
 \end{itemize}
 
 A particle may reach two or more faces of a cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. In a rectangular cell, a face normal to the cell's x axis is chosen over one normal to its y axis. Other cells are divided into triangles, one per lateral face, that meet at the cell's center. A particle reaching a corner of such a cell exits through the face of the triangle it is in. If it is on the line between two triangles, the choice may depend on roundoff.
 
-Times and positions the PRT Model computes carry roundoff error. Events within roundoff of each other are treated as happening at the same time and are ordered by the rules above. A computed time, such as a cell exit time or the end of the simulation, may be moved onto the end of a time step or a tracking time. In the same way, a particle within roundoff of the water table is not dry.
+By the second principle, a computed time, such as a cell exit time or the end of the simulation, may be moved onto the end of a time step or a tracking time, and a particle within roundoff of the water table is not dry.
 
 The binary particle track file contains the same particle track data in a record-based binary format explained in the Particle Track File subsection of the Description of Binary Output Files section.
 
