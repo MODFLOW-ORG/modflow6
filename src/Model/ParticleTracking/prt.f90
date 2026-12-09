@@ -1130,6 +1130,10 @@ contains
                 ! The particle was released this time step; emit a
                 ! release event.
                 call this%method%release(particle)
+                ! Report a tracking time equal to the release time now,
+                ! before the particle moves or terminates.
+                if (any(this%oc%tracktimes%times == particle%ttrack)) &
+                  call this%method%usertime(particle)
                 ! A stop time from STOPTRAVELTIME is a computed sum;
                 ! substitute a tracking time just after it, but not past
                 ! STOPTIME. Once, at release, so it can't creep further.
