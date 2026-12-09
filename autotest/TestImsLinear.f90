@@ -6,7 +6,7 @@ module TestImsLinear
   use ImsLinearSettingsModule, only: IPC_ILU0, IPC_MILU0, LINACC_CG, &
                                      LINACC_BICGSTAB, SCALING_DIAGONAL, &
                                      SCALING_L2NORM, ORDER_NONE, ORDER_RCM, &
-                                     CNVG_INF_NORM, INNER_NOT_CONVERGED
+                                     CNVG_DEFAULT, INNER_NOT_CONVERGED
   use IMSLinearBaseModule, only: ims_base_cg, ims_base_bcgs, &
                                  ims_base_scale, ims_base_cnvg_scale, &
                                  ims_base_pccrs, ims_base_pcilu0, &
@@ -192,13 +192,13 @@ contains
     jlu(1) = 0
     if (ilinmeth == LINACC_CG) then
       call ims_base_cg(icnvg, 1, innerit, NEQ, NJA, NEQ, NJA, IPC_ILU0, &
-                       CNVG_INF_NORM, 0, iscl, rscale, hscale, 1.0d-30, &
+                       CNVG_DEFAULT, 0, iscl, rscale, hscale, 1.0d-30, &
                        1.0d-30, l2norm0, DONE, iao, jao, ao, iapc, japc, apc, &
                        x, b, d, p, q, z, 1, iw, jlu, 1, 1, convmodstart, &
                        caccel, summary)
     else
       call ims_base_bcgs(icnvg, 1, innerit, NEQ, NJA, NEQ, NJA, IPC_ILU0, &
-                         CNVG_INF_NORM, 0, iscl, rscale, hscale, 1.0d-30, &
+                         CNVG_DEFAULT, 0, iscl, rscale, hscale, 1.0d-30, &
                          1.0d-30, l2norm0, DONE, iao, jao, ao, iapc, japc, &
                          apc, x, b, d, p, q, t, v, dhat, phat, qhat, 1, iw, &
                          jlu, 1, 1, convmodstart, caccel, summary)

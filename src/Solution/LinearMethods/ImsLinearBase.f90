@@ -16,10 +16,9 @@ MODULE IMSLinearBaseModule
   use ImsLinearSettingsModule, only: IPC_ILU0, IPC_MILU0, IPC_ILUT, IPC_MILUT, &
                                      SCALING_NONE, SCALING_DIAGONAL, &
                                      SCALING_L2NORM, ORDER_NONE, ORDER_RCM, &
-                                     ORDER_MD, CNVG_INF_NORM, &
-                                     CNVG_INF_NORM_STRICT, CNVG_L2_NORM, &
-                                     CNVG_L2_NORM_RELATIVE, &
-                                     CNVG_L2_NORM_REL_RCLOSE, uses_l2_norm, &
+                                     ORDER_MD, CNVG_DEFAULT, CNVG_STRICT, &
+                                     CNVG_L2NORM_RCLOSE, CNVG_RELATIVE_RCLOSE, &
+                                     CNVG_L2NORM_RELATIVE_RCLOSE, uses_l2_norm, &
                                      INNER_FORCE_OUTER, INNER_NOT_CONVERGED, &
                                      INNER_CONVERGED
 
@@ -1184,11 +1183,11 @@ contains
     real(DP), INTENT(IN) :: Rclose !< Maximum flow change allowed
     ! -- code
     SELECT CASE (Icnvgopt)
-    CASE (CNVG_INF_NORM)
+    CASE (CNVG_DEFAULT)
       IF (ABS(Dvmax) <= Dvclose .AND. ABS(Rmax) <= Rclose) THEN
         Icnvg = INNER_CONVERGED
       END IF
-    CASE (CNVG_INF_NORM_STRICT)
+    CASE (CNVG_STRICT)
       IF (ABS(Dvmax) <= Dvclose .AND. ABS(Rmax) <= Rclose) THEN
         IF (iiter == 1) THEN
           Icnvg = INNER_CONVERGED
@@ -1196,19 +1195,19 @@ contains
           Icnvg = INNER_FORCE_OUTER
         END IF
       END IF
-    CASE (CNVG_L2_NORM)
+    CASE (CNVG_L2NORM_RCLOSE)
       IF (ABS(Dvmax) <= Dvclose .OR. Rmax <= Rclose) THEN
         Icnvg = INNER_CONVERGED
       ELSE IF (Rmax <= Rmax0 * Epfact) THEN
         Icnvg = INNER_FORCE_OUTER
       END IF
-    CASE (CNVG_L2_NORM_RELATIVE)
+    CASE (CNVG_RELATIVE_RCLOSE)
       IF (ABS(Dvmax) <= Dvclose) THEN
         Icnvg = INNER_CONVERGED
       ELSE IF (Rmax <= Rmax0 * Rclose) THEN
         Icnvg = INNER_FORCE_OUTER
       END IF
-    CASE (CNVG_L2_NORM_REL_RCLOSE)
+    CASE (CNVG_L2NORM_RELATIVE_RCLOSE)
       IF (ABS(Dvmax) <= Dvclose .AND. Rmax <= Rclose) THEN
         Icnvg = INNER_CONVERGED
       ELSE IF (Rmax <= Rmax0 * Epfact) THEN
@@ -1390,13 +1389,13 @@ contains
     integer(I4B) :: kstp !< time step number
     real(DP) :: epfact !< factor for decreasing convergence criteria in subsequent Picard iterations
 
-    if (icnvgopt == CNVG_L2_NORM) then
+    if (icnvgopt == CNVG_L2NORM_RCLOSE) then
       if (kstp == 1) then
         epfact = 0.01
       else
         epfact = 0.10
       end if
-    else if (icnvgopt == CNVG_L2_NORM_REL_RCLOSE) then
+    else if (icnvgopt == CNVG_L2NORM_RELATIVE_RCLOSE) then
       epfact = DEM4
     else
       epfact = DONE

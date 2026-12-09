@@ -39,14 +39,14 @@ module ImsLinearSettingsModule
   !> @brief IMS inner convergence options
   !<
   enum, bind(C)
-    enumerator :: CNVG_INF_NORM = 0 !< infinity norm
-    enumerator :: CNVG_INF_NORM_STRICT = 1 !< infinity norm, STRICT
-    enumerator :: CNVG_L2_NORM = 2 !< L2 norm, L2NORM_RCLOSE
-    enumerator :: CNVG_L2_NORM_RELATIVE = 3 !< relative L2 norm, RELATIVE_RCLOSE
-    enumerator :: CNVG_L2_NORM_REL_RCLOSE = 4 !< L2NORM_RELATIVE_RCLOSE
+    enumerator :: CNVG_DEFAULT = 0 !< no keyword: infinity norm, absolute RCLOSE
+    enumerator :: CNVG_STRICT = 1 !< STRICT: infinity norm, first inner iteration
+    enumerator :: CNVG_L2NORM_RCLOSE = 2 !< L2NORM_RCLOSE: L2 norm, absolute RCLOSE
+    enumerator :: CNVG_RELATIVE_RCLOSE = 3 !< RELATIVE_RCLOSE: L2 norm reduction
+    enumerator :: CNVG_L2NORM_RELATIVE_RCLOSE = 4 !< L2NORM_RELATIVE_RCLOSE
   end enum
-  public :: CNVG_INF_NORM, CNVG_INF_NORM_STRICT, CNVG_L2_NORM, &
-            CNVG_L2_NORM_RELATIVE, CNVG_L2_NORM_REL_RCLOSE
+  public :: CNVG_DEFAULT, CNVG_STRICT, CNVG_L2NORM_RCLOSE, &
+            CNVG_RELATIVE_RCLOSE, CNVG_L2NORM_RELATIVE_RCLOSE
 
   !> @brief Inner (linear) convergence status
   !<
@@ -135,7 +135,7 @@ contains
     ! defaults
     this%dvclose = DZERO
     this%rclose = DZERO
-    this%icnvgopt = CNVG_INF_NORM
+    this%icnvgopt = CNVG_DEFAULT
     this%iter1 = 0
     this%ilinmeth = LINACC_UNKNOWN
     this%iscl = SCALING_NONE
@@ -225,13 +225,13 @@ contains
           ! -- look for additional key words
           call parser%GetStringCaps(keyword)
           if (keyword == 'STRICT') then
-            this%icnvgopt = CNVG_INF_NORM_STRICT
+            this%icnvgopt = CNVG_STRICT
           else if (keyword == 'L2NORM_RCLOSE') then
-            this%icnvgopt = CNVG_L2_NORM
+            this%icnvgopt = CNVG_L2NORM_RCLOSE
           else if (keyword == 'RELATIVE_RCLOSE') then
-            this%icnvgopt = CNVG_L2_NORM_RELATIVE
+            this%icnvgopt = CNVG_RELATIVE_RCLOSE
           else if (keyword == 'L2NORM_RELATIVE_RCLOSE') then
-            this%icnvgopt = CNVG_L2_NORM_REL_RCLOSE
+            this%icnvgopt = CNVG_L2NORM_RELATIVE_RCLOSE
           end if
         case ('INNER_MAXIMUM')
           this%iter1 = parser%GetInteger()
@@ -385,7 +385,7 @@ contains
     logical(LGP) :: l2 !< true for the L2 norm options
 
     select case (icnvgopt)
-    case (CNVG_L2_NORM, CNVG_L2_NORM_RELATIVE, CNVG_L2_NORM_REL_RCLOSE)
+    case (CNVG_L2NORM_RCLOSE, CNVG_RELATIVE_RCLOSE, CNVG_L2NORM_RELATIVE_RCLOSE)
       l2 = .true.
     case default
       l2 = .false.

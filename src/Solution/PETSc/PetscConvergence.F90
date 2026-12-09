@@ -146,8 +146,8 @@ contains
     CHKERRQ(ierr)
 
     rnorm_inf_ims = huge(rnorm_inf_ims)
-    if (context%icnvgopt == CNVG_INF_NORM .or. &
-        context%icnvgopt == CNVG_INF_NORM_STRICT) then
+    if (context%icnvgopt == CNVG_DEFAULT .or. &
+        context%icnvgopt == CNVG_STRICT) then
       call VecNorm(res, NORM_INFINITY, rnorm_inf_ims, ierr)
       CHKERRQ(ierr)
     end if
@@ -163,7 +163,7 @@ contains
       flag = KSP_CONVERGED_HAPPY_BREAKDOWN
       context%icnvg_ims = INNER_CONVERGED
       ! check for strict option
-      if (n > 1 .and. context%icnvgopt == CNVG_INF_NORM_STRICT) then
+      if (n > 1 .and. context%icnvgopt == CNVG_STRICT) then
         context%icnvg_ims = INNER_FORCE_OUTER
       end if
     else
@@ -278,7 +278,7 @@ contains
       flag = KSP_CONVERGED_HAPPY_BREAKDOWN
       context%icnvg_ims = INNER_CONVERGED
       ! apply 'strict'
-      if (n > 1 .and. context%icnvgopt == CNVG_INF_NORM_STRICT) then
+      if (n > 1 .and. context%icnvgopt == CNVG_STRICT) then
         context%icnvg_ims = INNER_FORCE_OUTER
       end if
     else
@@ -287,7 +287,7 @@ contains
         flag = KSP_CONVERGED_HAPPY_BREAKDOWN
         context%icnvg_ims = INNER_CONVERGED
         ! apply 'strict'
-        if (n > 1 .and. context%icnvgopt == CNVG_INF_NORM_STRICT) then
+        if (n > 1 .and. context%icnvgopt == CNVG_STRICT) then
           context%icnvg_ims = INNER_FORCE_OUTER
         end if
       end if

@@ -179,7 +179,7 @@ CONTAINS
       call store_error(errmsg)
     END IF
     IF (this%RCLOSE == DZERO) THEN
-      IF (this%ICNVGOPT /= CNVG_L2_NORM_RELATIVE) THEN
+      IF (this%ICNVGOPT /= CNVG_RELATIVE_RCLOSE) THEN
         WRITE (errmsg, '(A)') 'IMSLINEAR7AR RCLOSE MUST > 0.0'
         call store_error(errmsg)
       END IF
