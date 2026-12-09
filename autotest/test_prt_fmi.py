@@ -23,6 +23,9 @@ Particles are released from the top left cell.
 
 Pathlines are compared against a MODPATH 7 model.
 
+The "nosd" case does not save specific discharge,
+which PRT does not need.
+
 Runtime is benchmarked with pytest-benchmark.
 """
 
@@ -48,7 +51,13 @@ from prt_test_utils import (
 )
 
 simname = "prtfmi"
-cases = [simname, f"{simname}saws", f"{simname}bprp", f"{simname}noext"]
+cases = [
+    simname,
+    f"{simname}saws",
+    f"{simname}bprp",
+    f"{simname}noext",
+    f"{simname}nosd",
+]
 
 
 def build_prt_sim(name, gwf_ws, prt_ws, mf6):
@@ -189,6 +198,8 @@ def build_models(idx, test):
     gwf_sim = FlopyReadmeCase.get_gwf_sim(
         test.name, test.workspace, test.targets["mf6"]
     )
+    if "nosd" in test.name:
+        gwf_sim.get_model().npf.save_specific_discharge = None
     prt_sim = build_prt_sim(
         test.name, test.workspace, test.workspace / "prt", test.targets["mf6"]
     )
@@ -229,11 +240,9 @@ def check_output(idx, test):
     prp_track_csv_file = f"{prt_name}.prp.trk.csv"
     mp7_pathline_file = f"{mp7_name}.mppth"
 
-    # extract head, budget, and specific discharge results from GWF model
-    hds = HeadFile(gwf_ws / gwf_head_file).get_data()
-    bud = gwf.output.budget()
-    spdis = bud.get_data(text="DATA-SPDIS")[0]
-    qx, qy, qz = flopy.utils.postprocessing.get_specific_discharge(spdis, gwf)
+    if "nosd" in name:
+        bud = gwf.output.budget()
+        assert b"DATA-SPDIS" not in [r.strip() for r in bud.get_unique_record_names()]
 
     # load mp7 pathline results
     plf = PathlineFile(mp7_ws / mp7_pathline_file)
@@ -434,7 +443,7 @@ def test_mf6model(idx, name, function_tmpdir, targets, benchmark, plot):
         workspace=function_tmpdir,
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
-        plot=lambda t: plot_output(idx, t) if plot else None,
+        plot=lambda t: plot_output(idx, t) if plot and "nosd" not in name else None,
         targets=targets,
         compare=None,
         xfail=[False, "bprp" in name, False],

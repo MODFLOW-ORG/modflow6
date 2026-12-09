@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A PRT Model reading flows through the FMI Package stopped with an error if the GWF budget file did not include specific discharge, which PRT does not use. The NPF Package option SAVE\\_SPECIFIC\\_DISCHARGE is no longer required. SAVE\\_SATURATION is still required."
