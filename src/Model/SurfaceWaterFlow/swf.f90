@@ -1035,6 +1035,7 @@ contains
     character(len=LENMEMPATH) :: mempathdfw = ''
     character(len=LENMEMPATH) :: mempathcxs = ''
     character(len=LENMEMPATH) :: mempathoc = ''
+    character(len=LENMEMPATH) :: mempathobs
     character(len=LENMEMPATH) :: mempathsto = ''
 
     ! set input model memory path
@@ -1046,6 +1047,7 @@ contains
     call mem_setptr(mempaths, 'MEMPATHS', model_mempath)
     call mem_setptr(inunits, 'INUNITS', model_mempath)
 
+    mempathobs = ''
     do n = 1, size(pkgtypes)
 
       ! attributes for this input package
@@ -1082,7 +1084,7 @@ contains
         this%inoc = 1
         mempathoc = mempath
       case ('OBS6')
-        this%inobs = inunit
+        mempathobs = mempath
       case ('CHD6', 'FLW6', 'CDB6', 'ZDG6', 'PCP6', 'EVP6')
         call expandarray(bndpkgs)
         bndpkgs(size(bndpkgs)) = n
@@ -1108,6 +1110,8 @@ contains
     end if
     call oc_cr(this%oc, this%name, mempathoc, this%inoc, this%iout)
     call swf_obs_cr(this%obs, this%inobs)
+    if (mempathobs /= '') &
+      call this%obs%obs_set_input_mempath(mempathobs, this%iout)
 
     ! Check to make sure that required ftype's have been specified
     call this%ftype_check(indis)

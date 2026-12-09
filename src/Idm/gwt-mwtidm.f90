@@ -59,7 +59,7 @@ module GwtMwtInputModule
   character(len=16), parameter :: &
     gwt_mwt_subpackages(*) = &
     [ &
-    '                ' &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &

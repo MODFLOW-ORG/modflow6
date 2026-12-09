@@ -1321,8 +1321,7 @@ contains
       if (filein_fname(this%obs%inputFilename, 'OBS6_FILENAME', &
                        this%input_mempath, this%filename)) then
         this%obs%active = .true.
-        this%obs%inUnitObs = GetUnit()
-        call openfile(this%obs%inUnitObs, iout, this%obs%inputFilename, 'OBS')
+        call this%obs%obs_set_input(this%input_mempath, iout)
       end if
     end if
     !

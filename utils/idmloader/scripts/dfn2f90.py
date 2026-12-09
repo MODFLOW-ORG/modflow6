@@ -119,6 +119,7 @@ class Block:
     required: bool
     aggregate: bool
     block_var: bool
+    block_var_tag: str = ""
 
 
 @dataclass
@@ -130,7 +131,7 @@ class DfnFile:
     multi_package: bool
     is_advanced: bool
     subpackages: list
-    params: list  # all params (aggregate + non-aggregate), excluding block_variable
+    params: list  # all params, excluding PERIOD block variables
     blocks: list
 
     @property
@@ -221,6 +222,7 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
             block_data[blockname_upper] = {
                 "required_l": [],
                 "has_block_var": False,
+                "block_var_tag": "",
                 "is_aggregate": False,
                 "aggregate_required": False,
             }
@@ -228,7 +230,12 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
         is_block_variable = vd.get("block_variable", "").lower() == "true"
         if is_block_variable:
             block_data[blockname_upper]["has_block_var"] = True
-            continue
+            # the loader reads the PERIOD block number itself
+            if blockname_upper == "PERIOD":
+                continue
+            # other block variables are defined like any other param, and
+            # the block records which one it is
+            block_data[blockname_upper]["block_var_tag"] = vd["name"].upper()
 
         vn = vd["name"].upper()
         if (blockname_upper, vn) in removed:
@@ -352,6 +359,7 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
         block_data["OPTIONS"] = {
             "required_l": [],
             "has_block_var": False,
+            "block_var_tag": "",
             "is_aggregate": False,
             "aggregate_required": False,
         }
@@ -403,6 +411,7 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
                 required=block_required,
                 aggregate=bdata["is_aggregate"],
                 block_var=bdata["has_block_var"],
+                block_var_tag=bdata["block_var_tag"],
             )
         )
 
