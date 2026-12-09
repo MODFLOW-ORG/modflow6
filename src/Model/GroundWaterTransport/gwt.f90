@@ -512,6 +512,10 @@ contains
     do i = 1, this%nja
       this%flowja(i) = DZERO
     end do
+    do i = 1, this%dis%nodes
+      this%exgflowin(i) = DZERO
+      this%exgflowout(i) = DZERO
+    end do
     if (this%inadv > 0) call this%adv%adv_cq(this%x, this%flowja)
     if (this%indsp > 0) call this%dsp%dsp_cq(this%x, this%flowja)
     if (this%inmst > 0) call this%mst%mst_cq(this%dis%nodes, this%x, this%xold, &

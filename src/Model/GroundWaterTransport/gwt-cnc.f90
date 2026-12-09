@@ -26,6 +26,8 @@ module GwtCncModule
     real(DP), dimension(:), pointer, contiguous :: tspvar => null() !< constant concentration array
     real(DP), dimension(:), pointer, contiguous :: ratecncin => null() !simulated flows into constant conc (excluding other concs)
     real(DP), dimension(:), pointer, contiguous :: ratecncout => null() !simulated flows out of constant conc (excluding to other concs)
+    real(DP), dimension(:), pointer, contiguous :: exgflowin => null() !< model's exchange flow into each cell
+    real(DP), dimension(:), pointer, contiguous :: exgflowout => null() !< model's exchange flow out of each cell
     character(len=LENVARNAME) :: depvartype = '' !< stores string of dependent variable type, depending on model type
   contains
     procedure :: bnd_rp => cnc_rp
@@ -34,6 +36,7 @@ module GwtCncModule
     procedure :: bnd_fc => cnc_fc
     procedure :: bnd_cq => cnc_cq
     procedure :: bnd_bd => cnc_bd
+    procedure, private :: calc_cnc_rate
     procedure :: bnd_da => cnc_da
     procedure :: allocate_arrays => cnc_allocate_arrays
     procedure :: define_listlabel
@@ -98,6 +101,7 @@ contains
   subroutine cnc_allocate_arrays(this, nodelist, auxvar)
     ! -- modules
     use MemoryManagerModule, only: mem_allocate, mem_setptr, mem_checkin
+    use MemoryHelperModule, only: create_mem_path
     ! -- dummy
     class(GwtCncType) :: this
     integer(I4B), dimension(:), pointer, contiguous, optional :: nodelist
@@ -123,6 +127,12 @@ contains
     ! -- checkin input context pointers
     call mem_checkin(this%tspvar, 'TSPVAR', this%memoryPath, &
                      'TSPVAR', this%input_mempath)
+    !
+    ! -- set pointers to the model's exchange flow arrays
+    call mem_setptr(this%exgflowin, 'EXGFLOWIN', &
+                    create_mem_path(this%name_model))
+    call mem_setptr(this%exgflowout, 'EXGFLOWOUT', &
+                    create_mem_path(this%name_model))
   end subroutine cnc_allocate_arrays
 
   !> @brief Constant concentration/temperature read and prepare (rp) routine
@@ -255,12 +265,20 @@ contains
   !! This method overrides bnd_cq()
   !<
   subroutine cnc_cq(this, x, flowja, iadv)
-    ! -- modules
     ! -- dummy
     class(GwtCncType), intent(inout) :: this
     real(DP), dimension(:), intent(in) :: x
     real(DP), dimension(:), contiguous, intent(inout) :: flowja
     integer(I4B), optional, intent(in) :: iadv
+    !
+    ! -- The rate is calculated in cnc_bd, after exchange flows are known.
+  end subroutine cnc_cq
+
+  !> @brief Calculate the CNC cell rates, after all updates to the
+  !< model flowja are done
+  subroutine calc_cnc_rate(this)
+    ! -- dummy
+    class(GwtCncType), intent(inout) :: this
     ! -- local
     integer(I4B) :: i
     integer(I4B) :: ipos
@@ -285,7 +303,7 @@ contains
         ! -- Calculate the flow rate into the cell.
         do ipos = this%dis%con%ia(node) + 1, &
           this%dis%con%ia(node + 1) - 1
-          q = flowja(ipos)
+          q = this%flowja(ipos)
           rate = rate - q
           ! -- only accumulate chin and chout for active
           !    connected cells
@@ -299,6 +317,14 @@ contains
           end if
         end do
         !
+        ! -- Flow from other models. Exchanges fill the model's exchange
+        !    inflow and outflow arrays before model budgets are
+        !    calculated. Any other flow on a constant cell's diagonal
+        !    is left there as residual.
+        rate = rate + this%exgflowout(node) - this%exgflowin(node)
+        ratein = ratein + this%exgflowout(node)
+        rateout = rateout + this%exgflowin(node)
+        !
         ! -- For CNC, store total flow in rhs so it is available for other
         !    calculations
         this%rhs(i) = -rate
@@ -308,12 +334,12 @@ contains
         this%simvals(i) = rate
         this%ratecncin(i) = ratein
         this%ratecncout(i) = rateout
-        flowja(idiag) = flowja(idiag) + rate
+        this%flowja(idiag) = this%flowja(idiag) + rate
         !
       end do
       !
     end if
-  end subroutine cnc_cq
+  end subroutine calc_cnc_rate
 
   !> @brief Add package ratin/ratout to model budget
   !<
@@ -329,6 +355,10 @@ contains
     real(DP) :: ratout
     real(DP) :: dum
     integer(I4B) :: isuppress_output
+    !
+    ! -- Calculate the rate here, since exchange flows into the cell
+    !    are added to the model flowja after cnc_cq
+    call this%calc_cnc_rate()
     !
     isuppress_output = 0
     call rate_accumulator(this%ratecncin(1:this%nbound), ratin, dum)
@@ -354,6 +384,8 @@ contains
     call mem_deallocate(this%ratecncin)
     call mem_deallocate(this%ratecncout)
     call mem_deallocate(this%tspvar, 'TSPVAR', this%memoryPath)
+    nullify (this%exgflowin)
+    nullify (this%exgflowout)
   end subroutine cnc_da
 
   !> @brief Define labels used in list file
