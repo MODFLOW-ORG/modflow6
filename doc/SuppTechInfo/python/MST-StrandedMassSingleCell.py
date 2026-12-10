@@ -5,11 +5,12 @@ and then refills, with and without stranded mass.
 A cell 1 m on a side, with a porosity of 0.3, linear sorption, and an initial
 concentration of 100 g/m3, is drained from a water table of 0.75 m to 0.25 m in
 one time step and refilled to 0.75 m with water that holds no solute in a
-second. Three cases are run:
+second. Four cases are run:
 
-  A  LEGACY_STORAGE, specific yield 0.3
-  B  LEGACY_STORAGE, specific yield 0.1
-  C  stranded mass, specific yield 0.1
+  A  LEGACY_STORAGE, porosity 0.3, specific yield 0.3
+  B  LEGACY_STORAGE, porosity 0.3, specific yield 0.1
+  C  stranded mass, porosity 0.3, specific yield 0.1
+  D  stranded mass, porosity 0.3, specific yield 0.3
 
 The concentration and the solute in the cell are written beside each diagram,
 with the mass error, the difference from the solute that the inflows and
@@ -34,9 +35,10 @@ KD = 0.0005  # m3/kg
 CINIT = 100.0  # g/m3
 H0, H1 = 0.75, 0.25  # water table before and after draining, m
 CASES = [
-    ("A", "LEGACY_STORAGE, specific yield 0.3", 0.3, True),
-    ("B", "LEGACY_STORAGE, specific yield 0.1", 0.1, True),
-    ("C", "Stranded mass, specific yield 0.1", 0.1, False),
+    ("A", "LEGACY_STORAGE, porosity 0.3, specific yield 0.3", 0.3, True),
+    ("B", "LEGACY_STORAGE, porosity 0.3, specific yield 0.1", 0.1, True),
+    ("C", "Stranded mass, porosity 0.3, specific yield 0.1", 0.1, False),
+    ("D", "Stranded mass, porosity 0.3, specific yield 0.3", 0.3, False),
 ]
 
 WATER = "#9ecae1"
@@ -159,7 +161,7 @@ def draw_cell(ax, x, wt, conc, held_top, retained, strand_sorbed, rng):
 
 def label(conc, mass, strand, allowed):
     lines = [f"C = {conc:.0f} g/m$^3$", f"Solute {mass:.1f} g"]
-    if strand > 0.0:
+    if strand > 0.05:
         lines.append(f"Stranded {strand:.1f} g")
     # error relative to the solute that the inflows and outflows allow
     diff = mass + strand - allowed
@@ -179,7 +181,7 @@ with tempfile.TemporaryDirectory() as tmp:
 for letter, heading, sy, legacy in CASES:
     head, conc, strand, mass, allowed = results[letter]
     print(
-        f"{letter} {heading:36s} head {np.round(head, 3)}  C {np.round(conc, 1)}  "
+        f"{letter} {heading:52s} head {np.round(head, 3)}  C {np.round(conc, 1)}  "
         f"solute {np.round(mass, 2)}  stranded {np.round(strand, 2)}  "
         f"allowed {np.round(allowed, 2)}"
     )
@@ -190,9 +192,9 @@ STATES = ("Start", "Drained", "Refilled")
 
 with styles.USGSPlot():
     fig, axd = plt.subplot_mosaic(
-        [["A"], ["B"], ["C"], ["L"]],
-        figsize=(6.8, 4.6),
-        height_ratios=[1.0, 1.0, 1.0, 0.22],
+        [["A"], ["B"], ["C"], ["D"], ["L"]],
+        figsize=(6.8, 6.0),
+        height_ratios=[1.0, 1.0, 1.0, 1.0, 0.22],
         layout="constrained",
     )
     rng = np.random.default_rng(SEED)
