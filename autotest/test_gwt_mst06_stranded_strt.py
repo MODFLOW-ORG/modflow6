@@ -16,6 +16,10 @@ Cases:
                and the cell ends at 9 g/m3.
   - decay    : the cell stays drained with dissolved and sorbed stranded mass,
                which decay at their own rates as exact exponentials.
+  - zero_order : the same cell with zero-order rates. With decay, the
+               dissolved reservoir loses the rate times its retained water
+               until it is empty and does not go negative; with production,
+               as in an age simulation, both reservoirs grow linearly.
   - fmi      : the refill case with flows read from a budget file, after a
                first stress period in which the water table does not move,
                gives the same result.
@@ -255,6 +259,59 @@ def test_decay(function_tmpdir, targets):
         _, srb = state_series(ws / state_out, "STRAND-SRB")
         assert np.allclose(dslv, mass0 * np.exp(-lam_dslv * times), rtol=1e-10), dslv
         assert np.allclose(srb, msrb0 * np.exp(-lam_srb * times), rtol=1e-10), srb
+
+    TestFramework(
+        name="cell",
+        workspace=function_tmpdir,
+        targets=targets,
+        build=build,
+        check=check,
+    ).run()
+
+
+# zero-order rates per volume of water and per mass of aquifer material; the
+# dissolved reservoir empties after 5 d with decay
+zero_order_cases = {"decay": (8.0, 2.0e-5), "production": (-0.5, -1.0e-5)}
+
+
+@pytest.mark.parametrize("case", zero_order_cases.keys())
+def test_zero_order(function_tmpdir, targets, case):
+    gamma_dslv, gamma_srb = zero_order_cases[case]
+    msrb0, held_srb = 400.0, 0.5
+
+    def build(test):
+        write_state(
+            test.workspace / state_in,
+            {"STRAND-SRB": msrb0, "HELD-SRB": held_srb} | state0,
+        )
+        return get_model(
+            test.workspace,
+            [(10.0, 0.0)],
+            10,
+            {
+                "sorption": "linear",
+                "bulk_density": rhob,
+                "distcoef": kd,
+                "zero_order_decay": True,
+                "decay": gamma_dslv,
+                "decay_sorbed": gamma_srb,
+            }
+            | filein,
+        )
+
+    def check(test):
+        ws = test.workspace
+        assert_budget_closes(ws)
+        times, dslv = state_series(ws / state_out, "STRAND-DSLV")
+        _, srb = state_series(ws / state_out, "STRAND-SRB")
+        # the dissolved rate acts on the retained water, the sorbed rate on
+        # the aquifer material of the drained part
+        msolid = held_srb * vcell * rhob
+        dslv_expected = np.maximum(mass0 - gamma_dslv * held0 * times, 0.0)
+        srb_expected = msrb0 - gamma_srb * msolid * times
+        assert np.allclose(dslv, dslv_expected, rtol=1e-10, atol=1e-8), dslv
+        assert np.allclose(srb, srb_expected, rtol=1e-10), srb
+        assert dslv.min() >= 0.0, dslv
 
     TestFramework(
         name="cell",

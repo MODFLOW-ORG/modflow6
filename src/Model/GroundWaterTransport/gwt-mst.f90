@@ -246,15 +246,6 @@ contains
       call this%strandbudget%budget_df(NBDITEMS_STRAND, 'MASS', 'M', &
                                        bdzone=this%packName)
       this%budterm_strand(:, :) = DZERO
-      !
-      ! -- zero-order decay of a reservoir that can be empty is ill-posed, so
-      !    stranded mass does not decay in that case
-      if (this%idcy == DECAY_ZERO_ORDER) then
-        write (warnmsg, '(a)') 'Zero-order decay is active with stranded &
-          &mass. Stranded mass does not decay because zero-order decay would &
-          &drive an empty reservoir negative.'
-        call store_note(warnmsg)
-      end if
     end if
   end subroutine mst_ar
 
@@ -1072,14 +1063,9 @@ contains
     real(DP) :: sat_new, sat_old, ds, dw
     real(DP) :: released, vdrain, vex
     real(DP) :: mdep, mret, mflush, met, fret, vdrained
-    logical :: decay_strand
     !
     tled = DONE / delt
     call this%mst_solute_free()
-    !
-    ! -- stranded mass decays at the rate that belongs to its phase, but
-    !    zero-order decay would drive an empty reservoir negative
-    decay_strand = (this%idcy == DECAY_FIRST_ORDER)
     !
     ! -- reset the reservoir budget summaries for this time step
     this%budterm_strand(:, :) = DZERO
@@ -1175,7 +1161,7 @@ contains
           this%strand%ratestrand(n) = rate
           call accumulate_strandterm(this%budterm_strand, 5, -rate)
         end if
-        call this%mst_decay_strand(n, delt, tled, decay_strand, ddslv, dsrb, det)
+        call this%mst_decay_strand(n, delt, tled, ddslv, dsrb, det)
         call accumulate_strandterm(this%budterm_strand, 1, &
                                    -(mdslv - ddslv) * tled)
         call accumulate_strandterm(this%budterm_strand, 2, -(msrb - dsrb) * tled)
@@ -1283,7 +1269,7 @@ contains
       !
       ! -- decay of the reservoirs, which leaves the simulation entirely and
       !    so is reported here rather than in the model budget
-      call this%mst_decay_strand(n, delt, tled, decay_strand, ddslv, dsrb, det)
+      call this%mst_decay_strand(n, delt, tled, ddslv, dsrb, det)
       !
       ! -- storage is what the transfer and the decay leave behind, so the
       !    reservoir budget closes by construction
@@ -1342,26 +1328,26 @@ contains
   !!
   !!  Reservoirs decay whether or not the cell is active.
   !<
-  subroutine mst_decay_strand(this, n, delt, tled, decay_strand, ddslv, dsrb, &
-                              det)
+  subroutine mst_decay_strand(this, n, delt, tled, ddslv, dsrb, det)
     ! -- modules
-    use StrandedMassModule, only: decay_amount
+    use StrandedMassModule, only: decay_amount, zero_order_amount
     ! -- dummy
     class(GwtMstType) :: this !< GwtMstType object
     integer(I4B), intent(in) :: n !< cell number
     real(DP), intent(in) :: delt !< length of the time step
     real(DP), intent(in) :: tled !< reciprocal of the time step length
-    logical, intent(in) :: decay_strand !< stranded mass decays
     real(DP), intent(out) :: ddslv !< mass lost from the dissolved reservoir
     real(DP), intent(out) :: dsrb !< mass lost from the sorbed reservoir
     real(DP), intent(out) :: det !< mass lost from the evapotranspiration reservoir
     ! -- local
     real(DP) :: lambda_dslv, lambda_srb
+    real(DP) :: vcell, msolid
     !
     ddslv = DZERO
     dsrb = DZERO
     det = DZERO
-    if (decay_strand) then
+    select case (this%idcy)
+    case (DECAY_FIRST_ORDER)
       ! -- first-order decay requires DECAY, and with sorption DECAY_SORBED;
       !    without sorption the sorbed reservoir is empty
       lambda_dslv = this%decay(n)
@@ -1369,16 +1355,31 @@ contains
       if (this%isrb /= SORPTION_OFF) lambda_srb = this%decay_sorbed(n)
       ddslv = decay_amount(this%strand%stranded_dissolved(n), lambda_dslv, delt)
       dsrb = decay_amount(this%strand%stranded_sorbed(n), lambda_srb, delt)
-      this%strand%stranded_dissolved(n) = &
-        this%strand%stranded_dissolved(n) - ddslv
-      this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) - dsrb
       !
       ! -- solute deposited by evapotranspiration decays as the dissolved phase
       det = decay_amount(this%strand%stranded_et(n), lambda_dslv, delt)
-      this%strand%stranded_et(n) = this%strand%stranded_et(n) - det
-      this%strand%ratedcystrand(n) = -(ddslv + det) * tled
-      this%strand%ratedcystrands(n) = -dsrb * tled
-    end if
+    case (DECAY_ZERO_ORDER)
+      ! -- zero-order rates are per volume of water and per mass of aquifer
+      !    material: the dissolved reservoir decays in its retained water and
+      !    the sorbed reservoir on the aquifer material of the drained part it
+      !    represents.  Solute deposited by evapotranspiration is in neither
+      !    and does not decay.
+      ddslv = zero_order_amount(this%strand%stranded_dissolved(n), &
+                                this%decay(n) * this%strand%vol_retained(n), &
+                                delt)
+      if (this%isrb /= SORPTION_OFF) then
+        vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
+        msolid = this%strand%held_srb(n) * vcell * this%get_volfracm(n) * &
+                 this%bulk_density(n)
+        dsrb = zero_order_amount(this%strand%stranded_sorbed(n), &
+                                 this%decay_sorbed(n) * msolid, delt)
+      end if
+    end select
+    this%strand%stranded_dissolved(n) = this%strand%stranded_dissolved(n) - ddslv
+    this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) - dsrb
+    this%strand%stranded_et(n) = this%strand%stranded_et(n) - det
+    this%strand%ratedcystrand(n) = -(ddslv + det) * tled
+    this%strand%ratedcystrands(n) = -dsrb * tled
     call accumulate_strandterm(this%budterm_strand, 3, -ddslv * tled)
     call accumulate_strandterm(this%budterm_strand, 4, -dsrb * tled)
     call accumulate_strandterm(this%budterm_strand, 7, -det * tled)

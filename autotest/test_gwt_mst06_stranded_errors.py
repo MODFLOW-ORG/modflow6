@@ -5,9 +5,9 @@ cell of test_gwt_mst06_stranded_cell.py.
 Cases:
   - fileout           : STRANDED FILEOUT with LEGACY_STORAGE is an error
                         (xfail).
-  - zero_order        : zero-order decay runs, notes that stranded mass does not
-                        decay, and the stranded mass stays constant while the
-                        cell stays drained.
+  - zero_order        : with zero-order decay, the stranded mass of a cell that a
+                        well drains decays while the cell stays drained, stays
+                        positive, and the budget closes.
   - sy_above_porosity : a specific yield greater than the porosity runs, warns
                         that no solute is held back from retained water, and
                         strands sorbed mass alone.
@@ -99,13 +99,10 @@ def test_zero_order(function_tmpdir, targets):
 
     def check(test):
         ws = test.workspace
-        assert "Zero-order decay is active with stranded mass" in listing_text(ws)
         assert_budget_closes(ws)
         stranded = results(ws, True)[4]
         assert stranded[0] > 0.0, f"no mass was stranded {stranded}"
-        assert np.isclose(stranded[1], stranded[0], rtol=1e-12, atol=0.0), (
-            f"stranded mass decayed {stranded}"
-        )
+        assert 0.0 < stranded[1] < stranded[0], f"stranded mass {stranded}"
 
     run_framework(function_tmpdir, targets, build, check)
 

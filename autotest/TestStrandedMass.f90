@@ -7,7 +7,8 @@ module TestStrandedMass
                        to_string, unittest_type
   use StrandedMassModule, only: StrandedMassType, strand_rate_sorbed, &
                                 exchange_volume, return_fraction, decay_amount, &
-                                flush_fraction, deposit_fraction
+                                zero_order_amount, flush_fraction, &
+                                deposit_fraction
 
   implicit none
   private
@@ -32,6 +33,7 @@ contains
                 new_unittest("return_empty_reservoir", &
                              test_return_empty_reservoir), &
                 new_unittest("decay_amount", test_decay_amount), &
+                new_unittest("zero_order_amount", test_zero_order_amount), &
                 new_unittest("strand_return_inverse", &
                              test_strand_return_inverse), &
                 new_unittest("advance_restore", test_advance_restore), &
@@ -208,6 +210,31 @@ contains
     call check(error, decay_amount(DZERO, -lambda, delt) == DZERO)
     if (allocated(error)) return
   end subroutine test_decay_amount
+
+  !> @brief Zero-order decay over one step
+  !<
+  subroutine test_zero_order_amount(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP) :: mass, rate, delt
+
+    mass = 10.0_DP
+    rate = 2.0_DP
+    delt = 3.0_DP
+    call check(error, is_close(zero_order_amount(mass, rate, delt), &
+                               rate * delt))
+    if (allocated(error)) return
+
+    ! decay cannot remove more than the reservoir holds
+    call check(error, zero_order_amount(mass, 10.0_DP, delt) == mass)
+    if (allocated(error)) return
+    call check(error, zero_order_amount(DZERO, rate, delt) == DZERO)
+    if (allocated(error)) return
+
+    ! production is not limited, and an empty reservoir can gain mass
+    call check(error, is_close(zero_order_amount(DZERO, -rate, delt), &
+                               -rate * delt))
+    if (allocated(error)) return
+  end subroutine test_zero_order_amount
 
   !> @brief Stranding and returning are exact inverses over a full cycle
   !!

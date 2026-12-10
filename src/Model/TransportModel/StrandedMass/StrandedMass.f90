@@ -13,7 +13,8 @@ module StrandedMassModule
   private
   public :: StrandedMassType
   public :: strand_rate_sorbed, exchange_volume
-  public :: return_fraction, decay_amount, flush_fraction, deposit_fraction
+  public :: return_fraction, decay_amount, zero_order_amount, flush_fraction, &
+            deposit_fraction
 
   !> @brief Stranded mass reservoirs for one transport domain
   !!
@@ -234,6 +235,21 @@ contains
       amount = mass * (DONE - exp(-lambda * delt))
     end if
   end function decay_amount
+
+  !> @brief Mass lost from a reservoir to zero-order decay over a step
+  !!
+  !! Decay cannot remove more than the reservoir holds; a negative rate is
+  !! production and is not limited.
+  !<
+  pure function zero_order_amount(mass, rate, delt) result(amount)
+    real(DP), intent(in) :: mass !< mass held in the reservoir
+    real(DP), intent(in) :: rate !< zero-order rate for the whole reservoir
+    real(DP), intent(in) :: delt !< length of the time step
+    real(DP) :: amount
+
+    amount = rate * delt
+    if (amount > mass) amount = max(mass, DZERO)
+  end function zero_order_amount
 
   !> @brief Fraction of a reservoir that recharge flushes over a time step
   !!
