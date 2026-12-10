@@ -1,9 +1,9 @@
 """
-Test IMS input errors.
+Test IMS input checks.
 
 - keywords that are not IMS input (LINEAR_SOLVER, RED_BLACK_ORDERING)
 - an output record without its FILEOUT file name
-- a keyword repeated in a block
+- a keyword repeated in a block, which is a warning
 """
 
 import flopy
@@ -16,23 +16,29 @@ LINEAR = (
     "  LINEAR_ACCELERATION bicgstab"
 )
 
+# case: (blocks, message, run succeeds)
 cases = {
-    "valid": ({}, None),
+    "valid": ({}, None, True),
     "linear-solver": (
         {"nonlinear": NONLINEAR + "\n  LINEAR_SOLVER DEFAULT"},
         'Input file tag not found: "LINEAR_SOLVER" in block "NONLINEAR".',
+        False,
     ),
     "red-black": (
         {"linear": LINEAR + "\n  RED_BLACK_ORDERING"},
         'Input file tag not found: "RED_BLACK_ORDERING" in block "LINEAR".',
+        False,
     ),
     "csv-no-file": (
         {"options": OPTIONS + "\n  CSV_OUTER_OUTPUT"},
         'record that includes keyword "CSV_OUTER_OUTPUT" is not properly formed.',
+        False,
     ),
     "repeated": (
         {"nonlinear": NONLINEAR + "\n  OUTER_MAXIMUM 50"},
-        'Input tag "OUTER_MAXIMUM" is repeated in block "NONLINEAR".',
+        'Input tag "OUTER_MAXIMUM" is repeated in block "NONLINEAR" of file '
+        '"sim.ims". Remove the repeated entry.',
+        True,
     ),
 }
 
@@ -47,7 +53,7 @@ def ims_text(options=OPTIONS, nonlinear=NONLINEAR, linear=LINEAR):
 
 @pytest.mark.parametrize("case", cases)
 def test_ims_input(function_tmpdir, targets, case):
-    blocks, errmsg = cases[case]
+    blocks, msg, succeeds = cases[case]
     sim = flopy.mf6.MFSimulation(sim_ws=str(function_tmpdir), exe_name=targets["mf6"])
     flopy.mf6.ModflowTdis(sim)
     ims = flopy.mf6.ModflowIms(sim, filename="sim.ims")
@@ -62,11 +68,10 @@ def test_ims_input(function_tmpdir, targets, case):
     (function_tmpdir / ims.filename).write_text(ims_text(**blocks))
 
     success, buff = sim.run_simulation(silent=True, report=True)
-    if errmsg is None:
-        assert success, "\n".join(buff)
+    assert success == succeeds, "\n".join(buff)
+    if msg is None:
         lst = (function_tmpdir / "mfsim.lst").read_text()
         assert "PSEUDO-TRANSIENT CONTINUATION DISABLED FOR ALL" in lst
         assert "RESIDUAL CONVERGENCE OPTION           = 1" in lst
     else:
-        assert not success
-        assert errmsg in " ".join(" ".join(buff).split())
+        assert msg in " ".join(" ".join(buff).split())
