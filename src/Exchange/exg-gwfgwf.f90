@@ -1970,7 +1970,7 @@ contains
     ! -- return
     logical(LGP) :: use_im !< true when interface model should be used
     ! -- local
-    integer(I4B) :: inbuy_m1
+    integer(I4B) :: inbuy_m1, inbuy_m2
 
     use_im = this%DisConnExchangeType%use_interface_model()
     use_im = use_im .or. (this%ixt3d > 0)
@@ -1980,7 +1980,12 @@ contains
     class is (VirtualGwfModelType)
       inbuy_m1 = m%inbuy%get()
     end select
-    use_im = use_im .or. (inbuy_m1 > 0)
+    inbuy_m2 = 0
+    select type (m => this%v_model2)
+    class is (VirtualGwfModelType)
+      inbuy_m2 = m%inbuy%get()
+    end select
+    use_im = use_im .or. (inbuy_m1 > 0) .or. (inbuy_m2 > 0)
   end function
 
   !> @brief Save simulated flow observations
