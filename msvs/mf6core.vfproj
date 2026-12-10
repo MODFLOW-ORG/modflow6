@@ -173,6 +173,7 @@
 					<File RelativePath="..\src\Idm\selector\IdmOlfDfnSelector.f90"/>
 					<File RelativePath="..\src\Idm\selector\IdmPrtDfnSelector.f90"/>
 					<File RelativePath="..\src\Idm\selector\IdmSimDfnSelector.f90"/>
+					<File RelativePath="..\src\Idm\selector\IdmSlnDfnSelector.f90"/>
 					<File RelativePath="..\src\Idm\selector\IdmUtlDfnSelector.f90"/>
 				</Filter>
 				<File RelativePath="..\src\Idm\chf-cdbidm.f90"/>
@@ -286,6 +287,8 @@
 				<File RelativePath="..\src\Idm\prt-prpidm.f90"/>
 				<File RelativePath="..\src\Idm\sim-namidm.f90"/>
 				<File RelativePath="..\src\Idm\sim-tdisidm.f90"/>
+				<File RelativePath="..\src\Idm\sln-emsidm.f90"/>
+				<File RelativePath="..\src\Idm\sln-imsidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-atsidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-hpcidm.f90"/>
 				<File RelativePath="..\src\Idm\utl-laktabidm.f90"/>

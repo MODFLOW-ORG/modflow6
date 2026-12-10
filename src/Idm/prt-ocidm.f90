@@ -34,12 +34,6 @@ module PrtOcInputModule
     logical :: track_weaksink = .false.
     logical :: track_usertime = .false.
     logical :: track_dropped = .false.
-    logical :: ttimesrec = .false.
-    logical :: track_times = .false.
-    logical :: times = .false.
-    logical :: ttimesfilerec = .false.
-    logical :: track_timesfile = .false.
-    logical :: timesfile = .false.
     logical :: dev_dump_evtrace = .false.
     logical :: scratch_buffer = .false.
     logical :: ntracktimes = .false.
@@ -79,6 +73,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -98,6 +93,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -117,6 +113,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -136,6 +133,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -155,6 +153,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -174,6 +173,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -193,6 +193,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -212,6 +213,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -231,6 +233,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -250,6 +253,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -269,6 +273,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -288,6 +293,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -307,6 +313,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -326,6 +333,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -345,6 +353,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -364,6 +373,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -383,6 +393,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -402,6 +413,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -421,6 +433,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -440,6 +453,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -459,121 +473,8 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtoc_ttimesrec = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'OC', & ! subcomponent
-    'OPTIONS', & ! block
-    'TRACK_TIMESRECORD', & ! tag name
-    'TTIMESREC', & ! fortran variable
-    'RECORD TRACK_TIMES TIMES', & ! type
-    '', & ! shape
-    '', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtoc_track_times = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'OC', & ! subcomponent
-    'OPTIONS', & ! block
-    'TRACK_TIMES', & ! tag name
-    'TRACK_TIMES', & ! fortran variable
-    'KEYWORD', & ! type
-    '', & ! shape
-    '', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtoc_times = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'OC', & ! subcomponent
-    'OPTIONS', & ! block
-    'TIMES', & ! tag name
-    'TIMES', & ! fortran variable
-    'DOUBLE1D', & ! type
-    'ANY1D', & ! shape
-    'tracking times', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtoc_ttimesfilerec = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'OC', & ! subcomponent
-    'OPTIONS', & ! block
-    'TRACK_TIMESFILERECORD', & ! tag name
-    'TTIMESFILEREC', & ! fortran variable
-    'RECORD TRACK_TIMESFILE TIMESFILE', & ! type
-    '', & ! shape
-    '', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtoc_track_timesfile = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'OC', & ! subcomponent
-    'OPTIONS', & ! block
-    'TRACK_TIMESFILE', & ! tag name
-    'TRACK_TIMESFILE', & ! fortran variable
-    'KEYWORD', & ! type
-    '', & ! shape
-    '', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtoc_timesfile = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'OC', & ! subcomponent
-    'OPTIONS', & ! block
-    'TIMESFILE', & ! tag name
-    'TIMESFILE', & ! fortran variable
-    'STRING', & ! type
-    '', & ! shape
-    'file keyword', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
     )
@@ -592,6 +493,7 @@ module PrtOcInputModule
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -611,6 +513,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -630,6 +533,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -649,6 +553,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -668,6 +573,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -687,6 +593,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -706,6 +613,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -725,6 +633,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -744,6 +653,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -763,6 +673,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -782,6 +693,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -801,6 +713,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -820,6 +733,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -839,6 +753,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -868,12 +783,6 @@ module PrtOcInputModule
     prtoc_track_weaksink, &
     prtoc_track_usertime, &
     prtoc_track_dropped, &
-    prtoc_ttimesrec, &
-    prtoc_track_times, &
-    prtoc_times, &
-    prtoc_ttimesfilerec, &
-    prtoc_track_timesfile, &
-    prtoc_timesfile, &
     prtoc_dev_dump_evtrace, &
     prtoc_scratch_buffer, &
     prtoc_ntracktimes, &
@@ -904,6 +813,7 @@ module PrtOcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -923,6 +833,7 @@ module PrtOcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
