@@ -5070,13 +5070,10 @@ contains
           case ('LAK')
             n = this%imap(jj)
             if (this%iboundpak(n) /= 0) then
-              igwfnode = this%gwfconn(jj)
-              hgwf = this%xnew(igwfnode)
-              if (this%hcof(jj) /= DZERO) then
-                v = -(this%hcof(jj) * (this%xnewpak(n) - hgwf))
-              else
-                v = -this%rhs(jj)
-              end if
+              ! -- report the flow the budget uses (positive into the
+              !    aquifer), which includes the stage clamp at the
+              !    connection bottom and any density terms
+              v = this%simvals(jj)
             end if
           case ('EVAPORATION')
             if (this%iboundpak(jj) /= 0) then
