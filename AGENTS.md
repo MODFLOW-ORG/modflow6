@@ -88,9 +88,9 @@ the raw Meson/Pytest equivalents, and the Conda workflow.
   [CONTRIBUTING.md › Design principles](./CONTRIBUTING.md#design-principles).
   Report any part that conflicts with a principle — for example non-prismatic
   cells, a non-CVFD discretization, flows missing from the model budget, a feature
-  that needs many guards against unsupported packages or models, or an input
-  change outside the deprecation policy — and name the principle. Treat it as a
-  question for the maintainers, not a reason to reject.
+  with unsupported packages or models whose limitations are not documented and
+  agreed, or an input change outside the deprecation policy — and name the
+  principle. Treat it as a question for the maintainers, not a reason to reject.
 - **Test integrity:** do not make a test pass by weakening it. State the reason for any
   added `skip` or `xfail`, loosened tolerance, test excluded from a run, or regenerated
   snapshot, and report such changes when reviewing.
