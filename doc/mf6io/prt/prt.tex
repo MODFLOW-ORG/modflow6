@@ -170,7 +170,7 @@ By the third principle:
 \item An event at the end of a time step belongs to the time step that is ending. The time step record follows the other records at that time, except a termination. For example, a cell exit at the end of a time step occurs before the time step event, so the exit occurs during the time step that is ending.
 \end{itemize}
 
-A particle may reach two or more faces of a cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. In a rectangular cell, a face normal to the cell's x axis is chosen over one normal to its y axis. Non-rectangular cells are divided into triangles, one per lateral face, that meet at the cell's center. A particle reaching a corner of such a cell exits through the face of the triangle it is in. If it is on the line between two triangular subcells, the choice may depend on roundoff.
+A particle may reach two or more faces of a cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. In a rectangular cell, a face normal to the cell's x axis is chosen over one normal to its y axis. Non-rectangular cells are divided into triangles, one per lateral face, that meet at the cell's center. Triangle $i$ lies on the face from the cell's $i$th vertex to the next. A particle is placed in a triangle when it is released or enters the cell, and stays in it until it crosses into another. A particle reaching a corner exits through the cell face of the triangle it is in. A particle on the line between two triangular subcells is placed in the lower-numbered one. The choice is arbitrary, but does not depend on roundoff.
 
 By the second principle:
 
@@ -179,6 +179,7 @@ By the second principle:
 \item The computed end of the simulation, or a stop time set by a stop travel time, within roundoff before a tracking time or a release time is moved onto it.
 \item Exit times through two faces of a cell within roundoff of each other are treated as equal, so a particle within roundoff of a corner or an edge leaves as if it were on it.
 \item A particle within roundoff of the water table is not dry.
+\item A particle within roundoff of the line between two triangular subcells is treated as on it.
 \end{itemize}
 
 The binary particle track file contains the same particle track data in a record-based binary format explained in the Particle Track File subsection of the Description of Binary Output Files section.
