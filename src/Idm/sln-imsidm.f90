@@ -15,11 +15,11 @@ module SlnImsInputModule
   type SlnImsParamFoundType
     logical :: print_option = .false.
     logical :: complexity = .false.
-    logical :: csv_outer_output_filerecord = .false.
+    logical :: outcsvfilerec = .false.
     logical :: csv_outer_output = .false.
     logical :: fileout = .false.
     logical :: outer_csvfile = .false.
-    logical :: csv_inner_output_filerecord = .false.
+    logical :: incsvfilerec = .false.
     logical :: csv_inner_output = .false.
     logical :: inner_csvfile = .false.
     logical :: no_ptcrecord = .false.
@@ -27,7 +27,7 @@ module SlnImsInputModule
     logical :: no_ptc_option = .false.
     logical :: atsfrac = .false.
     logical :: dev_ptc = .false.
-    logical :: dev_ptc_output_filerecord = .false.
+    logical :: ptcfilerec = .false.
     logical :: dev_ptc_output = .false.
     logical :: dev_ptcfile = .false.
     logical :: dev_ptc_option = .false.
@@ -108,13 +108,13 @@ module SlnImsInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    slnims_csv_outer_output_filerecord = InputParamDefinitionType &
+    slnims_outcsvfilerec = InputParamDefinitionType &
     ( &
     'SLN', & ! component
     'IMS', & ! subcomponent
     'OPTIONS', & ! block
     'CSV_OUTER_OUTPUT_FILERECORD', & ! tag name
-    'CSV_OUTER_OUTPUT_FILERECORD', & ! fortran variable
+    'OUTCSVFILEREC', & ! fortran variable
     'RECORD CSV_OUTER_OUTPUT FILEOUT OUTER_CSVFILE', & ! type
     '', & ! shape
     '', & ! longname
@@ -188,13 +188,13 @@ module SlnImsInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    slnims_csv_inner_output_filerecord = InputParamDefinitionType &
+    slnims_incsvfilerec = InputParamDefinitionType &
     ( &
     'SLN', & ! component
     'IMS', & ! subcomponent
     'OPTIONS', & ! block
     'CSV_INNER_OUTPUT_FILERECORD', & ! tag name
-    'CSV_INNER_OUTPUT_FILERECORD', & ! fortran variable
+    'INCSVFILEREC', & ! fortran variable
     'RECORD CSV_INNER_OUTPUT FILEOUT INNER_CSVFILE', & ! type
     '', & ! shape
     '', & ! longname
@@ -348,13 +348,13 @@ module SlnImsInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    slnims_dev_ptc_output_filerecord = InputParamDefinitionType &
+    slnims_ptcfilerec = InputParamDefinitionType &
     ( &
     'SLN', & ! component
     'IMS', & ! subcomponent
     'OPTIONS', & ! block
     'DEV_PTC_OUTPUT_FILERECORD', & ! tag name
-    'DEV_PTC_OUTPUT_FILERECORD', & ! fortran variable
+    'PTCFILEREC', & ! fortran variable
     'RECORD DEV_PTC_OUTPUT FILEOUT DEV_PTCFILE', & ! type
     '', & ! shape
     '', & ! longname
@@ -937,11 +937,11 @@ module SlnImsInputModule
     [ &
     slnims_print_option, &
     slnims_complexity, &
-    slnims_csv_outer_output_filerecord, &
+    slnims_outcsvfilerec, &
     slnims_csv_outer_output, &
     slnims_fileout, &
     slnims_outer_csvfile, &
-    slnims_csv_inner_output_filerecord, &
+    slnims_incsvfilerec, &
     slnims_csv_inner_output, &
     slnims_inner_csvfile, &
     slnims_no_ptcrecord, &
@@ -949,7 +949,7 @@ module SlnImsInputModule
     slnims_no_ptc_option, &
     slnims_atsfrac, &
     slnims_dev_ptc, &
-    slnims_dev_ptc_output_filerecord, &
+    slnims_ptcfilerec, &
     slnims_dev_ptc_output, &
     slnims_dev_ptcfile, &
     slnims_dev_ptc_option, &
