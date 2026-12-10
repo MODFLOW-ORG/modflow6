@@ -50,8 +50,8 @@ module GwtMstModule
   !    and drained fractions the reservoirs hold
   integer(I4B), parameter :: NSTRANDSTATE = 6
   character(len=LENBUDTXT), dimension(NSTRANDSTATE) :: txtstrandstate
-  data txtstrandstate/'  DATA-STRAND-AQ', ' DATA-STRAND-SRB', &
-    '  DATA-STRAND-ET', ' DATA-HELD-WATER', '   DATA-HELD-SRB', &
+  data txtstrandstate/'DATA-STRAND-DSLV', ' DATA-STRAND-SRB', &
+    '  DATA-STRAND-ET', '   DATA-RETAINED', '   DATA-HELD-SRB', &
     '    DATA-HELD-ET'/
 
   !> @brief Enumerator that defines the decay options
@@ -404,7 +404,7 @@ contains
       rhs(n) = rhs(n) - mret * tled
       !
       ! -- water left behind in the drained part of the cell keeps its
-      !    solute; water taken back from it returns the share of the aqueous
+      !    solute; water taken back from it returns the share of the dissolved
       !    reservoir it holds, which is known from the previous time step and
       !    so is explicit
       vex = exchange_volume(sat_old - sat_new, vcell, this%thetam(n), released)
@@ -413,8 +413,8 @@ contains
       if (vex > DZERO) then
         hhcof = -vex * tled
       else if (vex < DZERO) then
-        rrhs = -this%strand%stranded_aqueous0(n) * &
-               return_fraction(-vex, this%strand%vol_aq0(n)) * tled
+        rrhs = -this%strand%stranded_dissolved0(n) * &
+               return_fraction(-vex, this%strand%vol_retained0(n)) * tled
       end if
       !
       if (sat_new < sat_old) then
@@ -558,21 +558,21 @@ contains
       end do
     end if
     !
-    ! -- masses and the held water volume cannot be negative and held
+    ! -- masses and the retained water volume cannot be negative and held
     !    fractions are between 0 and 1
     if (count_errors() == 0) then
       do n = 1, this%dis%nodes
-        if (this%strand%stranded_aqueous(n) < DZERO .or. &
+        if (this%strand%stranded_dissolved(n) < DZERO .or. &
             this%strand%stranded_sorbed(n) < DZERO .or. &
             this%strand%stranded_et(n) < DZERO .or. &
-            this%strand%vol_aq(n) < DZERO .or. &
+            this%strand%vol_retained(n) < DZERO .or. &
             this%strand%held_srb(n) < DZERO .or. &
             this%strand%held_srb(n) > DONE .or. &
             this%strand%held_et(n) < DZERO .or. &
             this%strand%held_et(n) > DONE) then
           call this%dis%noder_to_string(n, cellid)
           write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives a negative &
-            &stranded mass or held water volume, or a held fraction outside 0 &
+           &stranded mass or retained water volume, or a held fraction outside 0 &
             &to 1, for cell '// &
             trim(adjustl(cellid))//'.'
           call store_error(errmsg)
@@ -580,13 +580,13 @@ contains
         end if
       end do
       !
-      ! -- aqueous stranded mass is dissolved in the water the reservoir holds
+      ! -- dissolved stranded mass is dissolved in the water the reservoir holds
       do n = 1, this%dis%nodes
-        if (this%strand%stranded_aqueous(n) > DZERO .and. &
-            this%strand%vol_aq(n) <= DZERO) then
+        if (this%strand%stranded_dissolved(n) > DZERO .and. &
+            this%strand%vol_retained(n) <= DZERO) then
           call this%dis%noder_to_string(n, cellid)
-          write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives aqueous &
-            &stranded mass but no held water volume for cell '// &
+          write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives dissolved &
+            &stranded mass but no retained water volume for cell '// &
             trim(adjustl(cellid))//'.'
           call store_error(errmsg)
           exit
@@ -624,13 +624,13 @@ contains
     !
     select case (irec)
     case (1)
-      arr => this%strand%stranded_aqueous
+      arr => this%strand%stranded_dissolved
     case (2)
       arr => this%strand%stranded_sorbed
     case (3)
       arr => this%strand%stranded_et
     case (4)
-      arr => this%strand%vol_aq
+      arr => this%strand%vol_retained
     case (5)
       arr => this%strand%held_srb
     case default
@@ -1066,8 +1066,8 @@ contains
     ! -- local
     integer(I4B) :: n, idiag
     real(DP) :: rate, tled
-    real(DP) :: maq, msrb
-    real(DP) :: daq, dsrb, det
+    real(DP) :: mdslv, msrb
+    real(DP) :: ddslv, dsrb, det
     real(DP) :: vcell, volfracm, rhobm
     real(DP) :: sat_new, sat_old, ds, dw
     real(DP) :: released, vdrain, vex
@@ -1093,9 +1093,9 @@ contains
       !
       ! -- every pass through a time step starts from the reservoirs the
       !    previous time step ended with, so repeating it changes nothing
-      this%strand%stranded_aqueous(n) = this%strand%stranded_aqueous0(n)
+      this%strand%stranded_dissolved(n) = this%strand%stranded_dissolved0(n)
       this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed0(n)
-      this%strand%vol_aq(n) = this%strand%vol_aq0(n)
+      this%strand%vol_retained(n) = this%strand%vol_retained0(n)
       this%strand%held_srb(n) = this%strand%held_srb0(n)
       this%strand%stranded_et(n) = this%strand%stranded_et0(n)
       this%strand%held_et(n) = this%strand%held_et0(n)
@@ -1106,7 +1106,7 @@ contains
       !    saturation at the value from before the cell went dry makes a cell
       !    that comes back wetter than that look as though it had drained.
       if (this%ibound(n) == 0) then
-        maq = DZERO
+        mdslv = DZERO
         msrb = DZERO
         sat_new = this%fmi%gwfsat(n)
         sat_old = this%fmi%gwfsatold(n, delt, this%thetam(n))
@@ -1134,7 +1134,7 @@ contains
         if (sat_old > sat_new) then
           ds = sat_old - sat_new
           vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
-          maq = ds * vcell * this%thetam(n) * cold(n)
+          mdslv = ds * vcell * this%thetam(n) * cold(n)
           !
           ! -- the reservoir holds the retained part of that water.  The flow
           !    model reports no specific yield storage flow for the time step
@@ -1156,10 +1156,11 @@ contains
             this%warned_drysy = .true.
           end if
           vex = exchange_volume(ds, vcell, this%thetam(n), released)
-          if (maq > DZERO) then
-            this%strand%vol_aq(n) = this%strand%vol_aq(n) + max(vex, DZERO)
+          if (mdslv > DZERO) then
+            this%strand%vol_retained(n) = &
+              this%strand%vol_retained(n) + max(vex, DZERO)
           end if
-          this%ratesto(n) = this%ratesto(n) + maq * tled
+          this%ratesto(n) = this%ratesto(n) + mdslv * tled
           if (this%isrb /= SORPTION_OFF) then
             volfracm = this%get_volfracm(n)
             msrb = strand_rate_sorbed(ds, vcell, volfracm, this%bulk_density(n), &
@@ -1167,15 +1168,16 @@ contains
             this%ratesrb(n) = this%ratesrb(n) + msrb * tled
           end if
           if (msrb > DZERO) this%strand%held_srb(n) = this%strand%held_srb(n) + ds
-          this%strand%stranded_aqueous(n) = &
-            this%strand%stranded_aqueous(n) + maq
+          this%strand%stranded_dissolved(n) = &
+            this%strand%stranded_dissolved(n) + mdslv
           this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) + msrb
-          rate = -(maq + msrb) * tled
+          rate = -(mdslv + msrb) * tled
           this%strand%ratestrand(n) = rate
           call accumulate_strandterm(this%budterm_strand, 5, -rate)
         end if
-        call this%mst_decay_strand(n, delt, tled, decay_strand, daq, dsrb, det)
-        call accumulate_strandterm(this%budterm_strand, 1, -(maq - daq) * tled)
+        call this%mst_decay_strand(n, delt, tled, decay_strand, ddslv, dsrb, det)
+        call accumulate_strandterm(this%budterm_strand, 1, &
+                                   -(mdslv - ddslv) * tled)
         call accumulate_strandterm(this%budterm_strand, 2, -(msrb - dsrb) * tled)
         call accumulate_strandterm(this%budterm_strand, 6, det * tled)
         cycle
@@ -1190,25 +1192,28 @@ contains
       released = DZERO
       if (this%fmi%igwfstrgsy /= 0) released = this%fmi%gwfstrgsy(n) * delt
       !
-      ! -- maq and msrb are the mass added to each reservoir over the step,
+      ! -- mdslv and msrb are the mass added to each reservoir over the step,
       !    negative when mass returns to the mobile domain
-      maq = DZERO
+      mdslv = DZERO
       msrb = DZERO
       fret = DZERO
       !
       ! -- water left behind in the drained part of the cell takes its solute
-      !    into the aqueous reservoir; a constant concentration cell has no
+      !    into the dissolved reservoir; a constant concentration cell has no
       !    storage term, so it strands nothing.  Water taken back from the
       !    drained part returns the share of the reservoir it holds; water
       !    beyond what the reservoir holds returns without solute.
       vex = exchange_volume(sat_old - sat_new, vcell, this%thetam(n), released)
       if (vex > DZERO .and. this%ibound(n) > 0) then
-        maq = vex * cnew(n)
-        if (maq > DZERO) this%strand%vol_aq(n) = this%strand%vol_aq(n) + vex
+        mdslv = vex * cnew(n)
+        if (mdslv > DZERO) then
+          this%strand%vol_retained(n) = this%strand%vol_retained(n) + vex
+        end if
       else if (vex < DZERO) then
-        maq = -this%strand%stranded_aqueous(n) * &
-              return_fraction(-vex, this%strand%vol_aq(n))
-        this%strand%vol_aq(n) = max(this%strand%vol_aq(n) + vex, DZERO)
+        mdslv = -this%strand%stranded_dissolved(n) * &
+                return_fraction(-vex, this%strand%vol_retained(n))
+        this%strand%vol_retained(n) = &
+          max(this%strand%vol_retained(n) + vex, DZERO)
       end if
       !
       if (sat_new < sat_old .and. this%ibound(n) > 0) then
@@ -1224,7 +1229,7 @@ contains
           write (warnmsg, '(a)') 'Specific yield is greater than the mobile &
             &porosity in at least one cell, so the flow model releases more &
             &water from storage than the mobile domain holds. No solute is &
-            &held back from residual water in those cells. Sorbed mass is &
+            &held back from retained water in those cells. Sorbed mass is &
             &stranded as usual.'
           call store_warning(warnmsg)
           this%warned_sy = .true.
@@ -1244,7 +1249,8 @@ contains
         fret = return_fraction(dw, this%strand%held_et(n))
         this%strand%held_et(n) = max(this%strand%held_et(n) - dw, DZERO)
       end if
-      this%strand%stranded_aqueous(n) = this%strand%stranded_aqueous(n) + maq
+      this%strand%stranded_dissolved(n) = &
+        this%strand%stranded_dissolved(n) + mdslv
       this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) + msrb
       !
       ! -- a sink that carries no solute, such as evapotranspiration, leaves
@@ -1266,22 +1272,23 @@ contains
       !
       ! -- the mobile domain gains what the reservoirs lose; in a constant
       !    concentration cell the CNC Package takes it out again
-      rate = -(maq + msrb + met) * tled
+      rate = -(mdslv + msrb + met) * tled
       this%strand%ratestrand(n) = rate
       idiag = this%dis%con%ia(n)
       flowja(idiag) = flowja(idiag) + rate
       call accumulate_strandterm(this%budterm_strand, 5, &
-                                 (maq + msrb - mret) * tled)
+                                 (mdslv + msrb - mret) * tled)
       call accumulate_strandterm(this%budterm_strand, 8, mdep * tled)
       call accumulate_strandterm(this%budterm_strand, 9, -mflush * tled)
       !
       ! -- decay of the reservoirs, which leaves the simulation entirely and
       !    so is reported here rather than in the model budget
-      call this%mst_decay_strand(n, delt, tled, decay_strand, daq, dsrb, det)
+      call this%mst_decay_strand(n, delt, tled, decay_strand, ddslv, dsrb, det)
       !
       ! -- storage is what the transfer and the decay leave behind, so the
       !    reservoir budget closes by construction
-      call accumulate_strandterm(this%budterm_strand, 1, -(maq - daq) * tled)
+      call accumulate_strandterm(this%budterm_strand, 1, &
+                                 -(mdslv - ddslv) * tled)
       call accumulate_strandterm(this%budterm_strand, 2, -(msrb - dsrb) * tled)
       call accumulate_strandterm(this%budterm_strand, 6, -(met - det) * tled)
       !
@@ -1335,7 +1342,7 @@ contains
   !!
   !!  Reservoirs decay whether or not the cell is active.
   !<
-  subroutine mst_decay_strand(this, n, delt, tled, decay_strand, daq, dsrb, &
+  subroutine mst_decay_strand(this, n, delt, tled, decay_strand, ddslv, dsrb, &
                               det)
     ! -- modules
     use StrandedMassModule, only: decay_amount
@@ -1345,33 +1352,34 @@ contains
     real(DP), intent(in) :: delt !< length of the time step
     real(DP), intent(in) :: tled !< reciprocal of the time step length
     logical, intent(in) :: decay_strand !< stranded mass decays
-    real(DP), intent(out) :: daq !< mass lost from the aqueous reservoir
+    real(DP), intent(out) :: ddslv !< mass lost from the dissolved reservoir
     real(DP), intent(out) :: dsrb !< mass lost from the sorbed reservoir
     real(DP), intent(out) :: det !< mass lost from the evapotranspiration reservoir
     ! -- local
-    real(DP) :: lambda_aq, lambda_srb
+    real(DP) :: lambda_dslv, lambda_srb
     !
-    daq = DZERO
+    ddslv = DZERO
     dsrb = DZERO
     det = DZERO
     if (decay_strand) then
       ! -- first-order decay requires DECAY, and with sorption DECAY_SORBED;
       !    without sorption the sorbed reservoir is empty
-      lambda_aq = this%decay(n)
+      lambda_dslv = this%decay(n)
       lambda_srb = DZERO
       if (this%isrb /= SORPTION_OFF) lambda_srb = this%decay_sorbed(n)
-      daq = decay_amount(this%strand%stranded_aqueous(n), lambda_aq, delt)
+      ddslv = decay_amount(this%strand%stranded_dissolved(n), lambda_dslv, delt)
       dsrb = decay_amount(this%strand%stranded_sorbed(n), lambda_srb, delt)
-      this%strand%stranded_aqueous(n) = this%strand%stranded_aqueous(n) - daq
+      this%strand%stranded_dissolved(n) = &
+        this%strand%stranded_dissolved(n) - ddslv
       this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) - dsrb
       !
-      ! -- solute deposited by evapotranspiration decays as the aqueous phase
-      det = decay_amount(this%strand%stranded_et(n), lambda_aq, delt)
+      ! -- solute deposited by evapotranspiration decays as the dissolved phase
+      det = decay_amount(this%strand%stranded_et(n), lambda_dslv, delt)
       this%strand%stranded_et(n) = this%strand%stranded_et(n) - det
-      this%strand%ratedcystrand(n) = -(daq + det) * tled
+      this%strand%ratedcystrand(n) = -(ddslv + det) * tled
       this%strand%ratedcystrands(n) = -dsrb * tled
     end if
-    call accumulate_strandterm(this%budterm_strand, 3, -daq * tled)
+    call accumulate_strandterm(this%budterm_strand, 3, -ddslv * tled)
     call accumulate_strandterm(this%budterm_strand, 4, -dsrb * tled)
     call accumulate_strandterm(this%budterm_strand, 7, -det * tled)
   end subroutine mst_decay_strand

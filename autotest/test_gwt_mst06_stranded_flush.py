@@ -477,7 +477,7 @@ def test_restart_all(function_tmpdir, targets):
     _, c1 = series(first, "gwt.ucn", "CONCENTRATION")
     held = {
         name: state_series(first / "gwt.state.bin", name)[1][-1]
-        for name in ("STRAND-AQ", "STRAND-SRB", "STRAND-ET")
+        for name in ("STRAND-DSLV", "STRAND-SRB", "STRAND-ET")
     }
     assert all(v > 0.0 for v in held.values()), f"held at the restart {held}"
 

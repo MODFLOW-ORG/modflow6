@@ -30,7 +30,7 @@ Cases:
                      its starting level into material that never drained; no
                      mass is created.
   - decay          : with half the specific yield, so that both phases are
-                     stranded, the aqueous and sorbed mass decay at their own
+                     stranded, the dissolved and sorbed mass decay at their own
                      rates while the cell stays drained, as exact
                      exponentials.
   - partial        : the cell drains from a saturation of 0.5 to 0.3 and
@@ -230,12 +230,12 @@ def net_in(cum, term):
 
 
 # records of the STRANDED_STATE file: masses, then the water volume the
-# aqueous reservoir holds and the fraction of the cell that holds the others
+# dissolved reservoir holds and the fraction of the cell that holds the others
 STATE_RECORDS = (
-    "STRAND-AQ",
+    "STRAND-DSLV",
     "STRAND-SRB",
     "STRAND-ET",
-    "HELD-WATER",
+    "RETAINED",
     "HELD-SRB",
     "HELD-ET",
 )
@@ -531,18 +531,18 @@ def test_decay(function_tmpdir, targets):
         assert_budget_closes(ws)
         strand, _ = strand_budget(ws)
         times = strand.index.to_numpy()
-        aq = held_mass(strand, "AQUEOUS")
+        dslv = held_mass(strand, "AQUEOUS")
         srb = held_mass(strand, "SORBED")
         # without decay, the drained half of the cell would strand 2,500 g
         # from the water retained against drainage and 7,500 g of sorbed
         # mass; a day of decay, in the cell and in the stranded mass, removes
         # a few percent of each
-        assert 0.95 < aq[0] / 2500.0 < 1.0, f"aqueous mass stranded {aq[0]}"
+        assert 0.95 < dslv[0] / 2500.0 < 1.0, f"dissolved mass stranded {dslv[0]}"
         assert 0.95 < srb[0] / 7500.0 < 1.0, f"sorbed mass stranded {srb[0]}"
         # each phase decays at its own rate once the cell stops draining
         dt = times[-1] - times[0]
-        assert np.isclose(aq[-1], aq[0] * np.exp(-lam * dt), rtol=1e-5), (
-            f"aqueous {aq} expected {aq[0] * np.exp(-lam * dt)}"
+        assert np.isclose(dslv[-1], dslv[0] * np.exp(-lam * dt), rtol=1e-5), (
+            f"dissolved {dslv} expected {dslv[0] * np.exp(-lam * dt)}"
         )
         assert np.isclose(srb[-1], srb[0] * np.exp(-lam_srb * dt), rtol=1e-5), (
             f"sorbed {srb} expected {srb[0] * np.exp(-lam_srb * dt)}"

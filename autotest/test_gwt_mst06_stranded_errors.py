@@ -9,7 +9,7 @@ Cases:
                         decay, and the stranded mass stays constant while the
                         cell stays drained.
   - sy_above_porosity : a specific yield greater than the porosity runs, warns
-                        that no solute is held back from residual water, and
+                        that no solute is held back from retained water, and
                         strands sorbed mass alone.
   - fmi_first_step    : a transport model that reads its flows from files, with
                         a water table that moves in the first time step,
@@ -118,11 +118,11 @@ def test_sy_above_porosity(function_tmpdir, targets):
         ws = test.workspace
         assert "Specific yield is greater than the mobile porosity" in listing_text(ws)
         assert_budget_closes(ws)
-        # at the end of the pumping, nothing was held from residual water
+        # at the end of the pumping, nothing was held from retained water
         strand, _ = strand_budget(ws)
-        aq = held_mass(strand, "AQUEOUS")
+        dslv = held_mass(strand, "AQUEOUS")
         srb = held_mass(strand, "SORBED")
-        assert aq[0] == 0.0, f"aqueous mass was stranded {aq}"
+        assert dslv[0] == 0.0, f"dissolved mass was stranded {dslv}"
         assert srb[0] > 0.0, f"no sorbed mass was stranded {srb}"
 
     run_framework(function_tmpdir, targets, build, check)

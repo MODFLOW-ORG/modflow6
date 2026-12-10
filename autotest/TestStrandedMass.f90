@@ -257,31 +257,31 @@ contains
     call strand%init('TESTSTRAND', 'MST-STRND', 2)
     !
     ! -- the end of a time step
-    strand%stranded_aqueous(1) = 1.0_DP
+    strand%stranded_dissolved(1) = 1.0_DP
     strand%stranded_sorbed(1) = 2.0_DP
-    strand%vol_aq(1) = 0.3_DP
+    strand%vol_retained(1) = 0.3_DP
     strand%held_srb(1) = 0.4_DP
     strand%stranded_et(1) = 3.0_DP
     strand%held_et(1) = 0.5_DP
     call strand%advance()
-    call check(error, strand%stranded_aqueous0(1) == 1.0_DP .and. &
+    call check(error, strand%stranded_dissolved0(1) == 1.0_DP .and. &
                strand%stranded_sorbed0(1) == 2.0_DP .and. &
-               strand%vol_aq0(1) == 0.3_DP .and. &
+               strand%vol_retained0(1) == 0.3_DP .and. &
                strand%held_srb0(1) == 0.4_DP, &
                'advance did not store the reservoirs')
     if (allocated(error)) return
     !
     ! -- a time step that fails changes the reservoirs and is repeated
-    strand%stranded_aqueous(1) = 5.0_DP
+    strand%stranded_dissolved(1) = 5.0_DP
     strand%stranded_sorbed(1) = 6.0_DP
-    strand%vol_aq(1) = 0.7_DP
+    strand%vol_retained(1) = 0.7_DP
     strand%held_srb(1) = 0.8_DP
     strand%stranded_et(1) = 7.0_DP
     strand%held_et(1) = 0.9_DP
     call strand%restore()
-    call check(error, strand%stranded_aqueous(1) == 1.0_DP .and. &
+    call check(error, strand%stranded_dissolved(1) == 1.0_DP .and. &
                strand%stranded_sorbed(1) == 2.0_DP .and. &
-               strand%vol_aq(1) == 0.3_DP .and. &
+               strand%vol_retained(1) == 0.3_DP .and. &
                strand%held_srb(1) == 0.4_DP .and. &
                strand%stranded_et(1) == 3.0_DP .and. &
                strand%held_et(1) == 0.5_DP, &

@@ -1,7 +1,7 @@
 """
 Tests the stranded mass state of the MST Package (STRANDED_STATE FILEIN and
 FILEOUT), which gives the stranded masses, the water volume that holds the
-aqueous mass, and the drained fraction of the cell that holds the others, at
+dissolved mass, and the drained fraction of the cell that holds the others, at
 the start of a simulation or at its end.
 
 A single cell, 10 m on each side and 10 m thick, starts half saturated with no
@@ -14,7 +14,7 @@ Cases:
                to 0.95; each time step returns the initial mass in proportion
                to the retained water taken back, so 90 percent is returned
                and the cell ends at 9 g/m3.
-  - decay    : the cell stays drained with aqueous and sorbed stranded mass,
+  - decay    : the cell stays drained with dissolved and sorbed stranded mass,
                which decay at their own rates as exact exponentials.
   - fmi      : the refill case with flows read from a budget file, after a
                first stress period in which the water table does not move,
@@ -37,7 +37,7 @@ Cases:
                storage volumes saved matches the coupled simulation; without
                them, it does not.
   - errors   : FILEIN with LEGACY_STORAGE, sorbed mass without sorption, a
-               negative mass, aqueous mass without held water, stranded mass
+               negative mass, dissolved mass without retained water, stranded mass
                in a cell that starts saturated, a missing record, and a record
                for the wrong number of cells are errors (xfail).
 """
@@ -184,7 +184,7 @@ def assert_budget_closes(ws):
 def check_refill(ws, t0=0.0):
     """Check the refill that starts at time t0."""
     times, conc = read_array(ws, "gwt.ucn", "CONCENTRATION")
-    _, held = state_series(ws / state_out, "STRAND-AQ")
+    _, held = state_series(ws / state_out, "STRAND-DSLV")
     _, total = read_array(ws, "gwt.strand.bin", "STRANDED")
     keep = times > t0
     times, conc, held, total = times[keep] - t0, conc[keep], held[keep], total[keep]
@@ -203,7 +203,7 @@ def check_refill(ws, t0=0.0):
 refill = [(1.8, qin)]
 # the initial mass, held in the water retained in the drained half of the cell
 held0 = (porosity - sy) * 0.5 * vcell
-state0 = {"STRAND-AQ": mass0, "HELD-WATER": held0}
+state0 = {"STRAND-DSLV": mass0, "RETAINED": held0}
 
 
 def test_refill(function_tmpdir, targets):
@@ -225,7 +225,7 @@ def test_refill(function_tmpdir, targets):
 
 
 def test_decay(function_tmpdir, targets):
-    lam_aq, lam_srb = 0.1, 0.02
+    lam_dslv, lam_srb = 0.1, 0.02
     msrb0 = 400.0
 
     def build(test):
@@ -242,7 +242,7 @@ def test_decay(function_tmpdir, targets):
                 "bulk_density": rhob,
                 "distcoef": kd,
                 "first_order_decay": True,
-                "decay": lam_aq,
+                "decay": lam_dslv,
                 "decay_sorbed": lam_srb,
             }
             | filein,
@@ -251,9 +251,9 @@ def test_decay(function_tmpdir, targets):
     def check(test):
         ws = test.workspace
         assert_budget_closes(ws)
-        times, aq = state_series(ws / state_out, "STRAND-AQ")
+        times, dslv = state_series(ws / state_out, "STRAND-DSLV")
         _, srb = state_series(ws / state_out, "STRAND-SRB")
-        assert np.allclose(aq, mass0 * np.exp(-lam_aq * times), rtol=1e-10), aq
+        assert np.allclose(dslv, mass0 * np.exp(-lam_dslv * times), rtol=1e-10), dslv
         assert np.allclose(srb, msrb0 * np.exp(-lam_srb * times), rtol=1e-10), srb
 
     TestFramework(
@@ -338,8 +338,8 @@ def restart_state(path):
     """The stranded mass state at the end of the run in path, as FILEIN reads."""
     return {
         name: state_series(path / state_out, name)[1][-1]
-        for name in ("STRAND-AQ", "STRAND-SRB", "STRAND-ET")
-        + ("HELD-WATER", "HELD-SRB", "HELD-ET")
+        for name in ("STRAND-DSLV", "STRAND-SRB", "STRAND-ET")
+        + ("RETAINED", "HELD-SRB", "HELD-ET")
     }
 
 
@@ -360,9 +360,9 @@ def test_restart(function_tmpdir, targets):
     run(ws / "second", half, 9, second, exe, strt=head, cinit=conc[-1])
 
     _, cfull = read_array(ws / "full", "gwt.ucn", "CONCENTRATION")
-    _, hfull = state_series(ws / "full" / state_out, "STRAND-AQ")
+    _, hfull = state_series(ws / "full" / state_out, "STRAND-DSLV")
     _, csecond = read_array(ws / "second", "gwt.ucn", "CONCENTRATION")
-    _, hsecond = state_series(ws / "second" / state_out, "STRAND-AQ")
+    _, hsecond = state_series(ws / "second" / state_out, "STRAND-DSLV")
     assert np.isclose(csecond[-1], cfull[-1], rtol=1e-6), (
         f"concentration {csecond[-1]} expected {cfull[-1]}"
     )
@@ -411,10 +411,10 @@ def test_restart_held(function_tmpdir, targets):
     state = restart_state(ws / "first")
     assert np.isclose(state["HELD-SRB"], 0.2, rtol=1e-6), f"{state['HELD-SRB']}"
     water = (porosity - held_flow["sy"]) * 0.2 * vcell
-    assert np.isclose(state["HELD-WATER"], water, rtol=1e-6), f"{state['HELD-WATER']}"
-    assert state["STRAND-AQ"] > 0.0 and state["STRAND-SRB"] > 0.0, f"{state}"
+    assert np.isclose(state["RETAINED"], water, rtol=1e-6), f"{state['RETAINED']}"
+    assert state["STRAND-DSLV"] > 0.0 and state["STRAND-SRB"] > 0.0, f"{state}"
     # the state was saved at every time step, and the last is read
-    times, _ = state_series(ws / "first" / state_out, "STRAND-AQ")
+    times, _ = state_series(ws / "first" / state_out, "STRAND-DSLV")
     assert len(times) == 4, f"state saved at {times}"
 
     _, head = read_array(ws / "first", "gwf.hds", "HEAD")
@@ -442,7 +442,7 @@ def test_restart_held(function_tmpdir, targets):
             f"{name} {vsecond} expected {vfull[4:]}"
         )
     # the cell is refilled to 0.6, so all of the stranded mass returns
-    for name in ("STRAND-AQ", "STRAND-SRB"):
+    for name in ("STRAND-DSLV", "STRAND-SRB"):
         held = state_series(second / state_out, name)[1][-1]
         assert np.isclose(held, 0.0, atol=1e-6 * state[name]), f"{name} {held}"
     bfull = flopy.utils.CellBudgetFile(full / "gwt.cbc", precision="double")
@@ -537,7 +537,7 @@ def test_restart_ss(function_tmpdir, targets):
     assert np.isclose(second, full, rtol=1e-6), (
         f"concentration {second} expected {full}"
     )
-    for name in ("STRAND-AQ", "STRAND-SRB"):
+    for name in ("STRAND-DSLV", "STRAND-SRB"):
         full = state_series(ws / "full" / state_out, name)[1][-1]
         second = state_series(ws / "second" / state_out, name)[1][-1]
         assert np.isclose(second, full, rtol=1e-6), f"{name} {second} expected {full}"
@@ -597,7 +597,7 @@ def test_fmi_ss(function_tmpdir, targets, savvol):
     _, ref = read_array(ws / "coupled", "gwt.ucn", "CONCENTRATION")
     _, val = read_array(ws / "transport", "gwt.ucn", "CONCENTRATION")
     match = [np.allclose(val, ref, rtol=1e-9)]
-    for name in ("STRAND-AQ", "STRAND-SRB"):
+    for name in ("STRAND-DSLV", "STRAND-SRB"):
         _, ref = state_series(ws / "coupled" / state_out, name)
         _, val = state_series(ws / "transport" / state_out, name)
         match.append(np.allclose(val, ref, rtol=1e-9))
@@ -623,15 +623,15 @@ error_cases = {
     ),
     "negative": (
         {},
-        {"STRAND-AQ": -mass0, "HELD-WATER": held0},
+        {"STRAND-DSLV": -mass0, "RETAINED": held0},
         strt0,
-        "gives a negative stranded mass or held water volume",
+        "gives a negative stranded mass or retained water volume",
     ),
     "nowater": (
         {},
-        {"STRAND-AQ": mass0, "HELD-WATER": 0.0},
+        {"STRAND-DSLV": mass0, "RETAINED": 0.0},
         strt0,
-        "gives aqueous stranded mass but no held water volume",
+        "gives dissolved stranded mass but no retained water volume",
     ),
     "saturated": (
         {},
@@ -649,7 +649,7 @@ error_cases = {
         {},
         {"nodes": 2},
         strt0,
-        "record DATA-STRAND-AQ does not have one value for each of the 1 cells",
+        "record DATA-STRAND-DSLV does not have one value for each of the 1 cells",
     ),
 }
 

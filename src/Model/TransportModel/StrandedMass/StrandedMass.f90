@@ -22,20 +22,20 @@ module StrandedMassModule
   type :: StrandedMassType
     character(len=LENMEMPATH) :: memoryPath = '' !< memory path of the reservoir
     integer(I4B), pointer :: nodes => null() !< number of cells
-    real(DP), dimension(:), pointer, contiguous :: stranded_aqueous => null() !< mass stranded from residual water
-    real(DP), dimension(:), pointer, contiguous :: stranded_sorbed => null() !< mass stranded from the solid phase
-    real(DP), dimension(:), pointer, contiguous :: vol_aq => null() !< volume of water the aqueous reservoir holds
+    real(DP), dimension(:), pointer, contiguous :: stranded_dissolved => null() !< mass stranded from retained water
+    real(DP), dimension(:), pointer, contiguous :: stranded_sorbed => null() !< sorbate stranded in the drained part of the cell
+    real(DP), dimension(:), pointer, contiguous :: vol_retained => null() !< volume of water the dissolved reservoir holds
     real(DP), dimension(:), pointer, contiguous :: held_srb => null() !< drained fraction of the cell that the sorbed reservoir represents
     real(DP), dimension(:), pointer, contiguous :: stranded_et => null() !< solute left in the drained part of the cell by evapotranspiration
     real(DP), dimension(:), pointer, contiguous :: held_et => null() !< drained fraction of the cell that the evapotranspiration reservoir represents
-    real(DP), dimension(:), pointer, contiguous :: stranded_aqueous0 => null() !< mass stranded from residual water at the start of the time step
-    real(DP), dimension(:), pointer, contiguous :: stranded_sorbed0 => null() !< mass stranded from the solid phase at the start of the time step
-    real(DP), dimension(:), pointer, contiguous :: vol_aq0 => null() !< water volume of the aqueous reservoir at the start of the time step
+    real(DP), dimension(:), pointer, contiguous :: stranded_dissolved0 => null() !< mass stranded from retained water at the start of the time step
+    real(DP), dimension(:), pointer, contiguous :: stranded_sorbed0 => null() !< sorbate stranded in the drained part of the cell at the start of the time step
+    real(DP), dimension(:), pointer, contiguous :: vol_retained0 => null() !< water volume of the dissolved reservoir at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: held_srb0 => null() !< sorbed drained fraction at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: stranded_et0 => null() !< evapotranspiration reservoir at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: held_et0 => null() !< evapotranspiration drained fraction at the start of the time step
     real(DP), dimension(:), pointer, contiguous :: ratestrand => null() !< mobile-side transfer rate, positive on return
-    real(DP), dimension(:), pointer, contiguous :: ratedcystrand => null() !< decay rate of the aqueous reservoir
+    real(DP), dimension(:), pointer, contiguous :: ratedcystrand => null() !< decay rate of the dissolved reservoir
     real(DP), dimension(:), pointer, contiguous :: ratedcystrands => null() !< decay rate of the sorbed reservoir
   contains
     procedure :: init => strand_init
@@ -61,17 +61,17 @@ contains
     call mem_allocate(this%nodes, 'NODES', this%memoryPath)
     this%nodes = nodes
 
-    call mem_allocate(this%stranded_aqueous, nodes, 'STRANDED_AQUEOUS', &
+    call mem_allocate(this%stranded_dissolved, nodes, 'STRAND_DSLV', &
                       this%memoryPath)
     call mem_allocate(this%stranded_sorbed, nodes, 'STRANDED_SORBED', &
                       this%memoryPath)
-    call mem_allocate(this%vol_aq, nodes, 'VOL_AQ', this%memoryPath)
+    call mem_allocate(this%vol_retained, nodes, 'VOL_RETAINED', this%memoryPath)
     call mem_allocate(this%held_srb, nodes, 'HELD_SRB', this%memoryPath)
-    call mem_allocate(this%stranded_aqueous0, nodes, 'STRANDED_AQ0', &
+    call mem_allocate(this%stranded_dissolved0, nodes, 'STRAND_DSLV0', &
                       this%memoryPath)
     call mem_allocate(this%stranded_sorbed0, nodes, 'STRANDED_SRB0', &
                       this%memoryPath)
-    call mem_allocate(this%vol_aq0, nodes, 'VOL_AQ0', this%memoryPath)
+    call mem_allocate(this%vol_retained0, nodes, 'VOL_RETAINED0', this%memoryPath)
     call mem_allocate(this%held_srb0, nodes, 'HELD_SRB0', this%memoryPath)
     call mem_allocate(this%stranded_et, nodes, 'STRANDED_ET', this%memoryPath)
     call mem_allocate(this%held_et, nodes, 'HELD_ET', this%memoryPath)
@@ -84,13 +84,13 @@ contains
                       this%memoryPath)
 
     do n = 1, nodes
-      this%stranded_aqueous(n) = DZERO
+      this%stranded_dissolved(n) = DZERO
       this%stranded_sorbed(n) = DZERO
-      this%vol_aq(n) = DZERO
+      this%vol_retained(n) = DZERO
       this%held_srb(n) = DZERO
-      this%stranded_aqueous0(n) = DZERO
+      this%stranded_dissolved0(n) = DZERO
       this%stranded_sorbed0(n) = DZERO
-      this%vol_aq0(n) = DZERO
+      this%vol_retained0(n) = DZERO
       this%held_srb0(n) = DZERO
       this%stranded_et(n) = DZERO
       this%held_et(n) = DZERO
@@ -107,13 +107,13 @@ contains
   subroutine strand_da(this)
     class(StrandedMassType) :: this
 
-    call mem_deallocate(this%stranded_aqueous)
+    call mem_deallocate(this%stranded_dissolved)
     call mem_deallocate(this%stranded_sorbed)
-    call mem_deallocate(this%vol_aq)
+    call mem_deallocate(this%vol_retained)
     call mem_deallocate(this%held_srb)
-    call mem_deallocate(this%stranded_aqueous0)
+    call mem_deallocate(this%stranded_dissolved0)
     call mem_deallocate(this%stranded_sorbed0)
-    call mem_deallocate(this%vol_aq0)
+    call mem_deallocate(this%vol_retained0)
     call mem_deallocate(this%held_srb0)
     call mem_deallocate(this%stranded_et)
     call mem_deallocate(this%held_et)
@@ -132,7 +132,7 @@ contains
     integer(I4B), intent(in) :: n !< cell number
     real(DP) :: mass
 
-    mass = this%stranded_aqueous(n) + this%stranded_sorbed(n) + &
+    mass = this%stranded_dissolved(n) + this%stranded_sorbed(n) + &
            this%stranded_et(n)
   end function strand_total
 
@@ -143,9 +143,9 @@ contains
     integer(I4B) :: n
 
     do n = 1, this%nodes
-      this%stranded_aqueous0(n) = this%stranded_aqueous(n)
+      this%stranded_dissolved0(n) = this%stranded_dissolved(n)
       this%stranded_sorbed0(n) = this%stranded_sorbed(n)
-      this%vol_aq0(n) = this%vol_aq(n)
+      this%vol_retained0(n) = this%vol_retained(n)
       this%held_srb0(n) = this%held_srb(n)
       this%stranded_et0(n) = this%stranded_et(n)
       this%held_et0(n) = this%held_et(n)
@@ -159,9 +159,9 @@ contains
     integer(I4B) :: n
 
     do n = 1, this%nodes
-      this%stranded_aqueous(n) = this%stranded_aqueous0(n)
+      this%stranded_dissolved(n) = this%stranded_dissolved0(n)
       this%stranded_sorbed(n) = this%stranded_sorbed0(n)
-      this%vol_aq(n) = this%vol_aq0(n)
+      this%vol_retained(n) = this%vol_retained0(n)
       this%held_srb(n) = this%held_srb0(n)
       this%stranded_et(n) = this%stranded_et0(n)
       this%held_et(n) = this%held_et0(n)
