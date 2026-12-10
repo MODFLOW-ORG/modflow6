@@ -10,7 +10,7 @@ module LoadMf6FileModule
   use KindModule, only: DP, I4B, LGP
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error
-  use ConstantsModule, only: LINELENGTH, LENVARNAME
+  use ConstantsModule, only: LINELENGTH, LENVARNAME, DZERO
   use BlockParserModule, only: BlockParserType
   use LayeredArrayReaderModule, only: read_dbl1d_layered, &
                                       read_dbl2d_layered, &
@@ -22,7 +22,7 @@ module LoadMf6FileModule
   use Double2dReaderModule, only: read_dbl2d
   use Integer1dReaderModule, only: read_int1d
   use Integer2dReaderModule, only: read_int2d
-  use InputOutputModule, only: parseline
+  use InputOutputModule, only: parseline, urword
   use InputDefinitionModule, only: InputParamDefinitionType
   use DefinitionSelectModule, only: get_param_definition_type, &
                                     get_aggregate_definition_type
@@ -60,6 +60,7 @@ module LoadMf6FileModule
     type(NCPackageVarsType), pointer :: nc_vars => null()
     character(len=LINELENGTH) :: filename !< name of ascii input file
     character(len=LINELENGTH), dimension(:), allocatable :: block_tags !< read block tags
+    integer(I4B) :: itag0 = 0 !< block_tags size when the current block was found
     logical(LGP) :: ts_active !< is timeseries active
     logical(LGP) :: export !< is array export active
     logical(LGP) :: readasarrays
@@ -76,6 +77,11 @@ module LoadMf6FileModule
     procedure :: block_post_process
     procedure :: parse_io_tag
     procedure :: parse_record_tag
+    procedure :: untagged_record
+    procedure :: record_requires_member
+    procedure :: check_repeated_tag
+    procedure :: parse_untagged_record
+    procedure :: load_untagged_value
     procedure :: load_tag
     procedure :: block_index_dfn
     procedure :: parse_structarray_block
@@ -304,6 +310,8 @@ contains
                               blockRequired=required)
     ! process block
     if (isblockfound) then
+      ! tags read before this block instance may be read again
+      this%itag0 = size(this%block_tags)
       if (this%mf6_input%block_dfns(iblk)%aggregate) then
         ! process block recarray type, set of variable 1d/2d types
         call this%parse_structarray_block(iblk)
@@ -352,6 +360,8 @@ contains
                                 this%mf6_input%subcomponent_type, &
                                 this%mf6_input%block_dfns(iblk)%blockname, &
                                 tag, this%filename)
+    ! a FILEIN tag may be repeated to read several files
+    if (which /= 'FILEIN') call this%check_repeated_tag(idt)
     ! load io tag
     call load_io_tag(this%parser, idt, this%mf6_input%mempath, which, this%iout)
     call expandarray(this%block_tags)
@@ -362,6 +372,7 @@ contains
     use DefinitionSelectModule, only: split_record_dfn_tag1, &
                                       split_record_dfn_tag2, &
                                       idt_datatype
+    use LoadContextModule, only: check_developmode_param
     class(LoadMf6FileType) :: this
     integer(I4B), intent(in) :: iblk
     type(InputParamDefinitionType), pointer, intent(in) :: inidt
@@ -381,6 +392,11 @@ contains
                                  inidt%tagname, nwords, words)
       call this%load_tag(inidt)
       istart = 3
+    else if (this%untagged_record(inidt, nwords, words)) then
+      ! a record with untagged members is read in member order
+      call this%parse_untagged_record(iblk, inidt, nwords, words)
+      deallocate (words)
+      return
     else
       call this%parser%GetStringCaps(tag)
       if (tag /= '') then
@@ -391,6 +407,7 @@ contains
         if (nwords == 4 .and. &
             (tag == 'FILEIN' .or. &
              tag == 'FILEOUT')) then
+          call check_developmode_param(inidt, this%filename)
           call this%parse_io_tag(iblk, words(2), words(3), words(4))
           nwords = 0
         else
@@ -406,6 +423,14 @@ contains
           istart = 4
         end if
       else
+        if (this%record_requires_member(inidt)) then
+          write (errmsg, '(5a)') &
+            '"', trim(this%mf6_input%block_dfns(iblk)%blockname), &
+            '" block input record that includes keyword "', &
+            trim(inidt%tagname), '" is not properly formed.'
+          call store_error(errmsg)
+          call this%parser%StoreErrorUnit()
+        end if
         call this%load_tag(inidt)
         nwords = 0
       end if
@@ -456,6 +481,235 @@ contains
     if (allocated(words)) deallocate (words)
   end subroutine parse_record_tag
 
+  !> @brief Check for a record read in member order
+  !!
+  !! A record is read in member order when it is the only record that
+  !! starts with the input tag, and either that tag carries a value or the
+  !! next member is untagged (e.g. INNER_RCLOSE 0.1 STRICT, or NO_PTC ALL).
+  !! The record members are returned in words.
+  !<
+  function untagged_record(this, inidt, nwords, words) result(untagged)
+    use DefinitionSelectModule, only: idt_datatype
+    class(LoadMf6FileType) :: this
+    type(InputParamDefinitionType), pointer, intent(in) :: inidt !< first record member
+    integer(I4B), intent(inout) :: nwords !< number of record words
+    character(len=40), dimension(:), allocatable, intent(inout) :: words !< record words
+    logical(LGP) :: untagged
+    type(InputParamDefinitionType), pointer :: idt
+    character(len=40), dimension(:), allocatable :: rwords
+    character(len=:), allocatable :: parse_str
+    integer(I4B) :: i, nrwords, nmatch
+
+    untagged = .false.
+    nmatch = 0
+    nwords = 0
+
+    ! find the records in this block that start with the input tag
+    do i = 1, size(this%mf6_input%param_dfns)
+      idt => this%mf6_input%param_dfns(i)
+      if (idt_datatype(idt) /= 'RECORD') cycle
+      if (idt%blockname /= inidt%blockname) cycle
+      ! a record nested in another record is read by its parent
+      if (idt%in_record) cycle
+      parse_str = trim(idt%datatype)//' '
+      call parseline(parse_str, nrwords, rwords)
+      if (nrwords < 3) cycle
+      if (rwords(2) /= inidt%tagname) cycle
+      nmatch = nmatch + 1
+      nwords = nrwords
+      words = rwords
+    end do
+
+    if (nmatch == 1) then
+      if (inidt%datatype /= 'KEYWORD') then
+        untagged = .true.
+      else
+        idt => get_param_definition_type(this%mf6_input%param_dfns, &
+                                         this%mf6_input%component_type, &
+                                         this%mf6_input%subcomponent_type, &
+                                         inidt%blockname, words(3), &
+                                         this%filename)
+        untagged = .not. idt%tagged
+      end if
+    end if
+
+    if (.not. untagged) then
+      nwords = 0
+      if (allocated(words)) deallocate (words)
+    end if
+    if (allocated(rwords)) deallocate (rwords)
+  end function untagged_record
+
+  !> @brief Check if a record keyword must be followed by more input
+  !!
+  !! True when every record that starts with the keyword has a required
+  !! second member, e.g. CSV_OUTER_OUTPUT FILEOUT <file>.
+  !<
+  function record_requires_member(this, inidt) result(requires)
+    use DefinitionSelectModule, only: idt_datatype
+    class(LoadMf6FileType) :: this
+    type(InputParamDefinitionType), pointer, intent(in) :: inidt !< record keyword
+    logical(LGP) :: requires
+    type(InputParamDefinitionType), pointer :: idt
+    character(len=40), dimension(:), allocatable :: rwords
+    character(len=:), allocatable :: parse_str
+    integer(I4B) :: i, nrwords, nmatch
+
+    requires = .true.
+    nmatch = 0
+    do i = 1, size(this%mf6_input%param_dfns)
+      idt => this%mf6_input%param_dfns(i)
+      if (idt_datatype(idt) /= 'RECORD') cycle
+      if (idt%blockname /= inidt%blockname) cycle
+      parse_str = trim(idt%datatype)//' '
+      call parseline(parse_str, nrwords, rwords)
+      if (nrwords < 3) cycle
+      if (rwords(2) /= inidt%tagname) cycle
+      nmatch = nmatch + 1
+      idt => get_param_definition_type(this%mf6_input%param_dfns, &
+                                       this%mf6_input%component_type, &
+                                       this%mf6_input%subcomponent_type, &
+                                       inidt%blockname, rwords(3), &
+                                       this%filename)
+      if (.not. idt%required) requires = .false.
+    end do
+    if (nmatch == 0) requires = .false.
+    if (allocated(rwords)) deallocate (rwords)
+  end function record_requires_member
+
+  !> @brief Report an input tag read twice in a block
+  !<
+  subroutine check_repeated_tag(this, idt)
+    class(LoadMf6FileType) :: this
+    type(InputParamDefinitionType), pointer, intent(in) :: idt !< parameter definition
+    integer(I4B) :: i
+
+    do i = this%itag0 + 1, size(this%block_tags)
+      if (this%block_tags(i) == idt%tagname) then
+        write (errmsg, '(5a)') &
+          'Input tag "', trim(idt%tagname), '" is repeated in block "', &
+          trim(idt%blockname), '".'
+        call store_error(errmsg)
+        call this%parser%StoreErrorUnit()
+      end if
+    end do
+  end subroutine check_repeated_tag
+
+  !> @brief Read a record in member order
+  !!
+  !! The first member has already been matched. A tagged member must be
+  !! preceded by its tag name. An optional member may end the record.
+  !<
+  subroutine parse_untagged_record(this, iblk, inidt, nwords, words)
+    use DefinitionSelectModule, only: idt_datatype
+    class(LoadMf6FileType) :: this
+    integer(I4B), intent(in) :: iblk
+    type(InputParamDefinitionType), pointer, intent(in) :: inidt !< first record member
+    integer(I4B), intent(in) :: nwords !< number of record words
+    character(len=40), dimension(:), intent(in) :: words !< record words
+    type(InputParamDefinitionType), pointer :: idt
+    character(len=LINELENGTH) :: token
+    integer(I4B) :: n
+
+    ! load the first member, including its value
+    call this%load_tag(inidt)
+
+    do n = 3, nwords
+      idt => get_param_definition_type( &
+             this%mf6_input%param_dfns, &
+             this%mf6_input%component_type, &
+             this%mf6_input%subcomponent_type, &
+             this%mf6_input%block_dfns(iblk)%blockname, &
+             words(n), this%filename)
+      if (idt_datatype(idt) == 'RECORD') then
+        write (errmsg, '(3a)') &
+          'Internal IDM error: nested record "', trim(idt%tagname), &
+          '" in an untagged record is not supported.'
+        call store_error(errmsg)
+        call this%parser%StoreErrorUnit()
+      else if (idt%tagged) then
+        call this%parser%GetStringCaps(token)
+        if (token == '') then
+          if (idt%required) then
+            write (errmsg, '(5a)') &
+              'Input record "', trim(inidt%tagname), &
+              '" is missing tag "', trim(idt%tagname), '".'
+            call store_error(errmsg)
+            call this%parser%StoreErrorUnit()
+          end if
+          exit
+        else if (token /= idt%tagname) then
+          write (errmsg, '(5a)') 'Expecting record input tag "', &
+            trim(idt%tagname), '" but instead found "', trim(token), '".'
+          call store_error(errmsg)
+          call this%parser%StoreErrorUnit()
+        end if
+        call this%load_tag(idt)
+      else if (idt%required) then
+        call this%load_tag(idt)
+      else
+        ! an optional untagged value may be left out at the end
+        call this%parser%GetString(token, (.not. idt%preserve_case))
+        if (token == '') exit
+        call this%load_untagged_value(idt, token)
+      end if
+    end do
+  end subroutine parse_untagged_record
+
+  !> @brief Load an untagged value already read from the input line
+  !<
+  subroutine load_untagged_value(this, idt, token)
+    use ArrayHandlersModule, only: expandarray
+    use LoadContextModule, only: check_developmode_param
+    class(LoadMf6FileType) :: this
+    type(InputParamDefinitionType), pointer, intent(in) :: idt !< parameter definition
+    character(len=*), intent(in) :: token !< value read from the input line
+    character(len=LINELENGTH), pointer :: cstr
+    integer(I4B), pointer :: intvar
+    real(DP), pointer :: dblvar
+    character(len=LINELENGTH) :: line
+    integer(I4B) :: icol, istart, istop, ival
+    real(DP) :: rval
+
+    call check_developmode_param(idt, this%filename)
+    call this%check_repeated_tag(idt)
+
+    ! convert numbers as the block parser does
+    line = token
+    icol = 1
+    ival = 0
+    rval = DZERO
+    select case (idt%datatype)
+    case ('STRING')
+      call mem_allocate(cstr, LINELENGTH, idt%mf6varname, &
+                        this%mf6_input%mempath)
+      cstr = token
+      call idm_log_var(cstr, idt%tagname, this%mf6_input%mempath, this%iout)
+    case ('INTEGER')
+      call mem_allocate(intvar, idt%mf6varname, this%mf6_input%mempath)
+      call urword(line, icol, istart, istop, 2, ival, rval, this%iout, &
+                  this%parser%GetUnit())
+      intvar = ival
+      call idm_log_var(intvar, idt%tagname, this%mf6_input%mempath, &
+                       idt%datatype, this%iout)
+    case ('DOUBLE')
+      call mem_allocate(dblvar, idt%mf6varname, this%mf6_input%mempath)
+      call urword(line, icol, istart, istop, 3, ival, rval, this%iout, &
+                  this%parser%GetUnit())
+      dblvar = rval
+      call idm_log_var(dblvar, idt%tagname, this%mf6_input%mempath, this%iout)
+    case default
+      write (errmsg, '(3a)') &
+        'Internal IDM error: untagged value type not supported for "', &
+        trim(idt%tagname), '".'
+      call store_error(errmsg)
+      call this%parser%StoreErrorUnit()
+    end select
+
+    call expandarray(this%block_tags)
+    this%block_tags(size(this%block_tags)) = trim(idt%tagname)
+  end subroutine load_untagged_value
+
   !> @brief load input keyword
   !! Load input associated with tag key into the memory manager.
   !<
@@ -466,6 +720,7 @@ contains
     type(InputParamDefinitionType), pointer, intent(in) :: idt !< input data type object describing this record
 
     call check_developmode_param(idt, this%filename)
+    call this%check_repeated_tag(idt)
 
     ! allocate and load data type
     select case (idt%datatype)

@@ -69,6 +69,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -88,6 +89,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -107,6 +109,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -126,6 +129,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -145,6 +149,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -164,6 +169,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -183,6 +189,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -202,6 +209,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -221,6 +229,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -240,6 +249,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -259,6 +269,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -278,6 +289,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -297,6 +309,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -316,6 +329,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -335,6 +349,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -354,6 +369,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -373,6 +389,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -392,6 +409,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -411,6 +429,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -430,6 +449,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -449,6 +469,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -468,6 +489,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -487,6 +509,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -506,6 +529,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -525,6 +549,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -544,6 +569,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -563,6 +589,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -582,6 +609,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -601,6 +629,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -620,6 +649,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -639,6 +669,7 @@ module ExgGwfgwfInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -694,6 +725,7 @@ module ExgGwfgwfInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

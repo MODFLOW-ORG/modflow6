@@ -535,7 +535,7 @@ contains
       !
       ! -- If there is only one solution then mxiter should be 1.
       if (isgpsoln == 1 .and. sgp%mxiter > 1) then
-        write (errmsg, fmterrmxiter) sgp%mxiter, isgpsoln
+        write (errmsg, fmterrmxiter) sgp%mxiter, sgid
         call store_error(errmsg, terminate)
       end if
     end if

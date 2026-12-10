@@ -168,6 +168,7 @@ reader urword
 optional true
 longname fraction of outer maximum used with ats
 description real value defining the fraction of the maximum allowable outer iterations used with the Adaptive Time Step (ATS) capability if it is active.  If this value is set to zero by the user, then this solution will have no effect on ATS behavior.  This value must be greater than or equal to zero and less than or equal to 0.5 or the program will terminate with an error.  If it is not specified by the user, then it is assigned a default value of one third.  When the number of outer iterations for this solution is less than the product of this value and the maximum allowable outer iterations, then ATS will increase the time step length by a factor of DTADJ in the ATS input file.  When the number of outer iterations for this solution is greater than the maximum allowable outer iterations minus the product of this value and the maximum allowable outer iterations, then the ATS (if active) will decrease the time step length by a factor of 1 / DTADJ.
+mf6internal atsfrac
 
 
 block options
@@ -251,7 +252,7 @@ block nonlinear
 name outer_dvclose
 type double precision
 reader urword
-optional false
+optional true
 longname dependent-variable change criterion
 description real value defining the dependent-variable (for example, head) change criterion for convergence of the outer (nonlinear) iterations, in units of the dependent-variable (for example, length for head). When the maximum absolute value of the dependent-variable change at all nodes during an iteration is less than or equal to OUTER\_DVCLOSE, iteration stops. Commonly, OUTER\_DVCLOSE equals 0.01. The keyword, OUTER\_HCLOSE can be still be specified instead of OUTER\_DVCLOSE for backward compatibility with previous versions of MODFLOW 6 but eventually OUTER\_HCLOSE will be deprecated and specification of OUTER\_HCLOSE will cause MODFLOW 6 to terminate with an error.
 
@@ -269,7 +270,7 @@ block nonlinear
 name outer_maximum
 type integer
 reader urword
-optional false
+optional true
 longname outer maximum iterations
 description integer value defining the maximum number of outer (nonlinear) iterations -- that is, calls to the solution routine. For a linear problem OUTER\_MAXIMUM should be 1.
 
@@ -288,6 +289,7 @@ reader urword
 optional true
 longname relaxation factor for SIMPLE or the history or memory term factor for the Cooley and delta-bar-delta algorithms
 description real value defining either the relaxation factor for the SIMPLE scheme or the history or memory term factor of the Cooley and delta-bar-delta algorithms. For the SIMPLE scheme, a value of one indicates that there is no under-relaxation and the full head change is applied.  This value can be gradually reduced from one as a way to improve convergence; for well behaved problems, using a value less than one can increase the number of outer iterations required for convergence and needlessly increase run times.  UNDER\_RELAXATION\_GAMMA must be greater than zero for the SIMPLE scheme or the program will terminate with an error.  For the Cooley and delta-bar-delta schemes, UNDER\_RELAXATION\_GAMMA is a memory term that can range between zero and one. When UNDER\_RELAXATION\_GAMMA is zero, only the most recent history (previous iteration value) is maintained. As UNDER\_RELAXATION\_GAMMA is increased, past history of iteration changes has greater influence on the memory term. The memory term is maintained as an exponential average of past changes. Retaining some past history can overcome granular behavior in the calculated function surface and therefore helps to overcome cyclic patterns of non-convergence. The value usually ranges from 0.1 to 0.3; a value of 0.2 works well for most problems. UNDER\_RELAXATION\_GAMMA only needs to be specified if UNDER\_RELAXATION is not NONE.
+mf6internal gamma
 
 block nonlinear
 name under_relaxation_theta
@@ -296,6 +298,7 @@ reader urword
 optional true
 longname under relaxation reduction factor
 description real value defining the reduction factor for the learning rate (under-relaxation term) of the delta-bar-delta algorithm. The value of UNDER\_RELAXATION\_THETA is between zero and one. If the change in the dependent-variable (for example, head) is of opposite sign to that of the previous iteration, the under-relaxation term is reduced by a factor of UNDER\_RELAXATION\_THETA. The value usually ranges from 0.3 to 0.9; a value of 0.7 works well for most problems. UNDER\_RELAXATION\_THETA only needs to be specified if UNDER\_RELAXATION is DBD.
+mf6internal theta
 
 block nonlinear
 name under_relaxation_kappa
@@ -304,6 +307,7 @@ reader urword
 optional true
 longname under relaxation increment for the learning rate
 description real value defining the increment for the learning rate (under-relaxation term) of the delta-bar-delta algorithm. The value of UNDER\_RELAXATION\_kappa is between zero and one. If the change in the dependent-variable (for example, head) is of the same sign to that of the previous iteration, the under-relaxation term is increased by an increment of UNDER\_RELAXATION\_KAPPA. The value usually ranges from 0.03 to 0.3; a value of 0.1 works well for most problems. UNDER\_RELAXATION\_KAPPA only needs to be specified if UNDER\_RELAXATION is DBD.
+mf6internal akappa
 
 block nonlinear
 name under_relaxation_momentum
@@ -312,6 +316,7 @@ reader urword
 optional true
 longname fraction of past history changes that is added as a momentum term
 description real value defining the fraction of past history changes that is added as a momentum term to the step change for a nonlinear iteration. The value of UNDER\_RELAXATION\_MOMENTUM is between zero and one. A large momentum term should only be used when small learning rates are expected. Small amounts of the momentum term help convergence. The value usually ranges from 0.0001 to 0.1; a value of 0.001 works well for most problems. UNDER\_RELAXATION\_MOMENTUM only needs to be specified if UNDER\_RELAXATION is DBD.
+mf6internal amomentum
 
 block nonlinear
 name backtracking_number
@@ -320,6 +325,7 @@ reader urword
 optional true
 longname maximum number of backtracking iterations
 description integer value defining the maximum number of backtracking iterations allowed for residual reduction computations. If BACKTRACKING\_NUMBER = 0 then the backtracking iterations are omitted. The value usually ranges from 2 to 20; a value of 10 works well for most problems.
+mf6internal numtrack
 
 block nonlinear
 name backtracking_tolerance
@@ -328,6 +334,7 @@ reader urword
 optional true
 longname tolerance for residual change that is allowed for residual reduction
 description real value defining the tolerance for residual change that is allowed for residual reduction computations. BACKTRACKING\_TOLERANCE should not be less than one to avoid getting stuck in local minima. A large value serves to check for extreme residual increases, while a low value serves to control step size more severely. The value usually ranges from 1.0 to 10$^6$; a value of 10$^4$ works well for most problems but lower values like 1.1 may be required for harder problems. BACKTRACKING\_TOLERANCE only needs to be specified if BACKTRACKING\_NUMBER is greater than zero.
+mf6internal btol
 
 block nonlinear
 name backtracking_reduction_factor
@@ -336,6 +343,7 @@ reader urword
 optional true
 longname reduction in step size used for residual reduction computations
 description real value defining the reduction in step size used for residual reduction computations. The value of BACKTRACKING\_REDUCTION\_FACTOR is between zero and one. The value usually ranges from 0.1 to 0.3; a value of 0.2 works well for most problems. BACKTRACKING\_REDUCTION\_FACTOR only needs to be specified if BACKTRACKING\_NUMBER is greater than zero.
+mf6internal breduc
 
 block nonlinear
 name backtracking_residual_limit
@@ -344,6 +352,7 @@ reader urword
 optional true
 longname limit to which the residual is reduced with backtracking
 description real value defining the limit to which the residual is reduced with backtracking. If the residual is smaller than BACKTRACKING\_RESIDUAL\_LIMIT, then further backtracking is not performed. A value of 100 is suitable for large problems and residual reduction to smaller values may only slow down computations. BACKTRACKING\_RESIDUAL\_LIMIT only needs to be specified if BACKTRACKING\_NUMBER is greater than zero.
+mf6internal res_lim
 
 
 # --------------------- sln ims linear ---------------------
@@ -352,7 +361,7 @@ block linear
 name inner_maximum
 type integer
 reader urword
-optional false
+optional true
 longname maximum number of inner iterations
 description integer value defining the maximum number of inner (linear) iterations. The number typically depends on the characteristics of the matrix solution scheme being used. For nonlinear problems, INNER\_MAXIMUM usually ranges from 60 to 600; a value of 100 will be sufficient for most linear problems.
 
@@ -370,7 +379,7 @@ block linear
 name inner_dvclose
 type double precision
 reader urword
-optional false
+optional true
 longname dependent-variable change tolerance
 description real value defining the dependent-variable (for example, head) change criterion for convergence of the inner (linear) iterations, in units of the dependent-variable (for example, length for head). When the maximum absolute value of the dependent-variable change at all nodes during an iteration is less than or equal to INNER\_DVCLOSE, the matrix solver assumes convergence. Commonly, INNER\_DVCLOSE is set equal to or an order of magnitude less than the OUTER\_DVCLOSE value specified for the NONLINEAR block. The keyword, INNER\_HCLOSE can be still be specified instead of INNER\_DVCLOSE for backward compatibility with previous versions of MODFLOW 6 but eventually INNER\_HCLOSE will be deprecated and specification of INNER\_HCLOSE will cause MODFLOW 6 to terminate with an error.
 
@@ -378,7 +387,7 @@ block linear
 name rcloserecord
 type record inner_rclose rclose_option
 reader urword
-optional false
+optional true
 longname rclose record
 description
 
@@ -406,9 +415,10 @@ block linear
 name linear_acceleration
 type string
 reader urword
-optional false
+optional true
 longname linear acceleration method
 description a keyword that defines the linear acceleration method used by the default IMS linear solvers.  CG - preconditioned conjugate gradient method.  BICGSTAB - preconditioned bi-conjugate gradient stabilized method.
+mf6internal linear_accel
 
 block linear
 name relaxation_factor
@@ -417,6 +427,7 @@ reader urword
 optional true
 longname relaxation factor used by ILU factorization
 description optional real value that defines the relaxation factor used by the incomplete LU factorization preconditioners (MILU(0) and MILUT). RELAXATION\_FACTOR is unitless and should be greater than or equal to 0.0 and less than or equal to 1.0. RELAXATION\_FACTOR values of about 1.0 are commonly used, and experience suggests that convergence can be optimized in some cases with relax values of 0.97. A RELAXATION\_FACTOR value of 0.0 will result in either ILU(0) or ILUT preconditioning (depending on the value specified for PRECONDITIONER\_LEVELS and/or PRECONDITIONER\_DROP\_TOLERANCE). By default,  RELAXATION\_FACTOR is zero.
+mf6internal relax
 
 block linear
 name preconditioner_levels
@@ -425,6 +436,7 @@ reader urword
 optional true
 longname level of fill for ILU decomposition
 description optional integer value defining the level of fill for ILU decomposition used in the ILUT and MILUT preconditioners. Higher levels of fill provide more robustness but also require more memory. For optimal performance, it is suggested that a large level of fill be applied (7 or 8) with use of a drop tolerance. Specification of a PRECONDITIONER\_LEVELS value greater than zero results in use of the ILUT preconditioner. By default, PRECONDITIONER\_LEVELS is zero and the zero-fill incomplete LU factorization preconditioners (ILU(0) and MILU(0)) are used.
+mf6internal level
 
 block linear
 name preconditioner_drop_tolerance
@@ -433,6 +445,7 @@ reader urword
 optional true
 longname drop tolerance used to drop preconditioner terms
 description optional real value that defines the drop tolerance used to drop preconditioner terms based on the magnitude of matrix entries in the ILUT and MILUT preconditioners. A value of $10^{-4}$ works well for most problems. By default, PRECONDITIONER\_DROP\_TOLERANCE is zero and the zero-fill incomplete LU factorization preconditioners (ILU(0) and MILU(0)) are used.
+mf6internal droptol
 
 block linear
 name number_orthogonalizations
@@ -441,6 +454,7 @@ reader urword
 optional true
 longname number of orthogonalizations
 description optional integer value defining the interval used to explicitly recalculate the residual of the flow equation using the solver coefficient matrix, the latest dependent-variable (for example, head) estimates, and the right hand side. For problems that benefit from explicit recalculation of the residual, a number between 4 and 10 is appropriate. By default, NUMBER\_ORTHOGONALIZATIONS is zero.
+mf6internal north
 
 block linear
 name scaling_method
@@ -457,4 +471,5 @@ reader urword
 optional true
 longname matrix reordering approach
 description an optional keyword that defines the matrix reordering approach used. By default, matrix reordering is not applied.  NONE - original ordering.  RCM - reverse Cuthill McKee ordering.  MD - minimum degree ordering.
+mf6internal reorder_method
 

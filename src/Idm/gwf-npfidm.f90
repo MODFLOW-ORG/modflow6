@@ -75,6 +75,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -94,6 +95,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -113,6 +115,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -132,6 +135,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -151,6 +155,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -170,6 +175,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -189,6 +195,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -208,6 +215,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -227,6 +235,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -246,6 +255,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -265,6 +275,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -284,6 +295,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -303,6 +315,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -322,6 +335,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -341,6 +355,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -360,6 +375,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -379,6 +395,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -398,6 +415,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -417,6 +435,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -436,6 +455,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -455,6 +475,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -474,6 +495,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -493,6 +515,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -512,6 +535,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -531,6 +555,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -550,6 +575,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -569,6 +595,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -588,6 +615,7 @@ module GwfNpfInputModule
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -607,6 +635,7 @@ module GwfNpfInputModule
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -626,6 +655,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -645,6 +675,7 @@ module GwfNpfInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -664,6 +695,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -683,6 +715,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -702,6 +735,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -721,6 +755,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -740,6 +775,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -759,6 +795,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
     .false. & ! timeseries
@@ -822,6 +859,7 @@ module GwfNpfInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
