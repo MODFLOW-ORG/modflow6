@@ -343,8 +343,16 @@ contains
           tledm = DZERO
         end if
         !
-        ! -- skip inactive and constant head cells
-        if (this%ibound(node) < 1) cycle
+        ! -- inactive and constant head cells have no interbed storage
+        if (this%ibound(node) < 1) then
+          this%storagee(ib) = DZERO
+          this%storagei(ib) = DZERO
+          if (idelay /= 0) then
+            this%dbflowtop(idelay) = DZERO
+            this%dbflowbot(idelay) = DZERO
+          end if
+          cycle
+        end if
         !
         ! -- no delay interbeds
         if (idelay == 0) then

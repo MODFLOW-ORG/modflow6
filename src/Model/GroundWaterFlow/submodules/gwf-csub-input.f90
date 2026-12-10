@@ -696,6 +696,8 @@ contains
         if (idelay == 0) then
           cycle
         end if
+        this%dbflowtop(idelay) = DZERO
+        this%dbflowbot(idelay) = DZERO
         !
         ! -- initialize delay interbed variables
         do n = 1, this%ndelaycells
