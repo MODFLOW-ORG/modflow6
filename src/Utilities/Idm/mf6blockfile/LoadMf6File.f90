@@ -8,7 +8,7 @@
 module LoadMf6FileModule
 
   use KindModule, only: DP, I4B, LGP
-  use SimVariablesModule, only: errmsg
+  use SimVariablesModule, only: errmsg, warnmsg
   use SimModule, only: store_error
   use ConstantsModule, only: LINELENGTH, LENVARNAME, DZERO
   use BlockParserModule, only: BlockParserType
@@ -577,20 +577,22 @@ contains
     if (allocated(rwords)) deallocate (rwords)
   end function record_requires_member
 
-  !> @brief Report an input tag read twice in a block
+  !> @brief Warn about an input tag read twice in a block
   !<
   subroutine check_repeated_tag(this, idt)
+    use SimModule, only: store_warning
     class(LoadMf6FileType) :: this
     type(InputParamDefinitionType), pointer, intent(in) :: idt !< parameter definition
     integer(I4B) :: i
 
     do i = this%itag0 + 1, size(this%block_tags)
       if (this%block_tags(i) == idt%tagname) then
-        write (errmsg, '(5a)') &
+        write (warnmsg, '(7a)') &
           'Input tag "', trim(idt%tagname), '" is repeated in block "', &
-          trim(idt%blockname), '".'
-        call store_error(errmsg)
-        call this%parser%StoreErrorUnit()
+          trim(idt%blockname), '" of file "', trim(this%filename), &
+          '". Remove the repeated entry.'
+        call store_warning(warnmsg)
+        exit
       end if
     end do
   end subroutine check_repeated_tag
