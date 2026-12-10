@@ -58,6 +58,7 @@ description name of the ascii comma separated values output file to write solver
 
 block options
 name csv_outer_output_filerecord
+mf6internal outcsvfilerec
 type record csv_outer_output fileout outer_csvfile
 shape
 reader urword
@@ -102,6 +103,7 @@ description name of the ascii comma separated values output file to write maximu
 
 block options
 name csv_inner_output_filerecord
+mf6internal incsvfilerec
 type record csv_inner_output fileout inner_csvfile
 shape
 reader urword
@@ -181,6 +183,7 @@ description keyword that activates pseudo-transient continuation (PTC).  PTC is 
 
 block options
 name dev_ptc_output_filerecord
+mf6internal ptcfilerec
 type record dev_ptc_output fileout dev_ptcfile
 shape
 reader urword

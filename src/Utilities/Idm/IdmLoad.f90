@@ -519,7 +519,7 @@ contains
   !> @brief load solution input
   !!
   !! Load the input file of each IMS6 and EMS6 solution in the simulation
-  !! name file SOLUTIONGROUP blocks. Solutions are named SLN_<n>, numbered
+  !! name file SOLUTIONGROUP blocks. Solutions are named SLN_\<n\>, numbered
   !! in input order, as the solutions themselves are.
   !<
   subroutine load_solutions(iout)

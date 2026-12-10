@@ -543,7 +543,7 @@ contains
   !> @brief Check if a record keyword must be followed by more input
   !!
   !! True when every record that starts with the keyword has a required
-  !! second member, e.g. CSV_OUTER_OUTPUT FILEOUT <file>.
+  !! second member, e.g. CSV_OUTER_OUTPUT FILEOUT followed by a file name.
   !<
   function record_requires_member(this, inidt) result(requires)
     use DefinitionSelectModule, only: idt_datatype
