@@ -8,13 +8,13 @@ one time step and refilled to 0.75 m with water that holds no solute in a
 second. Four cases are run:
 
   A  LEGACY_STORAGE, porosity 0.3, specific yield 0.3
-  B  LEGACY_STORAGE, porosity 0.3, specific yield 0.1
-  C  stranded mass, porosity 0.3, specific yield 0.1
-  D  stranded mass, porosity 0.3, specific yield 0.3
+  B  stranded mass, porosity 0.3, specific yield 0.3
+  C  LEGACY_STORAGE, porosity 0.3, specific yield 0.1
+  D  stranded mass, porosity 0.3, specific yield 0.1
 
 The concentration and the solute in the cell are written beside each diagram,
-with the mass error, the difference from the solute that the inflows and
-outflows allow.
+with the solute the well removes, the solute the cell should hold (the starting
+solute less the solute the well removes), and the mass error.
 """
 
 import subprocess
@@ -36,9 +36,9 @@ CINIT = 100.0  # g/m3
 H0, H1 = 0.75, 0.25  # water table before and after draining, m
 CASES = [
     ("A", "LEGACY_STORAGE, porosity 0.3, specific yield 0.3", 0.3, True),
-    ("B", "LEGACY_STORAGE, porosity 0.3, specific yield 0.1", 0.1, True),
-    ("C", "Stranded mass, porosity 0.3, specific yield 0.1", 0.1, False),
-    ("D", "Stranded mass, porosity 0.3, specific yield 0.3", 0.3, False),
+    ("B", "Stranded mass, porosity 0.3, specific yield 0.3", 0.3, False),
+    ("C", "LEGACY_STORAGE, porosity 0.3, specific yield 0.1", 0.1, True),
+    ("D", "Stranded mass, porosity 0.3, specific yield 0.1", 0.1, False),
 ]
 
 WATER = "#9ecae1"
@@ -159,11 +159,19 @@ def draw_cell(ax, x, wt, conc, held_top, retained, strand_sorbed, rng):
         sorbate_dots(ax, x, wt, held_top, strand_sorbed, HELD, rng)
 
 
-def label(conc, mass, strand, allowed):
+def label(k, conc, mass, strand, allowed, removed):
     lines = [f"C = {conc:.0f} g/m$^3$", f"Solute {mass:.1f} g"]
     if strand > 0.05:
         lines.append(f"Stranded {strand:.1f} g")
-    # error relative to the solute that the inflows and outflows allow
+    if k == 1:
+        lines.append(f"Pumped out {removed:.1f} g")
+    if k == 1:
+        # the starting solute less the solute the well removes
+        start = allowed + removed
+        lines.append(f"Should hold {start:.1f} \u2212 {removed:.1f} = {allowed:.1f} g")
+    elif k == 2:
+        lines.append(f"Should hold {allowed:.1f} g")
+    # error relative to the solute the cell should hold
     diff = mass + strand - allowed
     if abs(diff) > 0.05:
         sign = "+" if diff > 0.0 else "\u2212"
@@ -187,7 +195,7 @@ for letter, heading, sy, legacy in CASES:
     )
 
 figpth = Path(__file__).resolve().parent.parent / "Figures"
-XCELL = (0.0, 2.6, 5.2)  # left edge of each diagram, m
+XCELL = (0.0, 3.1, 6.2)  # left edge of each diagram, m
 STATES = ("Start", "Drained", "Refilled")
 
 with styles.USGSPlot():
@@ -219,17 +227,18 @@ with styles.USGSPlot():
                 strand_sorbed,
                 rng,
             )
+            removed = allowed[0] - allowed[1]
             ax.text(x + 0.5, 1.06, STATES[k], ha="center", va="bottom", fontsize=7)
             ax.text(
                 x + 1.1,
                 0.5,
-                label(conc[k], mass[k], strand[k], allowed[k]),
+                label(k, conc[k], mass[k], strand[k], allowed[k], removed),
                 ha="left",
                 va="center",
                 fontsize=7,
                 linespacing=1.3,
             )
-        ax.set_xlim(-0.1, 7.8)
+        ax.set_xlim(-0.1, 8.9)
         ax.set_ylim(-0.05, 1.22)
         ax.set_aspect("equal")
         ax.axis("off")
