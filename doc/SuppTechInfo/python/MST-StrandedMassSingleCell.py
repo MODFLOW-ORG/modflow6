@@ -9,8 +9,8 @@ second. Four cases are run:
 
   A  LEGACY_STORAGE, porosity 0.3, specific yield 0.3
   B  stranded mass, porosity 0.3, specific yield 0.3
-  C  LEGACY_STORAGE, porosity 0.3, specific yield 0.1
-  D  stranded mass, porosity 0.3, specific yield 0.1
+  C  LEGACY_STORAGE, porosity 0.3, specific yield 0.2
+  D  stranded mass, porosity 0.3, specific yield 0.2
 
 The concentration and the solute in the cell are written beside each diagram,
 with the solute the well removes, the solute the cell should hold (the starting
@@ -37,8 +37,8 @@ H0, H1 = 0.75, 0.25  # water table before and after draining, m
 CASES = [
     ("A", "LEGACY_STORAGE, porosity 0.3, specific yield 0.3", 0.3, True),
     ("B", "Stranded mass, porosity 0.3, specific yield 0.3", 0.3, False),
-    ("C", "LEGACY_STORAGE, porosity 0.3, specific yield 0.1", 0.1, True),
-    ("D", "Stranded mass, porosity 0.3, specific yield 0.1", 0.1, False),
+    ("C", "LEGACY_STORAGE, porosity 0.3, specific yield 0.2", 0.2, True),
+    ("D", "Stranded mass, porosity 0.3, specific yield 0.2", 0.2, False),
 ]
 
 WATER = "#9ecae1"
