@@ -15,6 +15,7 @@ module GwfModule
   use GwfVscModule, only: GwfVscType
   use GwfHfbModule, only: GwfHfbType
   use GwfStoModule, only: GwfStoType
+  use StorageProviderModule, only: StorageProviderType
   use GwfCsubModule, only: GwfCsubType
   use GwfMvrModule, only: GwfMvrType
   use BudgetModule, only: BudgetType
@@ -41,6 +42,7 @@ module GwfModule
     type(GwfBuyType), pointer :: buy => null() ! buoyancy package
     type(GwfVscType), pointer :: vsc => null() ! viscosity package
     type(GwfStoType), pointer :: sto => null() ! storage package
+    class(StorageProviderType), pointer :: storage_provider => null() ! STO volumes
     type(GwfCsubType), pointer :: csub => null() ! subsidence package
     type(GwfOcType), pointer :: oc => null() ! output control package
     type(GhostNodeType), pointer :: gnc => null() ! ghost node correction package
@@ -315,6 +317,8 @@ contains
   !!
   !<
   subroutine gwf_ar(this)
+    ! -- modules
+    use StoStorageProviderModule, only: create_sto_storage_provider
     ! -- dummy
     class(GwfModelType) :: this
     ! -- locals
@@ -329,7 +333,10 @@ contains
     if (this%inbuy > 0) call this%buy%buy_ar(this%npf, this%ibound)
     if (this%inhfb > 0) call this%hfb%hfb_ar(this%ibound, this%xt3d, this%dis, &
                                              this%invsc, this%vsc)
-    if (this%insto > 0) call this%sto%sto_ar(this%dis, this%ibound)
+    if (this%insto > 0) then
+      call this%sto%sto_ar(this%dis, this%ibound)
+      call create_sto_storage_provider(this%storage_provider, this%sto)
+    end if
     if (this%incsub > 0) call this%csub%csub_ar(this%dis, this%ibound)
     if (this%inmvr > 0) call this%mvr%mvr_ar()
     if (this%inobs > 0) call this%obs%gwf_obs_ar(this%ic, this%x, this%flowja)
@@ -1097,6 +1104,9 @@ contains
     call this%buy%buy_da()
     call this%vsc%vsc_da()
     call this%gnc%gnc_da()
+    if (associated(this%storage_provider)) then
+      deallocate (this%storage_provider)
+    end if
     call this%sto%sto_da()
     call this%csub%csub_da()
     call this%budget%budget_da()
