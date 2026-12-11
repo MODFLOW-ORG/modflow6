@@ -21,7 +21,7 @@ module TernarySolveUtils
   public :: alpfun
 
   !> Barycentric coordinates this close are treated as equal. Narrower
-  !! than the nudge that moves a particle off a subcell's faces.
+  !! than the nudge that moves a particle off a subcell face.
   real(DP), parameter :: DBARYTIE = DTEN * DSAME
 
   ! global data
