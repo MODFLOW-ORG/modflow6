@@ -267,8 +267,8 @@ contains
       if (isc .le. 0) then
         call this%find_subcell(particle%x, particle%y, isc, betai)
         ! At the center, where all subcells meet, use a point along
-        ! the center velocity. With zero velocity there, the particle
-        ! cannot move laterally, and any subcell will do.
+        ! the center velocity. With zero velocity there, the subcell,
+        ! and so the direction the particle leaves in, is arbitrary.
         if (betai .ge. DONE - DSAMEBARY) then
           vmag = hypot(this%vctrx, this%vctry)
           if (vmag .gt. DZERO) then
