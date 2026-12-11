@@ -19,6 +19,7 @@ module TernarySolveUtils
   public :: soln_brent
   public :: soln_chand
   public :: alpfun
+  public :: DSAMEBARY
 
   !> Barycentric coordinates this close are treated as equal. Narrower
   !! than the nudge that moves a particle off a subcell face.
