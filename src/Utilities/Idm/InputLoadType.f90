@@ -25,6 +25,7 @@ module InputLoadTypeModule
   public :: StaticPkgLoadType, DynamicPkgLoadType
   public :: SubPackageListType
   public :: model_inputs
+  public :: exchange_inputs
 
   !> @brief type representing package subpackage list
   type :: SubPackageListType
@@ -150,6 +151,9 @@ module InputLoadTypeModule
   end type ModelDynamicPkgsType
 
   type(ListType) :: model_inputs
+  !> dynamic loaders of exchange subpackages with period input (e.g. MVR),
+  !! one entry per subpackage, kept apart from the model list
+  type(ListType) :: exchange_inputs
 
 contains
 

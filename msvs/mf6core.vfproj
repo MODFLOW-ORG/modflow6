@@ -208,6 +208,7 @@
 				<File RelativePath="..\src\Idm\gwe-icidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-lkeidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-mweidm.f90"/>
+				<File RelativePath="..\src\Idm\gwe-mveidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-namidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-ocidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-sfeidm.f90"/>
@@ -232,6 +233,7 @@
 				<File RelativePath="..\src\Idm\gwf-icidm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-lakidm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-mawidm.f90"/>
+				<File RelativePath="..\src\Idm\gwf-mvridm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-namidm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-npfidm.f90"/>
 				<File RelativePath="..\src\Idm\gwf-ocidm.f90"/>
@@ -258,6 +260,7 @@
 				<File RelativePath="..\src\Idm\gwt-lktidm.f90"/>
 				<File RelativePath="..\src\Idm\gwt-mstidm.f90"/>
 				<File RelativePath="..\src\Idm\gwt-mwtidm.f90"/>
+				<File RelativePath="..\src\Idm\gwt-mvtidm.f90"/>
 				<File RelativePath="..\src\Idm\gwt-namidm.f90"/>
 				<File RelativePath="..\src\Idm\gwt-ocidm.f90"/>
 				<File RelativePath="..\src\Idm\gwt-sftidm.f90"/>

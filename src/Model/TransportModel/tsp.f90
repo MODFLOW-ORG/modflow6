@@ -701,6 +701,7 @@ contains
     character(len=LENMEMPATH) :: mempathadv = ''
     character(len=LENMEMPATH) :: mempathfmi = ''
     character(len=LENMEMPATH) :: mempathic = ''
+    character(len=LENMEMPATH) :: mempathmvt = ''
     character(len=LENMEMPATH) :: mempathoc = ''
     character(len=LENMEMPATH) :: mempathobs
     character(len=LENMEMPATH) :: mempathssm = ''
@@ -744,7 +745,8 @@ contains
         this%infmi = 1
         mempathfmi = mempath
       case ('MVT6', 'MVE6')
-        this%inmvt = inunit
+        this%inmvt = 1
+        mempathmvt = mempath
       case ('ADV6')
         this%inadv = 1
         mempathadv = mempath
@@ -769,8 +771,8 @@ contains
                 this%fmi, this%eqnsclfac)
     call ssm_cr(this%ssm, this%name, mempathssm, this%inssm, this%iout, &
                 this%fmi, this%eqnsclfac, this%depvartype)
-    call mvt_cr(this%mvt, this%name, this%inmvt, this%iout, this%fmi, &
-                this%eqnsclfac, this%depvartype)
+    call mvt_cr(this%mvt, this%name, mempathmvt, this%inmvt, this%iout, &
+                this%fmi, this%eqnsclfac, this%depvartype)
     call oc_cr(this%oc, this%name, mempathoc, this%inoc, this%iout)
     call tsp_obs_cr(this%obs, this%inobs, this%depvartype)
     if (mempathobs /= '') &

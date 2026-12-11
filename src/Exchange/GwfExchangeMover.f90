@@ -37,9 +37,10 @@ module GwfExgMoverModule
 
 contains
 
-  subroutine exg_mvr_cr(exg_mvr, name_parent, inunit, iout, dis)
+  subroutine exg_mvr_cr(exg_mvr, name_parent, input_mempath, inunit, iout, dis)
     class(GwfExgMoverType), pointer :: exg_mvr
     character(len=*), intent(in) :: name_parent
+    character(len=*), intent(in) :: input_mempath !< input context memory path
     integer(I4B), intent(in) :: inunit
     integer(I4B), intent(in) :: iout
     class(DisBaseType), pointer :: dis
@@ -47,14 +48,14 @@ contains
     allocate (exg_mvr)
 
     ! Init through base
-    call exg_mvr%mvr_init(name_parent, inunit, iout, dis, 1)
+    call exg_mvr%mvr_init(name_parent, input_mempath, inunit, iout, dis, 1)
 
   end subroutine exg_mvr_cr
 
   subroutine xmvr_check_packages(this)
     use ConstantsModule, only: LINELENGTH
-    use MemoryManagerModule, only: mem_setptr
-    use SimModule, only: store_error, count_errors, store_error_unit
+    use MemoryManagerModule, only: mem_setptr, get_isize
+    use SimModule, only: store_error, count_errors, store_error_filename
     class(GwfExgMoverType), intent(inout) :: this
     ! local
     character(len=LENMODELNAME) :: mname
@@ -62,13 +63,36 @@ contains
     class(VirtualModelType), pointer :: vm
     character(len=LINELENGTH) :: errmsg
     integer(I4B) :: i
+    integer(I4B) :: isize
     integer(I4B), pointer :: imover_ptr
 
     do i = 1, size(this%pckMemPaths)
-      ! check only when local
       call split_mem_path(this%pckMemPaths(i), mname, pname)
+      !
+      ! ensure that the current model name, which is listed in the PACKAGES
+      ! block of the exchange MVR input, is one of the two models connected
+      ! by the exchange. If not, then the model should not be listed.
+      if (mname /= this%model1%name .and. mname /= this%model2%name) then
+        write (errmsg, '(a, a, a)') 'The input for an exchange mover &
+          &lists a model name ("', trim(mname), '") in the PACKAGES &
+          &input block that is not a member of the exchange.'
+        call store_error(errmsg)
+        cycle
+      end if
+      !
+      ! check only when local
       vm => get_virtual_model(mname)
       if (vm%is_local) then
+        ! check that the package exists
+        call get_isize('IMOVER', trim(this%pckMemPaths(i)), isize)
+        if (isize < 0) then
+          write (errmsg, '(a,a,a)') 'Package "', &
+            trim(this%pckMemPaths(i)), &
+            '" listed in the PACKAGES block does not exist or does not &
+            &support the mover.'
+          call store_error(errmsg)
+          cycle
+        end if
         ! check if PackageMover is active in package:
         imover_ptr => null()
         call mem_setptr(imover_ptr, 'IMOVER', trim(this%pckMemPaths(i)))
@@ -80,22 +104,10 @@ contains
           call store_error(errmsg)
         end if
       end if
-      !
-      ! ensure that the current model name, which is listed in the PACKAGES
-      ! block of the exchange MVR input, is one of the two models connected
-      ! by the exchange. If not, then the model should not be listed.
-      if (mname == this%model1%name .or. mname == this%model2%name) then
-        continue
-      else
-        write (errmsg, '(a, a, a)') 'The input for an exchange mover &
-          &lists a model name ("', trim(mname), '") in the PACKAGES &
-          &input block that is not a member of the exchange.'
-        call store_error(errmsg)
-      end if
     end do
 
     if (count_errors() > 0) then
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%input_fname)
     end if
 
   end subroutine xmvr_check_packages
@@ -128,16 +140,38 @@ contains
   !! deactivate remote parts and build up sync. arrays
   !< for mapped feature ids
   subroutine xmvr_initialize_movers(this, nr_active_movers)
+    use ConstantsModule, only: LINELENGTH
+    use ArrayHandlersModule, only: ifind
+    use SimModule, only: store_error, count_errors, store_error_filename
     class(GwfExgMoverType) :: this
     integer(I4B) :: nr_active_movers
     ! local
     integer(I4B) :: i
     character(len=LENMODELNAME) :: mname
     character(len=LENPACKAGENAME) :: pname
+    character(len=LINELENGTH) :: errmsg
     class(VirtualModelType), pointer :: vm
     class(PackageMoverType), allocatable :: pkg_mvr
 
     call this%GwfMvrType%initialize_movers(nr_active_movers)
+
+    ! the provider and receiver packages must be listed in the PACKAGES
+    ! block, which also ensures their models belong to the exchange
+    do i = 1, nr_active_movers
+      if (ifind(this%pckMemPaths, this%mvr(i)%mem_path_src) < 1) then
+        call store_error('Mover capability not activated in '// &
+                         this%mvr(i)%mem_path_src)
+        call store_error('Add "MOVER" keyword to package options block.')
+      end if
+      if (ifind(this%pckMemPaths, this%mvr(i)%mem_path_tgt) < 1) then
+        call store_error('Mover capability not activated in '// &
+                         this%mvr(i)%mem_path_tgt)
+        call store_error('Add "MOVER" keyword to package options block.')
+      end if
+    end do
+    if (count_errors() > 0) then
+      call store_error_filename(this%input_fname)
+    end if
 
     this%prov_is_m1 = .false.
 
@@ -160,6 +194,14 @@ contains
       if (this%mvr(i)%is_provider_active) then
         ! store mapped feature id in array (for synchronization when parallel)
         call set_packagemover_pointer(pkg_mvr, this%mvr(i)%mem_path_src)
+        if (this%mvr(i)%iRchNrSrc < 1 .or. &
+            this%mvr(i)%iRchNrSrc > size(pkg_mvr%iprmap)) then
+          call store_error('Provider ID < 1 or greater than package size ')
+          write (errmsg, '(a,i0,a,i0)') 'Provider ID = ', &
+            this%mvr(i)%iRchNrSrc, '; Package size = ', size(pkg_mvr%iprmap)
+          call store_error(trim(errmsg))
+          call store_error_filename(this%input_fname)
+        end if
         if (this%prov_is_m1(i)) then
           this%id_mapped_m1(i) = pkg_mvr%iprmap(this%mvr(i)%iRchNrSrc)
           this%id_mapped_m2(i) = -1

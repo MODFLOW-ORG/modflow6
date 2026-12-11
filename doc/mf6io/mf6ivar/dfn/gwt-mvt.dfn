@@ -28,6 +28,7 @@ description REPLACE save_flows {'{#1}': 'lake'}
 
 block options
 name budget_filerecord
+mf6internal budfilerec
 type record budget fileout budgetfile
 shape
 reader urword
@@ -72,6 +73,7 @@ description name of the binary output file to write budget information.
 
 block options
 name budgetcsv_filerecord
+mf6internal budcsvfilerec
 type record budgetcsv fileout budgetcsvfile
 shape
 reader urword

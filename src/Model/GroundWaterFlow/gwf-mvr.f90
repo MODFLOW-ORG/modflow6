@@ -43,7 +43,8 @@
 !
 !  2.  In gwf_cr create the mover package by calling the CR subroutine:
 !
-!      call mvr_cr(this%mvr, this%name, this%inmvr, this%iout)
+!      call mvr_cr(this%mvr, this%name, mempath, this%inmvr, this%iout, &
+!                  this%dis)
 !
 !  3.  In gwf_ar call the AR method for the mover:
 !
@@ -111,7 +112,6 @@ module GwfMvrModule
   use BudgetModule, only: BudgetType, budget_cr
   use BudgetObjectModule, only: BudgetObjectType, budgetobject_cr
   use NumericalPackageModule, only: NumericalPackageType
-  use BlockParserModule, only: BlockParserType
   use GwfMvrPeriodDataModule, only: GwfMvrPeriodDataType
   use PackageMoverModule, only: PackageMoverType, set_packagemover_pointer
   use BaseDisModule, only: DisBaseType
@@ -161,10 +161,10 @@ module GwfMvrModule
     procedure :: mvr_ot_printflow
     procedure :: mvr_ot_bdsummary
     procedure :: mvr_da
-    procedure :: read_options
+    procedure :: source_options
     procedure :: check_options
-    procedure :: read_dimensions
-    procedure :: read_packages
+    procedure :: source_dimensions
+    procedure :: source_packages
     procedure :: check_packages
     procedure :: assign_packagemovers
     procedure :: initialize_movers
@@ -182,10 +182,12 @@ contains
 
   !> @brief Create a new mvr object
   !<
-  subroutine mvr_cr(mvrobj, name_parent, inunit, iout, dis, iexgmvr)
+  subroutine mvr_cr(mvrobj, name_parent, input_mempath, inunit, iout, dis, &
+                    iexgmvr)
     ! -- dummy
     type(GwfMvrType), pointer :: mvrobj
     character(len=*), intent(in) :: name_parent
+    character(len=*), intent(in) :: input_mempath !< input context memory path
     integer(I4B), intent(in) :: inunit
     integer(I4B), intent(in) :: iout
     class(DisBaseType), pointer, intent(in) :: dis
@@ -195,12 +197,15 @@ contains
     allocate (mvrobj)
     !
     ! -- Init
-    call mvrobj%mvr_init(name_parent, inunit, iout, dis, iexgmvr)
+    call mvrobj%mvr_init(name_parent, input_mempath, inunit, iout, dis, &
+                         iexgmvr)
   end subroutine mvr_cr
 
-  subroutine mvr_init(this, name_parent, inunit, iout, dis, iexgmvr)
+  subroutine mvr_init(this, name_parent, input_mempath, inunit, iout, dis, &
+                      iexgmvr)
     class(GwfMvrType) :: this
     character(len=*), intent(in) :: name_parent
+    character(len=*), intent(in) :: input_mempath !< input context memory path
     integer(I4B), intent(in) :: inunit
     integer(I4B), intent(in) :: iout
     class(DisBaseType), pointer, intent(in) :: dis
@@ -208,7 +213,7 @@ contains
     !
     ! -- create name and memory paths. name_parent will either be model name or the
     !    exchange name.
-    call this%set_names(1, name_parent, 'MVR', 'MVR')
+    call this%set_names(1, name_parent, 'MVR', 'MVR', input_mempath)
     !
     ! -- Allocate scalars
     call this%allocate_scalars()
@@ -226,9 +231,6 @@ contains
     ! -- Create the budget object
     if (inunit > 0) then
       call budget_cr(this%budget, this%memoryPath)
-      !
-      ! -- Initialize block parser
-      call this%parser%Initialize(this%inunit, this%iout)
     end if
     !
     ! -- instantiate the budget object
@@ -242,22 +244,22 @@ contains
     class(GwfMvrType) :: this
     !
     ! -- Print a message identifying the water mover package.
-    write (this%iout, 1) this%inunit
+    write (this%iout, 1) trim(this%input_mempath)
 1   format(1x, /1x, 'MVR -- WATER MOVER PACKAGE, VERSION 8, 1/29/2016', &
-           ' INPUT READ FROM UNIT ', i0)
+           ' INPUT READ FROM MEMPATH: ', a)
     !
-    ! -- Read and check options
-    call this%read_options()
+    ! -- Source and check options
+    call this%source_options()
     call this%check_options()
     !
-    ! -- Read options
-    call this%read_dimensions()
+    ! -- Source dimensions
+    call this%source_dimensions()
     !
     ! -- Allocate arrays
     call this%allocate_arrays()
     !
-    ! -- Read and check package names
-    call this%read_packages()
+    ! -- Source and check package names
+    call this%source_packages()
     call this%check_packages()
     !
     ! -- Define the budget object to be the size of package names
@@ -270,64 +272,33 @@ contains
 
   !> @brief Read and Prepare
   !!
-  !! Read itmp and read new boundaries if itmp > 0
+  !! Set the movers from the input context when it holds data for this
+  !! stress period
   !<
   subroutine mvr_rp(this)
     ! -- modules
     use ConstantsModule, only: LINELENGTH
-    use TdisModule, only: kper, nper
-    use SimModule, only: store_error, store_error_unit, count_errors
+    use TdisModule, only: kper
+    use MemoryManagerModule, only: mem_setptr
+    use SimModule, only: store_error, store_error_filename, count_errors
     use ArrayHandlersModule, only: ifind
     ! -- dummy
     class(GwfMvrType), intent(inout) :: this
     ! -- local
-    integer(I4B) :: i, ierr, nlist, ipos
+    integer(I4B), pointer :: iper
+    integer(I4B) :: i, nlist, ipos
     integer(I4B) :: ii, jj
-    logical :: isfound
-    character(len=LINELENGTH) :: line, errmsg
+    character(len=LINELENGTH) :: errmsg
     character(len=LENMODELNAME) :: mname
     ! -- formats
-    character(len=*), parameter :: fmtblkerr = &
-      &"('Error.  Looking for BEGIN PERIOD iper.  Found ', a, ' instead.')"
     character(len=*), parameter :: fmtlsp = &
       &"(1X,/1X,'REUSING ',A,'S FROM LAST STRESS PERIOD')"
-    character(len=*), parameter :: fmtnbd = &
-      "(1X,/1X,'THE NUMBER OF ACTIVE ',A,'S (',I6, &
-       &') IS GREATER THAN MAXIMUM(',I6,')')"
     !
-    ! -- Set ionper to the stress period number for which a new block of data
-    !    will be read.
     if (this%inunit == 0) return
     !
-    ! -- get stress period data
-    if (this%ionper < kper) then
-      !
-      ! -- get period block
-      call this%parser%GetBlock('PERIOD', isfound, ierr, &
-                                supportOpenClose=.true., &
-                                blockRequired=.false.)
-      if (isfound) then
-        !
-        ! -- read ionper and check for increasing period numbers
-        call this%read_check_ionper()
-      else
-        !
-        ! -- PERIOD block not found
-        if (ierr < 0) then
-          ! -- End of file found; data applies for remainder of simulation.
-          this%ionper = nper + 1
-        else
-          ! -- Found invalid block
-          call this%parser%GetCurrentLine(line)
-          write (errmsg, fmtblkerr) adjustl(trim(line))
-          call store_error(errmsg)
-          call this%parser%StoreErrorUnit()
-        end if
-      end if
-    end if
-    !
-    ! -- read data if ionper == kper
-    if (this%ionper == kper) then
+    ! -- set the movers if the input context has data for this period
+    call mem_setptr(iper, 'IPER', this%input_mempath)
+    if (iper == kper) then
       write (this%iout, '(/,2x,a,i0)') 'READING WATER MOVERS FOR PERIOD ', kper
       nlist = -1
       i = 1
@@ -344,15 +315,17 @@ contains
       !    will happen only the first time
       call this%assign_packagemovers()
       !
-      ! -- Call the period data input reader
-      call this%gwfmvrperioddata%read_from_parser(this%parser, nlist, mname)
+      ! -- Copy the period data from the input context
+      call this%gwfmvrperioddata%read_from_memory(this%input_mempath, &
+                                                  this%input_fname, nlist, &
+                                                  mname)
       !
       ! -- Process the input data into the individual mover objects
       call this%initialize_movers(nlist)
       !
       ! -- assign the pointers
       do i = 1, nlist
-        call this%mvr(i)%prepare(this%parser%iuactive, &
+        call this%mvr(i)%prepare(this%input_fname, &
                                  this%pckMemPaths, &
                                  this%pakmovers)
         if (this%iprpak == 1) call this%mvr(i)%echo(this%iout)
@@ -380,7 +353,7 @@ contains
         end if
       end do
       if (count_errors() > 0) then
-        call this%parser%StoreErrorUnit()
+        call store_error_filename(this%input_fname)
       end if
       !
       ! -- reset ientries
@@ -681,101 +654,74 @@ contains
     call this%NumericalPackageType%da()
   end subroutine mvr_da
 
-  !> @brief Read options specified in the input options block
+  !> @brief Source options from the input context
   !<
-  subroutine read_options(this)
+  subroutine source_options(this)
     ! -- modules
-    use ConstantsModule, only: LINELENGTH, DZERO, DONE
+    use ConstantsModule, only: LINELENGTH
     use OpenSpecModule, only: access, form
-    use SimModule, only: store_error, store_error_unit
-    use InputOutputModule, only: urword, assign_iounit, openfile
+    use InputOutputModule, only: assign_iounit, openfile
+    use MemoryManagerExtModule, only: mem_set_value
+    use GwfMvrInputModule, only: GwfMvrParamFoundType
     ! -- dummy
     class(GwfMvrType) :: this
     ! -- local
-    character(len=LINELENGTH) :: errmsg
-    character(len=MAXCHARLEN) :: fname, keyword
-    integer(I4B) :: ierr
-    logical :: isfound, endOfBlock
+    type(GwfMvrParamFoundType) :: found
+    character(len=LINELENGTH) :: budgetfile, budgetcsvfile
     ! -- formats
     character(len=*), parameter :: fmtmvrbin = &
       "(4x, 'MVR ', 1x, a, 1x, ' WILL BE SAVED TO FILE: ', a, /4x, 'OPENED ON &
       &UNIT: ', I0)"
     !
-    ! -- get options block
-    call this%parser%GetBlock('OPTIONS', isfound, ierr, &
-                              supportOpenClose=.true., blockRequired=.false.)
+    ! -- update options from the input context
+    call mem_set_value(this%iprpak, 'PRINT_INPUT', this%input_mempath, &
+                       found%print_input)
+    call mem_set_value(this%iprflow, 'PRINT_FLOWS', this%input_mempath, &
+                       found%print_flows)
+    call mem_set_value(this%imodelnames, 'MODELNAMES', this%input_mempath, &
+                       found%modelnames)
+    call mem_set_value(budgetfile, 'BUDGETFILE', this%input_mempath, &
+                       found%budgetfile)
+    call mem_set_value(budgetcsvfile, 'BUDGETCSVFILE', this%input_mempath, &
+                       found%budgetcsvfile)
     !
-    ! -- parse options block if detected
-    if (isfound) then
-      write (this%iout, '(1x,a)') 'PROCESSING MVR OPTIONS'
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(keyword)
-        select case (keyword)
-        case ('BUDGET')
-          if (this%suppress_fileout) cycle
-          call this%parser%GetStringCaps(keyword)
-          if (keyword == 'FILEOUT') then
-            call this%parser%GetString(fname)
-            call assign_iounit(this%ibudgetout, this%inunit, "BUDGET fileout")
-            call openfile(this%ibudgetout, this%iout, fname, 'DATA(BINARY)', &
-                          form, access, 'REPLACE')
-            write (this%iout, fmtmvrbin) 'BUDGET', trim(adjustl(fname)), &
-              this%ibudgetout
-          else
-            call store_error('OPTIONAL BUDGET KEYWORD MUST &
-                             &BE FOLLOWED BY FILEOUT')
-          end if
-        case ('BUDGETCSV')
-          if (this%suppress_fileout) cycle
-          call this%parser%GetStringCaps(keyword)
-          if (keyword == 'FILEOUT') then
-            call this%parser%GetString(fname)
-            call assign_iounit(this%ibudcsv, this%inunit, "BUDGETCSV fileout")
-            call openfile(this%ibudcsv, this%iout, fname, 'CSV', &
-                          filstat_opt='REPLACE')
-            write (this%iout, fmtmvrbin) 'BUDGET CSV', trim(adjustl(fname)), &
-              this%ibudcsv
-          else
-            call store_error('OPTIONAL BUDGETCSV KEYWORD MUST BE FOLLOWED BY &
-              &FILEOUT')
-          end if
-        case ('PRINT_INPUT')
-          this%iprpak = 1
-          write (this%iout, '(4x,a)') 'WATER MOVER INPUT '// &
-            'WILL BE PRINTED TO LIST FILE.'
-        case ('PRINT_FLOWS')
-          this%iprflow = 1
-          write (this%iout, '(4x,a)') 'LISTS OF WATER MOVER FLOWS '// &
-            'WILL BE PRINTED TO LIST FILE.'
-        case ('MODELNAMES')
-          this%imodelnames = 1
-          write (this%iout, '(4x,a)') 'ALL PACKAGE NAMES ARE PRECEDED '// &
-            'BY THE NAME OF THE MODEL CONTAINING THE PACKAGE.'
-          if (this%iexgmvr == 0) then
-            write (errmsg, '(a,a)') &
-              'MODELNAMES cannot be specified unless the '// &
-              'mover package is for an exchange.'
-            call store_error(errmsg)
-            call this%parser%StoreErrorUnit()
-          end if
-        case default
-          write (errmsg, '(a,a)') 'Unknown MVR option: ', trim(keyword)
-          call store_error(errmsg)
-          call this%parser%StoreErrorUnit()
-        end select
-      end do
-      write (this%iout, '(1x,a)') 'END OF MVR OPTIONS'
+    ! -- log options and open output files
+    write (this%iout, '(1x,a)') 'PROCESSING MVR OPTIONS'
+    if (found%budgetfile .and. .not. this%suppress_fileout) then
+      call assign_iounit(this%ibudgetout, this%inunit, "BUDGET fileout")
+      call openfile(this%ibudgetout, this%iout, budgetfile, 'DATA(BINARY)', &
+                    form, access, 'REPLACE')
+      write (this%iout, fmtmvrbin) 'BUDGET', trim(adjustl(budgetfile)), &
+        this%ibudgetout
     end if
-  end subroutine read_options
+    if (found%budgetcsvfile .and. .not. this%suppress_fileout) then
+      call assign_iounit(this%ibudcsv, this%inunit, "BUDGETCSV fileout")
+      call openfile(this%ibudcsv, this%iout, budgetcsvfile, 'CSV', &
+                    filstat_opt='REPLACE')
+      write (this%iout, fmtmvrbin) 'BUDGET CSV', trim(adjustl(budgetcsvfile)), &
+        this%ibudcsv
+    end if
+    if (found%print_input) then
+      write (this%iout, '(4x,a)') 'WATER MOVER INPUT '// &
+        'WILL BE PRINTED TO LIST FILE.'
+    end if
+    if (found%print_flows) then
+      write (this%iout, '(4x,a)') 'LISTS OF WATER MOVER FLOWS '// &
+        'WILL BE PRINTED TO LIST FILE.'
+    end if
+    if (found%modelnames) then
+      write (this%iout, '(4x,a)') 'ALL PACKAGE NAMES ARE PRECEDED '// &
+        'BY THE NAME OF THE MODEL CONTAINING THE PACKAGE.'
+    end if
+    write (this%iout, '(1x,a)') 'END OF MVR OPTIONS'
+  end subroutine source_options
 
   !> @brief Check MODELNAMES option set correctly
   !<
   subroutine check_options(this)
     ! -- modules
     use ConstantsModule, only: LINELENGTH
-    use SimModule, only: store_error, store_error_unit
+    use SimModule, only: store_error, store_error_filename
     ! -- dummy
     class(GwfMvrType) :: this
     ! -- local
@@ -787,7 +733,7 @@ contains
         'MODELNAMES cannot be specified unless the '// &
         'mover package is for an exchange.'
       call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%input_fname)
     end if
     !
     ! -- Check if exchange mover but model names not specified
@@ -796,55 +742,41 @@ contains
         'MODELNAMES option must be specified because '// &
         'mover package is for an exchange.'
       call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%input_fname)
     end if
   end subroutine check_options
 
-  !> @brief Read the dimensions for this package
+  !> @brief Source the dimensions from the input context
   !<
-  subroutine read_dimensions(this)
+  subroutine source_dimensions(this)
     ! -- modules
     use ConstantsModule, only: LINELENGTH
-    use SimModule, only: store_error, count_errors, store_error_unit
+    use SimModule, only: store_error, store_error_filename
+    use MemoryManagerExtModule, only: mem_set_value
+    use GwfMvrInputModule, only: GwfMvrParamFoundType
     ! -- dummy
     class(GwfMvrType), intent(inout) :: this
     ! -- local
-    character(len=LINELENGTH) :: errmsg, keyword
-    integer(I4B) :: ierr
-    logical :: isfound, endOfBlock
+    type(GwfMvrParamFoundType) :: found
+    character(len=LINELENGTH) :: errmsg
     integer(I4B) :: i
     integer(I4B) :: j
     !
-    ! -- get dimensions block
-    call this%parser%GetBlock('DIMENSIONS', isfound, ierr, &
-                              supportOpenClose=.true.)
+    ! -- update dimensions from the input context
+    call mem_set_value(this%maxmvr, 'MAXBOUND', this%input_mempath, &
+                       found%maxbound)
+    call mem_set_value(this%maxpackages, 'MAXPACKAGES', this%input_mempath, &
+                       found%maxpackages)
     !
-    ! -- parse dimensions block if detected
-    if (isfound) then
-      write (this%iout, '(/1x,a)') 'PROCESSING MVR DIMENSIONS'
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(keyword)
-        select case (keyword)
-        case ('MAXMVR')
-          this%maxmvr = this%parser%GetInteger()
-          write (this%iout, '(4x,a,i0)') 'MAXMVR = ', this%maxmvr
-        case ('MAXPACKAGES')
-          this%maxpackages = this%parser%GetInteger()
-          write (this%iout, '(4x,a,i0)') 'MAXPACKAGES = ', this%maxpackages
-        case default
-          write (errmsg, '(a,a)') &
-            'Unknown MVR dimension: ', trim(keyword)
-          call store_error(errmsg)
-          call this%parser%StoreErrorUnit()
-        end select
-      end do
-      write (this%iout, '(1x,a)') 'END OF MVR DIMENSIONS'
-    else
-      call store_error('Required DIMENSIONS block not found.')
-      call this%parser%StoreErrorUnit()
+    ! -- log dimensions
+    write (this%iout, '(/1x,a)') 'PROCESSING MVR DIMENSIONS'
+    if (found%maxbound) then
+      write (this%iout, '(4x,a,i0)') 'MAXMVR = ', this%maxmvr
     end if
+    if (found%maxpackages) then
+      write (this%iout, '(4x,a,i0)') 'MAXPACKAGES = ', this%maxpackages
+    end if
+    write (this%iout, '(1x,a)') 'END OF MVR DIMENSIONS'
     !
     ! -- calculate maximum number of combinations
     this%maxcomb = 0
@@ -859,73 +791,81 @@ contains
       write (errmsg, '(a)') &
         'MAXMVR was not specified or was specified incorrectly.'
       call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
     end if
     if (this%maxpackages < 0) then
       write (errmsg, '(a)') &
         'MAXPACKAGES was not specified or was specified incorrectly.'
       call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
     end if
-  end subroutine read_dimensions
+    if (this%maxmvr < 0 .or. this%maxpackages < 0) then
+      call store_error_filename(this%input_fname)
+    end if
+  end subroutine source_dimensions
 
-  !> @brief Read the packages that will be managed by this mover
+  !> @brief Source the packages that will be managed by this mover
   !<
-  subroutine read_packages(this)
+  subroutine source_packages(this)
     ! -- modules
     use ConstantsModule, only: LINELENGTH
     use MemoryHelperModule, only: create_mem_path
-    use SimModule, only: store_error, count_errors, store_error_unit
+    use MemoryManagerModule, only: mem_setptr, get_isize
+    use CharacterStringModule, only: CharacterStringType
+    use SimModule, only: store_error, store_error_filename, count_errors
     use ArrayHandlersModule, only: ifind
+    use SourceCommonModule, only: inlen_check
     ! -- dummy
     class(GwfMvrType), intent(inout) :: this
     ! -- local
-    character(len=LINELENGTH) :: errmsg, word, word1, word2
-    integer(I4B) :: lloc, ierr
-    integer(I4B) :: npak
-    logical :: isfound, endOfBlock
+    type(CharacterStringType), dimension(:), pointer, &
+      contiguous :: mnames, pnames
+    character(len=LINELENGTH) :: errmsg
+    character(len=LENMODELNAME) :: mname
+    character(len=LENPACKAGENAME) :: pname
+    integer(I4B) :: isize
+    integer(I4B) :: n, npak
     !
-    ! -- get packages block
-    call this%parser%GetBlock('PACKAGES', isfound, ierr, &
-                              supportOpenClose=.true.)
-    !
-    ! -- parse packages block
-    if (isfound) then
-      write (this%iout, '(/1x,a)') 'PROCESSING MVR PACKAGES'
-      npak = 0
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(word1)
-        lloc = 1
-        npak = npak + 1
-        if (npak > this%maxpackages) then
-          call store_error('ERROR.  MAXPACKAGES NOT SET LARGE ENOUGH.')
-          call this%parser%StoreErrorUnit()
-        end if
-        if (this%iexgmvr == 0) then
-          this%pckMemPaths(npak) = create_mem_path(this%name_model, word1)
-          word = word1
-        else
-          call this%parser%GetStringCaps(word2)
-          this%pckMemPaths(npak) = create_mem_path(word1, word2)
-          word = word2
-        end if
-        if (ifind(this%pckMemPaths(1:npak - 1), this%pckMemPaths(npak)) > 0) then
-          write (errmsg, '(a,a,a)') 'Package ', trim(this%pckMemPaths(npak)), &
-            ' listed more than once in PACKAGES block.'
-          call store_error(errmsg)
-          call this%parser%StoreErrorUnit()
-        end if
-        this%paknames(npak) = trim(word)
-        write (this%iout, '(3x,a,a)') 'INCLUDING PACKAGE: ', &
-          trim(this%pckMemPaths(npak))
-      end do
-      write (this%iout, '(1x,a)') 'END OF MVR PACKAGES'
-    else
+    ! -- set input context pointers
+    call get_isize('PNAME', this%input_mempath, isize)
+    if (isize < 0) then
       call store_error('ERROR.  REQUIRED PACKAGES BLOCK NOT FOUND.')
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%input_fname)
     end if
+    call mem_setptr(pnames, 'PNAME', this%input_mempath)
+    if (this%imodelnames == 1) then
+      call mem_setptr(mnames, 'MNAME', this%input_mempath)
+    end if
+    npak = size(pnames)
+    !
+    ! -- check the number of packages
+    if (npak > this%maxpackages) then
+      call store_error('ERROR.  MAXPACKAGES NOT SET LARGE ENOUGH.')
+      call store_error_filename(this%input_fname)
+    end if
+    !
+    ! -- set the package memory paths
+    write (this%iout, '(/1x,a)') 'PROCESSING MVR PACKAGES'
+    do n = 1, npak
+      call inlen_check(pnames(n), pname, LENPACKAGENAME, 'PACKAGENAME')
+      if (this%imodelnames == 1) then
+        call inlen_check(mnames(n), mname, LENMODELNAME, 'MODELNAME')
+      else
+        mname = this%name_model
+      end if
+      if (count_errors() > 0) then
+        call store_error_filename(this%input_fname)
+      end if
+      this%pckMemPaths(n) = create_mem_path(mname, pname)
+      if (ifind(this%pckMemPaths(1:n - 1), this%pckMemPaths(n)) > 0) then
+        write (errmsg, '(a,a,a)') 'Package ', trim(this%pckMemPaths(n)), &
+          ' listed more than once in PACKAGES block.'
+        call store_error(errmsg)
+        call store_error_filename(this%input_fname)
+      end if
+      this%paknames(n) = pname
+      write (this%iout, '(3x,a,a)') 'INCLUDING PACKAGE: ', &
+        trim(this%pckMemPaths(n))
+    end do
+    write (this%iout, '(1x,a)') 'END OF MVR PACKAGES'
     !
     ! -- Check to make sure npak = this%maxpackages
     if (npak /= this%maxpackages) then
@@ -933,26 +873,35 @@ contains
         'ERROR.  NUMBER OF PACKAGES (', npak, ') DOES NOT EQUAL '// &
         'MAXPACKAGES (', this%maxpackages, ').'
       call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%input_fname)
     end if
-  end subroutine read_packages
+  end subroutine source_packages
 
   !> @brief Check to make sure packages have mover activated
   !<
   subroutine check_packages(this)
     ! -- modules
     use ConstantsModule, only: LINELENGTH
-    use MemoryManagerModule, only: mem_setptr
-    use SimModule, only: store_error, count_errors, store_error_unit
+    use MemoryManagerModule, only: mem_setptr, get_isize
+    use SimModule, only: store_error, count_errors, store_error_filename
     ! -- dummy
     class(GwfMvrType), intent(inout) :: this
     ! -- local
     character(len=LINELENGTH) :: errmsg
     integer(I4B) :: i
+    integer(I4B) :: isize
     integer(I4B), pointer :: imover_ptr
     !
-    ! -- Check to make sure mover is activated for each package
+    ! -- Check that each package exists and has the mover activated
     do i = 1, size(this%pckMemPaths)
+      call get_isize('IMOVER', trim(this%pckMemPaths(i)), isize)
+      if (isize < 0) then
+        write (errmsg, '(a,a,a)') 'Package "', trim(this%pckMemPaths(i)), &
+          '" listed in the PACKAGES block does not exist or does not &
+          &support the mover.'
+        call store_error(errmsg)
+        cycle
+      end if
       imover_ptr => null()
       call mem_setptr(imover_ptr, 'IMOVER', trim(this%pckMemPaths(i)))
       if (imover_ptr == 0) then
@@ -966,7 +915,7 @@ contains
     !
     ! -- Terminate if errors detected.
     if (count_errors() > 0) then
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%input_fname)
     end if
   end subroutine check_packages
 

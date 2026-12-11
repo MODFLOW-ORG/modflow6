@@ -15,7 +15,7 @@ module IdmLoadModule
   use InputLoadTypeModule, only: StaticPkgLoadBaseType, &
                                  DynamicPkgLoadBaseType, &
                                  ModelDynamicPkgsType, &
-                                 model_inputs
+                                 model_inputs, exchange_inputs
   use InputDefinitionModule, only: InputParamDefinitionType
   use ModflowInputModule, only: ModflowInputType, getModflowInput
 
@@ -42,6 +42,10 @@ contains
       model_dynamic_input => GetDynamicModelFromList(model_inputs, n)
       call model_dynamic_input%df()
     end do
+    do n = 1, exchange_inputs%Count()
+      model_dynamic_input => GetDynamicModelFromList(exchange_inputs, n)
+      call model_dynamic_input%df()
+    end do
   end subroutine idm_df
 
   !> @brief load package dynamic data for period
@@ -54,6 +58,10 @@ contains
       model_dynamic_input => GetDynamicModelFromList(model_inputs, n)
       call model_dynamic_input%rp()
     end do
+    do n = 1, exchange_inputs%Count()
+      model_dynamic_input => GetDynamicModelFromList(exchange_inputs, n)
+      call model_dynamic_input%rp()
+    end do
   end subroutine idm_rp
 
   !> @brief advance package dynamic data for period steps
@@ -64,6 +72,10 @@ contains
     integer(I4B) :: n
     do n = 1, model_inputs%Count()
       model_dynamic_input => GetDynamicModelFromList(model_inputs, n)
+      call model_dynamic_input%ts_advance()
+    end do
+    do n = 1, exchange_inputs%Count()
+      model_dynamic_input => GetDynamicModelFromList(exchange_inputs, n)
       call model_dynamic_input%ts_advance()
     end do
   end subroutine idm_ts_advance
@@ -137,15 +149,11 @@ contains
     ! load static input and set dynamic loader
     dynamic_loader => static_loader%load(iout)
 
-    ! exchange subpackages are not models; period input is not supported.
-    ! Exchange subpackages with period input (e.g. MVR) need their dynamic
-    ! loaders kept apart from the model list.
+    ! exchange subpackages are not models; keep the dynamic loaders of
+    ! those with period input (e.g. MVR) apart from the model list
     if (parent_scope == 'EXCHANGE' .and. associated(dynamic_loader)) then
-      write (errmsg, '(a)') 'Exchange subpackage "'// &
-        trim(static_loader%mf6_input%subcomponent_name)// &
-        '" period input is not supported.'
-      call store_error(errmsg)
-      call store_error_filename(filename)
+      dynamic_model => exchange_dynamic(pkgname, modelfname, iout)
+      call dynamic_model%add(dynamic_loader)
     end if
 
     if (parent_scope == 'MODEL') then
@@ -567,7 +575,27 @@ contains
       nullify (model_dynamic_input)
     end do
     call model_inputs%Clear()
+    do n = 1, exchange_inputs%Count()
+      model_dynamic_input => GetDynamicModelFromList(exchange_inputs, n)
+      call model_dynamic_input%destroy()
+      deallocate (model_dynamic_input)
+      nullify (model_dynamic_input)
+    end do
+    call exchange_inputs%Clear()
   end subroutine dynamic_da
+
+  !> @brief Create the dynamic loader list entry of an exchange subpackage
+  !<
+  function exchange_dynamic(pkgname, efname, iout) result(exg_dynamic_input)
+    use InputLoadTypeModule, only: AddDynamicModelToList
+    character(len=*), intent(in) :: pkgname !< subpackage name
+    character(len=*), intent(in) :: efname !< exchange input file name
+    integer(I4B), intent(in) :: iout
+    class(ModelDynamicPkgsType), pointer :: exg_dynamic_input
+    allocate (exg_dynamic_input)
+    call exg_dynamic_input%init('EXG', pkgname, efname, '', 0, iout)
+    call AddDynamicModelToList(exchange_inputs, exg_dynamic_input)
+  end function exchange_dynamic
 
   !> @brief return sim input context PRINT_INPUT value
   !<
