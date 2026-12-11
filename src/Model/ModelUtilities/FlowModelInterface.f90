@@ -1073,7 +1073,6 @@ contains
     integer(I4B) :: i, ip
     integer(I4B) :: naux
     logical :: found_flowja
-    logical :: found_dataspdis
     logical :: found_datasat
     logical :: found_stoss
     logical :: found_stosy
@@ -1084,7 +1083,6 @@ contains
     imap(:) = 0
     nflowpack = 0
     found_flowja = .false.
-    found_dataspdis = .false.
     found_datasat = .false.
     found_stoss = .false.
     found_stosy = .false.
@@ -1093,7 +1091,6 @@ contains
       case ('FLOW-JA-FACE')
         found_flowja = .true.
       case ('DATA-SPDIS')
-        found_dataspdis = .true.
         this%igwfspdis = 1
       case ('DATA-SAT')
         found_datasat = .true.
@@ -1134,13 +1131,7 @@ contains
       end if
     end do
     !
-    ! -- Error if specific discharge, saturation or flowja not found
-    if (.not. found_dataspdis) then
-      write (errmsg, '(4x,a)') 'SPECIFIC DISCHARGE NOT FOUND IN &
-                              &BUDGET FILE. SAVE_SPECIFIC_DISCHARGE AND &
-                          &SAVE_FLOWS MUST BE ACTIVATED IN THE NPF PACKAGE.'
-      call store_error(errmsg)
-    end if
+    ! -- Error if saturation or flowja not found
     if (.not. found_datasat) then
       write (errmsg, '(4x,a)') 'SATURATION NOT FOUND IN &
                               &BUDGET FILE. SAVE_SATURATION AND &
