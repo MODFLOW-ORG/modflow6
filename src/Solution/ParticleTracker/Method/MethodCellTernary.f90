@@ -12,6 +12,7 @@ module MethodCellTernaryModule
   use ParticleModule
   use GeomUtilModule, only: area, FrameType
   use ConstantsModule, only: DZERO, DONE, DTWO, DSIX
+  use TernarySolveUtils, only: DBARYTIE
   use GeomUtilModule, only: point_in_polygon
   implicit none
 
@@ -48,6 +49,7 @@ module MethodCellTernaryModule
     procedure, public :: deallocate => destroy_mct
     procedure, public :: load => load_mct
     procedure, public :: load_subcell
+    procedure :: find_subcell
     procedure, public :: pass => pass_mct
     procedure :: vertvelo
     procedure :: calc_thru_hcsum
@@ -255,10 +257,7 @@ contains
     class(SubcellTriType), intent(inout) :: subcell
     ! local
     integer(I4B) :: ic, isc, iv0
-    real(DP) :: x0, y0, x1, y1, x2, y2, xi, yi
-    real(DP) :: x1rel, y1rel, x2rel, y2rel
-    real(DP) :: di2, d02, d12, di1, d01
-    real(DP) :: alphai, betai, dmin, dmax
+    real(DP) :: betai, vmag, dist
 
     select type (cell => this%cell)
     type is (CellPolyType)
@@ -266,44 +265,20 @@ contains
       subcell%icell = ic
       isc = particle%itrdomain(LEVEL_SUBFEATURE)
       if (isc .le. 0) then
-        xi = particle%x
-        yi = particle%y
-        ! Pick the subcell closest to containing the particle, the one
-        ! with the largest min(alpha, gamma).
-        dmax = -huge(DONE)
-        do iv0 = 1, this%nverts
-          x0 = this%xvert(iv0)
-          y0 = this%yvert(iv0)
-          x1 = this%xvertnext(iv0)
-          y1 = this%yvertnext(iv0)
-          x2 = this%xctr
-          y2 = this%yctr
-          x1rel = x1 - x0
-          y1rel = y1 - y0
-          x2rel = x2 - x0
-          y2rel = y2 - y0
-          di2 = xi * y2rel - yi * x2rel
-          d02 = x0 * y2rel - y0 * x2rel
-          d12 = x1rel * y2rel - y1rel * x2rel
-          di1 = xi * y1rel - yi * x1rel
-          d01 = x0 * y1rel - y0 * x1rel
-          alphai = (di2 - d02) / d12
-          betai = -(di1 - d01) / d12
-          ! assumes particle is in the cell, so no check needed for beta
-          dmin = min(alphai, DONE - alphai - betai)
-          if (dmin > dmax) then
-            dmax = dmin
-            isc = iv0
+        call this%find_subcell(particle%x, particle%y, isc, betai)
+        ! At the center, where all subcells meet, use a point along
+        ! the center velocity. With zero velocity there, the particle
+        ! cannot move laterally, and any subcell will do.
+        if (betai .ge. DONE - DBARYTIE) then
+          vmag = hypot(this%vctrx, this%vctry)
+          if (vmag .gt. DZERO) then
+            dist = hypot(this%xvert(1) - this%xctr, this%yvert(1) - this%yctr)
+            call this%find_subcell(this%xctr + dist * this%vctrx / vmag, &
+                                   this%yctr + dist * this%vctry / vmag, &
+                                   isc, betai)
           end if
-        end do
-        if (isc .le. 0) then
-          print *, "error -- initial triangle not found in cell ", ic, &
-            " for particle at ", particle%x, particle%y, particle%z
-
-          call pstop(1)
-        else
-          particle%itrdomain(LEVEL_SUBFEATURE) = isc
         end if
+        particle%itrdomain(LEVEL_SUBFEATURE) = isc
       end if
       subcell%isubcell = isc
 
@@ -328,6 +303,70 @@ contains
       subcell%vztop = this%vztop
     end select
   end subroutine load_subcell
+
+  !> @brief Find the subcell containing a point
+  !!
+  !! Picks the subcell closest to containing the point, the one with the
+  !! largest min(alpha, gamma). A point within DBARYTIE of the edge between
+  !! two subcells, from the center to a vertex, goes to the subcell on the
+  !! left looking from the center toward the vertex. With vertices listed
+  !! clockwise, that is the subcell whose gamma is zero on the edge.
+  !! Returns the subcell and the point's beta in it.
+  !<
+  subroutine find_subcell(this, xi, yi, isc, betai)
+    ! dummy
+    class(MethodCellTernaryType), intent(inout) :: this
+    real(DP), intent(in) :: xi, yi
+    integer(I4B), intent(out) :: isc
+    real(DP), intent(out) :: betai
+    ! local
+    integer(I4B) :: iv0
+    real(DP) :: x0, y0, x1, y1, x2, y2
+    real(DP) :: x1rel, y1rel, x2rel, y2rel
+    real(DP) :: di2, d02, d12, di1, d01
+    real(DP) :: alpha, beta, gamma, dmin, dmax
+    logical(LGP) :: ongam, ongammax
+
+    isc = 0
+    betai = DZERO
+    dmax = -huge(DONE)
+    ongammax = .false.
+    x2 = this%xctr
+    y2 = this%yctr
+    do iv0 = 1, this%nverts
+      x0 = this%xvert(iv0)
+      y0 = this%yvert(iv0)
+      x1 = this%xvertnext(iv0)
+      y1 = this%yvertnext(iv0)
+      x1rel = x1 - x0
+      y1rel = y1 - y0
+      x2rel = x2 - x0
+      y2rel = y2 - y0
+      di2 = xi * y2rel - yi * x2rel
+      d02 = x0 * y2rel - y0 * x2rel
+      d12 = x1rel * y2rel - y1rel * x2rel
+      di1 = xi * y1rel - yi * x1rel
+      d01 = x0 * y1rel - y0 * x1rel
+      alpha = (di2 - d02) / d12
+      beta = -(di1 - d01) / d12
+      gamma = DONE - alpha - beta
+      ! assumes the point is in the cell, so no check needed for beta
+      dmin = min(alpha, gamma)
+      ongam = gamma .le. alpha
+      if (dmin .gt. dmax + DBARYTIE .or. &
+          (dmin .ge. dmax - DBARYTIE .and. ongam .and. .not. ongammax)) then
+        dmax = dmin
+        ongammax = ongam
+        isc = iv0
+        betai = beta
+      end if
+    end do
+    if (isc .le. 0) then
+      print *, "error -- initial triangle not found in cell ", &
+        this%cell%defn%icell, " for point ", xi, yi
+      call pstop(1)
+    end if
+  end subroutine find_subcell
 
   !> @brief Calculate vertex velocities
   subroutine vertvelo(this)

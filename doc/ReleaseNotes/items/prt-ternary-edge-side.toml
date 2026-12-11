@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "In a Particle Tracking (PRT) Model, a particle in a non-rectangular DISV cell exactly on a line from the cell center to a vertex, or exactly at the center, with flow along that line, could pass through either neighboring cell at the vertex, depending on roundoff, which can vary with the grid, the compiler and its floating point optimizations. A particle on such a line now starts in the triangular subcell on its left looking from the center toward the vertex, and one at the center in the subcell its velocity points into."
