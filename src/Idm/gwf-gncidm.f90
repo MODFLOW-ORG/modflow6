@@ -47,6 +47,7 @@ module GwfGncInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -66,6 +67,7 @@ module GwfGncInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -85,6 +87,7 @@ module GwfGncInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -104,6 +107,7 @@ module GwfGncInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -123,6 +127,7 @@ module GwfGncInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -142,6 +147,7 @@ module GwfGncInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -161,6 +167,7 @@ module GwfGncInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -180,6 +187,7 @@ module GwfGncInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -199,6 +207,7 @@ module GwfGncInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -232,6 +241,7 @@ module GwfGncInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

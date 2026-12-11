@@ -2,7 +2,6 @@ module ImsLinearSettingsModule
   use KindModule
   use ConstantsModule
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
-  use BlockParserModule, only: BlockParserType
   use SimModule, only: store_error, store_warning
   implicit none
   private
@@ -105,7 +104,7 @@ module ImsLinearSettingsModule
   contains
     procedure :: init
     procedure :: preset_config
-    procedure :: read_from_file
+    procedure :: source_input
     procedure :: check_settings
     procedure :: destroy
   end type
@@ -194,124 +193,127 @@ contains
 
   end subroutine preset_config
 
-  !> @brief Read the settings for the linear solver from the .ims file,
-  !< overriding a possible pre-set configuration with set_complexity
-  subroutine read_from_file(this, parser, iout)
+  !> @brief Source the linear solver settings from the input context,
+  !< overriding the values set for the complexity with preset_config
+  subroutine source_input(this, input_mempath, iout)
+    use MemoryManagerExtModule, only: mem_set_value
+    use SlnImsInputModule, only: SlnImsParamFoundType
     class(ImsLinearSettingsType) :: this !< linear settings
-    type(BlockParserType) :: parser !< block parser
+    character(len=*), intent(in) :: input_mempath !< IMS input context
     integer(I4B) :: iout !< listing file
     ! local
-    logical(LGP) :: block_found, end_of_block
-    integer(I4B) :: ierr
+    type(SlnImsParamFoundType) :: found
     character(len=LINELENGTH) :: errmsg
     character(len=LINELENGTH) :: keyword
-    integer(I4B) :: iscaling, iordering
 
-    call parser%GetBlock('LINEAR', block_found, ierr, supportOpenClose=.true., &
-                         blockRequired=.FALSE.)
+    write (iout, '(/1x,a)') 'PROCESSING LINEAR DATA'
 
-    if (block_found) then
-      write (iout, '(/1x,a)') 'PROCESSING LINEAR DATA'
-      do
-        call parser%GetNextLine(end_of_block)
-        if (end_of_block) exit
-        call parser%GetStringCaps(keyword)
-        ! -- parse keyword
-        select case (keyword)
-        case ('INNER_DVCLOSE')
-          this%dvclose = parser%GetDouble()
-        case ('INNER_RCLOSE')
-          this%rclose = parser%GetDouble()
-          ! -- look for additional key words
-          call parser%GetStringCaps(keyword)
-          if (keyword == 'STRICT') then
-            this%icnvgopt = CNVG_STRICT
-          else if (keyword == 'L2NORM_RCLOSE') then
-            this%icnvgopt = CNVG_L2NORM_RCLOSE
-          else if (keyword == 'RELATIVE_RCLOSE') then
-            this%icnvgopt = CNVG_RELATIVE_RCLOSE
-          else if (keyword == 'L2NORM_RELATIVE_RCLOSE') then
-            this%icnvgopt = CNVG_L2NORM_RELATIVE_RCLOSE
-          end if
-        case ('INNER_MAXIMUM')
-          this%iter1 = parser%GetInteger()
-        case ('LINEAR_ACCELERATION')
-          call parser%GetStringCaps(keyword)
-          if (keyword .eq. 'CG') then
-            this%ilinmeth = LINACC_CG
-          else if (keyword .eq. 'BICGSTAB') then
-            this%ilinmeth = LINACC_BICGSTAB
-          else
-            this%ilinmeth = LINACC_UNKNOWN
-            write (errmsg, '(3a)') &
-              'Unknown IMSLINEAR LINEAR_ACCELERATION method (', &
-              trim(keyword), ').'
-            call store_error(errmsg)
-          end if
-        case ('SCALING_METHOD')
-          call parser%GetStringCaps(keyword)
-          iscaling = SCALING_NONE
-          if (keyword .eq. 'NONE') then
-            iscaling = SCALING_NONE
-          else if (keyword .eq. 'DIAGONAL') then
-            iscaling = SCALING_DIAGONAL
-          else if (keyword .eq. 'L2NORM') then
-            iscaling = SCALING_L2NORM
-          else
-            write (errmsg, '(3a)') &
-              'Unknown IMSLINEAR SCALING_METHOD (', trim(keyword), ').'
-            call store_error(errmsg)
-          end if
-          this%iscl = iscaling
-        case ('RED_BLACK_ORDERING')
-          iordering = ORDER_NONE
-        case ('REORDERING_METHOD')
-          call parser%GetStringCaps(keyword)
-          iordering = ORDER_NONE
-          if (keyword == 'NONE') then
-            iordering = ORDER_NONE
-          else if (keyword == 'RCM') then
-            iordering = ORDER_RCM
-          else if (keyword == 'MD') then
-            iordering = ORDER_MD
-          else
-            write (errmsg, '(3a)') &
-              'Unknown IMSLINEAR REORDERING_METHOD (', trim(keyword), ').'
-            call store_error(errmsg)
-          end if
-          this%iord = iordering
-        case ('NUMBER_ORTHOGONALIZATIONS')
-          this%north = parser%GetInteger()
-        case ('RELAXATION_FACTOR')
-          this%relax = parser%GetDouble()
-        case ('PRECONDITIONER_LEVELS')
-          this%level = parser%GetInteger()
-          if (this%level < 0) then
-            write (errmsg, '(a,1x,a)') &
-              'IMSLINEAR PRECONDITIONER_LEVELS must be greater than', &
-              'or equal to zero'
-            call store_error(errmsg)
-          end if
-        case ('PRECONDITIONER_DROP_TOLERANCE')
-          this%droptol = parser%GetDouble()
-          if (this%droptol < DZERO) then
-            write (errmsg, '(a,1x,a)') &
-              'IMSLINEAR PRECONDITIONER_DROP_TOLERANCE', &
-              'must be greater than or equal to zero'
-            call store_error(errmsg)
-          end if
-          !
-          ! -- default
-        case default
-          write (errmsg, '(3a)') &
-            'Unknown IMSLINEAR keyword (', trim(keyword), ').'
-          call store_error(errmsg)
-        end select
-      end do
-      write (iout, '(1x,a)') 'END OF LINEAR DATA'
+    call mem_set_value(this%dvclose, 'INNER_DVCLOSE', input_mempath, &
+                       found%inner_dvclose)
+    call mem_set_value(this%rclose, 'INNER_RCLOSE', input_mempath, &
+                       found%inner_rclose)
+
+    ! -- an unrecognized RCLOSE_OPTION keeps the default criterion
+    keyword = ''
+    call mem_set_value(keyword, 'RCLOSE_OPTION', input_mempath, &
+                       found%rclose_option)
+    if (found%rclose_option) then
+      select case (keyword)
+      case ('STRICT')
+        this%icnvgopt = CNVG_STRICT
+      case ('L2NORM_RCLOSE')
+        this%icnvgopt = CNVG_L2NORM_RCLOSE
+      case ('RELATIVE_RCLOSE')
+        this%icnvgopt = CNVG_RELATIVE_RCLOSE
+      case ('L2NORM_RELATIVE_RCLOSE')
+        this%icnvgopt = CNVG_L2NORM_RELATIVE_RCLOSE
+      end select
     end if
 
-  end subroutine read_from_file
+    call mem_set_value(this%iter1, 'INNER_MAXIMUM', input_mempath, &
+                       found%inner_maximum)
+
+    keyword = ''
+    call mem_set_value(keyword, 'LINEAR_ACCEL', input_mempath, &
+                       found%linear_accel)
+    if (found%linear_accel) then
+      select case (keyword)
+      case ('CG')
+        this%ilinmeth = LINACC_CG
+      case ('BICGSTAB')
+        this%ilinmeth = LINACC_BICGSTAB
+      case default
+        this%ilinmeth = LINACC_UNKNOWN
+        write (errmsg, '(3a)') &
+          'Unknown IMSLINEAR LINEAR_ACCELERATION method (', &
+          trim(keyword), ').'
+        call store_error(errmsg)
+      end select
+    end if
+
+    keyword = ''
+    call mem_set_value(keyword, 'SCALING_METHOD', input_mempath, &
+                       found%scaling_method)
+    if (found%scaling_method) then
+      select case (keyword)
+      case ('NONE')
+        this%iscl = SCALING_NONE
+      case ('DIAGONAL')
+        this%iscl = SCALING_DIAGONAL
+      case ('L2NORM')
+        this%iscl = SCALING_L2NORM
+      case default
+        this%iscl = SCALING_NONE
+        write (errmsg, '(3a)') &
+          'Unknown IMSLINEAR SCALING_METHOD (', trim(keyword), ').'
+        call store_error(errmsg)
+      end select
+    end if
+
+    keyword = ''
+    call mem_set_value(keyword, 'REORDER_METHOD', input_mempath, &
+                       found%reorder_method)
+    if (found%reorder_method) then
+      select case (keyword)
+      case ('NONE')
+        this%iord = ORDER_NONE
+      case ('RCM')
+        this%iord = ORDER_RCM
+      case ('MD')
+        this%iord = ORDER_MD
+      case default
+        this%iord = ORDER_NONE
+        write (errmsg, '(3a)') &
+          'Unknown IMSLINEAR REORDERING_METHOD (', trim(keyword), ').'
+        call store_error(errmsg)
+      end select
+    end if
+
+    call mem_set_value(this%north, 'NORTH', input_mempath, &
+                       found%north)
+    call mem_set_value(this%relax, 'RELAX', input_mempath, &
+                       found%relax)
+
+    call mem_set_value(this%level, 'LEVEL', input_mempath, &
+                       found%level)
+    if (found%level .and. this%level < 0) then
+      write (errmsg, '(a,1x,a)') &
+        'IMSLINEAR PRECONDITIONER_LEVELS must be greater than', &
+        'or equal to zero'
+      call store_error(errmsg)
+    end if
+
+    call mem_set_value(this%droptol, 'DROPTOL', &
+                       input_mempath, found%droptol)
+    if (found%droptol .and. this%droptol < DZERO) then
+      write (errmsg, '(a,1x,a)') &
+        'IMSLINEAR PRECONDITIONER_DROP_TOLERANCE', &
+        'must be greater than or equal to zero'
+      call store_error(errmsg)
+    end if
+
+    write (iout, '(1x,a)') 'END OF LINEAR DATA'
+  end subroutine source_input
 
   !> @brief Check the settings after reading the configuration from file
   !<

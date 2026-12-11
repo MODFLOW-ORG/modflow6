@@ -1,5 +1,7 @@
 sim-nam.dfn
 sim-tdis.dfn
+sln-ims.dfn
+sln-ems.dfn
 gwf-nam.dfn
 gwf-api.dfn
 gwf-buy.dfn

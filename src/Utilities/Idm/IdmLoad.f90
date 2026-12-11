@@ -23,6 +23,7 @@ module IdmLoadModule
   private
   public :: simnam_load
   public :: simtdis_load
+  public :: load_solutions
   public :: load_models
   public :: load_exchanges
   public :: idm_df
@@ -514,6 +515,64 @@ contains
     call input_load('SIM', 'TDIS', 'SIM', 'TDIS', 'TDIS6', tdis6, simfile, &
                     'SIM', iout=iout)
   end subroutine simtdis_load
+
+  !> @brief load solution input
+  !!
+  !! Load the input file of each IMS6 and EMS6 solution in the simulation
+  !! name file SOLUTIONGROUP blocks. Solutions are named SLN_\<n\>, numbered
+  !! in input order, as the solutions themselves are.
+  !<
+  subroutine load_solutions(iout)
+    use SimVariablesModule, only: simfile, idm_context
+    use MemoryHelperModule, only: create_mem_path
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
+    use SourceCommonModule, only: package_source_type
+    integer(I4B), intent(in) :: iout
+    type(CharacterStringType), dimension(:), contiguous, &
+      pointer :: slntype, slnfname
+    character(len=LENMEMPATH) :: input_mempath
+    character(len=LINELENGTH) :: stype, fname
+    character(len=LENCOMPONENTNAME) :: sc_type, sln_name
+    integer(I4B) :: n, isoln
+    logical(LGP) :: lexist
+
+    input_mempath = create_mem_path('SIM', 'NAM', idm_context)
+    call mem_setptr(slntype, 'SLNTYPE', input_mempath)
+    call mem_setptr(slnfname, 'SLNFNAME', input_mempath)
+
+    isoln = 0
+    do n = 1, size(slntype)
+      stype = slntype(n)
+      select case (stype)
+      case ('IMS6')
+        sc_type = 'IMS'
+      case ('EMS6')
+        sc_type = 'EMS'
+      case default
+        cycle
+      end select
+      isoln = isoln + 1
+      write (sln_name, '(a,i0)') 'SLN_', isoln
+      fname = slnfname(n)
+
+      if (package_source_type(fname) /= 'MF6FILE') cycle
+
+      inquire (file=trim(adjustl(fname)), exist=lexist)
+      if (.not. lexist) then
+        write (errmsg, '(a)') &
+          'Simulation solution input file "'//trim(fname)// &
+          '" does not exist.'
+        call store_error(errmsg)
+        call store_error_filename(simfile)
+        cycle
+      end if
+
+      ! solutions do not support netcdf input
+      call input_load('SLN', sc_type, sln_name, sc_type, stype, fname, &
+                      simfile, 'SIM', iout=iout)
+    end do
+  end subroutine load_solutions
 
   !> @brief retrieve list of model dynamic loaders
   !<
