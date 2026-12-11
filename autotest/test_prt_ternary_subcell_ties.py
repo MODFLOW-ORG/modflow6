@@ -1,25 +1,6 @@
 """
 Ternary particles released on the edges between a cell's triangular
 subcells, in uniform flow on a grid of square cells.
-
-A particle on the edge from a cell's center to a vertex, between two
-subcells, starts in the subcell on the left looking from the center
-toward the vertex. With vertices listed clockwise, that subcell's face
-on the cell boundary ends at the vertex.
-
-test_spoke releases particles on the edge from each cell's center to its
-lower-right vertex, with flow along that edge. Each starts in the right
-subcell, so it reaches the vertex in that subcell, passes through the
-right neighbor in zero time, then into the diagonal cell, which it enters
-at a vertex. The same holds there, so every particle runs down a chain of
-cells to the grid's edge, through the right neighbor at each vertex. The
-cells are 0.7 on a side, so release points and vertices are not exactly
-representable.
-
-test_center releases particles at cell centers, with flow toward one of
-the cell's vertices. A particle at the center starts in the subcell the
-velocity points into, on the edge toward the vertex, so the left rule
-picks the subcell and the neighbor the particle passes through.
 """
 
 import flopy
