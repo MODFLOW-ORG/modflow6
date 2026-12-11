@@ -46,6 +46,7 @@ if test_drive.found()
     'SfrCrossSectionUtils',
     'Sim',
     'Smoothing',
+    'StrandedMass',
     'SVD',
     'SwfUtils',
     'TimeSelect',

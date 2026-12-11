@@ -24,6 +24,12 @@ module GwtLktInputModule
     logical :: conc_filerec = .false.
     logical :: options_concentration = .false.
     logical :: concfile = .false.
+    logical :: strandtol = .false.
+    logical :: strandout_rec = .false.
+    logical :: stranded_state = .false.
+    logical :: strandoutfile = .false.
+    logical :: strandin_rec = .false.
+    logical :: strandinfile = .false.
     logical :: budfilerec = .false.
     logical :: budget = .false.
     logical :: fileout = .false.
@@ -264,6 +270,120 @@ module GwtLktInputModule
     'OPTIONS', & ! block
     'CONCFILE', & ! tag name
     'CONCFILE', & ! fortran variable
+    'STRING', & ! type
+    '', & ! shape
+    'file keyword', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .true., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwtlkt_strandtol = InputParamDefinitionType &
+    ( &
+    'GWT', & ! component
+    'LKT', & ! subcomponent
+    'OPTIONS', & ! block
+    'STRANDED_TOLERANCE', & ! tag name
+    'STRANDTOL', & ! fortran variable
+    'DOUBLE', & ! type
+    '', & ! shape
+    'tolerance for holding the solute of a dry lake', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwtlkt_strandout_rec = InputParamDefinitionType &
+    ( &
+    'GWT', & ! component
+    'LKT', & ! subcomponent
+    'OPTIONS', & ! block
+    'STRANDED_STATE_FILERECORD', & ! tag name
+    'STRANDOUT_REC', & ! fortran variable
+    'RECORD STRANDED_STATE FILEOUT STRANDOUTFILE', & ! type
+    '', & ! shape
+    '', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwtlkt_stranded_state = InputParamDefinitionType &
+    ( &
+    'GWT', & ! component
+    'LKT', & ! subcomponent
+    'OPTIONS', & ! block
+    'STRANDED_STATE', & ! tag name
+    'STRANDED_STATE', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'stranded state keyword', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwtlkt_strandoutfile = InputParamDefinitionType &
+    ( &
+    'GWT', & ! component
+    'LKT', & ! subcomponent
+    'OPTIONS', & ! block
+    'STRANDOUTFILE', & ! tag name
+    'STRANDOUTFILE', & ! fortran variable
+    'STRING', & ! type
+    '', & ! shape
+    'file keyword', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .true., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwtlkt_strandin_rec = InputParamDefinitionType &
+    ( &
+    'GWT', & ! component
+    'LKT', & ! subcomponent
+    'OPTIONS', & ! block
+    'STRANDED_STATE_FILEINRECORD', & ! tag name
+    'STRANDIN_REC', & ! fortran variable
+    'RECORD STRANDED_STATE FILEIN STRANDINFILE', & ! type
+    '', & ! shape
+    '', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwtlkt_strandinfile = InputParamDefinitionType &
+    ( &
+    'GWT', & ! component
+    'LKT', & ! subcomponent
+    'OPTIONS', & ! block
+    'STRANDINFILE', & ! tag name
+    'STRANDINFILE', & ! fortran variable
     'STRING', & ! type
     '', & ! shape
     'file keyword', & ! longname
@@ -859,6 +979,12 @@ module GwtLktInputModule
     gwtlkt_conc_filerec, &
     gwtlkt_options_concentration, &
     gwtlkt_concfile, &
+    gwtlkt_strandtol, &
+    gwtlkt_strandout_rec, &
+    gwtlkt_stranded_state, &
+    gwtlkt_strandoutfile, &
+    gwtlkt_strandin_rec, &
+    gwtlkt_strandinfile, &
     gwtlkt_budfilerec, &
     gwtlkt_budget, &
     gwtlkt_fileout, &
