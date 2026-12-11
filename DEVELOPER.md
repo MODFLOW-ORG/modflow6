@@ -209,9 +209,9 @@ Visual Studio installers can be downloaded from the [official website](https://v
 
 *Doxygen & LaTeX*
 
-[Doxygen](https://www.doxygen.nl/index.html) is used to generate the [MODFLOW 6 source code documentation](https://MODFLOW-ORG.github.io/modflow6/). [Graphviz](https://graphviz.org/) is used by doxygen to produce source code diagrams. [LaTeX](https://www.latex-project.org/) is used to generate the MODFLOW 6 release notes and Input/Output documents.
+[Doxygen](https://www.doxygen.nl/index.html) is used to generate the [MODFLOW 6 source code documentation](https://MODFLOW-ORG.github.io/modflow6/). [Graphviz](https://graphviz.org/) is used by doxygen to produce source code diagrams. These can be installed from various sources, including conda and macports.
 
-These programs can be installed from various sources, including by conda, macports, or from individual sources such as https://www.tug.org/. Details about USGS LaTeX libraries can be seen in addition to linux installs in the CI workflow for the docs (`.github/workflows/docs.yml`).
+[LaTeX](https://www.latex-project.org/) is used to generate the MODFLOW 6 release notes and Input/Output documents. `pixi run install-texlive` installs the TeX Live version and packages pinned in `distribution/texlive.toml`, with the USGS LaTeX style and fonts, into `.texlive/` in the project root. It needs `curl`, `git` and, except on Windows, `perl`. `pixi run build-docs` runs it first and uses that TeX Live.
 
 ## Get the MODFLOW 6 repository
 

@@ -290,7 +290,7 @@ The `build_docs.py` script constructs documentation.
 - regenerates LaTeX files from DFN files (via `mf6ivar.py`)
 - downloads or reruns benchmarks (via `benchmark.py`)
 - downloads publications hosted on the USGS website
-- builds the MF6IO PDF document
+- builds the MF6IO PDF document, with TeX Live from `pixi run install-texlive`
 
 ```shell
 pixi run build-docs

@@ -1,0 +1,43 @@
+# TeX Live for the PDF docs, installed into .texlive/ by `pixi run install-texlive`.
+# The snapshot's package database (tlpdb) holds the sha512 of every package
+# archive, so its hash pins the whole install. To update, point the repository
+# at a newer snapshot and replace both hashes.
+
+repository = "https://texlive.info/tlnet-archive/2026/12/01/tlnet"
+tlpdb_sha512 = "36fa9f38a8ae9b98841383dd1ae6d37498925d295757bf119668062077f4fc3b4ea70c9c7666c0086b1b133aaeb281ddae7dfe15b471160d43df54c7e53b5681"
+installer_sha512 = "4da0885b614f62ee8a57d9df68844f9c4f0fa15137317f4c6ac7989f30ddfc0799099ba60daf48a2d7056bdd3292e5a4d84d43d217242a5db6ec4ba6c3e05e96"
+
+# MODFLOW-ORG/usgslatex commit
+usgslatex = "b40a0f362f734dabf59ccc742bc066ae10525b6c"
+
+# packages the docs use, beyond the installer's minimal scheme
+packages = [
+    "collection-latex",
+    "algorithmicx",
+    "algorithms",
+    "booktabs",
+    "caption",
+    "cm-super",
+    "cmap",
+    "eepic",
+    "eso-pic",
+    "fancybox",
+    "float",
+    "lipsum",
+    "listings",
+    "ltablex",
+    "mathabx",
+    "mathabx-type1",
+    "mathtools",
+    "multirow",
+    "nextpage",
+    "nowidow",
+    "placeins",
+    "ragged2e",
+    "setspace",
+    "siunitx",
+    "titlesec",
+    "ttfutils",
+    "wallpaper",
+    "xcolor",
+]
