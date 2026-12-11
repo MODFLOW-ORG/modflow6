@@ -21,9 +21,8 @@ module TernarySolveUtils
   public :: alpfun
   public :: DBARYTIE
 
-  !> Barycentric coordinates this close are treated as equal. Wider than
-  !! the roundoff in a crossing point computed at an exact tie, narrower
-  !! than the nudge that moves a particle off a subcell's edges.
+  !> Barycentric coordinates this close are treated as equal. Narrower
+  !! than the nudge that moves a particle off a subcell's faces.
   real(DP), parameter :: DBARYTIE = DTEN * DSAME
 
   !> Barycentric coordinates this close are treated as equal. Narrower
