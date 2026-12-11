@@ -3,9 +3,9 @@ Figure showing what the MST stranded mass option does for a cell that drains
 completely and is deactivated for transport.
 
 The water table falls below the bottom of the tested cell, stays there, and
-returns. The cell takes no part in the solution while it is inactive, and the
-mass its reservoirs hold is retained through that period, decaying only if the
-solute decays, and is returned when the cell is rewet.
+returns, in one-day time steps. The cell takes no part in the solution while it
+is inactive. The mass its reservoirs hold is retained through that period,
+decaying only if the solute decays, and is returned when the cell is rewet.
 """
 
 import shutil
@@ -27,6 +27,7 @@ BOTM = [20.0, 10.0, 0.0]
 POROSITY, SY, RHOB, KD, CINIT = 0.3, 0.15, 1600.0, 1.0e-4, 100.0
 LAMBDA = 0.01
 PERLEN = 10.0
+NSTP = 10  # time steps per stress period
 
 #: the water table falls below the bottom of the top layer and then returns
 HEADS = [30.0, 22.0, 14.0, 5.0, 5.0, 14.0, 22.0, 30.0, 30.0]
@@ -41,7 +42,7 @@ def build_model(ws, decay):
         sim,
         time_units="DAYS",
         nper=len(HEADS),
-        perioddata=[(PERLEN, 1, 1.0)] * len(HEADS),
+        perioddata=[(PERLEN, NSTP, 1.0)] * len(HEADS),
     )
     solver = {
         "complexity": "complex",
@@ -67,7 +68,9 @@ def build_model(ws, decay):
         icelltype=1,
         k=50.0,
         rewet_record=[("WETFCT", 1.0, "IWETIT", 1, "IHDWET", 0)],
-        wetdry=1.0,
+        # -- rewet only from the cell below, so a cell beside the constant head
+        #    does not switch between wet and dry within a time step
+        wetdry=-1.0,
     )
     flopy.mf6.ModflowGwfsto(
         gwf, iconvert=1, ss=0.0, sy=SY, transient={0: True}, save_flows=True
@@ -131,9 +134,9 @@ def run_case(tmp, tag, decay):
     cf = flopy.utils.HeadFile(ws / "t.ucn", text="CONCENTRATION")
     times = np.array(cf.get_times())
     conc = np.array([cf.get_data(totim=t)[0, 0, 0] for t in times])
-    head = np.array(
-        [flopy.utils.HeadFile(ws / "f.hds").get_data(totim=t)[0, 0, 0] for t in times]
-    )
+    hf = flopy.utils.HeadFile(ws / "f.hds")
+    # -- heads in the column of the tested cell, one row per layer
+    head = np.array([hf.get_data(totim=t)[:, 0, 0] for t in times])
     sf = flopy.utils.HeadFile(ws / "t.strand.bin", text="STRANDED")
     st = np.array([sf.get_data(totim=t)[0, 0, 0] for t in times])
     return times, head, conc, st
@@ -143,8 +146,10 @@ with tempfile.TemporaryDirectory() as tmp:
     times, head, conc, st = run_case(tmp, "nodecay", False)
     _, _, conc_d, st_d = run_case(tmp, "decay", True)
 
-dry = head < DRY
-print(f"the cell is dry for {dry.sum()} of {len(dry)} output times")
+# -- the water table is the head in the highest layer that is not dry
+dry = head[:, 0] < DRY
+wt = np.array([h[h > DRY][0] for h in head])
+print(f"the cell is dry for {dry.sum()} of {len(dry)} time steps")
 print(
     f"stranded held   {st[dry][0] / 1e3:9.3f} -> {st[dry][-1] / 1e3:9.3f} kg (no decay)"
 )
@@ -154,51 +159,94 @@ print(
 )
 
 # the cell has no head or concentration while it is inactive
-hplot = np.where(dry, np.nan, head)
+hplot = np.where(dry, np.nan, head[:, 0])
+# -- the water table below the tested cell, joined to the head in the cell at
+#    the time steps on either side of the dry interval
+below = dry | np.r_[dry[1:], False] | np.r_[False, dry[:-1]]
+wtplot = np.where(below, wt, np.nan)
 cplot = np.where(dry, np.nan, conc)
 cplot_d = np.where(dry, np.nan, conc_d)
-t0, t1 = times[dry][0] - PERLEN, times[dry][-1]
+t0, t1 = times[dry][0] - PERLEN / NSTP, times[dry][-1]
 
 figpth = Path(__file__).resolve().parent.parent / "Figures"
 
 with styles.USGSPlot():
     fig, axd = plt.subplot_mosaic(
-        [["A"], ["B"], ["C"]], figsize=(6.8, 5.0), sharex=True, layout="constrained"
+        [["A"], ["B"], ["C"], ["L"]],
+        figsize=(6.8, 5.4),
+        height_ratios=[1.0, 1.0, 1.0, 0.25],
+        layout="constrained",
     )
-    for ax in axd.values():
-        ax.axvspan(t0, t1, color="0.88", zorder=0)
+    # -- the tested cell is dry between the vertical lines
+    for k in "ABC":
+        for t in (t0, t1):
+            axd[k].axvline(t, color="0.4", lw=0.8, ls="-.", zorder=1)
 
     ax = axd["A"]
-    ax.plot(times, hplot, color="black", lw=1.2)
-    ax.axhline(BOTM[0], color="0.5", lw=0.8, ls=":")
-    styles.ylabel(ax=ax, label="Head in the tested\ncell, in meters")
+    ax.plot(times, hplot, color="black", lw=1.2, label="Water table in the tested cell")
+    ax.plot(
+        times,
+        wtplot,
+        color="black",
+        lw=1.2,
+        ls="--",
+        label="Water table below the tested cell",
+    )
+    ax.axhline(BOTM[0], color="0.5", lw=0.8, ls=":", label="Bottom of the tested cell")
+    ax.text(
+        0.5 * (t0 + t1),
+        BOTM[0] + 1.0,
+        "Tested cell dry",
+        ha="center",
+        va="bottom",
+        fontsize=7,
+    )
+    styles.ylabel(ax=ax, label="Water table elevation,\nin meters")
     ax.set_ylim(0.0, 34.0)
     styles.heading(ax=ax, letter="A")
 
     ax = axd["B"]
-    ax.plot(times, cplot, color="#d62728", lw=1.2, label="no decay")
-    ax.plot(times, cplot_d, color="#d62728", lw=1.2, ls="--", label="first-order decay")
-    styles.ylabel(ax=ax, label="Concentration, in grams\nper cubic meter")
-    # -- headroom above the curves for the explanation
-    ax.set_ylim(0.0, 1.6 * np.nanmax(cplot))
-    styles.heading(ax=ax, letter="B")
-    styles.graph_legend(
-        ax=ax,
-        ncols=2,
-        loc="upper right",
-        fontsize=7,
-        handlelength=2.0,
-        framealpha=0.9,
-        edgecolor="0.7",
+    ax.plot(times, cplot, color="#d62728", lw=1.2, label="Without decay")
+    ax.plot(
+        times, cplot_d, color="#d62728", lw=1.2, ls="--", label="With first-order decay"
     )
+    styles.ylabel(ax=ax, label="Concentration, in grams\nper cubic meter")
+    ax.set_ylim(0.0, 1.2 * np.nanmax(cplot))
+    styles.heading(ax=ax, letter="B")
 
     ax = axd["C"]
     ax.plot(times, st / 1000.0, color="#d62728", lw=1.2)
     ax.plot(times, st_d / 1000.0, color="#d62728", lw=1.2, ls="--")
     styles.ylabel(ax=ax, label="Stranded mass,\nin kilograms")
     styles.xlabel(ax=ax, label="Time, in days")
-    ax.set_xlim(times[0], times[-1])
+    # -- keep the zero line off the axis
+    smax = st.max() / 1000.0
+    ax.set_ylim(-0.05 * smax, 1.1 * smax)
     styles.heading(ax=ax, letter="C")
+    for k in "ABC":
+        axd[k].set_xlim(times[0] - 1.0, times[-1])
+    for k in "AB":
+        axd[k].tick_params(labelbottom=False)
+
+    # -- one explanation for all panels, below them
+    ax = axd["L"]
+    ax.axis("off")
+    handles, labels = [], []
+    for k in "AB":
+        h, lab = axd[k].get_legend_handles_labels()
+        handles += h
+        labels += lab
+    handles.append(plt.Line2D([], [], color="0.4", lw=0.8, ls="-."))
+    labels.append("Start and end of the dry interval")
+    styles.graph_legend(
+        ax=ax,
+        handles=handles,
+        labels=labels,
+        loc="center",
+        ncol=3,
+        fontsize=7,
+        handlelength=3.0,
+    )
 
     fig.align_ylabels([axd["A"], axd["B"], axd["C"]])
     fig.savefig(figpth / "MSTStrandedMassDry.pdf")

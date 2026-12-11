@@ -1,17 +1,18 @@
 """
-Figures showing the effect of the MST stranded mass option on a cell with an
+Figure showing the effect of the MST stranded mass option on a cell with an
 oscillating water table.
 
 A single active cell is drained and rewetted by a sinusoidal head in the cell
-next to it. Six transport simulations are run on the same flow field, each with
-the stranded mass option off and on:
+next to it, for one cycle. Four transport simulations are run on the same flow
+field:
 
-  base            no sorption, no decay
-  sorption        sorption
-  sorp+decay      sorption and first-order decay
+  base      no sorption, without stranded mass
+  basesm    no sorption, with stranded mass
+  sorb      sorption, without stranded mass
+  sorbsm    sorption, with stranded mass
 
-Three figures are written: the oscillating water table, the comparison without
-sorption, and the comparison with sorption.
+The figure shows the water table, the concentration, and the mass error over
+the cycle. MST-StrandedMassSensitivity.py runs the same cell for 40 cycles.
 """
 
 import re
@@ -213,199 +214,102 @@ def case_mass(ws, times, sorption, stranded):
 
 
 CASES = [
-    ("base", False, False, False, "without stranded mass", "#1f77b4", "-"),
-    ("basesm", False, False, True, "with stranded mass", "#d62728", "-"),
-    ("sorb", True, False, False, "sorption", "#1f77b4", "-"),
-    ("sorbsm", True, False, True, "sorption, stranded mass", "#d62728", "-"),
-    ("dcy", True, True, False, "sorption and decay", "#1f77b4", "--"),
-    ("dcysm", True, True, True, "sorption and decay, stranded mass", "#d62728", "--"),
+    ("base", False, False, "Without stranded mass", "#1f77b4", "-"),
+    ("basesm", False, True, "With stranded mass", "#d62728", "-"),
+    ("sorb", True, False, "Without stranded mass, sorption", "#1f77b4", "--"),
+    ("sorbsm", True, True, "With stranded mass, sorption", "#d62728", "--"),
 ]
+LOOKUP = {tag: (label, color, ls) for tag, _, _, label, color, ls in CASES}
+
+NCYCLE = 1
+NSHOW = 1  # cycles shown
+NPER = NCYCLE * int(TCYCLE / PERLEN)
 
 results = {}
 with tempfile.TemporaryDirectory() as tmp:
-    for tag, sorb, dcy, sm, *_ in CASES:
-        results[tag] = run_case(tmp, tag, sorb, dcy, sm)
+    for tag, sorb, sm, *_ in CASES:
+        results[tag] = run_case(tmp, tag, sorb, False, sm)
         print(f"ran {tag}")
 
 times = results["base"][0]
 heads = results["base"][1]
+show = times <= NSHOW * TCYCLE
+# -- the mass is compared at the same point of every cycle, when the head
+#    returns to its starting value
+
+
+def mass_error(tag):
+    """Change in the solute mass of the tested cell, percent of the start."""
+    m = results[tag][4]
+    return 100.0 * (m - m[0]) / m[0]
+
 
 figpth = Path(__file__).resolve().parent.parent / "Figures"
+legend_kwargs = {
+    "fontsize": 7,
+    "handlelength": 3.0,
+    "framealpha": 0.9,
+    "edgecolor": "0.7",
+}
 
-
-#: the case each stranded mass case is compared against
-PAIRED = {"basesm": "base", "sorbsm": "sorb", "dcysm": "dcy"}
-
-
-def comparison_figure(fname, tags, caption_tags, legend_ncols=1):
-    """Concentration, solute mass, and stranded mass for a set of cases."""
-    legend_kwargs = {
-        "ncols": legend_ncols,
-        "loc": "upper right",
-        "fontsize": 7,
-        "handlelength": 2.0,
-        "framealpha": 0.9,
-        "edgecolor": "0.7",
-    }
-    with styles.USGSPlot():
-        fig, axd = plt.subplot_mosaic(
-            [["A"], ["B"], ["C"]],
-            figsize=(6.8, 5.6),
-            sharex=True,
-            layout="constrained",
-        )
-
-        # -- the explanation is on panel A only; the line colors and styles are
-        #    the same in every panel
-        ax = axd["A"]
-        for tag in tags:
-            label, color, ls = LOOKUP[tag]
-            ax.plot(times, results[tag][2], color=color, ls=ls, lw=1.2, label=label)
-        styles.ylabel(ax=ax, label="Concentration, in grams\nper cubic meter")
-        # headroom above the highest peak keeps the explanation clear of it
-        cmax = max(results[tag][2].max() for tag in tags)
-        ax.set_ylim(0.0, 1.6 * cmax)
-        styles.heading(ax=ax, letter="A")
-        styles.graph_legend(ax=ax, **legend_kwargs)
-
-        ax = axd["B"]
-        for tag in tags:
-            label, color, ls = LOOKUP[tag]
-            ax.plot(
-                times, results[tag][4] / 1000.0, color=color, ls=ls, lw=1.2, label=label
-            )
-        styles.ylabel(ax=ax, label="Solute mass of the tested\ncell, in kilograms")
-        mmax = max(results[tag][4].max() for tag in tags) / 1000.0
-        ax.set_ylim(0.0, 1.1 * mmax)
-        styles.heading(ax=ax, letter="B")
-
-        ax = axd["C"]
-        for tag in tags:
-            if results[tag][3] is None:
-                continue
-            label, color, ls = LOOKUP[tag]
-            ax.plot(
-                times,
-                results[tag][3] / 1000.0,
-                color=color,
-                ls=ls,
-                lw=1.2,
-                label=label,
-            )
-        styles.ylabel(ax=ax, label="Stranded mass, in kilograms")
-        ax.set_ylim(0.0, 9800.0)
-        styles.xlabel(ax=ax, label="Time, in days")
-        ax.set_xlim(0.0, times[-1])
-        styles.heading(ax=ax, letter="C")
-
-        fig.align_ylabels([axd["A"], axd["B"], axd["C"]])
-        fig.savefig(figpth / fname)
-    print(f"Saved {figpth / fname}")
-
-
-LOOKUP = {tag: (label, color, ls) for tag, _, _, _, label, color, ls in CASES}
-
-# -- figure 1, the oscillating water table
 with styles.USGSPlot():
-    fig, axd = plt.subplot_mosaic([["A"]], figsize=(6.8, 2.6), layout="constrained")
-    ax = axd["A"]
-    ax.plot(times, heads, color="black", lw=1.2)
-    styles.ylabel(ax=ax, label="Head, in meters")
-    styles.xlabel(ax=ax, label="Time, in days")
-    ax.set_ylim(0.0, TOP)
-    ax.set_xlim(0.0, times[-1])
-    ax2 = ax.twinx()
-    ax2.set_ylim(0.0, 1.0)
-    styles.ylabel(ax=ax2, label="Saturation")
-    fig.savefig(figpth / "MSTStrandedMassHead.pdf")
-print(f"Saved {figpth / 'MSTStrandedMassHead.pdf'}")
+    fig, axd = plt.subplot_mosaic(
+        [["A"], ["B"], ["C"], ["L"]],
+        figsize=(6.8, 5.6),
+        height_ratios=[0.7, 1.0, 1.0, 0.2],
+        layout="constrained",
+    )
 
-# -- figure 2, without decay; figure 3, with decay
-comparison_figure(
-    "MSTStrandedMassNoSorption.pdf", ["base", "basesm"], None, legend_ncols=2
-)
-comparison_figure(
-    "MSTStrandedMassSorption.pdf",
-    ["sorb", "sorbsm", "dcy", "dcysm"],
-    None,
-    legend_ncols=2,
-)
+    ax = axd["A"]
+    ax.plot(times[show], heads[show], color="black", lw=1.2)
+    styles.ylabel(ax=ax, label="Water table\nelevation, in meters")
+    ax.set_ylim(BOTM, TOP)
+    styles.heading(ax=ax, letter="A")
+
+    ax = axd["B"]
+    for tag, *_ in CASES:
+        label, color, ls = LOOKUP[tag]
+        ax.plot(
+            times[show], results[tag][2][show], color=color, ls=ls, lw=1.2, label=label
+        )
+    styles.ylabel(ax=ax, label="Concentration, in grams\nper cubic meter")
+    cmax = max(results[tag][2][show].max() for tag in LOOKUP)
+    ax.set_ylim(0.0, 1.1 * cmax)
+    styles.heading(ax=ax, letter="B")
+
+    ax = axd["C"]
+    ax.axhline(0.0, color="0.5", lw=0.6)
+    for tag, *_ in CASES:
+        label, color, ls = LOOKUP[tag]
+        ax.plot(times[show], mass_error(tag)[show], color=color, ls=ls, lw=1.2)
+    styles.ylabel(ax=ax, label="Mass error, in percent\nof the starting mass")
+    styles.xlabel(ax=ax, label="Time, in days")
+    styles.heading(ax=ax, letter="C")
+    for k in "ABC":
+        axd[k].set_xlim(0.0, NSHOW * TCYCLE)
+    for k in "AB":
+        axd[k].tick_params(labelbottom=False)
+
+    # -- one explanation for all panels, below them
+    ax = axd["L"]
+    ax.axis("off")
+    h, lab = axd["B"].get_legend_handles_labels()
+    styles.graph_legend(
+        ax=ax, handles=h, labels=lab, loc="center", ncol=2, fontsize=7, handlelength=3.0
+    )
+    fig.align_ylabels([axd[k] for k in "ABC"])
+    fig.savefig(figpth / "MSTStrandedMassOscillation.pdf")
+print(f"Saved {figpth / 'MSTStrandedMassOscillation.pdf'}")
 
 # -- summary numbers quoted in the chapter text
-for tag, _, _, _, label, _, _ in CASES:
-    print(f"{label:38s} largest budget discrepancy {DISCREPANCY[tag]:.2f} percent")
-for tag, _, _, _, label, _, _ in CASES:
-    c = results[tag][2]
+for tag, *_ in CASES:
+    label = LOOKUP[tag][0]
+    c = results[tag][2][show]
     s = results[tag][3]
-    smax = "n/a" if s is None else f"{s.max() / 1000.0:9.1f} kg"
-    print(f"{label:38s} c_max={c.max():8.3f}  c_end={c[-1]:8.3f}  strand_max={smax}")
-
-for tag, _, _, _, label, _, _ in CASES:
-    m = results[tag][4] / 1000.0
+    smax = "n/a" if s is None else f"{s[show].max() / 1000.0:9.1f} kg"
+    e = mass_error(tag)[show]
     print(
-        f"{label:38s} mass min={m.min():9.1f} kg  max={m.max():9.1f} kg  "
-        f"start={m[0]:9.1f} kg  end={m[-1]:9.1f} kg"
+        f"{label:34s} discrepancy {DISCREPANCY[tag]:.2f} %  c_max={c.max():7.1f}  "
+        f"strand_max={smax}  error min={e.min():6.1f} % max={e.max():6.1f} % "
+        f"end={e[-1]:6.1f} %"
     )
-
-print("\n=== per-cycle peak stranded mass and cell concentration ===")
-for tag in PAIRED:
-    st = results[tag][3]
-    cc = results[tag][2]
-    for cyc in range(4):
-        sel = (times > 25 + cyc * 100) & (times <= 125 + cyc * 100)
-        if not sel.any():
-            continue
-        i = int(np.argmax(np.where(sel, st, -np.inf)))
-        print(
-            f"{tag:8s} cycle {cyc + 1}  peak stranded {st[i] / 1000.0:8.1f} kg  "
-            f"C at peak {cc[i]:7.2f}  ratio {st[i] / cc[i] / 1000.0:7.4f}"
-        )
-
-for tag, ref in PAIRED.items():
-    d = 100.0 * (results[tag][4] - results[ref][4]) / results[ref][4][0]
-    print(
-        f"{LOOKUP[tag][0]:38s} mass difference min={d.min():6.2f} %  "
-        f"max={d.max():6.2f} %  end={d[-1]:6.2f} %"
-    )
-
-# -- the same example over 40 cycles, to show how the mass error without the
-#    option grows; mass is compared at the same point of every cycle, when the
-#    head returns to its starting value
-NPER = 40 * int(TCYCLE / PERLEN)
-print("\n=== 40 cycles: change in the solute mass of the tested cell ===")
-with tempfile.TemporaryDirectory() as tmp:
-    for tag, sorb, sm in (
-        ("base", False, False),
-        ("basesm", False, True),
-        ("sorb", True, False),
-        ("sorbsm", True, True),
-    ):
-        t, _, _, _, m = run_case(tmp, tag, sorb, False, sm)
-        idx = [int(np.argmin(abs(t - (PERLEN + TCYCLE * k)))) for k in range(41)]
-        change = 100.0 * (m[idx] - m[0]) / m[0]
-        gain = np.diff(m[idx]) / 1000.0
-        print(
-            f"{LOOKUP[tag][0]:38s} percent after 1, 4, 10, 20, 40 cycles: "
-            + " ".join(f"{change[k]:7.2f}" for k in (1, 4, 10, 20, 40))
-            + f"  gain in cycle 40 {gain[-1]:7.1f} kg"
-        )
-
-# -- the sign of the error without the option, over 10 cycles, for a specific
-#    yield below, equal to, and above the porosity
-NPER = 10 * int(TCYCLE / PERLEN)
-print("\n=== 10 cycles: change in mass with the specific yield (percent) ===")
-for SY in (0.15, 0.3, 0.4):
-    with tempfile.TemporaryDirectory() as tmp:
-        for tag, sorb, sm in (
-            ("base", False, False),
-            ("basesm", False, True),
-            ("sorb", True, False),
-            ("sorbsm", True, True),
-        ):
-            t, _, _, _, m = run_case(tmp, tag, sorb, False, sm)
-            idx = [int(np.argmin(abs(t - (PERLEN + TCYCLE * k)))) for k in range(11)]
-            change = 100.0 * (m[idx] - m[0]) / m[0]
-            print(
-                f"specific yield {SY:4.2f}  {LOOKUP[tag][0]:38s} after 1, 4, 10 "
-                f"cycles: {change[1]:7.2f} {change[4]:7.2f} {change[10]:7.2f}"
-            )

@@ -5,9 +5,11 @@ option, for the oscillating water table of MST-StrandedMass.py.
 The retained water volume is the change in the mobile water volume less the
 water released to storage, so the option is controlled by the specific yield
 relative to the porosity, and the sorbed part by the distribution coefficient.
-Each case is run with the option off and on, and the two quantities plotted are
-the mass held out of the mobile domain and the departure in concentration from
-the run without the option, both as percentages so that they share an axis.
+Each case is run for 40 cycles with the option off and on. The upper graphs show
+the largest stranded mass and the largest difference in concentration between
+the two runs in the first cycle; the lower graphs show the mass error of the
+run without the option after 10 and 40 cycles. All are percentages, so that
+they share an axis.
 """
 
 import subprocess
@@ -29,12 +31,14 @@ RHOB = 1600.0
 CINIT = 100.0
 
 PERLEN = 1.0
-NPER = 400
+NCYCLE = 40
+NPER = NCYCLE * 100
 TCYCLE = 100.0
 HMEAN, HAMP = 24.0, 14.0
 
-#: specific yields, from the value at which no water is retained downward
-SY_VALUES = [0.30, 0.25, 0.20, 0.15, 0.10, 0.05]
+#: specific yields, from above the porosity, where the error changes sign,
+#: downward
+SY_VALUES = [0.40, 0.35, 0.30, 0.25, 0.20, 0.15, 0.10, 0.05]
 #: distribution coefficients, from no sorption upward
 KD_VALUES = [0.0, 2.5e-5, 5.0e-5, 1.0e-4, 2.0e-4, 4.0e-4]
 SY_BASE = 0.15
@@ -128,98 +132,139 @@ def run_case(tmp, tag, sy, kd, stranded):
     if r.returncode != 0:
         print(r.stdout[-1500:])
         raise RuntimeError(f"mf6 failed for {tag}")
-    conc = flopy.utils.HeadFile(ws / "t.ucn", text="CONCENTRATION")
-    times = conc.get_times()
-    c = np.array([conc.get_data(totim=t).flatten()[0] for t in times])
-    s = None
+    c = flopy.utils.HeadFile(ws / "t.ucn", text="CONCENTRATION").get_alldata()
+    c = c[:, 0, 0, 0]
+    h = flopy.utils.HeadFile(ws / "f.hds").get_alldata()[:, 0, 0, 0]
+    s = np.zeros(c.shape)
     if stranded:
         sf = flopy.utils.HeadFile(ws / "t.strand.bin", text="STRANDED")
-        s = np.array([sf.get_data(totim=t).flatten()[0] for t in times])
-    return c, s
+        s = sf.get_alldata()[:, 0, 0, 0]
+    # -- solute of the tested cell: dissolved, sorbed, and stranded
+    sat = np.clip((h - BOTM) / (TOP - BOTM), 0.0, 1.0)
+    m = VCELL * sat * (POROSITY + RHOB * kd) * c + s
+    return c, s, m
 
 
 def sweep(tmp, values, vary):
-    """Peak stranded mass and peak concentration departure, both in percent."""
-    mass, conc = [], []
+    """Stranded mass, concentration difference, and mass error, in percent."""
+    mass, conc, err10, err40 = [], [], [], []
     for i, v in enumerate(values):
         sy = v if vary == "sy" else SY_BASE
         kd = v if vary == "kd" else KD_SY_SWEEP
-        c_off, _ = run_case(tmp, f"{vary}{i}off", sy, kd, False)
-        c_on, s_on = run_case(tmp, f"{vary}{i}on", sy, kd, True)
+        c_off, _, m_off = run_case(tmp, f"{vary}{i}off", sy, kd, False)
+        c_on, s_on, m_on = run_case(tmp, f"{vary}{i}on", sy, kd, True)
         # mass of the tested cell when the simulation starts
         sat0 = (head_schedule()[0] - BOTM) / (TOP - BOTM)
         m0 = VCELL * sat0 * (POROSITY + RHOB * kd) * CINIT
-        mass.append(100.0 * s_on.max() / m0)
-        conc.append(100.0 * np.abs(c_on - c_off).max() / CINIT)
+        # -- the stranded mass and the concentration difference over the first
+        #    cycle, which the error that builds up over later cycles leaves out
+        first = slice(0, int(TCYCLE / PERLEN) + 1)
+        mass.append(100.0 * s_on[first].max() / m0)
+        conc.append(100.0 * np.abs(c_on[first] - c_off[first]).max() / CINIT)
+        # -- the mass is compared at the same point of every cycle, when the
+        #    head returns to its starting value; index 0 is the end of the
+        #    first day, which the water table spends still
+        i10, i40 = 10 * 100, NCYCLE * 100
+        err10.append(100.0 * (m_off[i10] - m_off[0]) / m_off[0])
+        err40.append(100.0 * (m_off[i40] - m_off[0]) / m_off[0])
+        err_on = 100.0 * np.abs(m_on - m_on[0]).max() / m_on[0]
         print(
             f"  {vary}={v:<9.3g} stranded {mass[-1]:6.2f} %"
-            f"  departure {conc[-1]:6.2f} %"
+            f"  difference {conc[-1]:6.2f} %"
+            f"  error after 10, 40 cycles {err10[-1]:7.2f} {err40[-1]:7.2f} %"
+            f"  largest error with stranded mass {err_on:.1e} %"
         )
-    return np.array(mass), np.array(conc)
+    return np.array(mass), np.array(conc), np.array(err10), np.array(err40)
 
 
 with tempfile.TemporaryDirectory() as tmp:
     print("specific yield:")
-    sy_mass, sy_conc = sweep(tmp, SY_VALUES, "sy")
+    sy_mass, sy_conc, sy_e10, sy_e40 = sweep(tmp, SY_VALUES, "sy")
     print("distribution coefficient:")
-    kd_mass, kd_conc = sweep(tmp, KD_VALUES, "kd")
+    kd_mass, kd_conc, kd_e10, kd_e40 = sweep(tmp, KD_VALUES, "kd")
 
 figpth = Path(__file__).resolve().parent.parent / "Figures"
 
+#: line styles: red and blue for the stranded mass and the concentration
+#: difference; black and gray for the mass error after 40 and 10 cycles
+STYLE = {
+    "mass": {"color": "#d62728", "marker": "o", "label": "Largest stranded mass"},
+    "conc": {
+        "color": "#1f77b4",
+        "marker": "s",
+        "label": "Largest difference in concentration",
+    },
+    "e10": {
+        "color": "0.55",
+        "marker": "^",
+        "label": "Mass error after 10 cycles, without stranded mass",
+    },
+    "e40": {
+        "color": "black",
+        "marker": "D",
+        "label": "Mass error after 40 cycles, without stranded mass",
+    },
+}
+SY_LABEL = "Specific yield divided by porosity\n(no sorption)"
+KD_LABEL = (
+    "Distribution coefficient, in units of\n"
+    r"$1 \times 10^{-4}$ cubic meters per kilogram"
+    "\n(specific yield half the porosity)"
+)
+
+
+def panel(ax, x, series, letter):
+    """Plot several percentages against one quantity."""
+    for key, y in series.items():
+        ax.plot(x, y, ms=3.5, lw=1.2, **STYLE[key])
+    ax.axhline(0.0, color="0.5", lw=0.6, zorder=0)
+    lo = min(0.0, min(y.min() for y in series.values()))
+    hi = max(y.max() for y in series.values())
+    pad = 0.06 * (hi - lo)
+    # -- keep points at zero off the axis
+    ax.set_ylim(lo - pad, hi + pad)
+    styles.heading(ax=ax, letter=letter)
+
+
 with styles.USGSPlot():
     fig, axd = plt.subplot_mosaic(
-        [["A", "B"]], figsize=(6.8, 3.0), layout="constrained"
+        [["A", "B"], ["C", "D"], ["L", "L"]],
+        figsize=(6.8, 6.2),
+        height_ratios=[1.0, 1.0, 0.2],
+        layout="constrained",
     )
-
-    ax = axd["A"]
     ratio = np.array(SY_VALUES) / POROSITY
-    ax.plot(
-        ratio,
-        sy_mass,
-        color="#d62728",
-        marker="o",
-        ms=3.5,
-        lw=1.2,
-        label="mass held out of the mobile domain",
-    )
-    ax.plot(
-        ratio,
-        sy_conc,
-        color="#1f77b4",
-        marker="s",
-        ms=3.5,
-        lw=1.2,
-        label="departure in concentration",
-    )
-    styles.xlabel(ax=ax, label="Specific yield divided by porosity\n(no sorption)")
-    styles.ylabel(
-        ax=ax, label="Percentage of the initial mass\nor of the initial concentration"
-    )
-    ax.set_xlim(1.05, 0.10)
-    ax.set_ylim(0.0, max(sy_mass.max(), sy_conc.max()) * 1.45)
-    styles.heading(ax=ax, letter="A")
-    styles.graph_legend(
-        ax=ax,
-        ncols=1,
-        loc="upper left",
-        fontsize=6.5,
-        handlelength=2.0,
-        framealpha=0.9,
-        edgecolor="0.7",
-    )
-
-    ax = axd["B"]
     kd = np.array(KD_VALUES) * 1.0e4
-    ax.plot(kd, kd_mass, color="#d62728", marker="o", ms=3.5, lw=1.2)
-    ax.plot(kd, kd_conc, color="#1f77b4", marker="s", ms=3.5, lw=1.2)
-    styles.xlabel(
-        ax=ax,
-        label="Distribution coefficient, in units of\n"
-        r"$1 \times 10^{-4}$ cubic meters per kilogram"
-        "\n(specific yield half the porosity)",
+    panel(axd["A"], ratio, {"mass": sy_mass, "conc": sy_conc}, "A")
+    panel(axd["B"], kd, {"mass": kd_mass, "conc": kd_conc}, "B")
+    panel(axd["C"], ratio, {"e10": sy_e10, "e40": sy_e40}, "C")
+    panel(axd["D"], kd, {"e10": kd_e10, "e40": kd_e40}, "D")
+    for k in "AC":
+        axd[k].set_xlim(1.40, 0.10)
+    for k in "BD":
+        axd[k].set_xlim(-0.2, 4.2)
+    for k in "AB":
+        axd[k].tick_params(labelbottom=False)
+    styles.xlabel(ax=axd["C"], label=SY_LABEL)
+    styles.xlabel(ax=axd["D"], label=KD_LABEL)
+    styles.ylabel(
+        ax=axd["A"],
+        label="Percentage of the initial mass\nor of the initial concentration",
     )
-    ax.set_ylim(0.0, max(kd_mass.max(), kd_conc.max()) * 1.45)
-    styles.heading(ax=ax, letter="B")
+    styles.ylabel(ax=axd["C"], label="Mass error, in percent\nof the initial mass")
+    fig.align_ylabels([axd["A"], axd["C"]])
+
+    # -- one explanation for all panels, below them
+    ax = axd["L"]
+    ax.axis("off")
+    handles, labels = [], []
+    for k in "AC":
+        h, lab = axd[k].get_legend_handles_labels()
+        handles += h
+        labels += lab
+    styles.graph_legend(
+        ax=ax, handles=handles, labels=labels, loc="center", ncol=2, fontsize=7
+    )
 
     fig.savefig(figpth / "MSTStrandedMassSensitivity.pdf")
 print(f"Saved {figpth / 'MSTStrandedMassSensitivity.pdf'}")
