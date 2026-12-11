@@ -739,7 +739,6 @@ contains
   subroutine source_options(this, iout)
     ! -- modules
     use ConstantsModule, only: LENVARNAME
-    use InputOutputModule, only: getunit, openfile
     use MemoryManagerExtModule, only: mem_set_value
     use CharacterStringModule, only: CharacterStringType
     use ExgGwegweInputModule, only: ExgGwegweParamFoundType
@@ -808,8 +807,7 @@ contains
     ! -- enforce 0 or 1 MVR6_FILENAME entries in option block
     if (filein_fname(mvt_fname, 'MVE6_FILENAME', this%input_mempath, &
                      this%filename)) then
-      this%inmvt = getunit()
-      call openfile(this%inmvt, iout, mvt_fname, 'MVT')
+      this%inmvt = 1
       write (iout, '(4x,a)') 'WATER MOVER ENERGY TRANSPORT &
         &INFORMATION WILL BE READ FROM ', trim(mvt_fname)
     end if
@@ -830,19 +828,28 @@ contains
   !<
   subroutine read_mvt(this, iout)
     ! -- modules
+    use ConstantsModule, only: LENMEMPATH
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
     ! -- dummy
     class(GweExchangeType) :: this !<  GwtExchangeType
     integer(I4B), intent(in) :: iout
     ! -- local
     class(TransportModelType), pointer :: tspmodel1, tspmodel2
+    type(CharacterStringType), dimension(:), contiguous, &
+      pointer :: mvt_mempaths
+    character(len=LENMEMPATH) :: mvtmempath
     !
     ! -- Create and initialize the mover object  Here, fmi is set to the one
     !    for gwtmodel1 so that a call to save flows has an associated dis
     !    object.
     tspmodel1 => this%gwemodel1
     tspmodel2 => this%gwemodel2
+    call mem_setptr(mvt_mempaths, 'MVE6_MEMPATH', this%input_mempath)
+    mvtmempath = mvt_mempaths(1)
     call xmvt_cr(this%mvt, this%name, tspmodel1, tspmodel2, &
-                 this%gwfmodelname1, this%gwfmodelname2, this%inmvt, iout)
+                 this%gwfmodelname1, this%gwfmodelname2, mvtmempath, &
+                 this%inmvt, iout)
   end subroutine read_mvt
 
   !> @brief Allocate scalars

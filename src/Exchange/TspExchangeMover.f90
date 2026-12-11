@@ -29,13 +29,15 @@ module TspExchangeMoverModule
 contains
 
   subroutine xmvt_cr(mvt, name_exg, tsp_model1, tsp_model2, &
-                     gwfmodelname1, gwfmodelname2, inunit, iout)
+                     gwfmodelname1, gwfmodelname2, input_mempath, inunit, &
+                     iout)
     type(TspExchangeMoverType), pointer :: mvt
     character(len=*), intent(in) :: name_exg !< name of the exchange
     class(TransportModelType), pointer :: tsp_model1 !< gwt model 1, can be null()
     class(TransportModelType), pointer :: tsp_model2 !< gwt model 2, can be null()
     character(len=*), intent(in) :: gwfmodelname1
     character(len=*), intent(in) :: gwfmodelname2
+    character(len=*), intent(in) :: input_mempath !< input context memory path
     integer(I4B), intent(in) :: inunit
     integer(I4B), intent(in) :: iout
     ! local
@@ -61,7 +63,7 @@ contains
     mvt%model1 => get_virtual_model(gwfmodelname1)
     mvt%model2 => get_virtual_model(gwfmodelname2)
 
-    call mvt%mvt_init(name_exg, inunit, iout, fmi1, &
+    call mvt%mvt_init(name_exg, input_mempath, inunit, iout, fmi1, &
                       eqnsclfac, depvartype, gwfmodelname1, &
                       gwfmodelname2, fmi2)
 

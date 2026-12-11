@@ -55,6 +55,7 @@ module ExgGwfgwfInputModule
     exg_gwfgwf_subpackages(*) = &
     [ &
     'GWF-GNC         ', &
+    'GWF-MVR         ', &
     'UTL-OBS         ' &
     ]
 
