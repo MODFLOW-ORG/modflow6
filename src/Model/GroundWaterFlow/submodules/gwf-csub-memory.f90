@@ -293,6 +293,8 @@ contains
       this%tcomp0(n) = DZERO
       this%tcompi0(n) = DZERO
       this%tcompe0(n) = DZERO
+      this%storagee(n) = DZERO
+      this%storagei(n) = DZERO
     end do
     do n = 1, this%maxsig0
       this%nodelistsig0(n) = 0
