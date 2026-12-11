@@ -19,6 +19,7 @@ module IdmGwtDfnSelectorModule
   use GwtLktInputModule
   use GwtMstInputModule
   use GwtMwtInputModule
+  use GwtMvtInputModule
   use GwtOcInputModule
   use GwtSftInputModule
   use GwtSrcInputModule
@@ -88,6 +89,8 @@ contains
       call set_param_pointer(input_definition, gwt_mst_param_definitions)
     case ('MWT')
       call set_param_pointer(input_definition, gwt_mwt_param_definitions)
+    case ('MVT')
+      call set_param_pointer(input_definition, gwt_mvt_param_definitions)
     case ('OC')
       call set_param_pointer(input_definition, gwt_oc_param_definitions)
     case ('SFT')
@@ -136,6 +139,8 @@ contains
       call set_param_pointer(input_definition, gwt_mst_aggregate_definitions)
     case ('MWT')
       call set_param_pointer(input_definition, gwt_mwt_aggregate_definitions)
+    case ('MVT')
+      call set_param_pointer(input_definition, gwt_mvt_aggregate_definitions)
     case ('OC')
       call set_param_pointer(input_definition, gwt_oc_aggregate_definitions)
     case ('SFT')
@@ -184,6 +189,8 @@ contains
       call set_block_pointer(input_definition, gwt_mst_block_definitions)
     case ('MWT')
       call set_block_pointer(input_definition, gwt_mwt_block_definitions)
+    case ('MVT')
+      call set_block_pointer(input_definition, gwt_mvt_block_definitions)
     case ('OC')
       call set_block_pointer(input_definition, gwt_oc_block_definitions)
     case ('SFT')
@@ -231,6 +238,8 @@ contains
       multi_package = gwt_mst_multi_package
     case ('MWT')
       multi_package = gwt_mwt_multi_package
+    case ('MVT')
+      multi_package = gwt_mvt_multi_package
     case ('OC')
       multi_package = gwt_oc_multi_package
     case ('SFT')
@@ -281,6 +290,8 @@ contains
       is_advanced = gwt_mst_is_advanced
     case ('MWT')
       is_advanced = gwt_mwt_is_advanced
+    case ('MVT')
+      is_advanced = gwt_mvt_is_advanced
     case ('OC')
       is_advanced = gwt_oc_is_advanced
     case ('SFT')
@@ -331,6 +342,8 @@ contains
       call set_subpkg_pointer(subpackages, gwt_mst_subpackages)
     case ('MWT')
       call set_subpkg_pointer(subpackages, gwt_mwt_subpackages)
+    case ('MVT')
+      call set_subpkg_pointer(subpackages, gwt_mvt_subpackages)
     case ('OC')
       call set_subpkg_pointer(subpackages, gwt_oc_subpackages)
     case ('SFT')
@@ -378,6 +391,8 @@ contains
     case ('MST')
       integrated = .true.
     case ('MWT')
+      integrated = .true.
+    case ('MVT')
       integrated = .true.
     case ('OC')
       integrated = .true.

@@ -18,6 +18,7 @@ module IdmGweDfnSelectorModule
   use GweIcInputModule
   use GweLkeInputModule
   use GweMweInputModule
+  use GweMveInputModule
   use GweOcInputModule
   use GweSfeInputModule
   use GweSsmInputModule
@@ -84,6 +85,8 @@ contains
       call set_param_pointer(input_definition, gwe_lke_param_definitions)
     case ('MWE')
       call set_param_pointer(input_definition, gwe_mwe_param_definitions)
+    case ('MVE')
+      call set_param_pointer(input_definition, gwe_mve_param_definitions)
     case ('OC')
       call set_param_pointer(input_definition, gwe_oc_param_definitions)
     case ('SFE')
@@ -128,6 +131,8 @@ contains
       call set_param_pointer(input_definition, gwe_lke_aggregate_definitions)
     case ('MWE')
       call set_param_pointer(input_definition, gwe_mwe_aggregate_definitions)
+    case ('MVE')
+      call set_param_pointer(input_definition, gwe_mve_aggregate_definitions)
     case ('OC')
       call set_param_pointer(input_definition, gwe_oc_aggregate_definitions)
     case ('SFE')
@@ -172,6 +177,8 @@ contains
       call set_block_pointer(input_definition, gwe_lke_block_definitions)
     case ('MWE')
       call set_block_pointer(input_definition, gwe_mwe_block_definitions)
+    case ('MVE')
+      call set_block_pointer(input_definition, gwe_mve_block_definitions)
     case ('OC')
       call set_block_pointer(input_definition, gwe_oc_block_definitions)
     case ('SFE')
@@ -215,6 +222,8 @@ contains
       multi_package = gwe_lke_multi_package
     case ('MWE')
       multi_package = gwe_mwe_multi_package
+    case ('MVE')
+      multi_package = gwe_mve_multi_package
     case ('OC')
       multi_package = gwe_oc_multi_package
     case ('SFE')
@@ -261,6 +270,8 @@ contains
       is_advanced = gwe_lke_is_advanced
     case ('MWE')
       is_advanced = gwe_mwe_is_advanced
+    case ('MVE')
+      is_advanced = gwe_mve_is_advanced
     case ('OC')
       is_advanced = gwe_oc_is_advanced
     case ('SFE')
@@ -307,6 +318,8 @@ contains
       call set_subpkg_pointer(subpackages, gwe_lke_subpackages)
     case ('MWE')
       call set_subpkg_pointer(subpackages, gwe_mwe_subpackages)
+    case ('MVE')
+      call set_subpkg_pointer(subpackages, gwe_mve_subpackages)
     case ('OC')
       call set_subpkg_pointer(subpackages, gwe_oc_subpackages)
     case ('SFE')
@@ -350,6 +363,8 @@ contains
     case ('LKE')
       integrated = .true.
     case ('MWE')
+      integrated = .true.
+    case ('MVE')
       integrated = .true.
     case ('OC')
       integrated = .true.
