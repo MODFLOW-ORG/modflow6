@@ -157,6 +157,7 @@ modflow_sources = files(
     'Idm' / 'utl-hpcidm.f90',
     'Idm' / 'utl-laktabidm.f90',
     'Idm' / 'utl-ncfidm.f90',
+    'Idm' / 'utl-obsidm.f90',
     'Idm' / 'utl-sfrtabidm.f90',
     'Idm' / 'utl-spcidm.f90',
     'Idm' / 'utl-spcaidm.f90',

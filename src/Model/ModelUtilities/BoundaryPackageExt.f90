@@ -445,7 +445,6 @@ contains
     ! -- modules
     use MemoryManagerModule, only: mem_reallocate, mem_setptr !, get_isize
     use MemoryManagerExtModule, only: mem_set_value
-    use InputOutputModule, only: GetUnit, openfile
     use CharacterStringModule, only: CharacterStringType
     use SourceCommonModule, only: filein_fname
     ! -- dummy variables
@@ -500,8 +499,7 @@ contains
     if (filein_fname(this%obs%inputFilename, 'OBS6_FILENAME', &
                      this%input_mempath, this%input_fname)) then
       this%obs%active = .true.
-      this%obs%inUnitObs = GetUnit()
-      call openfile(this%obs%inUnitObs, this%iout, this%obs%inputFilename, 'OBS')
+      call this%obs%obs_set_input(this%input_mempath, this%iout)
     end if
     !
     ! -- no newton specified

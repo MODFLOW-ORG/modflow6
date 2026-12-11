@@ -64,7 +64,7 @@ module GweLkeInputModule
   character(len=16), parameter :: &
     gwe_lke_subpackages(*) = &
     [ &
-    '                ' &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &

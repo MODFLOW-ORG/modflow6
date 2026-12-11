@@ -1,6 +1,7 @@
 # --------------------- gwe mwe options ---------------------
 # flopy multi-package
 # package-type advanced-stress-package
+# mf6 subpackage utl-obs
 
 block options
 name flow_package_name

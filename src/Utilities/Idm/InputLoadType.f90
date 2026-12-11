@@ -208,8 +208,7 @@ contains
     use MemoryManagerModule, only: mem_allocate, mem_setptr
     use SimVariablesModule, only: idm_context
     use CharacterStringModule, only: CharacterStringType
-    use SourceCommonModule, only: idm_utl_type
-    use IdmDfnSelectorModule, only: idm_multi_package
+    use SourceCommonModule, only: idm_utl_type, idm_multi_subpkg
     class(SubPackageListType) :: this
     character(len=*), intent(in) :: parent_sctype
     character(len=*), intent(in) :: parent_scname
@@ -250,8 +249,8 @@ contains
         if (this%pkgtypes(m) == subptypes(n)) then
           subpkg_inst = subpkg_inst + 1
           ! set the subpackage name, with an instance number if multi
-          if (idm_multi_package(this%component_types(m), &
-                                this%subcomponent_types(m))) then
+          if (idm_multi_subpkg(this%component_types(m), &
+                               this%subcomponent_types(m))) then
             write (subpkg_name, '(a,i0)') &
               trim(subpkg_prefix)//trim(this%subcomponent_types(m)), subpkg_inst
           else
@@ -457,8 +456,8 @@ contains
   !!
   !<
   subroutine create_subpkg_list(this)
-    use IdmDfnSelectorModule, only: idm_subpackages, idm_integrated, &
-                                    idm_multi_package
+    use IdmDfnSelectorModule, only: idm_subpackages, idm_integrated
+    use SourceCommonModule, only: idm_multi_subpkg
     use MemoryManagerModule, only: mem_setptr, get_isize
     use ArrayHandlersModule, only: expandarray
     use CharacterStringModule, only: CharacterStringType
@@ -491,7 +490,7 @@ contains
           ! construct FILEIN filename tag
           pkgtype = trim(sc_type)//'6'
           tag = trim(pkgtype)//'_FILENAME'
-          if (idm_multi_package(c_type, sc_type)) then
+          if (idm_multi_subpkg(c_type, sc_type)) then
             call get_isize(tag, this%mf6_input%mempath, isize)
             if (isize > 0) then
               ! add all input files of this type to subpackage type list

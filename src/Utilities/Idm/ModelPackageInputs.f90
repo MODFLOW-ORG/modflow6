@@ -102,6 +102,8 @@ contains
     if (idm_integrated(mtype_component, ptype_component)) then
       multi_pkg = idm_multi_package(mtype_component, ptype_component)
     else
+      ! the model type decides for packages it does not itself define,
+      ! including utility types such as OBS6
       multi_pkg = multi_package_type(mtype_component, ptype_component, pkgtype)
     end if
   end function multi_pkg_type
@@ -150,8 +152,9 @@ contains
     use MemoryManagerModule, only: mem_allocate
     use MemoryHelperModule, only: create_mem_path
     use SimVariablesModule, only: idm_context
-    use IdmDfnSelectorModule, only: idm_integrated, idm_multi_package
-    use SourceCommonModule, only: idm_subcomponent_name, idm_pkg_instance_name
+    use IdmDfnSelectorModule, only: idm_multi_package
+    use SourceCommonModule, only: idm_subcomponent_name, idm_pkg_instance_name, &
+                                  idm_model_pkg_integrated
     class(LoadablePackageType) :: this
     character(len=*), intent(in) :: modelname
     character(len=*), intent(in) :: mtype_component
@@ -189,7 +192,7 @@ contains
     end if
 
     ! set up input context for model
-    if (idm_integrated(mtype_component, this%subcomponent_type)) then
+    if (idm_model_pkg_integrated(mtype_component, this%subcomponent_type)) then
       ! set subcomponent name
       sc_name = idm_subcomponent_name(mtype_component, this%subcomponent_type, &
                                       this%pkgnames(this%pnum))
