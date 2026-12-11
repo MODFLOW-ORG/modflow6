@@ -22,7 +22,7 @@ module TernarySolveUtils
 
   !> Barycentric coordinates this close are treated as equal. Wider than
   !! the roundoff in a crossing point computed at an exact tie, narrower
-  !! than the offset that moves a particle off a subcell's edges.
+  !! than the nudge that moves a particle off a subcell's edges.
   real(DP), parameter :: DBARYTIE = DTEN * DSAME
 
   ! global data
