@@ -107,7 +107,7 @@ prepare-pull-request = { depends-on = [
 # dist/docs
 benchmark = { cmd = "python benchmark.py", cwd = "distribution" }
 install-texlive = "python distribution/install_texlive.py"
-build-docs = { cmd = "python build_docs.py", cwd = "distribution", depends-on = ["install-texlive"] }
+build-docs = { cmd = "python build_docs.py", cwd = "distribution" }
 build-dist = { cmd = "python build_dist.py", cwd = "distribution" }
 check-dist = { cmd = "pytest -v -n auto --dist loadgroup check_dist.py", cwd = "distribution" }
 test-dist-scripts = { cmd = "pytest -v --durations 0", cwd = "distribution", depends-on = ["test-release-history"] }
