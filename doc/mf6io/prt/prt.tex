@@ -1,29 +1,27 @@
-The PRT Model calculates three-dimensional, advective particle trajectories in flowing groundwater. The PRT Model is designed to work with the Groundwater Flow (GWF) Model \citep{modflow6gwf} and uses the same spatial discretization, which may be represented using either a structured (DIS) or an unstructured (DISV) grid. The PRT Model replicates much of the functionality of MODPATH 7 \citep{pollock2016modpath7} and offers support for a much broader class of unstructured grids. The PRT Model can be run in the same simulation as the associated GWF Model or in a separate simulation that reads previously calculated flows from a binary budget file. The version of the PRT Model documented here does not support grids of DISU type, tracking of particles through advanced stress package features such as lakes or streams reaches, or exchange of particles between PRT models.
+The PRT Model calculates three-dimensional, advective particle trajectories in flowing groundwater. The PRT Model is designed to work with the Groundwater Flow (GWF) Model \citep{modflow6gwf} and uses the same spatial discretization, which may be represented using either a structured (DIS) or an unstructured (DISV) grid. The PRT Model replicates much of the functionality of MODPATH 7 \citep{pollock2016modpath7} and offers support for a much broader class of unstructured grids. The PRT Model can be run in the same simulation as the associated GWF Model or in a separate simulation that reads previously calculated flows from a binary budget file. The PRT Model does not support grids of DISU type, tracking of particles through advanced stress package features such as lakes or streams reaches, or exchange of particles between PRT models.
 
-This section describes the data files for a \mf Particle Tracking (PRT) Model.  A PRT Model is added to the simulation by including a PRT entry in the MODELS block of the simulation name file.  There are currently two types of spatial discretization approaches that can be used with the PRT Model: DIS and DISV.  The input instructions for these three packages are not described here in this section on PRT Model input; input instructions for these three packages are described in the section on GWF Model input.  Note that for a PRT Model, the maximum number of vertices for a cell in a DISV grid is limited to 30.
+This section describes the data files for a \mf Particle Tracking (PRT) Model.  A PRT Model is added to the simulation by including a PRT entry in the MODELS block of the simulation name file.  Two types of spatial discretization can be used with the PRT Model: DIS and DISV.  Input instructions for these discretization packages are described in the section on GWF Model input.  Note that for a PRT Model, DISV grid cells may have a maximum of 30 vertices.
 
-The PRT Model is designed to permit input to be gathered, as it is needed, from many different files.  Likewise, results from the model calculations can be written to a number of output files. Details about the files used by each package are provided in this section on the PRT Model Instructions.
+The PRT Model accepts input from and may write output to a number of files. Several input files are always required whereas other files are optional depending on the simulation. The Name File is mandatory and specifies most of the files that will be used in a simulation. The Output Control Package configures the amount and frequency of output. The Particle Release Package may also be used to configure the amount and frequency of output for particles in the package.
 
-The PRT Model reads a file called the Name File, which specifies most of the files that will be used in a simulation. Several files are always required whereas other files are optional depending on the simulation. The Output Control Package receives instructions from the user to control the amount and frequency of output.  Details about the Name File and the Output Control Package are described in this section.
+For the PRT Model, ``flows'' (unless stated otherwise) represent particle mass ``flow'' in mass per time, rather than groundwater flow.  Each particle is assigned unit mass, and the numerical value of the flow can be interpreted as particles per time.
 
-For the PRT Model, ``flows'' (unless stated otherwise) represent particle mass ``flow'' in mass per time, rather than groundwater flow.  Each particle is currently assigned unit mass, and the numerical value of the flow can be interpreted as particles per time.
-
-The PRT Model must be solved by an Explicit Model Solution (EMS) package.
+The PRT Model must be solved by an Explicit Model Solution (EMS) package. The
 
 \subsection{Units of Length and Time}
-The PRT Model formulates the particle trajectory equations without using prescribed length and time units. Any consistent units of length and time can be used when specifying the input data for a simulation. This capability gives a certain amount of freedom to the user, but care must be exercised to avoid mixing units.  The program cannot detect the use of inconsistent units.
+The PRT Model formulates the particle trajectory equations without using prescribed length and time units. Any consistent units of length and time can be used when specifying the input data for a simulation. This capability allows a certain amount of freedom, but care must be exercised to avoid mixing units. The program cannot detect the use of inconsistent units.
 
 \subsection{Time Stepping}
-In \mf time step lengths are controlled by the user and specified in the Temporal Discretization (TDIS) input file.  When the flow model and particle-tracking model run in the same simulation, the time step length specified in TDIS is used for both models.  If the PRT Model runs in a separate simulation, the time discretization may differ.  Instructions for specifying time steps are described in the TDIS section of this user guide; additional information on GWF and PRT configurations are in the Flow Model Interface section.  By default, the PRT model will terminate particles at the end of the simulation's final time step; PRT can be configured to extend tracking until particles terminate naturally (i.e. at boundary conditions, sinks, or specified stop times) via Particle Release Point (PRP) package settings.
+Time step lengths are specified in the Temporal Discretization (TDIS) input file.  When GWF and PRT Models run in the same simulation, the simulation's TDIS package is used for both models.  If the PRT Model runs in a separate simulation, the time discretization may differ.  Instructions for specifying time steps are described in the TDIS section of this user guide; additional information on GWF and PRT configurations are in the Flow Model Interface section.  By default, the PRT model will terminate particles at the end of the simulation's final time step; PRT can be configured to extend tracking until particles terminate naturally (i.e. at boundary conditions, sinks, or specified stop times) via Particle Release Point (PRP) package settings.
 
-\subsection{Specifying Cell Face Flows using IFLOWFACE}
+\subsection{Specifying Cell Face Flows}
 
 By default, flows associated with stress packages are assumed to be distributed uniformly over the volume of a cell. Distributed external inflows and outflows are reflected in the cell-cell flows calculated by the GWF Model, but they are not directly involved in determining the normal face velocities used to track a particle through the cell. The user can optionally assign a flow associated with a stress package to any face of the cell. Assignment of external flows is done by setting the value of an auxiliary package variable called IFLOWFACE to a value that corresponds to one of the cell faces. To accommodate non-rectangular cells, the IFLOWFACE numbering scheme in the PRT Model is based on clockwise ordering of the lateral cell faces. For a DIS-grid cell, IFLOWFACE = 1 corresponds to the ``western'' face, i.e., the face parallel to the y axis that has the lesser x coordinate. For a DISV-grid cell, IFLOWFACE = 1 corresponds to the face that extends in the clockwise direction from the first vertex listed for that cell in the CELL2D input block. IFLOWFACE numbering of lateral cell faces proceeds in clockwise direction. IFLOWFACE = -2 corresponds to the cell bottom, and IFLOWFACE = -1 corresponds to the cell top.
 
 \subsection{Particle Mass Budget}
-A summary of all inflow (sources) and outflow (sinks) of particle mass is called a mass budget.  The particle mass budget is printed to the PRT Model Listing File for selected time steps.  In the current implementation, each particle is assigned unit mass, and the numerical value of the flow can be interpreted as particles per time.
+A summary of all inflow (sources) and outflow (sinks) of particle mass is called a mass budget.  The particle mass budget is printed to the PRT Model Listing File for selected time steps.  Each particle is assigned unit mass, and the numerical value of the flow can be interpreted as particles per time.
 
-\subsection{Particle Release and Tracking in Inactive, Dry-But-Active, and Partially Saturated Cells}
+\subsection{Dry and Partially Saturated Cells}
 
 The motion of a particle is determined by the groundwater velocity field in which the particle is immersed. In a fully saturated cell, or the saturated portion of a partially saturated cell, the velocity field is calculated from the flows entering and exiting the cell. In a completely dry cell, or the dry portion of a partially saturated cell, the fate of a particle depends on whether the cell is an active part of the flow simulation, whether the particle is in a dry or wet part of the cell, and user-selected options.
 
@@ -37,38 +35,28 @@ At release time, PRT decides whether to release each particle or terminate it un
 
 If the cell into which the particle is being released is inactive, behavior is determined by the DRAPE option. If the DRAPE option is enabled, the particle will be released from the top-most active cell beneath it, if any. If there is no active cell underneath the particle in any layer, or if DRAPE is not enabled, the particle will terminate unreleased (with status code 8).
 
-If the cell into which the particle is being released is active, the particle will be released at the user-specified location, even if that location is in the dry portion of the cell or the cell is dry-but-active.
-
-A cell for which IDOMAIN <= 0 is considered not to exist in the simulation. A particle terminates without being released when the release point is in a cell for which IDOMAIN <= 0.
+If the cell into which the particle is being released is active, the particle will be released at the user-specified location, even if that location is in the dry portion of the cell or the cell is dry-but-active. A cell for which IDOMAIN <= 0 is considered not to exist in the simulation. A particle terminates without being released when the release point is in a cell for which IDOMAIN <= 0.
 
 Note that for a dry-but-active cell the DRAPE option has no effect. In that case, the particle is released into the cell, and its subsequent behavior can be configured using the DRY\_TRACKING\_METHOD option discussed below.
 
 \subsubsection{Tracking}
 
-During tracking, the fate of a particle depends on the status of the cell that contains the particle, whether the particle is in a wet or dry part of the cell, and the DRY\_TRACKING\_METHOD option.
-
-A particle immersed in the groundwater flow field during a given time step can end up in an inactive cell, a dry-but-active cell, or the dry part of a partially saturated cell if the water table drops on the next time step.
+During tracking, the fate of a particle depends on the status of the cell that contains the particle, whether the particle is in a wet or dry part of the cell, and the DRY\_TRACKING\_METHOD option. A particle immersed in the groundwater flow field during a given time step can end up in an inactive cell, a dry-but-active cell, or the dry part of a partially saturated cell if the water table drops on the next time step.
 
 A particle that finds itself in an inactive cell will terminate with status code 7. This is consistent with the behavior of MODPATH 7.
 
-A cell for which IDOMAIN = 0 is considered not to exist in the simulation. When a particle encounters a cell face that is shared with a cell for which IDOMAIN = 0, that cell face is treated as an outer boundary of the model.
+A cell for which IDOMAIN = 0 is considered not to exist in the simulation. When a particle encounters a cell face that is shared with a cell for which IDOMAIN = 0, that cell face is treated as an outer boundary of the model. A cell for which IDOMAIN = -1 is a vertical pass-through cell that is considered not to exist in the simulation. Such a cell effectively acts as a direct hydraulic connection that allows particles to pass from the cell above to the cell below.
 
-A cell for which IDOMAIN = -1 is a vertical pass-through cell that is considered not to exist in the simulation. Such a cell effectively acts as a direct hydraulic connection that allows particles to pass from the cell above to the cell below.
-
-Dry-but-active cells can occur when the Newton-Raphson formulation is used to solve for groundwater flow. As discussed above, particles can be released into dry-but-active cells.
-
-A particle in a dry-but-active cell, or above the water table in a partially saturated cell, which we call a dry particle, need not terminate. The PRP package provides a DRY\_TRACKING\_METHOD option that determines how dry particles should behave. Supported values are DROP (the default), STOP, and STAY.
+Dry-but-active cells can occur when the Newton-Raphson formulation is used to solve for groundwater flow. As discussed above, particles can be released into dry-but-active cells. A particle in a dry-but-active cell, or above the water table in a partially saturated cell, which we call a dry particle, need not terminate. The PRP package provides a DRY\_TRACKING\_METHOD option that determines how dry particles should behave. Supported values are DROP (the default), STOP, and STAY.
 
 If DROP is selected, or if a DRY\_TRACKING\_METHOD is unspecified, a dry particle is passed vertically and instantaneously to the water table (if the cell is partially saturated) or to the bottom of the cell (if the cell is dry). This repeats (i.e., the particle may drop through multiple cells) until it reaches the water table. Tracking then proceeds as usual. If the vertical column containing the particle is entirely dry, the particle will terminate upon reaching the bottom
-of the model grid.
-
-If STOP is selected, dry particles will be terminated.
-
-If STAY is selected, a dry particle will remain stationary until a) the water table rises and tracking can continue, b) the particle terminates due to reaching its STOPTIME or STOPTRAVELTIME, or c) the simulation ends.
+of the model grid. If STOP is selected, dry particles will be terminated. If STAY is selected, a dry particle will remain stationary until a) the water table rises and tracking can continue, b) the particle terminates due to reaching its STOPTIME or STOPTRAVELTIME, or c) the simulation ends.
 
 \subsection{Particle Track Output}
 
-The PRT Model supports both binary and CSV particle track output files. A particle track CSV file contains the output data in tabular format. The first line of the CSV file contains column names. Each subsequent line in the file contains a row of data for a single particle track record, with the following fields:
+The PRT Model supports both binary and CSV particle track output files. The binary particle track file contains the same data as the CVS particle track file. The binary file uses a record-based format explained in the Particle Track File subsection of the Description of Binary Output Files section.
+
+A particle track CSV file contains the output data in tabular format. The first line of the CSV file contains column names. Each subsequent line in the file contains a row of data for a single particle track record, with the following fields:
 
 \vspace{5mm}
 \noindent Column 0: \texttt{`KPER'} {\color{red} \footnotesize{INTEGER}} \\
@@ -126,9 +114,7 @@ The ISTATUS field indicates the status of the particle:
 \item \texttt{10}: particle terminated at stop time or end of simulation
 \end{description}
 
-A particle that cycles, i.e., revisits a closed loop of cells or subcells fast enough that it would complete at least 1000 laps before the end of the time step, is terminated with status 9 and a warning. A cycle requires flows that circulate. Variable-density flow can circulate physically, for instance in a convection cell. With XT3D or ghost nodes, the computed flows can then circulate even with constant density, where real groundwater flow cannot: the flow across a face also depends on heads in neighboring cells and can be directed from lower to higher head. Shorter time steps may let tracking continue, because fewer laps fit before the end of a shorter time step. Only short loops are detected, of up to 50 cells, or fewer in cells divided into subcells, so whether a particle is terminated can depend on the grid resolution.
-
-The IREASON field indicates the reason the particle track record was saved:
+The IREASON field indicates the event type for which the particle track record was saved:
 
 \begin{description} \itemsep0pt \parskip0pt \parsep0pt
 \item \texttt{0}: particle was released
@@ -140,51 +126,71 @@ The IREASON field indicates the reason the particle track record was saved:
 \item \texttt{6}: particle dropped to water table
 \end{description}
 
-By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Because distinct events may coincide, several of a particle's records may report the same time. Coincident records may be differentiated by their cell, status, or reason.
+By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection.
 
-The PRT Model reports events by the following principles:
+\subsubsection{Order, Position, and Timing of Events}
+
+The PRT Model issues events as soon as possible, without duplication. In other words:
 
 \begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
-\item Each event is reported once, even one falling exactly on a boundary in space or time, such as a cell face or the end of a time step.
-\item An event within roundoff of a boundary, such as the end of a time step, a tracking time, a cell corner or the water table, is treated as on it and ordered by the rules below. This makes results less sensitive to roundoff error.
-\item An event is reported at the earliest opportunity.
-\item A particle's records are written in order of time.
+\item Each event should be reported at most once.
+\item Each event should be reported at the earliest opportunity.
 \end{itemize}
 
-Records with the same time come in this order:
+How "as soon as possible" and "the earliest opportunity" translate into practice is elaborated below. For each particle, events of different types may coincide: several of a particle's events may report the same time. But multiple events of the same type may not occur to the same particle at the same time. Coincident event records can be distinguished by the cell, status, or reason.
+
+Note that the PRT Model's events, and much of the data they report, are discrete, and can therefore be determined by roundoff error. This means results may change depending on the platform and the compiler used to build \mf, as well as the options and optimizations used to invoke the compiler. The PRT Model attempts to make the order and content of events more predictable in typical scenarios by
+
+\begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
+\item pushing thresholds away from spatial and temporal boundaries,
+\item considering events within tolerance of boundaries coincident, and
+\item ordering coincident events, i.e. breaking ties, with explicit rules.
+\end{itemize}
+
+Events may fall exactly or very nearly on a boundary in space or time, such as on a cell face, at the water table, or at the end of a time step. The PRT Model compares event positions and times against boundaries with a small tolerance. Events within tolerance of such a boundary are considered to be coincident with it and with one another. The tie is then broken by the rules below.
+
+\subsubsection{Coincidences in Time}
+
+An event whose time is computed by the tracking method may be adjusted slightly to match a user-specified time. User-specified times include tracking times, time steps, stop times, and the end of the simulation. For example:
+
+\begin{enumerate} \itemsep0pt \parskip0pt \parsep0pt
+\item A particle stop time within tolerance of a tracking time or release time is moved onto the latter.
+\item A cell exit time within tolerance of the end of a time step or a tracking time is moved onto the latter.
+\item If the end of the simulation falls just before a tracking time or release time, the simulation is extended to include the latter.
+\end{enumerate}
+
+Events at the same time occur in the following order:
 
 \begin{enumerate} \itemsep0pt \parskip0pt \parsep0pt
 \item release
 \item tracking time
-\item for each cell the particle passes through, in turn: entering a weak sink cell, dropping to the water table, leaving the cell
+\item entering a weak sink cell, dropping to the water table, or leaving a cell
 \item end of the time step
 \item termination
 \end{enumerate}
 
-A particle can pass through several cells at the same time, for instance at a corner or when it passes down through dry cells. A particle passing down through dry cells leaves each through its bottom, and drops to the water table only in the cell where it reaches it.
+A particle can pass through several cells instantaneously, for instance at a corner where several cells meet, or when traveling down vertically through dry cells. A particle dropping through dry cells records an exit event through each bottom face, and only records a water table event if it reaches a cell that contains water.
 
-By the third principle:
+A tracking time is interpreted as a request for the particle's state when the specified time is reached by the tracking method. A tracking time equal to a release time is reported at the release point. A tracking time equal to a cell exit time is reported in the cell the particle is leaving. If the method does not reach the tracking time, no event is reported. For example, a particle released on the boundary between two cells, with a tracking time configured at the release time, will first report a release event, followed by a tracking time event, and finally a cell exit event provided nonzero flow.
 
-\begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
-\item A tracking time gives the particle's position when that time is reached. A tracking time equal to the release time is reported at the release point, and one equal to a cell exit time is reported in the cell the particle is leaving.
-\item An event at the end of a time step belongs to the time step that is ending. The time step record follows the other records at that time, except a termination. For example, a cell exit at the end of a time step occurs before the time step event, so the exit occurs during the time step that is ending.
-\end{itemize}
+An event at the end of a time step belongs to the time step that is ending. The time step record follows the other records at that time, except a termination. For example, a cell exit at the end of a time step occurs before the time step event.
 
-A particle may reach two or more faces of a cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. In a rectangular cell, a face normal to the cell's x axis is chosen over one normal to its y axis. Non-rectangular cells are divided into triangles, one per lateral face, that meet at the cell's center. Triangle $i$ lies on the face from the cell's $i$th vertex to the next. A particle is placed in a triangle when it is released or enters the cell, and stays in it until it crosses into another. A particle reaching a corner exits through the cell face of the triangle it is in. A particle on the line between two triangular subcells is placed in the lower-numbered one. The choice is arbitrary, but does not depend on roundoff.
+\subsubsection{Coincidences in Space}
 
-By the second principle:
+An event whose position is computed by the tracking method may be adjusted slightly to match a user-specified spatial boundary, or a boundary that is computed by the PRT Model or its corresponding GWF Model. For example:
 
 \begin{itemize} \itemsep0pt \parskip0pt \parsep0pt
-\item A computed cell exit time within roundoff of the end of a time step or a tracking time is moved onto it.
-\item The computed end of the simulation, or a stop time set by a stop travel time, within roundoff before a tracking time or a release time is moved onto it.
-\item Exit times through two faces of a cell within roundoff of each other are treated as equal, so a particle within roundoff of a corner or an edge leaves as if it were on it.
-\item A particle within roundoff of the water table is not dry.
-\item A particle within roundoff of the line between two triangular subcells is treated as on it.
+\item A particle within tolerance of a (sub)cell face or corner is moved onto it.
+\item A particle within tolerance of the water table is not considered dry, and is tracked normally.
 \end{itemize}
 
-The binary particle track file contains the same particle track data in a record-based binary format explained in the Particle Track File subsection of the Description of Binary Output Files section.
+A particle may reach two or more faces of a (sub)cell at the same time, at a corner or an edge. A lateral face is chosen over the top or bottom. In a rectangular cell, a face normal to the cell's x axis is chosen over one normal to its y axis. Non-rectangular cells are divided into triangular subcells, one per lateral face, that meet at the cell's center. Triangle $i$ lies on the face from the cell's $i$th vertex to the next. A particle on the line between two triangular subcells is placed in the lower-numbered one.
 
+\subsection{Cycling Particles}
 
+A particle may become entrained in a loop and reiterate the same pathline. Cyclic pathlines require circulating flow. Variable-density flow can circulate physically, for instance in a convection cell. With XT3D or ghost nodes, the computed flows can circulate even with constant density, where real groundwater flow cannot. 
+
+If a particle revisits a closed loop of cells or subcells fast enough that it would complete at least 1000 laps before the end of the time step, it is terminated with status 9 and a warning. Shorter time steps may avoid particle termination, as fewer laps fit before the end of a shorter time step. Only short loops are detected, of up to 50 cells, or fewer in cells divided into subcells, so whether a particle is terminated can depend on the grid resolution.
 
 \newpage
 \subsection{PRT Model Name File}
