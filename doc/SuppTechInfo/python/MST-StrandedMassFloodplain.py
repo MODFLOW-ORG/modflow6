@@ -11,9 +11,15 @@ the upland side of the floodplain; river water enters during the spring rise.
 Age is simulated as a solute produced at 1 day per day (zero-order production)
 and is the time since the water entered the floodplain aquifer, so water from
 the river and from the upland enters with an age of zero.
+
+The model results are saved in the system temporary directory and reused, so
+that the figures can be changed without running the models again. Run with
+--rerun to run the models again; they are also run when the saved results are
+missing or were made with different model settings.
 """
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -21,6 +27,7 @@ import flopy
 import flopy.plot.styles as styles
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.patches import Rectangle
 
 MF6_EXE = Path(__file__).resolve().parent.parent.parent.parent / "bin" / "mf6"
 
@@ -62,7 +69,7 @@ def stage(day):
 
 
 def run_case(ws, legacy):
-    """Run the cross section; return times, heads, ages, and stranded mass."""
+    """Run the cross section; return times, heads, ages, and river flows."""
     nper = 1 + 365 * NYEAR
     sim = flopy.mf6.MFSimulation(sim_ws=str(ws), exe_name=str(MF6_EXE))
     # -- a steady first stress period, then one stress period per day
@@ -176,12 +183,75 @@ def run_case(ws, legacy):
     return times, head, age, strand, qriv
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    results = {}
-    for tag, legacy in (("legacy", True), ("stranded", False)):
-        ws = Path(tmp) / tag
-        ws.mkdir()
-        results[tag] = run_case(ws, legacy)
+CASES = ("legacy", "stranded")
+CACHE = (
+    Path(tempfile.gettempdir()) / "mf6-suptechinfo" / "MST-StrandedMassFloodplain.npz"
+)
+#: model settings stored with the results, so that stale results are not reused
+SETTINGS = np.array(
+    [
+        NCOL,
+        DELR,
+        DELC,
+        TOP,
+        BOT,
+        K,
+        POROSITY,
+        SY,
+        SS,
+        ALPHA_L,
+        STAGE_LOW,
+        STAGE_RISE,
+        DAY_RISE,
+        DAY_PEAK,
+        DAY_LOW,
+        RIVER_BOTTOM,
+        RIVER_COND,
+        QUPLAND,
+        NYEAR,
+    ],
+    dtype=float,
+)
+
+
+def run_models():
+    """Run both cases and save the results the figures need."""
+    data = {"settings": SETTINGS}
+    with tempfile.TemporaryDirectory() as tmp:
+        for tag in CASES:
+            ws = Path(tmp) / tag
+            ws.mkdir()
+            times, head, age, strand, qriv = run_case(ws, tag == "legacy")
+            data["times"], data["head"] = times, head
+            data[f"{tag}_age"] = age
+            data[f"{tag}_strand"] = strand
+            data[f"{tag}_qriv"] = qriv
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(CACHE, **data)
+    return data
+
+
+data = None
+if CACHE.exists() and "--rerun" not in sys.argv:
+    data = dict(np.load(CACHE))
+    if data["settings"].shape != SETTINGS.shape or not np.allclose(
+        data["settings"], SETTINGS
+    ):
+        data = None
+if data is None:
+    data = run_models()
+else:
+    print(f"Using saved results in {CACHE}; run with --rerun to run the models")
+results = {
+    tag: (
+        data["times"],
+        data["head"],
+        data[f"{tag}_age"],
+        data[f"{tag}_strand"],
+        data[f"{tag}_qriv"],
+    )
+    for tag in CASES
+}
 
 times, head = results["stranded"][:2]
 xc = DELR * (np.arange(NCOL) + 0.5)
@@ -291,3 +361,130 @@ with styles.USGSPlot():
     fig.align_ylabels([axd[k] for k in "ABC"])
     fig.savefig(figpth / "MSTStrandedMassFloodplain.pdf")
 print(f"Saved {figpth / 'MSTStrandedMassFloodplain.pdf'}")
+
+# -- the grid, its boundaries, and the water table at the low and at the high
+#    point of the year
+last = times > times[-1] - 365
+doy = (times - 1.0) % 365
+i_low = int(np.flatnonzero(last & (doy == 60))[0])  # March 1
+i_high = int(np.flatnonzero(last & (doy == DAY_PEAK))[0])  # river peak
+WATER, DRAINED, HELD = "#9ecae1", "#efe3c8", "#d95f02"
+
+with styles.USGSPlot():
+    fig, axd = plt.subplot_mosaic(
+        [["A"], ["B"], ["L"]],
+        figsize=(6.8, 4.8),
+        height_ratios=[1.0, 0.8, 0.22],
+        layout="constrained",
+    )
+    ax = axd["A"]
+    grid = flopy.discretization.StructuredGrid(
+        delr=np.full(NCOL, DELR),
+        delc=np.array([DELC]),
+        top=np.full((1, NCOL), TOP),
+        botm=np.full((1, 1, NCOL), BOT),
+    )
+    xs = flopy.plot.PlotCrossSection(modelgrid=grid, ax=ax, line={"row": 0})
+    wt_low = head[i_low]
+    wt_high = head[i_high]
+    xe = np.r_[0.0, DELR * np.arange(1, NCOL + 1)]
+    # -- saturated and drained parts at the low water table, and the zone the
+    #    water table moves through each year, where water is retained
+    ax.fill_between(xe, BOT, np.r_[wt_low, wt_low[-1]], step="post", color=WATER)
+    ax.fill_between(
+        xe, np.r_[wt_low, wt_low[-1]], TOP, step="post", color=DRAINED, zorder=0
+    )
+    ax.fill_between(
+        xe,
+        np.r_[wt_low, wt_low[-1]],
+        np.r_[wt_high, wt_high[-1]],
+        step="post",
+        facecolor="none",
+        edgecolor=WATER,
+        hatch="////",
+        lw=0.0,
+        label="Zone the water table moves through",
+    )
+    xs.plot_grid(lw=0.3, color="0.5")
+    # -- the river cell and the upland inflow cell
+    for x0, color in ((xe[0], "#1f77b4"), (xe[-2], "#d62728")):
+        ax.add_patch(Rectangle((x0, BOT), DELR, TOP - BOT, fc=color, ec="none"))
+    ax.plot(xc, wt_low, color="black", lw=1.2, label="Water table on March 1 (low)")
+    ax.plot(
+        xc,
+        wt_high,
+        color="black",
+        lw=1.2,
+        ls="--",
+        label="Water table in mid-June (high)",
+    )
+    for x in WELLS:
+        ax.plot([x, x], [BOT, TOP], color="black", lw=1.0, ls=":", zorder=5)
+        ax.plot(x, TOP, marker="v", color="black", ms=5, zorder=5)
+        ax.text(x, TOP + 0.25, f"Well {x:.0f} m", ha="center", va="bottom", fontsize=7)
+    ax.set_xlim(0.0, xe[-1])
+    # -- room above the aquifer keeps the well labels clear of the ticks
+    ax.set_ylim(BOT, TOP + 2.0)
+    styles.xlabel(ax=ax, label="Distance from the river, in meters")
+    styles.ylabel(ax=ax, label="Elevation above the\nbase of the aquifer,\nin meters")
+    styles.heading(ax=ax, letter="A")
+    # -- handles for the explanation
+    ax.plot([], [], color="#1f77b4", marker="s", ls="none", label="River cell")
+    ax.plot([], [], color="#d62728", marker="s", ls="none", label="Upland inflow cell")
+    ax.plot([], [], color="black", lw=1.0, ls=":", marker="v", ms=5, label="Well")
+
+    ax = axd["B"]
+    # -- the last year, ordered by day of the year, in months
+    order = np.flatnonzero(last)[np.argsort(doy[last])]
+    yr = doy[order] * 12.0 / 365.0
+    ax.plot(yr, river[order], color="0.6", lw=1.2, label="River stage")
+    ax.plot(
+        yr,
+        head[order, icol[0]],
+        color="black",
+        lw=1.2,
+        ls="-.",
+        label=f"Water table {WELLS[0]:.0f} m from the river",
+    )
+    for i, mk, lab in (
+        (i_low, "o", "March 1, shown in A"),
+        (i_high, "s", "Mid-June, shown in A"),
+    ):
+        t = doy[i] * 12.0 / 365.0
+        ax.plot(
+            t, head[i, icol[0]], marker=mk, color="black", ms=5, ls="none", label=lab
+        )
+    ax.set_xlim(0.0, 12.0)
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+    months += ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    ax.set_xticks(np.arange(0.5, 12.0, 1.0), labels=months)
+    ax.set_xticks(np.arange(0.0, 12.1, 1.0), minor=True)
+    ax.tick_params(axis="x", which="major", length=0)
+    ax.margins(y=0.15)
+    styles.xlabel(ax=ax, label="Month")
+    styles.ylabel(ax=ax, label="Elevation above the\nbase of the aquifer,\nin meters")
+    styles.heading(ax=ax, letter="B")
+
+    ax = axd["L"]
+    ax.axis("off")
+    handles, labels = [], []
+    for k in "AB":
+        h, lab = axd[k].get_legend_handles_labels()
+        handles += h
+        labels += lab
+    styles.graph_legend(
+        ax=ax,
+        handles=handles,
+        labels=labels,
+        loc="center",
+        ncol=3,
+        fontsize=7,
+        handlelength=2.5,
+    )
+    fig.align_ylabels([axd["A"], axd["B"]])
+    fig.savefig(figpth / "MSTStrandedMassFloodplainGrid.pdf")
+    bb = axd["A"].get_window_extent()
+    y0, y1 = axd["A"].get_ylim()
+    ve = (bb.height / (y1 - y0)) / (bb.width / xe[-1])
+    print(f"vertical exaggeration of the cross section {ve:.1f}")
+print(f"Saved {figpth / 'MSTStrandedMassFloodplainGrid.pdf'}")

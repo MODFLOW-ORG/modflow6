@@ -10,9 +10,15 @@ the largest stranded mass and the largest difference in concentration between
 the two runs in the first cycle; the lower graphs show the mass error of the
 run without the option after 10 and 40 cycles. All are percentages, so that
 they share an axis.
+
+The results are saved in the system temporary directory and reused, so that the
+figure can be changed without running the models again. Run with --rerun to run
+the models again; they are also run when the saved results are missing or were
+made with different settings.
 """
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -177,11 +183,41 @@ def sweep(tmp, values, vary):
     return np.array(mass), np.array(conc), np.array(err10), np.array(err40)
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    print("specific yield:")
-    sy_mass, sy_conc, sy_e10, sy_e40 = sweep(tmp, SY_VALUES, "sy")
-    print("distribution coefficient:")
-    kd_mass, kd_conc, kd_e10, kd_e40 = sweep(tmp, KD_VALUES, "kd")
+CACHE = (
+    Path(tempfile.gettempdir()) / "mf6-suptechinfo" / "MST-StrandedMassSensitivity.npz"
+)
+#: settings stored with the results, so that stale results are not reused
+SETTINGS = np.array(
+    [TOP, BOTM, DELR, POROSITY, RHOB, CINIT, PERLEN, NCYCLE, TCYCLE, HMEAN, HAMP]
+    + SY_VALUES
+    + KD_VALUES
+    + [SY_BASE, KD_SY_SWEEP],
+    dtype=float,
+)
+KEYS = ("mass", "conc", "e10", "e40")
+
+data = None
+if CACHE.exists() and "--rerun" not in sys.argv:
+    data = dict(np.load(CACHE))
+    if data["settings"].shape != SETTINGS.shape or not np.allclose(
+        data["settings"], SETTINGS
+    ):
+        data = None
+if data is None:
+    data = {"settings": SETTINGS}
+    with tempfile.TemporaryDirectory() as tmp:
+        print("specific yield:")
+        for k, v in zip(KEYS, sweep(tmp, SY_VALUES, "sy")):
+            data[f"sy_{k}"] = v
+        print("distribution coefficient:")
+        for k, v in zip(KEYS, sweep(tmp, KD_VALUES, "kd")):
+            data[f"kd_{k}"] = v
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(CACHE, **data)
+else:
+    print(f"Using saved results in {CACHE}; run with --rerun to run the models")
+sy_mass, sy_conc, sy_e10, sy_e40 = (data[f"sy_{k}"] for k in KEYS)
+kd_mass, kd_conc, kd_e10, kd_e40 = (data[f"kd_{k}"] for k in KEYS)
 
 figpth = Path(__file__).resolve().parent.parent / "Figures"
 
