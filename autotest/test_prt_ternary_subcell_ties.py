@@ -1,5 +1,5 @@
 """
-Ternary particles released on the edges between a cell's triangular
+Ternary particles released on the faces between a cell's triangular
 subcells, in uniform flow on a grid of square cells.
 """
 

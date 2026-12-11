@@ -307,10 +307,10 @@ contains
   !> @brief Find the subcell containing a point
   !!
   !! Picks the subcell closest to containing the point, the one with the
-  !! largest min(alpha, gamma). A point within DBARYTIE of the edge between
+  !! largest min(alpha, gamma). A point within DBARYTIE of the face between
   !! two subcells, from the center to a vertex, goes to the subcell on the
   !! left looking from the center toward the vertex. With vertices listed
-  !! clockwise, that is the subcell whose gamma is zero on the edge.
+  !! clockwise, that is the subcell whose gamma is zero on the face.
   !! Returns the subcell and the point's beta in it.
   !<
   subroutine find_subcell(this, xi, yi, isc, betai)
