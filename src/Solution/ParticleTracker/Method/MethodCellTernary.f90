@@ -266,9 +266,9 @@ contains
       isc = particle%itrdomain(LEVEL_SUBFEATURE)
       if (isc .le. 0) then
         call this%find_subcell(particle%x, particle%y, isc, betai)
-        ! At the center, where all subcells meet, use a point along
-        ! the center velocity. With zero velocity there, the subcell,
-        ! and so the direction the particle leaves in, is arbitrary.
+        ! At the center, where all subcells meet, pick the subcell towards
+        ! which flow is moving. If flow is stagnant, the choice of subcell
+        ! is arbitrary.
         if (betai .ge. DONE - DSAMEBARY) then
           vmag = hypot(this%vctrx, this%vctry)
           if (vmag .gt. DZERO) then
