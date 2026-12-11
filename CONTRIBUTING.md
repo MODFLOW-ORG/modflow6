@@ -6,6 +6,7 @@ Contributions to MODFLOW 6 are welcome. We ask that contributors follow some gui
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
 - [Conduct](#conduct)
+- [Design principles](#design-principles)
 - [Submissions](#submissions)
   - [Bugs](#bugs)
   - [Questions](#questions)
@@ -29,6 +30,17 @@ Contributions to MODFLOW 6 are welcome. We ask that contributors follow some gui
 ## Conduct
 
 Help us keep MODFLOW 6 open and inclusive. Please read and follow our [Code of Conduct](./CODE_OF_CONDUCT.md).
+
+## Design principles
+
+The rest of MODFLOW 6 is built on the choices listed below, and contributions are expected to work within them. A proposal that would change one of them, such as a new cell shape or a different numerical method, is a change to the foundation of the program rather than an addition to it. Discuss such a proposal in an issue or on the [discussions page](https://github.com/MODFLOW-ORG/modflow6/discussions), and reach agreement with the MODFLOW team before starting work; a complete implementation may still not be accepted if the change does not fit the design.
+
+- **Control-volume finite-difference formulation.** The model domain is divided into cells, and each model solves one balance equation for each cell, for one unknown in the cell: head for GWF, concentration for GWT, and temperature for GWE. Flow between two connected cells is calculated from the difference in head between them and a conductance calculated from the properties of the two cells and the geometry of their connection. The calculation is accurate when the line between the two cell centers is perpendicular to the shared face and passes through its midpoint. The XT3D option of the NPF Package corrects for anisotropy and for grids that do not meet this requirement.
+- **Prismatic cells.** Every cell of a GWF, GWT, or GWE model has a horizontal top and bottom and vertical sides, and its shape in plan view can be any polygon. The DIS, DISV, and DISU Packages differ in how cells and connections are specified, not in the shape of a cell: DISU does not use layers, but each cell still has a top, a bottom, and an area. A connection is horizontal, across a vertical side, or vertical, across a top or bottom. Saturated thickness, the water table, storage, and many packages, including LAK, MAW, SFR, UZF, and CSUB, depend on the top and bottom elevations of a cell. Cells that are not prisms, such as general polyhedra or cells with a sloping top, are outside the current design.
+- **Implicit solution in time.** MODFLOW 6 generally uses implicit methods, so that the length of a time step is set by accuracy and by the timing of stresses rather than by a stability limit. The GWF, GWT, and GWE models solve each time step implicitly. Models and exchanges in the same numerical solution are solved together as one system of equations, and solutions are solved one after another in each time step; for example, a GWF model is solved before the GWT model that uses its flows. Nonlinear terms, such as unconfined flow and the advanced packages, are resolved by outer iterations, and GWF has an optional Newton-Raphson formulation. PRT is an exception: it tracks particles explicitly, using the flows calculated by a GWF model. A term within an implicit solution, such as advection in a transport model, may be treated explicitly or with a different time weighting when the option is opt-in, the rest of the equation remains implicit, and any time step restriction it brings is enforced or reported, for example through ATS.
+- **Closed budget.** Every flow of water, solute mass, or energy that a package adds to or removes from a cell is reported in the model budget so that the inflows and outflows for the model balance to within the solver tolerance. A new package or process reports its flows the same way.
+- **Features work with the rest of the program.** A new feature should fit into the models it affects, such as GWF, GWT, and GWE, and into their packages and options, without significant changes to them. A feature that works only after extensive changes across the program, or that adds a significant maintenance effort, is unlikely to be accepted. A feature that does not support some packages, options, or models can be accepted when it is opt-in, leaves other simulations unchanged, stops with a clear error at input when it is combined with something it does not support, and its limitations are documented and agreed with the MODFLOW team.
+- **Backward compatible.** Existing models keep running. Input is read from block-structured files described by the [definition files](https://modflow6.readthedocs.io/en/stable/_dev/dfn.html) in `doc/mf6io/mf6ivar/dfn`. Changes to input follow the [deprecation policy](./DEVELOPER.md#deprecation-policy).
 
 ## Submissions
 
@@ -61,7 +73,7 @@ You can request a new feature by submitting an issue to our GitHub Repository.
 
 If you would like to implement a new feature:
 
-- **Major** features should be discussed first. Please open an issue and outline your proposal. This will also allow us to coordinate our efforts, prevent duplication of work, and help you craft the change so that it can be accepted into the project.
+- **Major** features should be discussed first. A feature that would change one of the [design principles](#design-principles) is always major. Please open an issue and outline your proposal. This will also allow us to coordinate our efforts, prevent duplication of work, and help you craft the change so that it can be accepted into the project.
 - **Small** features also start with an issue if you do not have write access to the repository (see [pull requests](#pull-requests)).
 
 To submit a pull request (PR):

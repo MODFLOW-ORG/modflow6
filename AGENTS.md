@@ -83,6 +83,14 @@ the raw Meson/Pytest equivalents, and the Conda workflow.
   cross-cutting (IDM, solver, I/O, shared utilities) or a targeted run surfaces failures
   you can't bound. See [DEVELOPER.md › Testing](./DEVELOPER.md#testing).
 - **Commit messages:** keep them concise. See [the commit section in CONTRIBUTING.md](./CONTRIBUTING.md#commit-messages).
+- **Design principles:** when reviewing a pull request or evaluating an issue or
+  feature request, check it against
+  [CONTRIBUTING.md › Design principles](./CONTRIBUTING.md#design-principles).
+  Report any part that conflicts with a principle — for example non-prismatic
+  cells, a non-CVFD discretization, flows missing from the model budget, a feature
+  with unsupported packages or models whose limitations are not documented and
+  agreed, or an input change outside the deprecation policy — and name the
+  principle. Treat it as a question for the maintainers, not a reason to reject.
 - **Test integrity:** do not make a test pass by weakening it. State the reason for any
   added `skip` or `xfail`, loosened tolerance, test excluded from a run, or regenerated
   snapshot, and report such changes when reviewing.
