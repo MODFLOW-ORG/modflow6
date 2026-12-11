@@ -12,7 +12,7 @@ module MethodCellTernaryModule
   use ParticleModule
   use GeomUtilModule, only: area, FrameType
   use ConstantsModule, only: DZERO, DONE, DTWO, DSIX
-  use TernarySolveUtils, only: DBARYTIE
+  use TernarySolveUtils, only: DSAMEBARY
   use GeomUtilModule, only: point_in_polygon
   implicit none
 
@@ -269,7 +269,7 @@ contains
         ! At the center, where all subcells meet, use a point along
         ! the center velocity. With zero velocity there, the particle
         ! cannot move laterally, and any subcell will do.
-        if (betai .ge. DONE - DBARYTIE) then
+        if (betai .ge. DONE - DSAMEBARY) then
           vmag = hypot(this%vctrx, this%vctry)
           if (vmag .gt. DZERO) then
             dist = hypot(this%xvert(1) - this%xctr, this%yvert(1) - this%yctr)
@@ -307,7 +307,7 @@ contains
   !> @brief Find the subcell containing a point
   !!
   !! Picks the subcell closest to containing the point, the one with the
-  !! largest min(alpha, gamma). A point within DBARYTIE of the face between
+  !! largest min(alpha, gamma). A point within DSAMEBARY of the face between
   !! two subcells, from the center to a vertex, goes to the subcell on the
   !! left looking from the center toward the vertex. With vertices listed
   !! clockwise, that is the subcell whose gamma is zero on the face.
@@ -353,8 +353,8 @@ contains
       ! assumes the point is in the cell, so no check needed for beta
       dmin = min(alpha, gamma)
       ongam = gamma .le. alpha
-      if (dmin .gt. dmax + DBARYTIE .or. &
-          (dmin .ge. dmax - DBARYTIE .and. ongam .and. .not. ongammax)) then
+      if (dmin .gt. dmax + DSAMEBARY .or. &
+          (dmin .ge. dmax - DSAMEBARY .and. ongam .and. .not. ongammax)) then
         dmax = dmin
         ongammax = ongam
         isc = iv0

@@ -19,11 +19,11 @@ module TernarySolveUtils
   public :: soln_brent
   public :: soln_chand
   public :: alpfun
-  public :: DBARYTIE
+  public :: DSAMEBARY
 
   !> Barycentric coordinates this close are treated as equal. Narrower
   !! than the nudge that moves a particle off a subcell face.
-  real(DP), parameter :: DBARYTIE = DTEN * DSAME
+  real(DP), parameter :: DSAMEBARY = DTEN * DSAME
 
   !> Barycentric coordinates this close are treated as equal. Narrower
   !! than the nudge that moves a particle off a subcell face.
