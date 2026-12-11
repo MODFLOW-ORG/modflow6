@@ -58,12 +58,6 @@ jobs:
           repository: MODFLOW-ORG/modflow6-examples
           path: modflow6-examples
 
-      - name: Checkout usgslatex
-        uses: actions/checkout@v7
-        with:
-          repository: MODFLOW-ORG/usgslatex
-          path: usgslatex
-
       - name: Setup pixi
         uses: prefix-dev/setup-pixi@v0.11.3
         with:
@@ -81,18 +75,15 @@ jobs:
         working-directory: modflow6
         run: pixi run pip list
 
-      - name: Install TeX Live
-        run: |
-          sudo apt-get update
-          sudo apt install texlive-science \
-            texlive-latex-extra \
-            texlive-font-utils \
-            texlive-fonts-recommended \
-            texlive-fonts-extra
+      - name: Cache TeX Live
+        uses: actions/cache@v6
+        with:
+          path: modflow6/.texlive
+          key: texlive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modflow6/distribution/texlive.toml', 'modflow6/distribution/install_texlive.py') }}
 
-      - name: Install USGS LaTeX style files and Univers font
-        working-directory: usgslatex/usgsLaTeX
-        run: sudo ./install.sh --all-users
+      - name: Install TeX Live
+        working-directory: modflow6
+        run: pixi run install-texlive
 
       - name: Build MF6IO files from DFNs
         working-directory: modflow6

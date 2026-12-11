@@ -507,27 +507,17 @@ jobs:
 
       # steps below run only on Linux to test distribution procedures, e.g.
       # compiling binaries, building documentation
-      - name: Checkout usgslatex
+      - name: Cache TeX Live
         if: ${{ runner.os == 'Linux' && inputs.run_tests == true }}
-        uses: actions/checkout@v7
+        uses: actions/cache@v6
         with:
-          repository: MODFLOW-ORG/usgslatex
-          path: usgslatex
+          path: modflow6/.texlive
+          key: texlive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modflow6/distribution/texlive.toml', 'modflow6/distribution/install_texlive.py') }}
 
       - name: Install TeX Live
         if: ${{ runner.os == 'Linux' && inputs.run_tests == true }}
-        run: |
-          sudo apt-get update
-          sudo apt install texlive-science \
-            texlive-latex-extra \
-            texlive-font-utils \
-            texlive-fonts-recommended \
-            texlive-fonts-extra
-
-      - name: Install USGS LaTeX style files and Univers font
-        if: ${{ runner.os == 'Linux' && inputs.run_tests == true }}
-        working-directory: usgslatex/usgsLaTeX
-        run: sudo ./install.sh --all-users
+        working-directory: modflow6
+        run: pixi run -e $PIXI_ENV install-texlive
 
       - name: Test distribution scripts
         if: ${{ inputs.run_tests == true && !(runner.os == 'Windows' && matrix.extended) }}
@@ -569,25 +559,6 @@ jobs:
           repository: MODFLOW-ORG/modflow6-examples
           path: modflow6-examples
 
-      - name: Checkout usgslatex
-        uses: actions/checkout@v7
-        with:
-          repository: MODFLOW-ORG/usgslatex
-          path: usgslatex
-
-      - name: Install TeX Live
-        run: |
-          sudo apt-get update
-          sudo apt install texlive-science \
-            texlive-latex-extra \
-            texlive-font-utils \
-            texlive-fonts-recommended \
-            texlive-fonts-extra
-
-      - name: Install USGS LaTeX style files and Univers font
-        working-directory: usgslatex/usgsLaTeX
-        run: sudo ./install.sh --all-users
-
       - name: Setup pixi
         uses: prefix-dev/setup-pixi@v0.11.3
         with:
@@ -597,6 +568,16 @@ jobs:
       - name: Custom pixi install
         working-directory: modflow6
         run: pixi run install
+
+      - name: Cache TeX Live
+        uses: actions/cache@v6
+        with:
+          path: modflow6/.texlive
+          key: texlive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modflow6/distribution/texlive.toml', 'modflow6/distribution/install_texlive.py') }}
+
+      - name: Install TeX Live
+        working-directory: modflow6
+        run: pixi run install-texlive
 
       # develop mode builds ref as is, but dates the docs and metadata by the build
       - name: Update version
