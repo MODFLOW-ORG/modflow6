@@ -10,27 +10,49 @@
 module GwtMstModule
 
   use KindModule, only: DP, I4B
-  use ConstantsModule, only: DONE, DZERO, IZERO, DTWO, DHALF, LENBUDTXT, &
-                             MAXCHARLEN, MNORMAL, LINELENGTH, DHNOFLO
+  use ConstantsModule, only: DONE, DZERO, IZERO, DTWO, DHALF, DEM6, &
+                             LENBUDTXT, MAXCHARLEN, MNORMAL, LINELENGTH, &
+                             DHNOFLO, DNODATA
   use SimVariablesModule, only: errmsg, warnmsg
-  use SimModule, only: store_error, count_errors, &
-                       store_warning, store_error_filename
+  use SimModule, only: store_error, count_errors, store_warning, &
+                       store_note, store_error_filename, deprecation_warning
   use MatrixBaseModule
   use NumericalPackageModule, only: NumericalPackageType
   use BaseDisModule, only: DisBaseType
   use TspFmiModule, only: TspFmiType
+  use TspSsmModule, only: TspSsmType
   use IsothermInterfaceModule, only: IsothermType
   use IsothermFactoryModule, only: create_isotherm
   use IsothermEnumModule
+  use StrandedMassModule, only: StrandedMassType
+  use BudgetModule, only: BudgetType, budget_cr
 
   implicit none
   public :: GwtMstType
   public :: mst_cr
   !
-  integer(I4B), parameter :: NBDITEMS = 4
+  integer(I4B), parameter :: NBDITEMS = 5
   character(len=LENBUDTXT), dimension(NBDITEMS) :: budtxt
   data budtxt/' STORAGE-AQUEOUS', '   DECAY-AQUEOUS', &
-    '  STORAGE-SORBED', '    DECAY-SORBED'/
+    '  STORAGE-SORBED', '    DECAY-SORBED', 'STORAGE-STRANDED'/
+  !
+  ! -- budget of the stranded mass reservoirs, which is reported separately
+  !    because decay of stranded mass never passes through the concentration
+  !    equation
+  integer(I4B), parameter :: NBDITEMS_STRAND = 9
+  character(len=LENBUDTXT), dimension(NBDITEMS_STRAND) :: budtxt_strand
+  data budtxt_strand/' STORAGE-AQUEOUS', '  STORAGE-SORBED', &
+    '   DECAY-AQUEOUS', '    DECAY-SORBED', '   MOBILE-DOMAIN', &
+    '      STORAGE-ET', '        DECAY-ET', '      ET-DEPOSIT', &
+    '  RECHARGE-FLUSH'/
+  !
+  ! -- records of the stranded mass state file: masses, then the water volume
+  !    and drained fractions the reservoirs hold
+  integer(I4B), parameter :: NSTRANDSTATE = 6
+  character(len=LENBUDTXT), dimension(NSTRANDSTATE) :: txtstrandstate
+  data txtstrandstate/'  DATA-STRAND-AQ', ' DATA-STRAND-SRB', &
+    '  DATA-STRAND-ET', ' DATA-HELD-WATER', '   DATA-HELD-SRB', &
+    '    DATA-HELD-ET'/
 
   !> @brief Enumerator that defines the decay options
   !<
@@ -72,23 +94,55 @@ module GwtMstModule
     real(DP), dimension(:), pointer, contiguous :: ratedcys => null() !< rate of sorbed mass decay
     real(DP), dimension(:), pointer, contiguous :: csrb => null() !< sorbate concentration
     class(IsothermType), pointer :: isotherm => null() !< pointer to isotherm object
+    !
+    ! -- stranded mass
+    integer(I4B), pointer :: istrand => null() !< stranded mass active flag
+    integer(I4B), pointer :: ioutstranded => null() !< unit number for stranded mass output
+    integer(I4B), pointer :: ioutstrandstate => null() !< unit number for stranded mass state output
+    integer(I4B), pointer :: instrandstate => null() !< unit number for stranded mass state input
+    logical :: warned_sy = .false. !< specific yield above the mobile porosity has been reported
+    logical :: warned_drysy = .false. !< a cell that went dry without the specific yield has been reported
+    logical :: uzt_active = .false. !< the model has a UZT Package, which turns stranded mass off
+    logical :: held_pending = .false. !< the initial stranded mass is checked in the first time step
+    logical :: warned_firststep = .false. !< a first time step without a stored saturation has been reported
+    real(DP), dimension(:), pointer, contiguous :: cstrand => null() !< stranded mass held in each cell
+    type(StrandedMassType), pointer :: strand => null() !< stranded mass reservoirs
+    type(BudgetType), pointer :: strandbudget => null() !< budget of the reservoirs
+    real(DP) :: budterm_strand(2, NBDITEMS_STRAND) !< reservoir mass summaries
     ! -- misc
     integer(I4B), dimension(:), pointer, contiguous :: ibound => null() !< pointer to model ibound
     type(TspFmiType), pointer :: fmi => null() !< pointer to fmi object
+    type(TspSsmType), pointer :: ssm => null() !< pointer to ssm object, for sinks that leave solute behind
+    real(DP), dimension(:), pointer, contiguous :: qfree => null() !< water leaving each cell through sinks that leave solute behind
+    real(DP), dimension(:), pointer, contiguous :: cqfree => null() !< solute that those sinks carry out of each cell
+    real(DP), dimension(:), pointer, contiguous :: qrch => null() !< recharge entering each cell
 
   contains
 
     procedure :: mst_ar
+    procedure, private :: strand_fallback
+    procedure, private :: mst_decay_strand
     procedure :: mst_fc
     procedure :: mst_fc_sto
+    procedure :: mst_vold
     procedure :: mst_fc_dcy
     procedure :: mst_fc_srb
     procedure :: mst_fc_dcy_srb
+    procedure :: mst_fc_strand
+    procedure, private :: mst_solute_free
     procedure :: mst_cq
     procedure :: mst_cq_sto
     procedure :: mst_cq_dcy
     procedure :: mst_cq_srb
     procedure :: mst_cq_dcy_srb
+    procedure :: mst_cq_strand
+    procedure :: mst_ad
+    procedure, private :: mst_check_initial
+    procedure, private :: mst_read_strand_state
+    procedure, private :: mst_save_strand_state
+    procedure, private :: strand_state_array
+    procedure :: mst_calc_stranded
+    procedure :: mst_ot_bdsummary
     procedure :: mst_calc_csrb
     procedure :: mst_bd
     procedure :: mst_ot_flow
@@ -98,6 +152,7 @@ module GwtMstModule
     procedure :: addto_volfracim
     procedure :: get_volfracm
     procedure, private :: allocate_arrays
+    procedure, private :: mst_vnew
     procedure, private :: log_options
     procedure, private :: log_data
     procedure, private :: source_options
@@ -157,6 +212,11 @@ contains
     ! -- Source options
     call this%source_options()
     !
+    ! -- the storage formulation of earlier versions is used where stranded
+    !    mass has not been implemented
+    call this%strand_fallback()
+
+    !
     ! -- store pointers to arguments that were passed in
     this%dis => dis
     this%ibound => ibound
@@ -164,12 +224,76 @@ contains
     ! -- Allocate arrays
     call this%allocate_arrays(dis%nodes)
     !
+    ! -- Create the stranded mass reservoirs if the option is active, before
+    !    the data block, which can give the mass they hold at the start
+    if (this%istrand /= IZERO) then
+      allocate (this%strand)
+      call this%strand%init(this%name_model, 'MST-STRND', dis%nodes)
+    end if
+    !
     ! -- source the data block
     call this%source_data()
     !
+    ! -- stranded mass at the start of the simulation
+    if (this%instrandstate /= 0) call this%mst_read_strand_state()
+    !
     ! -- Create isotherm object if sorption is active
     this%isotherm => create_isotherm(this%isrb, this%distcoef, this%sp2)
+    !
+    ! -- Create the stranded mass budget if the option is active
+    if (this%istrand /= IZERO) then
+      call budget_cr(this%strandbudget, this%memoryPath)
+      call this%strandbudget%budget_df(NBDITEMS_STRAND, 'MASS', 'M', &
+                                       bdzone=this%packName)
+      this%budterm_strand(:, :) = DZERO
+      !
+      ! -- zero-order decay of a reservoir that can be empty is ill-posed, so
+      !    stranded mass does not decay in that case
+      if (this%idcy == DECAY_ZERO_ORDER) then
+        write (warnmsg, '(a)') 'Zero-order decay is active with stranded &
+          &mass. Stranded mass does not decay because zero-order decay would &
+          &drive an empty reservoir negative.'
+        call store_note(warnmsg)
+      end if
+    end if
   end subroutine mst_ar
+
+  !> @brief Use the storage formulation of earlier versions where stranded
+  !! mass has not been implemented
+  !<
+  subroutine strand_fallback(this)
+    ! -- dummy
+    class(GwtMstType), intent(inout) :: this !< GwtMstType object
+    ! -- local
+    character(len=LINELENGTH) :: reason
+    !
+    if (this%istrand == IZERO) then
+      reason = ''
+    else if (this%uzt_active) then
+      reason = 'a UZT Package is active in the same model'
+    else
+      write (this%iout, '(4x,a)') 'STRANDED MASS IS ACTIVE.'
+      return
+    end if
+    if (reason /= '') then
+      this%istrand = IZERO
+      write (warnmsg, '(a)') 'Stranded mass is not simulated in the MST &
+        &Package because '//trim(reason)//'. The storage formulation of &
+        &earlier versions is used.'
+      call store_note(warnmsg)
+      write (this%iout, '(4x,a)') 'STRANDED MASS IS NOT SIMULATED BECAUSE '// &
+        trim(reason)//'.'
+    end if
+    !
+    ! -- stranded mass output requires stranded mass
+    if (this%ioutstranded /= 0 .or. this%ioutstrandstate /= 0 .or. &
+        this%instrandstate /= 0) then
+      call store_error('STRANDED FILEOUT, STRANDED_STATE FILEOUT, or &
+                       &STRANDED_STATE FILEIN was specified but stranded mass &
+                       &is not simulated.')
+      call store_error_filename(this%input_fname)
+    end if
+  end subroutine strand_fallback
 
   !> @brief Fill coefficient method for package
   !!
@@ -208,7 +332,398 @@ contains
       call this%mst_fc_dcy_srb(nodes, cold, nja, matrix_sln, idxglo, rhs, &
                                cnew, kiter)
     end if
+    !
+    ! -- stranded mass contribution
+    if (this%istrand /= IZERO) then
+      call this%mst_fc_strand(nodes, nja, matrix_sln, idxglo, rhs, cnew)
+    end if
   end subroutine mst_fc
+
+  !> @brief Fill stranded mass coefficient method for package
+  !<
+  subroutine mst_fc_strand(this, nodes, nja, matrix_sln, idxglo, rhs, cnew)
+    ! -- modules
+    use TdisModule, only: delt
+    use StrandedMassModule, only: return_fraction, exchange_volume, &
+                                  flush_fraction, deposit_fraction
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer, intent(in) :: nodes !< number of nodes
+    integer(I4B), intent(in) :: nja !< number of GWT connections
+    class(MatrixBaseType), pointer :: matrix_sln !< solution coefficient matrix
+    integer(I4B), intent(in), dimension(nja) :: idxglo !< mapping vector for model (local) to solution (global)
+    real(DP), intent(inout), dimension(nodes) :: rhs !< right-hand side vector for model
+    real(DP), intent(in), dimension(nodes) :: cnew !< concentration at end of this time step
+    ! -- local
+    integer(I4B) :: n, idiag
+    real(DP) :: tled
+    real(DP) :: hhcof, rrhs
+    real(DP) :: vcell, volfracm, rhobm
+    real(DP) :: sat_new, sat_old, ds, dw
+    real(DP) :: vex, released, fret, mret, vdrained, gdep
+    !
+    tled = DONE / delt
+    call this%mst_solute_free()
+    if (this%held_pending) call this%mst_check_initial()
+    !
+    do n = 1, this%dis%nodes
+      !
+      ! -- skip if transport inactive
+      if (this%ibound(n) <= 0) cycle
+      !
+      vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
+      volfracm = this%get_volfracm(n)
+      rhobm = DZERO
+      if (this%isrb /= SORPTION_OFF) rhobm = this%bulk_density(n)
+      sat_new = this%fmi%gwfsat(n)
+      sat_old = this%fmi%gwfsatold(n, delt, this%thetam(n))
+      released = DZERO
+      if (this%fmi%igwfstrgsy /= 0) released = this%fmi%gwfstrgsy(n) * delt
+      !
+      ! -- a sink that carries no solute, such as evapotranspiration, leaves
+      !    solute behind; the share in the drained part of the cell is
+      !    deposited there rather than added to the water.  Recharge flushes
+      !    the drained pore volume, including part of what is deposited during
+      !    the time step.
+      vdrained = this%thetam(n) * (DONE - sat_new) * vcell
+      gdep = (DONE - sat_new) * deposit_fraction(this%qrch(n), delt, vdrained)
+      idiag = this%dis%con%ia(n)
+      call matrix_sln%add_value_pos(idxglo(idiag), -gdep * this%qfree(n))
+      rhs(n) = rhs(n) - gdep * this%cqfree(n)
+      !
+      ! -- deposited solute returns as the water table rises into it and as
+      !    recharge flushes it, from the mass the time step started with, so
+      !    the return is explicit
+      fret = DZERO
+      if (sat_new > sat_old) then
+        fret = return_fraction(sat_new - sat_old, this%strand%held_et0(n))
+      end if
+      mret = this%strand%stranded_et0(n) * &
+             (fret + (DONE - fret) * &
+              flush_fraction(this%qrch(n), delt, vdrained))
+      rhs(n) = rhs(n) - mret * tled
+      !
+      ! -- water left behind in the drained part of the cell keeps its
+      !    solute; water taken back from it returns the share of the aqueous
+      !    reservoir it holds, which is known from the previous time step and
+      !    so is explicit
+      vex = exchange_volume(sat_old - sat_new, vcell, this%thetam(n), released)
+      hhcof = DZERO
+      rrhs = DZERO
+      if (vex > DZERO) then
+        hhcof = -vex * tled
+      else if (vex < DZERO) then
+        rrhs = -this%strand%stranded_aqueous0(n) * &
+               return_fraction(-vex, this%strand%vol_aq0(n)) * tled
+      end if
+      !
+      if (sat_new < sat_old) then
+        !
+        ! -- draining: all of the sorbed mass of the drained part is held out
+        !    of the mobile domain.  The isotherm is linearized about cnew in
+        !    the same way as the sorption term, and the isotherm is not
+        !    created unless sorption is active.
+        ds = sat_old - sat_new
+        if (this%isrb /= SORPTION_OFF) then
+          hhcof = hhcof - ds * vcell * volfracm * rhobm * &
+                  this%isotherm%derivative(cnew, n) * tled
+          rrhs = rrhs + ds * vcell * volfracm * rhobm * &
+                 (this%isotherm%value(cnew, n) - &
+                  this%isotherm%derivative(cnew, n) * cnew(n)) * tled
+        end if
+      else if (sat_new > sat_old) then
+        !
+        ! -- rewetting: the share of the sorbed reservoir that the newly
+        !    wetted part holds returns as an explicit mass source
+        dw = sat_new - sat_old
+        rrhs = rrhs - this%strand%stranded_sorbed0(n) * &
+               return_fraction(dw, this%strand%held_srb0(n)) * tled
+      end if
+      idiag = this%dis%con%ia(n)
+      call matrix_sln%add_value_pos(idxglo(idiag), hhcof)
+      rhs(n) = rhs(n) + rrhs
+    end do
+  end subroutine mst_fc_strand
+
+  !> @brief Check the initial stranded mass against the starting saturation
+  !<
+  subroutine mst_check_initial(this)
+    ! -- modules
+    use TdisModule, only: delt
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    ! -- local
+    integer(I4B) :: n
+    real(DP) :: sat0
+    character(len=LINELENGTH) :: cellid
+    !
+    do n = 1, this%dis%nodes
+      if (this%strand%total(n) <= DZERO) cycle
+      sat0 = this%fmi%gwfsatold(n, delt, this%thetam(n))
+      if (sat0 >= DONE - DEM6) then
+        call this%dis%noder_to_string(n, cellid)
+        write (errmsg, '(a)') 'Cell '//trim(adjustl(cellid))//' holds &
+          &initial stranded mass but is fully saturated at the start of the &
+          &simulation, so it has no drained part to hold it in.'
+        call store_error(errmsg)
+      end if
+    end do
+    this%held_pending = .false.
+    if (count_errors() > 0) then
+      call store_error_filename(this%input_fname)
+    end if
+  end subroutine mst_check_initial
+
+  !> @brief Read the stranded mass state at the last time step of a file
+  !<
+  subroutine mst_read_strand_state(this)
+    ! -- modules
+    use BudgetFileReaderModule, only: BudgetFileReaderType, &
+                                      BudgetFileHeaderType
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    ! -- local
+    type(BudgetFileReaderType) :: bfr
+    integer(I4B) :: i, irec, n, nu
+    integer(I4B) :: kstp, kper
+    logical :: success
+    logical, dimension(NSTRANDSTATE) :: found
+    real(DP), dimension(:), pointer, contiguous :: dst
+    character(len=LINELENGTH) :: cellid
+    !
+    ! -- keep the records of the last time step in the file
+    kstp = 0
+    kper = 0
+    do i = 1, NSTRANDSTATE
+      found(i) = .false.
+    end do
+    bfr%inunit = this%instrandstate
+    call bfr%rewind()
+    do
+      call bfr%read_record(success)
+      if (.not. success) exit
+      select type (h => bfr%header)
+      type is (BudgetFileHeaderType)
+        if (h%kstp /= kstp .or. h%kper /= kper) then
+          kstp = h%kstp
+          kper = h%kper
+          do i = 1, NSTRANDSTATE
+            found(i) = .false.
+          end do
+        end if
+        irec = 0
+        do i = 1, NSTRANDSTATE
+          if (adjustl(h%budtxt) == adjustl(txtstrandstate(i))) irec = i
+        end do
+        if (irec == 0) cycle
+        if (h%imeth /= 6 .or. h%naux < 1 .or. h%nlist /= this%dis%nodes) then
+          write (errmsg, '(a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+            trim(adjustl(h%budtxt))//' does not have one value for each of &
+            &the ', this%dis%nodes, ' cells of the model.'
+          call store_error(errmsg)
+          exit
+        end if
+        dst => this%strand_state_array(irec)
+        do i = 1, h%nlist
+          nu = bfr%nodesrc(i)
+          n = this%dis%get_nodenumber(nu, 0)
+          if (n <= 0) then
+            write (errmsg, '(a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+              trim(adjustl(h%budtxt))//' has a value for cell ', nu, &
+              ', which is not a cell of the model.'
+            call store_error(errmsg)
+            exit
+          end if
+          dst(n) = bfr%auxvar(1, i)
+        end do
+        found(irec) = .true.
+      end select
+      if (count_errors() > 0) exit
+    end do
+    call bfr%finalize()
+    this%instrandstate = 0
+    !
+    ! -- every record must be in the last time step
+    if (count_errors() == 0 .and. kper == 0) then
+      call store_error('STRANDED_STATE FILEIN file has no records.')
+    else if (count_errors() == 0) then
+      do i = 1, NSTRANDSTATE
+        if (.not. found(i)) then
+          write (errmsg, '(a,i0,a,i0,a)') 'STRANDED_STATE FILEIN record '// &
+            trim(adjustl(txtstrandstate(i)))//' was not found for the last &
+            &time step in the file (time step ', kstp, ' of stress period ', &
+            kper, ').'
+          call store_error(errmsg)
+        end if
+      end do
+    end if
+    !
+    ! -- masses and the held water volume cannot be negative and held
+    !    fractions are between 0 and 1
+    if (count_errors() == 0) then
+      do n = 1, this%dis%nodes
+        if (this%strand%stranded_aqueous(n) < DZERO .or. &
+            this%strand%stranded_sorbed(n) < DZERO .or. &
+            this%strand%stranded_et(n) < DZERO .or. &
+            this%strand%vol_aq(n) < DZERO .or. &
+            this%strand%held_srb(n) < DZERO .or. &
+            this%strand%held_srb(n) > DONE .or. &
+            this%strand%held_et(n) < DZERO .or. &
+            this%strand%held_et(n) > DONE) then
+          call this%dis%noder_to_string(n, cellid)
+          write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives a negative &
+            &stranded mass or held water volume, or a held fraction outside 0 &
+            &to 1, for cell '// &
+            trim(adjustl(cellid))//'.'
+          call store_error(errmsg)
+          exit
+        end if
+      end do
+      !
+      ! -- aqueous stranded mass is dissolved in the water the reservoir holds
+      do n = 1, this%dis%nodes
+        if (this%strand%stranded_aqueous(n) > DZERO .and. &
+            this%strand%vol_aq(n) <= DZERO) then
+          call this%dis%noder_to_string(n, cellid)
+          write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives aqueous &
+            &stranded mass but no held water volume for cell '// &
+            trim(adjustl(cellid))//'.'
+          call store_error(errmsg)
+          exit
+        end if
+      end do
+      if (this%isrb == SORPTION_OFF) then
+        do n = 1, this%dis%nodes
+          if (this%strand%stranded_sorbed(n) > DZERO) then
+            write (errmsg, '(a)') 'STRANDED_STATE FILEIN gives sorbed &
+              &stranded mass but sorption is not active.  Specify SORPTION &
+              &in the OPTIONS block.'
+            call store_error(errmsg)
+            exit
+          end if
+        end do
+      end if
+    end if
+    if (count_errors() > 0) then
+      call store_error_filename(this%input_fname)
+    end if
+    !
+    ! -- the state read is also where the first time step starts from
+    call this%strand%advance()
+    this%held_pending = .true.
+  end subroutine mst_read_strand_state
+
+  !> @brief Return the stranded mass state array for a record
+  !<
+  function strand_state_array(this, irec) result(arr)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: irec !< stranded mass state record number
+    ! -- return
+    real(DP), dimension(:), pointer, contiguous :: arr
+    !
+    select case (irec)
+    case (1)
+      arr => this%strand%stranded_aqueous
+    case (2)
+      arr => this%strand%stranded_sorbed
+    case (3)
+      arr => this%strand%stranded_et
+    case (4)
+      arr => this%strand%vol_aq
+    case (5)
+      arr => this%strand%held_srb
+    case default
+      arr => this%strand%held_et
+    end select
+  end function strand_state_array
+
+  !> @brief Save the stranded mass state to a budget-format file
+  !<
+  subroutine mst_save_strand_state(this, ibinun)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: ibinun !< unit number of the stranded mass state file
+    ! -- local
+    character(len=16), dimension(1) :: auxtxt
+    real(DP), dimension(1) :: a
+    real(DP), dimension(:), pointer, contiguous :: src
+    integer(I4B) :: irec, n
+    integer(I4B) :: naux
+    !
+    naux = 1
+    do irec = 1, NSTRANDSTATE
+      if (irec <= 3) then
+        auxtxt(1) = '            mass'
+      else
+        auxtxt(1) = '            held'
+      end if
+      call this%dis%record_srcdst_list_header(txtstrandstate(irec), &
+                                              this%name_model, &
+                                              this%packName, &
+                                              this%name_model, &
+                                              this%packName, naux, auxtxt, &
+                                              ibinun, this%dis%nodes, &
+                                              this%iout)
+      src => this%strand_state_array(irec)
+      do n = 1, this%dis%nodes
+        a(1) = src(n)
+        call this%dis%record_mf6_list_entry(ibinun, n, n, DZERO, naux, a)
+      end do
+    end do
+  end subroutine mst_save_strand_state
+
+  !> @brief Water leaving each cell through sinks that carry no solute
+  !<
+  subroutine mst_solute_free(this)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    ! -- local
+    integer(I4B) :: n
+    !
+    if (associated(this%ssm)) then
+      call this%ssm%ssm_solute_free(this%qfree, this%cqfree, this%qrch)
+    else
+      do n = 1, this%dis%nodes
+        this%qfree(n) = DZERO
+        this%cqfree(n) = DZERO
+        this%qrch(n) = DZERO
+      end do
+    end if
+  end subroutine mst_solute_free
+
+  !> @brief Water volume of a cell at the end of the previous time step
+  !!
+  !!  Calculated from the stored saturation and compressible storage volume
+  !!  when stranded mass is active, and reconstructed from the storage flow
+  !!  otherwise.
+  !<
+  function mst_vold(this, n, vnew, delt) result(vold)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: n !< cell number
+    real(DP), intent(in) :: vnew !< water volume at the end of this time step
+    real(DP), intent(in) :: delt !< length of the time step
+    ! -- return
+    real(DP) :: vold
+    ! -- local
+    real(DP) :: vcell
+
+    !
+    if (this%istrand /= IZERO) then
+      vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
+      vold = vcell * this%fmi%gwfsatold(n, delt, this%thetam(n)) * &
+             this%thetam(n)
+      ! -- compressible storage at the end of the previous time step
+      if (this%fmi%igwfstovol /= 0) vold = vold + this%fmi%gwfvss(n)
+      if (this%fmi%igwfstrgss /= 0) vold = vold + this%fmi%gwfstrgss(n) * delt
+      return
+    end if
+
+    vold = vnew
+    if (this%fmi%igwfstrgss /= 0) vold = vold + this%fmi%gwfstrgss(n) * delt
+    if (this%fmi%igwfstrgsy /= 0) vold = vold + this%fmi%gwfstrgsy(n) * delt
+  end function mst_vold
 
   !> @brief Fill storage coefficient method for package
   !!
@@ -241,10 +756,8 @@ contains
       if (this%ibound(n) <= 0) cycle
       !
       ! -- calculate new and old water volumes
-      vnew = this%dis%get_cell_volume(n) * this%fmi%gwfsat(n) * this%thetam(n)
-      vold = vnew
-      if (this%fmi%igwfstrgss /= 0) vold = vold + this%fmi%gwfstrgss(n) * delt
-      if (this%fmi%igwfstrgsy /= 0) vold = vold + this%fmi%gwfstrgsy(n) * delt
+      vnew = this%mst_vnew(n)
+      vold = this%mst_vold(n, vnew, delt)
       !
       ! -- add terms to diagonal and rhs accumulators
       hhcof = -vnew * tled
@@ -254,6 +767,25 @@ contains
       rhs(n) = rhs(n) + rrhs
     end do
   end subroutine mst_fc_sto
+
+  !> @brief Water volume of the mobile domain at the end of the time step
+  !<
+  function mst_vnew(this, n) result(vnew)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: n !< cell number
+    ! -- return
+    real(DP) :: vnew
+    ! -- local
+    real(DP) :: vcell
+    !
+    vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
+    vnew = vcell * this%fmi%gwfsat(n) * this%thetam(n)
+    ! -- stranded mass: include compressible storage when it is available
+    if (this%istrand /= IZERO .and. this%fmi%igwfstovol /= 0) then
+      vnew = vnew + this%fmi%gwfvss(n)
+    end if
+  end function mst_vnew
 
   !> @brief Fill decay coefficient method for package
   !!
@@ -298,7 +830,7 @@ contains
         ! -- first order decay rate is a function of concentration, so add
         !    to left hand side
         if (cnew(n) > DZERO) then
-          hhcof = -this%decay(n) * vcell * swtpdt * this%thetam(n)
+          hhcof = -this%decay(n) * this%mst_vnew(n)
           call matrix_sln%add_value_pos(idxglo(idiag), hhcof)
         end if
       case (DECAY_ZERO_ORDER)
@@ -308,7 +840,7 @@ contains
         decay_rate = get_zero_order_decay(this%decay(n), this%decaylast(n), &
                                           kiter, cold(n), cnew(n), delt)
         this%decaylast(n) = decay_rate
-        rrhs = decay_rate * vcell * swtpdt * this%thetam(n)
+        rrhs = decay_rate * this%mst_vnew(n)
         rhs(n) = rhs(n) + rrhs
       end select
       !
@@ -504,11 +1036,359 @@ contains
       call this%mst_cq_dcy_srb(nodes, cnew, cold, flowja)
     end if
     !
+    ! -- stranded mass
+    if (this%istrand /= IZERO) then
+      call this%mst_cq_strand(nodes, cnew, cold, flowja)
+    end if
+    !
     ! -- calculate csrb
     if (this%isrb /= SORPTION_OFF) then
       call this%mst_calc_csrb(cnew)
     end if
   end subroutine mst_cq
+
+  !> @brief Calculate stranded mass terms for package
+  !!
+  !!  The reservoirs are updated from the quantities reported to the budget.
+  !<
+  subroutine mst_cq_strand(this, nodes, cnew, cold, flowja)
+    ! -- modules
+    use TdisModule, only: delt
+    use StrandedMassModule, only: strand_rate_sorbed, return_fraction, &
+                                  exchange_volume, flush_fraction, &
+                                  deposit_fraction
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: nodes !< number of nodes
+    real(DP), intent(in), dimension(nodes) :: cnew !< concentration at end of this time step
+    real(DP), intent(in), dimension(nodes) :: cold !< concentration at end of last time step
+    real(DP), dimension(:), contiguous, intent(inout) :: flowja !< flow between two connected control volumes
+    ! -- local
+    integer(I4B) :: n, idiag
+    real(DP) :: rate, tled
+    real(DP) :: maq, msrb
+    real(DP) :: daq, dsrb, det
+    real(DP) :: vcell, volfracm, rhobm
+    real(DP) :: sat_new, sat_old, ds, dw
+    real(DP) :: released, vdrain, vex
+    real(DP) :: mdep, mret, mflush, met, fret, vdrained
+    logical :: decay_strand
+    !
+    tled = DONE / delt
+    call this%mst_solute_free()
+    !
+    ! -- stranded mass decays at the rate that belongs to its phase, but
+    !    zero-order decay would drive an empty reservoir negative
+    decay_strand = (this%idcy == DECAY_FIRST_ORDER)
+    !
+    ! -- reset the reservoir budget summaries for this time step
+    this%budterm_strand(:, :) = DZERO
+    !
+    do n = 1, this%dis%nodes
+      !
+      ! -- initialize rates
+      this%strand%ratestrand(n) = DZERO
+      this%strand%ratedcystrand(n) = DZERO
+      this%strand%ratedcystrands(n) = DZERO
+      !
+      ! -- every pass through a time step starts from the reservoirs the
+      !    previous time step ended with, so repeating it changes nothing
+      this%strand%stranded_aqueous(n) = this%strand%stranded_aqueous0(n)
+      this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed0(n)
+      this%strand%vol_aq(n) = this%strand%vol_aq0(n)
+      this%strand%held_srb(n) = this%strand%held_srb0(n)
+      this%strand%stranded_et(n) = this%strand%stranded_et0(n)
+      this%strand%held_et(n) = this%strand%held_et0(n)
+      !
+      ! -- a dry cell keeps the mass its reservoirs hold, and records the
+      !    saturation it now has, so that the step in which it becomes active
+      !    again is seen as the rewetting it is.  Leaving the stored
+      !    saturation at the value from before the cell went dry makes a cell
+      !    that comes back wetter than that look as though it had drained.
+      if (this%ibound(n) == 0) then
+        maq = DZERO
+        msrb = DZERO
+        sat_new = this%fmi%gwfsat(n)
+        sat_old = this%fmi%gwfsatold(n, delt, this%thetam(n))
+        !
+        ! -- the flow model reports no storage for a cell that goes dry, so
+        !    whether it drained during the first time step cannot be told
+        !    from a budget file
+        if (this%fmi%satold(n) == DNODATA .and. .not. this%warned_firststep) then
+          write (warnmsg, '(a)') 'At least one cell was dry at the end of &
+            &the first time step and the saturation the simulation started &
+            &from was not available, so no mass was stranded if the cell &
+            &drained then. The saturation is supplied by a flow model solved &
+            &in the same simulation; a transport model that reads its flows &
+            &from a file should begin with a stress period during which the &
+            &water table does not move.'
+          call store_warning(warnmsg)
+          this%warned_firststep = .true.
+        end if
+        !
+        ! -- a cell that becomes dry during this time step drains the rest
+        !    of the way, and nothing in the flow solution carries its solute
+        !    out, so the solute of that part, at the concentration the time
+        !    step started with, is held as well; the mobile domain releases
+        !    it from storage, so the model budget closes
+        if (sat_old > sat_new) then
+          ds = sat_old - sat_new
+          vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
+          maq = ds * vcell * this%thetam(n) * cold(n)
+          !
+          ! -- the reservoir holds the retained part of that water.  The flow
+          !    model reports no specific yield storage flow for the time step
+          !    in which a cell goes dry, so the water it releases is taken
+          !    from the specific yield, which a budget file holds only if the
+          !    storage volumes were saved; otherwise the solute of the
+          !    released water returns only in part when the cell rewets.
+          released = DZERO
+          if (this%fmi%igwfsy /= 0) then
+            released = this%fmi%gwfsy(n) * ds * vcell
+          else if (.not. this%warned_drysy) then
+            write (warnmsg, '(a)') 'At least one cell went dry while flows &
+              &were read from a budget file without the specific yield. The &
+              &solute of the water the cell held is stranded, and only the &
+              &share carried by water retained against drainage returns when &
+              &the cell rewets. Save the storage volumes with the &
+              &SAVE_STORAGE_VOLUME option of the STO Package.'
+            call store_warning(warnmsg)
+            this%warned_drysy = .true.
+          end if
+          vex = exchange_volume(ds, vcell, this%thetam(n), released)
+          if (maq > DZERO) then
+            this%strand%vol_aq(n) = this%strand%vol_aq(n) + max(vex, DZERO)
+          end if
+          this%ratesto(n) = this%ratesto(n) + maq * tled
+          if (this%isrb /= SORPTION_OFF) then
+            volfracm = this%get_volfracm(n)
+            msrb = strand_rate_sorbed(ds, vcell, volfracm, this%bulk_density(n), &
+                                      this%isotherm%value(cold, n), delt) * delt
+            this%ratesrb(n) = this%ratesrb(n) + msrb * tled
+          end if
+          if (msrb > DZERO) this%strand%held_srb(n) = this%strand%held_srb(n) + ds
+          this%strand%stranded_aqueous(n) = &
+            this%strand%stranded_aqueous(n) + maq
+          this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) + msrb
+          rate = -(maq + msrb) * tled
+          this%strand%ratestrand(n) = rate
+          call accumulate_strandterm(this%budterm_strand, 5, -rate)
+        end if
+        call this%mst_decay_strand(n, delt, tled, decay_strand, daq, dsrb, det)
+        call accumulate_strandterm(this%budterm_strand, 1, -(maq - daq) * tled)
+        call accumulate_strandterm(this%budterm_strand, 2, -(msrb - dsrb) * tled)
+        call accumulate_strandterm(this%budterm_strand, 6, det * tled)
+        cycle
+      end if
+      !
+      vcell = this%dis%area(n) * (this%dis%top(n) - this%dis%bot(n))
+      volfracm = this%get_volfracm(n)
+      rhobm = DZERO
+      if (this%isrb /= SORPTION_OFF) rhobm = this%bulk_density(n)
+      sat_new = this%fmi%gwfsat(n)
+      sat_old = this%fmi%gwfsatold(n, delt, this%thetam(n))
+      released = DZERO
+      if (this%fmi%igwfstrgsy /= 0) released = this%fmi%gwfstrgsy(n) * delt
+      !
+      ! -- maq and msrb are the mass added to each reservoir over the step,
+      !    negative when mass returns to the mobile domain
+      maq = DZERO
+      msrb = DZERO
+      fret = DZERO
+      !
+      ! -- water left behind in the drained part of the cell takes its solute
+      !    into the aqueous reservoir; a constant concentration cell has no
+      !    storage term, so it strands nothing.  Water taken back from the
+      !    drained part returns the share of the reservoir it holds; water
+      !    beyond what the reservoir holds returns without solute.
+      vex = exchange_volume(sat_old - sat_new, vcell, this%thetam(n), released)
+      if (vex > DZERO .and. this%ibound(n) > 0) then
+        maq = vex * cnew(n)
+        if (maq > DZERO) this%strand%vol_aq(n) = this%strand%vol_aq(n) + vex
+      else if (vex < DZERO) then
+        maq = -this%strand%stranded_aqueous(n) * &
+              return_fraction(-vex, this%strand%vol_aq(n))
+        this%strand%vol_aq(n) = max(this%strand%vol_aq(n) + vex, DZERO)
+      end if
+      !
+      if (sat_new < sat_old .and. this%ibound(n) > 0) then
+        !
+        ! -- draining, sorbed mass leaves the mobile domain
+        ds = sat_old - sat_new
+        !
+        ! -- the flow model cannot drain more water than the mobile domain
+        !    holds; if it does, the specific yield exceeds the mobile porosity
+        vdrain = ds * vcell * this%thetam(n)
+        if (.not. this%warned_sy .and. this%fmi%satold(n) /= DNODATA .and. &
+            ds > DEM6 .and. released > vdrain * (DONE + DEM6)) then
+          write (warnmsg, '(a)') 'Specific yield is greater than the mobile &
+            &porosity in at least one cell, so the flow model releases more &
+            &water from storage than the mobile domain holds. No solute is &
+            &held back from residual water in those cells. Sorbed mass is &
+            &stranded as usual.'
+          call store_warning(warnmsg)
+          this%warned_sy = .true.
+        end if
+        if (this%isrb /= SORPTION_OFF) then
+          msrb = strand_rate_sorbed(ds, vcell, volfracm, rhobm, &
+                                    this%isotherm%value(cnew, n), delt) * delt
+        end if
+        if (msrb > DZERO) this%strand%held_srb(n) = this%strand%held_srb(n) + ds
+      else if (sat_new > sat_old) then
+        !
+        ! -- rewetting, sorbed and deposited mass returns to the mobile domain
+        dw = sat_new - sat_old
+        msrb = -this%strand%stranded_sorbed(n) * &
+               return_fraction(dw, this%strand%held_srb(n))
+        this%strand%held_srb(n) = max(this%strand%held_srb(n) - dw, DZERO)
+        fret = return_fraction(dw, this%strand%held_et(n))
+        this%strand%held_et(n) = max(this%strand%held_et(n) - dw, DZERO)
+      end if
+      this%strand%stranded_aqueous(n) = this%strand%stranded_aqueous(n) + maq
+      this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) + msrb
+      !
+      ! -- a sink that carries no solute, such as evapotranspiration, leaves
+      !    solute behind; the share in the drained part of the cell is
+      !    deposited there, returns as the water table rises into it, and is
+      !    flushed by recharge passing through the drained pore volume
+      vdrained = this%thetam(n) * (DONE - sat_new) * vcell
+      mdep = (DONE - sat_new) * &
+             deposit_fraction(this%qrch(n), delt, vdrained) * &
+             (this%qfree(n) * cnew(n) - this%cqfree(n)) * delt
+      mret = this%strand%stranded_et(n) * fret
+      mflush = (this%strand%stranded_et(n) - mret) * &
+               flush_fraction(this%qrch(n), delt, vdrained)
+      if (mdep > DZERO) then
+        this%strand%held_et(n) = max(this%strand%held_et(n), DONE - sat_new)
+      end if
+      met = mdep - mret - mflush
+      this%strand%stranded_et(n) = this%strand%stranded_et(n) + met
+      !
+      ! -- the mobile domain gains what the reservoirs lose; in a constant
+      !    concentration cell the CNC Package takes it out again
+      rate = -(maq + msrb + met) * tled
+      this%strand%ratestrand(n) = rate
+      idiag = this%dis%con%ia(n)
+      flowja(idiag) = flowja(idiag) + rate
+      call accumulate_strandterm(this%budterm_strand, 5, &
+                                 (maq + msrb - mret) * tled)
+      call accumulate_strandterm(this%budterm_strand, 8, mdep * tled)
+      call accumulate_strandterm(this%budterm_strand, 9, -mflush * tled)
+      !
+      ! -- decay of the reservoirs, which leaves the simulation entirely and
+      !    so is reported here rather than in the model budget
+      call this%mst_decay_strand(n, delt, tled, decay_strand, daq, dsrb, det)
+      !
+      ! -- storage is what the transfer and the decay leave behind, so the
+      !    reservoir budget closes by construction
+      call accumulate_strandterm(this%budterm_strand, 1, -(maq - daq) * tled)
+      call accumulate_strandterm(this%budterm_strand, 2, -(msrb - dsrb) * tled)
+      call accumulate_strandterm(this%budterm_strand, 6, -(met - det) * tled)
+      !
+      ! -- the saturation the simulation started from is supplied by a flow
+      !    model solved in the same simulation or saved with the storage
+      !    volumes; otherwise it is reconstructed with the specific yield taken
+      !    as the mobile porosity
+      if (this%fmi%satold(n) == DNODATA .and. .not. this%warned_firststep) then
+        !
+        ! -- the water table moved if water was released to or taken from
+        !    specific yield storage, which leaves out specific storage
+        if (abs(released) > DEM6 * vcell) then
+          write (warnmsg, '(a)') 'The water table moved during the first time &
+            &step and the saturation the simulation started from was &
+            &reconstructed from the specific yield storage flow, taking the &
+            &specific yield as the mobile porosity, so no solute was held back &
+            &from water retained against drainage then. The saturation is &
+            &supplied by a flow model solved in the same simulation or saved &
+            &with the SAVE_STORAGE_VOLUME option of the STO Package; &
+            &otherwise, a transport model that reads its flows from a file &
+            &should begin with a stress period during which the water table &
+            &does not move.'
+          call store_warning(warnmsg)
+          this%warned_firststep = .true.
+        end if
+      end if
+    end do
+  end subroutine mst_cq_strand
+
+  !> @brief Advance the stranded mass reservoirs to a new time step
+  !!
+  !! Every pass through a time step starts from the reservoirs the previous
+  !! time step ended with, and a time step that is repeated starts from them
+  !! again, as the IST Package does for its immobile concentration.
+  !<
+  subroutine mst_ad(this)
+    ! -- modules
+    use SimVariablesModule, only: iFailedStepRetry
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    !
+    if (this%istrand == IZERO) return
+    if (iFailedStepRetry == 0) then
+      call this%strand%advance()
+    else
+      call this%strand%restore()
+    end if
+  end subroutine mst_ad
+
+  !> @brief Decay the stranded mass reservoirs of one cell
+  !!
+  !!  Reservoirs decay whether or not the cell is active.
+  !<
+  subroutine mst_decay_strand(this, n, delt, tled, decay_strand, daq, dsrb, &
+                              det)
+    ! -- modules
+    use StrandedMassModule, only: decay_amount
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: n !< cell number
+    real(DP), intent(in) :: delt !< length of the time step
+    real(DP), intent(in) :: tled !< reciprocal of the time step length
+    logical, intent(in) :: decay_strand !< stranded mass decays
+    real(DP), intent(out) :: daq !< mass lost from the aqueous reservoir
+    real(DP), intent(out) :: dsrb !< mass lost from the sorbed reservoir
+    real(DP), intent(out) :: det !< mass lost from the evapotranspiration reservoir
+    ! -- local
+    real(DP) :: lambda_aq, lambda_srb
+    !
+    daq = DZERO
+    dsrb = DZERO
+    det = DZERO
+    if (decay_strand) then
+      ! -- first-order decay requires DECAY, and with sorption DECAY_SORBED;
+      !    without sorption the sorbed reservoir is empty
+      lambda_aq = this%decay(n)
+      lambda_srb = DZERO
+      if (this%isrb /= SORPTION_OFF) lambda_srb = this%decay_sorbed(n)
+      daq = decay_amount(this%strand%stranded_aqueous(n), lambda_aq, delt)
+      dsrb = decay_amount(this%strand%stranded_sorbed(n), lambda_srb, delt)
+      this%strand%stranded_aqueous(n) = this%strand%stranded_aqueous(n) - daq
+      this%strand%stranded_sorbed(n) = this%strand%stranded_sorbed(n) - dsrb
+      !
+      ! -- solute deposited by evapotranspiration decays as the aqueous phase
+      det = decay_amount(this%strand%stranded_et(n), lambda_aq, delt)
+      this%strand%stranded_et(n) = this%strand%stranded_et(n) - det
+      this%strand%ratedcystrand(n) = -(daq + det) * tled
+      this%strand%ratedcystrands(n) = -dsrb * tled
+    end if
+    call accumulate_strandterm(this%budterm_strand, 3, -daq * tled)
+    call accumulate_strandterm(this%budterm_strand, 4, -dsrb * tled)
+    call accumulate_strandterm(this%budterm_strand, 7, -det * tled)
+  end subroutine mst_decay_strand
+
+  !> @brief Accumulate an in or out rate into a reservoir budget term
+  !<
+  subroutine accumulate_strandterm(budterm, i, rate)
+    real(DP), dimension(:, :), intent(inout) :: budterm !< reservoir budget summaries
+    integer(I4B), intent(in) :: i !< budget term number
+    real(DP), intent(in) :: rate !< rate, positive into the reservoirs
+
+    if (rate > DZERO) then
+      budterm(1, i) = budterm(1, i) + rate
+    else
+      budterm(2, i) = budterm(2, i) - rate
+    end if
+  end subroutine accumulate_strandterm
 
   !> @brief Calculate storage terms for package
   !!
@@ -542,10 +1422,8 @@ contains
       if (this%ibound(n) <= 0) cycle
       !
       ! -- calculate new and old water volumes
-      vnew = this%dis%get_cell_volume(n) * this%fmi%gwfsat(n) * this%thetam(n)
-      vold = vnew
-      if (this%fmi%igwfstrgss /= 0) vold = vold + this%fmi%gwfstrgss(n) * delt
-      if (this%fmi%igwfstrgsy /= 0) vold = vold + this%fmi%gwfstrgsy(n) * delt
+      vnew = this%mst_vnew(n)
+      vold = this%mst_vold(n, vnew, delt)
       !
       ! -- calculate rate
       hhcof = -vnew * tled
@@ -598,12 +1476,12 @@ contains
       rrhs = DZERO
       if (this%idcy == DECAY_FIRST_ORDER) then
         if (cnew(n) > DZERO) then
-          hhcof = -this%decay(n) * vcell * swtpdt * this%thetam(n)
+          hhcof = -this%decay(n) * this%mst_vnew(n)
         end if
       elseif (this%idcy == DECAY_ZERO_ORDER) then
         decay_rate = get_zero_order_decay(this%decay(n), this%decaylast(n), &
                                           0, cold(n), cnew(n), delt)
-        rrhs = decay_rate * vcell * swtpdt * this%thetam(n)
+        rrhs = decay_rate * this%mst_vnew(n)
       end if
       rate = hhcof * cnew(n) - rrhs
       this%ratedcy(n) = rate
@@ -842,6 +1720,15 @@ contains
       call model_budget%addentry(rin, rout, delt, budtxt(4), &
                                  isuppress_output, rowlabel=this%packName)
     end if
+    !
+    ! -- strand.  Only the transfer between the mobile domain and the
+    !    reservoirs belongs in the model budget; decay of the reservoirs never
+    !    passes through the concentration equation and is reported separately.
+    if (this%istrand /= IZERO) then
+      call rate_accumulator(this%strand%ratestrand, rin, rout)
+      call model_budget%addentry(rin, rout, delt, budtxt(5), &
+                                 isuppress_output, rowlabel=this%packName)
+    end if
   end subroutine mst_bd
 
   !> @brief Output flow terms for package
@@ -896,6 +1783,12 @@ contains
         call this%dis%record_array(this%ratedcys, this%iout, iprint, -ibinun, &
                                    budtxt(4), cdatafmp, nvaluesp, &
                                    nwidthp, editdesc, dinact)
+      !
+      ! -- strand
+      if (this%istrand /= IZERO) &
+        call this%dis%record_array(this%strand%ratestrand, this%iout, iprint, &
+                                   -ibinun, budtxt(5), cdatafmp, nvaluesp, &
+                                   nwidthp, editdesc, dinact)
     end if
   end subroutine mst_ot_flow
 
@@ -933,7 +1826,63 @@ contains
       end if
     end if
 
+    ! save stranded mass array
+    if (this%ioutstranded /= 0 .and. idvsave /= 0) then
+      iprint = 0
+      dinact = DHNOFLO
+      call this%mst_calc_stranded()
+      call this%dis%record_array(this%cstrand, this%iout, iprint, &
+                                 this%ioutstranded, '        STRANDED', &
+                                 cdatafmp, nvaluesp, nwidthp, editdesc, dinact)
+    end if
+    !
+    ! -- save the stranded mass state, which a later simulation can start from
+    if (this%ioutstrandstate /= 0 .and. idvsave /= 0) then
+      call this%mst_save_strand_state(this%ioutstrandstate)
+    end if
+
   end subroutine mst_ot_dv
+
+  !> @brief Sum the stranded mass reservoirs of each cell
+  !<
+  subroutine mst_calc_stranded(this)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    ! -- local
+    integer(I4B) :: n
+
+    do n = 1, this%dis%nodes
+      this%cstrand(n) = this%strand%total(n)
+    end do
+  end subroutine mst_calc_stranded
+
+  !> @brief Output the budget of the stranded mass reservoirs
+  !!
+  !!  The reservoirs are their own budget zone because their decay never
+  !!  passes through the concentration equation.
+  !<
+  subroutine mst_ot_bdsummary(this, kstp, kper, iout, ibudfl)
+    ! -- modules
+    use TdisModule, only: delt
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    integer(I4B), intent(in) :: kstp !< time step number
+    integer(I4B), intent(in) :: kper !< period number
+    integer(I4B), intent(in) :: iout !< unit number of the model listing file
+    integer(I4B), intent(in) :: ibudfl !< flag indicating budget should be written
+    ! -- local
+    integer(I4B) :: isuppress_output = 0
+
+    if (this%istrand == IZERO) return
+
+    call this%strandbudget%reset()
+    call this%strandbudget%addentry(this%budterm_strand, delt, budtxt_strand, &
+                                    isuppress_output)
+    call this%strandbudget%finalize_step(delt)
+    if (ibudfl /= 0) then
+      call this%strandbudget%budget_ot(kstp, kper, iout)
+    end if
+  end subroutine mst_ot_bdsummary
 
   !> @brief Deallocate
   !!
@@ -965,8 +1914,17 @@ contains
       call mem_deallocate(this%ratesrb)
       call mem_deallocate(this%csrb)
       call mem_deallocate(this%ratedcys)
+      call mem_deallocate(this%istrand)
+      call mem_deallocate(this%ioutstranded)
+      call mem_deallocate(this%ioutstrandstate)
+      call mem_deallocate(this%instrandstate)
+      call mem_deallocate(this%cstrand)
       this%ibound => null()
       this%fmi => null()
+      this%ssm => null()
+      call mem_deallocate(this%qfree)
+      call mem_deallocate(this%cqfree)
+      call mem_deallocate(this%qrch)
     end if
     !
     ! -- Scalars
@@ -975,6 +1933,16 @@ contains
     if (associated(this%isotherm)) then
       deallocate (this%isotherm)
       nullify (this%isotherm)
+    end if
+    if (associated(this%strand)) then
+      call this%strand%da()
+      deallocate (this%strand)
+      nullify (this%strand)
+    end if
+    if (associated(this%strandbudget)) then
+      call this%strandbudget%budget_da()
+      deallocate (this%strandbudget)
+      nullify (this%strandbudget)
     end if
     !
     ! -- deallocate parent
@@ -998,11 +1966,19 @@ contains
     call mem_allocate(this%isrb, 'ISRB', this%memoryPath)
     call mem_allocate(this%ioutsorbate, 'IOUTSORBATE', this%memoryPath)
     call mem_allocate(this%idcy, 'IDCY', this%memoryPath)
+    call mem_allocate(this%istrand, 'ISTRAND', this%memoryPath)
+    call mem_allocate(this%ioutstranded, 'IOUTSTRANDED', this%memoryPath)
+    call mem_allocate(this%ioutstrandstate, 'IOUTSTRANDSTATE', this%memoryPath)
+    call mem_allocate(this%instrandstate, 'INSTRANDSTATE', this%memoryPath)
     !
     ! -- Initialize
     this%isrb = IZERO
     this%ioutsorbate = 0
     this%idcy = IZERO
+    this%istrand = 1
+    this%ioutstranded = 0
+    this%ioutstrandstate = 0
+    this%instrandstate = 0
   end subroutine allocate_scalars
 
   !> @brief Allocate arrays for package
@@ -1048,6 +2024,19 @@ contains
     call mem_allocate(this%decay_sorbed, 1, 'DECAY_SORBED', &
                       this%memoryPath)
     !
+    ! -- strand
+    if (this%istrand == IZERO) then
+      call mem_allocate(this%cstrand, 1, 'CSTRAND', this%memoryPath)
+      call mem_allocate(this%qfree, 1, 'QFREE', this%memoryPath)
+      call mem_allocate(this%cqfree, 1, 'CQFREE', this%memoryPath)
+      call mem_allocate(this%qrch, 1, 'QRCH', this%memoryPath)
+    else
+      call mem_allocate(this%cstrand, nodes, 'CSTRAND', this%memoryPath)
+      call mem_allocate(this%qfree, nodes, 'QFREE', this%memoryPath)
+      call mem_allocate(this%cqfree, nodes, 'CQFREE', this%memoryPath)
+      call mem_allocate(this%qrch, nodes, 'QRCH', this%memoryPath)
+    end if
+    !
     ! -- srb
     if (this%isrb == SORPTION_OFF) then
       call mem_allocate(this%bulk_density, 1, 'BULK_DENSITY', this%memoryPath)
@@ -1092,6 +2081,12 @@ contains
       this%ratedcys(n) = DZERO
       this%decayslast(n) = DZERO
     end do
+    do n = 1, size(this%cstrand)
+      this%cstrand(n) = DZERO
+      this%qfree(n) = DZERO
+      this%cqfree(n) = DZERO
+      this%qrch(n) = DZERO
+    end do
   end subroutine allocate_arrays
 
   !> @brief Source options for package
@@ -1105,6 +2100,7 @@ contains
     use InputOutputModule, only: getunit, openfile
     use MemoryManagerExtModule, only: mem_set_value
     use GwtMstInputModule, only: GwtMstParamFoundType
+    use SourceCommonModule, only: filein_fname
     ! -- dummy
     class(GwtMstType) :: this
     ! -- locals
@@ -1112,6 +2108,10 @@ contains
     character(len=LENVARNAME), dimension(3) :: sorption_method = &
       &[character(len=LENVARNAME) :: 'LINEAR', 'FREUNDLICH', 'LANGMUIR']
     character(len=LINELENGTH) :: fname
+    character(len=LINELENGTH) :: strandfname
+    character(len=LINELENGTH) :: stateoutfname
+    character(len=LINELENGTH) :: stateinfname
+    integer(I4B), pointer :: ilegacy
     !
     ! -- update defaults with memory sourced values
     call mem_set_value(this%ipakcb, 'SAVE_FLOWS', this%input_mempath, &
@@ -1124,6 +2124,17 @@ contains
                        sorption_method, found%sorption)
     call mem_set_value(fname, 'SORBATEFILE', this%input_mempath, &
                        found%sorbatefile)
+    allocate (ilegacy)
+    ilegacy = 0
+    call mem_set_value(ilegacy, 'ILEGACY', this%input_mempath, &
+                       found%ilegacy)
+    deallocate (ilegacy)
+    call mem_set_value(strandfname, 'STRANDEDFILE', this%input_mempath, &
+                       found%strandedfile)
+    call mem_set_value(stateoutfname, 'STRANDOUTFILE', this%input_mempath, &
+                       found%strandoutfile)
+    found%strandinfile = filein_fname(stateinfname, 'STRANDINFILE', &
+                                      this%input_mempath, this%input_fname)
 
     ! -- found side effects
     if (found%save_flows) this%ipakcb = -1
@@ -1142,20 +2153,52 @@ contains
       call openfile(this%ioutsorbate, this%iout, fname, 'DATA(BINARY)', &
                     form, access, 'REPLACE', mode_opt=MNORMAL)
     end if
+    if (found%ilegacy) then
+      this%istrand = IZERO
+      call deprecation_warning('OPTIONS', 'LEGACY_STORAGE', '6.9.0', &
+                               'Stranded mass is simulated by default')
+    end if
+    if (found%strandedfile) then
+      this%ioutstranded = getunit()
+      call openfile(this%ioutstranded, this%iout, strandfname, 'DATA(BINARY)', &
+                    form, access, 'REPLACE', mode_opt=MNORMAL)
+    end if
+    if (found%strandinfile) then
+      if (found%strandoutfile) then
+        if (stateinfname == stateoutfname) then
+          call store_error('STRANDED_STATE FILEIN and STRANDED_STATE FILEOUT &
+                           &cannot be the same file.')
+          call store_error_filename(this%input_fname)
+        end if
+      end if
+      this%instrandstate = getunit()
+      call openfile(this%instrandstate, this%iout, stateinfname, &
+                    'DATA(BINARY)', form, access, 'OLD')
+    end if
+    if (found%strandoutfile) then
+      this%ioutstrandstate = getunit()
+      call openfile(this%ioutstrandstate, this%iout, stateoutfname, &
+                    'DATA(BINARY)', form, access, 'REPLACE', mode_opt=MNORMAL)
+    end if
     !
     ! -- log options
     if (this%iout > 0) then
-      call this%log_options(found, fname)
+      call this%log_options(found, fname, strandfname, stateoutfname, &
+                            stateinfname)
     end if
   end subroutine source_options
 
   !> @brief Log user options to list file
   !<
-  subroutine log_options(this, found, sorbate_fname)
+  subroutine log_options(this, found, sorbate_fname, stranded_fname, &
+                         stateout_fname, statein_fname)
     use GwtMstInputModule, only: GwtMstParamFoundType
     class(GwTMstType) :: this
     type(GwtMstParamFoundType), intent(in) :: found
     character(len=*), intent(in) :: sorbate_fname
+    character(len=*), intent(in) :: stranded_fname
+    character(len=*), intent(in) :: stateout_fname
+    character(len=*), intent(in) :: statein_fname
     ! -- formats
     character(len=*), parameter :: fmtisvflow = &
       "(4x,'CELL-BY-CELL FLOW INFORMATION WILL BE SAVED TO BINARY FILE &
@@ -1170,6 +2213,8 @@ contains
       &"(4x,'FIRST-ORDER DECAY IS ACTIVE. ')"
     character(len=*), parameter :: fmtidcy2 = &
       &"(4x,'ZERO-ORDER DECAY IS ACTIVE. ')"
+    character(len=*), parameter :: fmtlegacy = &
+      &"(4x,'LEGACY STORAGE IS ACTIVE; STRANDED MASS IS NOT SIMULATED. ')"
     character(len=*), parameter :: fmtfileout = &
       "(4x,'MST ',1x,a,1x,' WILL BE SAVED TO FILE: ',a,/4x,&
       &'OPENED ON UNIT: ',I7)"
@@ -1197,6 +2242,22 @@ contains
     if (found%sorbatefile) then
       write (this%iout, fmtfileout) &
         'SORBATE', sorbate_fname, this%ioutsorbate
+    end if
+    if (found%ilegacy) then
+      write (this%iout, fmtlegacy)
+    end if
+    if (found%strandedfile) then
+      write (this%iout, fmtfileout) &
+        'STRANDED', stranded_fname, this%ioutstranded
+    end if
+    if (found%strandoutfile) then
+      write (this%iout, fmtfileout) &
+        'STRANDED_STATE', stateout_fname, this%ioutstrandstate
+    end if
+    if (found%strandinfile) then
+      write (this%iout, '(4x,a,1x,a,/4x,a,i7)') &
+        'MST STRANDED_STATE WILL BE READ FROM FILE:', trim(statein_fname), &
+        'OPENED ON UNIT: ', this%instrandstate
     end if
     write (this%iout, '(1x,a)') 'END OF MOBILE STORAGE AND TRANSFER OPTIONS'
   end subroutine log_options
