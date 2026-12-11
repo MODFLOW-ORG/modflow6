@@ -2,7 +2,7 @@ module TernarySolveUtils
 
   use KindModule, only: I4B, DP, LGP
   use GeomUtilModule, only: skew
-  use ConstantsModule, only: DPREC, DZERO, DONE, DSAME
+  use ConstantsModule, only: DPREC, DZERO, DONE, DTEN, DSAME
   use MathUtilModule, only: f1d, zero_ch, zero_br, is_close
   use ErrorUtilModule, only: pstop
 
@@ -19,6 +19,10 @@ module TernarySolveUtils
   public :: soln_brent
   public :: soln_chand
   public :: alpfun
+
+  !> Barycentric coordinates this close are treated as equal. Narrower
+  !! than the nudge that moves a particle off a subcell face.
+  real(DP), parameter :: DSAMEBARY = DTEN * DSAME
 
   ! global data
   real(DP) ca1, ca2, ca3, cb1, cb2 !< Analytical solution coefficients
@@ -437,7 +441,7 @@ contains
           else
             ! get alpt and check it, allowing roundoff at corners
             call get_t_alpt(DZERO, t, alpt)
-            if ((alpt .ge. -DSAME) .and. (alpt .le. DONE + DSAME)) then
+            if ((alpt .ge. -DSAMEBARY) .and. (alpt .le. DONE + DSAMEBARY)) then
               ! alpt within the edge, so exit found
               texit = t
               alpexit = min(max(alpt, DZERO), DONE)

@@ -28,7 +28,9 @@ goes to the lateral face, so every particle passes through the right
 neighbor in zero time, then down into the cell below it.
 
 test_ternary_corner aims ternary particles at a cell corner in uniform
-flow. The computed crossing point can land a few bits past the corner.
+flow, down and to the right at the lower-right corner, and up and to the
+right at the upper-right corner. The computed crossing point can land a
+few bits past the corner.
 Every particle leaves through the cell face of its subcell, so it passes
 through the right neighbor in zero time, then into the diagonal cell.
 """
@@ -341,27 +343,31 @@ def test_ternary_edge(function_tmpdir, targets):
     )
 
 
-CORNER_N = 8
-CORNER_DIR = (1.0, 2.0)  # flow along (1, -2)
-CORNER_S = 0.0625  # release at the corner - s * (1, -2), in the right subcell
+CORNER_N = 14
+CORNER_S = 0.0625  # release at the corner, back along the flow by this much
+# flow direction and the corner it's aimed at, in each cell (i, j)
+CORNER_CASES = {
+    "down": ((1.0, -2.0), lambda i, j: (j + 1.0, CORNER_N - i - 1.0)),
+    "up": ((1.0, 2.0), lambda i, j: (j + 1.0, CORNER_N - i)),
+}
 
 
 def corner_disv():
     return get_disv_kwargs(1, CORNER_N, CORNER_N, 1.0, 1.0, top, botm)
 
 
-def corner_points():
-    a, b = CORNER_DIR
+def corner_points(case):
+    (a, b), corner = CORNER_CASES[case]
     pts = []
-    for i in range(1, CORNER_N - 2):
+    for i in range(2, CORNER_N - 2):
         for j in range(1, CORNER_N - 2):
-            x, y = j + 1.0, CORNER_N - i - 1.0  # lower-right corner of (i, j)
-            pts.append((i, j, x - CORNER_S * a, y + CORNER_S * b))
+            x, y = corner(i, j)
+            pts.append((i, j, x - CORNER_S * a, y - CORNER_S * b))
     return pts
 
 
-def run_corner_gwf(ws, mf6):
-    a, b = CORNER_DIR
+def run_corner_gwf(ws, mf6, case):
+    (a, b), _ = CORNER_CASES[case]
     sim = flopy.mf6.MFSimulation(sim_name="gwf", exe_name=mf6, sim_ws=ws)
     ternary_tdis(sim)
     gwf = flopy.mf6.ModflowGwf(sim, modelname="gwf", save_flows=True)
@@ -375,7 +381,7 @@ def run_corner_gwf(ws, mf6):
         stress_period_data=[
             [
                 (0, i * CORNER_N + j),
-                10.0 - 0.1 * (a * (j + 0.5) - b * (CORNER_N - i - 0.5)),
+                10.0 - 0.1 * (a * (j + 0.5) + b * (CORNER_N - i - 0.5)),
             ]
             for i in range(CORNER_N)
             for j in range(CORNER_N)
@@ -428,36 +434,38 @@ def run_corner_prt(ws, gwf_ws, mf6, pts):
 
 
 @pytest.mark.developmode
-def test_ternary_corner(function_tmpdir, targets):
+@pytest.mark.parametrize("case", list(CORNER_CASES))
+def test_ternary_corner(function_tmpdir, targets, case):
     mf6 = targets["mf6"]
     gwf_ws = function_tmpdir / "gwf"
     prt_ws = function_tmpdir / "prt"
-    pts = corner_points()
-    run_corner_gwf(gwf_ws, mf6)
+    pts = corner_points(case)
+    run_corner_gwf(gwf_ws, mf6, case)
     run_corner_prt(prt_ws, gwf_ws, mf6, pts)
 
     trk = pd.read_csv(prt_ws / "prt.trk.csv")
     assert trk.irpt.nunique() == len(pts)
-    went_down = []
+    (_, b), corner = CORNER_CASES[case]
+    vstep = CORNER_N if b < 0 else -CORNER_N  # to the cell below or above
+    wrong = []
     for k, (i, j, x, y) in enumerate(pts):
         ptrk = trk[trk.irpt == k + 1].reset_index(drop=True)
         assert (np.diff(ptrk.t) >= 0).all(), f"times decrease:\n{ptrk}"
         exits = ptrk[ptrk.ireason == EXIT].reset_index(drop=True)
         start = i * CORNER_N + j + 1
-        right, below, diagonal = start + 1, start + CORNER_N, start + CORNER_N + 1
+        right, vertical, diagonal = start + 1, start + vstep, start + vstep + 1
         first, second, third = exits.iloc[0], exits.iloc[1], exits.iloc[2]
-        corner = (j + 1.0, CORNER_N - i - 1.0)
         # premise: the particle leaves the release cell at the corner
         assert first.icell == start, ptrk.head(4)
-        assert np.allclose([first.x, first.y], corner, rtol=0, atol=1e-10), (
+        assert np.allclose([first.x, first.y], corner(i, j), rtol=0, atol=1e-10), (
             f"particle {k + 1} doesn't reach the corner:\n{ptrk.head(4)}"
         )
         # it crosses a neighbor at the corner, then enters the diagonal cell
         assert third.icell == diagonal, ptrk.head(5)
         if second.icell != right:
-            assert second.icell == below, ptrk.head(4)
-            went_down.append(k + 1)
-    assert not went_down, (
-        f"particles {went_down} went through the cell below instead of "
-        "the right neighbor at a corner tie"
+            assert second.icell == vertical, ptrk.head(4)
+            wrong.append(k + 1)
+    assert not wrong, (
+        f"particles {wrong} went through the cell {'below' if b < 0 else 'above'} "
+        "instead of the right neighbor at a corner tie"
     )
