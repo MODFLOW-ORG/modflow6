@@ -1237,7 +1237,6 @@ contains
   subroutine source_options(this, iout)
     ! -- modules
     use ConstantsModule, only: LENVARNAME, DEM6
-    use InputOutputModule, only: getunit, openfile
     use MemoryManagerExtModule, only: mem_set_value
     use CharacterStringModule, only: CharacterStringType
     use ExgGwfgwfInputModule, only: ExgGwfgwfParamFoundType
@@ -1310,8 +1309,7 @@ contains
     ! -- enforce 0 or 1 MVR6_FILENAME entries in option block
     if (filein_fname(mvr_fname, 'MVR6_FILENAME', this%input_mempath, &
                      this%filename)) then
-      this%inmvr = getunit()
-      call openfile(this%inmvr, iout, mvr_fname, 'MVR')
+      this%inmvr = 1
       write (iout, '(4x,a)') &
         'WATER MOVER INFORMATION WILL BE READ FROM ', trim(mvr_fname)
     end if
@@ -1321,8 +1319,7 @@ contains
       if (filein_fname(this%obs%inputFilename, 'OBS6_FILENAME', &
                        this%input_mempath, this%filename)) then
         this%obs%active = .true.
-        this%obs%inUnitObs = GetUnit()
-        call openfile(this%obs%inUnitObs, iout, this%obs%inputFilename, 'OBS')
+        call this%obs%obs_set_input(this%input_mempath, iout)
       end if
     end if
     !
@@ -1391,12 +1388,18 @@ contains
   !<
   subroutine read_mvr(this, iout)
     ! -- modules
+    use ConstantsModule, only: LENMEMPATH
     use GwfExgMoverModule, only: exg_mvr_cr
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
     ! -- dummy
     class(GwfExchangeType) :: this !<  GwfExchangeType
     integer(I4B), intent(in) :: iout
     class(DisBaseType), pointer :: dis
     ! -- local
+    type(CharacterStringType), dimension(:), contiguous, &
+      pointer :: mvr6_mempaths
+    character(len=LENMEMPATH) :: mvrmempath
     !
     ! -- Create and initialize the mover object  Here, dis is set to the one
     !    for gwfmodel1 so that a call to save flows has an associated dis
@@ -1410,7 +1413,9 @@ contains
     else if (this%v_model2%is_local) then
       dis => this%gwfmodel2%dis
     end if
-    call exg_mvr_cr(this%mvr, this%name, this%inmvr, iout, dis)
+    call mem_setptr(mvr6_mempaths, 'MVR6_MEMPATH', this%input_mempath)
+    mvrmempath = mvr6_mempaths(1)
+    call exg_mvr_cr(this%mvr, this%name, mvrmempath, this%inmvr, iout, dis)
     this%mvr%model1 => this%v_model1
     this%mvr%model2 => this%v_model2
     this%mvr%suppress_fileout = this%is_datacopy

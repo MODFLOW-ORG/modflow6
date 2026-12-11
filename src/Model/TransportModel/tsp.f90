@@ -701,7 +701,9 @@ contains
     character(len=LENMEMPATH) :: mempathadv = ''
     character(len=LENMEMPATH) :: mempathfmi = ''
     character(len=LENMEMPATH) :: mempathic = ''
+    character(len=LENMEMPATH) :: mempathmvt = ''
     character(len=LENMEMPATH) :: mempathoc = ''
+    character(len=LENMEMPATH) :: mempathobs
     character(len=LENMEMPATH) :: mempathssm = ''
     !
     ! -- Initialize
@@ -716,6 +718,7 @@ contains
     call mem_setptr(mempaths, 'MEMPATHS', model_mempath)
     call mem_setptr(inunits, 'INUNITS', model_mempath)
     !
+    mempathobs = ''
     do n = 1, size(pkgtypes)
       !
       ! -- Attributes for this input package
@@ -742,7 +745,8 @@ contains
         this%infmi = 1
         mempathfmi = mempath
       case ('MVT6', 'MVE6')
-        this%inmvt = inunit
+        this%inmvt = 1
+        mempathmvt = mempath
       case ('ADV6')
         this%inadv = 1
         mempathadv = mempath
@@ -753,7 +757,7 @@ contains
         this%inoc = 1
         mempathoc = mempath
       case ('OBS6')
-        this%inobs = inunit
+        mempathobs = mempath
       case default
       end select
     end do
@@ -767,10 +771,12 @@ contains
                 this%fmi, this%eqnsclfac)
     call ssm_cr(this%ssm, this%name, mempathssm, this%inssm, this%iout, &
                 this%fmi, this%eqnsclfac, this%depvartype)
-    call mvt_cr(this%mvt, this%name, this%inmvt, this%iout, this%fmi, &
-                this%eqnsclfac, this%depvartype)
+    call mvt_cr(this%mvt, this%name, mempathmvt, this%inmvt, this%iout, &
+                this%fmi, this%eqnsclfac, this%depvartype)
     call oc_cr(this%oc, this%name, mempathoc, this%inoc, this%iout)
     call tsp_obs_cr(this%obs, this%inobs, this%depvartype)
+    if (mempathobs /= '') &
+      call this%obs%obs_set_input_mempath(mempathobs, this%iout)
   end subroutine create_tsp_packages
 
   !> @brief return 1 if option to normalize the x and rhs has been specified.

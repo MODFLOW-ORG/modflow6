@@ -735,7 +735,6 @@ contains
   subroutine source_options(this, iout)
     ! -- modules
     use ConstantsModule, only: LENVARNAME
-    use InputOutputModule, only: getunit, openfile
     use MemoryManagerExtModule, only: mem_set_value
     use CharacterStringModule, only: CharacterStringType
     use ExgGwtgwtInputModule, only: ExgGwtgwtParamFoundType
@@ -804,8 +803,7 @@ contains
     ! -- enforce 0 or 1 MVR6_FILENAME entries in option block
     if (filein_fname(mvt_fname, 'MVT6_FILENAME', this%input_mempath, &
                      this%filename)) then
-      this%inmvt = getunit()
-      call openfile(this%inmvt, iout, mvt_fname, 'MVT')
+      this%inmvt = 1
       write (iout, '(4x,a)') &
         'WATER MOVER TRANSPORT INFORMATION WILL BE READ FROM ', trim(mvt_fname)
     end if
@@ -814,8 +812,7 @@ contains
     if (filein_fname(this%obs%inputFilename, 'OBS6_FILENAME', &
                      this%input_mempath, this%filename)) then
       this%obs%active = .true.
-      this%obs%inUnitObs = GetUnit()
-      call openfile(this%obs%inUnitObs, iout, this%obs%inputFilename, 'OBS')
+      call this%obs%obs_set_input(this%input_mempath, iout)
     end if
     !
     write (iout, '(1x,a)') 'END OF GWT-GWT EXCHANGE OPTIONS'
@@ -827,18 +824,27 @@ contains
   !<
   subroutine read_mvt(this, iout)
     ! -- modules
+    use ConstantsModule, only: LENMEMPATH
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
     use TspMvtModule, only: mvt_cr
     ! -- dummy
     class(GwtExchangeType) :: this !<  GwtExchangeType
     integer(I4B), intent(in) :: iout
     ! -- local
     class(TransportModelType), pointer :: tspmodel1, tspmodel2
+    type(CharacterStringType), dimension(:), contiguous, &
+      pointer :: mvt_mempaths
+    character(len=LENMEMPATH) :: mvtmempath
     !
     ! -- Create and initialize the mover object
     tspmodel1 => this%gwtmodel1
     tspmodel2 => this%gwtmodel2
+    call mem_setptr(mvt_mempaths, 'MVT6_MEMPATH', this%input_mempath)
+    mvtmempath = mvt_mempaths(1)
     call xmvt_cr(this%mvt, this%name, tspmodel1, tspmodel2, &
-                 this%gwfmodelname1, this%gwfmodelname2, this%inmvt, iout)
+                 this%gwfmodelname1, this%gwfmodelname2, mvtmempath, &
+                 this%inmvt, iout)
 
   end subroutine read_mvt
 

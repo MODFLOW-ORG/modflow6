@@ -67,6 +67,7 @@ module LoadMf6FileModule
     integer(I4B) :: inamedbound
     integer(I4B) :: iauxiliary
     integer(I4B) :: iout !< inunit for list log
+    integer(I4B) :: iblock_inst = 0 !< number of instances read of a repeated block
   contains
     procedure :: load
     procedure :: init
@@ -77,6 +78,8 @@ module LoadMf6FileModule
     procedure :: parse_io_tag
     procedure :: parse_record_tag
     procedure :: load_tag
+    procedure :: parse_block_header
+    procedure :: load_header_value
     procedure :: block_index_dfn
     procedure :: parse_structarray_block
     procedure :: save_ts_sa
@@ -296,6 +299,9 @@ contains
     ! block open/close support
     supportOpenClose = (this%mf6_input%block_dfns(iblk)%blockname /= 'GRIDDATA')
 
+    ! count instances of a repeated block
+    if (.not. recursive_call) this%iblock_inst = 0
+
     ! parser search for block
     required = this%mf6_input%block_dfns(iblk)%required .and. .not. recursive_call
     call this%parser%GetBlock(this%mf6_input%block_dfns(iblk)%blockname, &
@@ -304,6 +310,11 @@ contains
                               blockRequired=required)
     ! process block
     if (isblockfound) then
+      ! read the header of a repeated block
+      if (this%mf6_input%block_dfns(iblk)%block_variable_tag /= '') then
+        this%iblock_inst = this%iblock_inst + 1
+        call this%parse_block_header(iblk)
+      end if
       if (this%mf6_input%block_dfns(iblk)%aggregate) then
         ! process block recarray type, set of variable 1d/2d types
         call this%parse_structarray_block(iblk)
@@ -513,6 +524,143 @@ contains
     this%block_tags(size(this%block_tags)) = trim(idt%tagname)
   end subroutine load_tag
 
+  !> @brief parse the header of a repeated block
+  !!
+  !! The values after the block name on the BEGIN line are defined by the
+  !! block variable param, a single value or a record. Each value is
+  !! appended to a 1d array with one entry per block instance.
+  !<
+  subroutine parse_block_header(this, iblk)
+    use DefinitionSelectModule, only: idt_parse_rectype
+    class(LoadMf6FileType) :: this
+    integer(I4B), intent(in) :: iblk
+    type(InputParamDefinitionType), pointer :: idt, member_idt
+    character(len=LINELENGTH), dimension(:), allocatable :: members
+    integer(I4B) :: nmember, n
+    logical(LGP) :: ended
+
+    ended = .false.
+    idt => &
+      get_param_definition_type(this%mf6_input%param_dfns, &
+                                this%mf6_input%component_type, &
+                                this%mf6_input%subcomponent_type, &
+                                this%mf6_input%block_dfns(iblk)%blockname, &
+                                this%mf6_input%block_dfns(iblk)% &
+                                block_variable_tag, this%filename)
+
+    if (idt%datatype(1:6) == 'RECORD') then
+      call idt_parse_rectype(idt, members, nmember)
+      do n = 1, nmember
+        member_idt => &
+          get_param_definition_type(this%mf6_input%param_dfns, &
+                                    this%mf6_input%component_type, &
+                                    this%mf6_input%subcomponent_type, &
+                                    this%mf6_input%block_dfns(iblk)%blockname, &
+                                    members(n), this%filename)
+        call this%load_header_value(member_idt, ended)
+      end do
+    else
+      call this%load_header_value(idt, ended)
+    end if
+  end subroutine parse_block_header
+
+  !> @brief read one block header value and append it to its array
+  !!
+  !! A required keyword must be present and is not stored; an optional
+  !! keyword is stored as 1 if present and 0 if not. A comment ends the
+  !! header, and values after it are absent.
+  !<
+  subroutine load_header_value(this, idt, ended)
+    use MemoryManagerModule, only: mem_reallocate
+    use CharacterStringModule, only: CharacterStringType
+    class(LoadMf6FileType) :: this
+    type(InputParamDefinitionType), pointer, intent(in) :: idt
+    logical(LGP), intent(inout) :: ended !< a comment ended the header
+    integer(I4B), dimension(:), pointer, contiguous :: int1d
+    real(DP), dimension(:), pointer, contiguous :: dbl1d
+    type(CharacterStringType), dimension(:), pointer, contiguous :: charstr1d
+    character(len=LINELENGTH) :: str
+    integer(I4B) :: isize, ival
+    real(DP) :: dval
+
+    select case (idt%datatype)
+    case ('KEYWORD')
+      call this%parser%GetStringCaps(str)
+      call header_comment(str, ended)
+      ival = 0
+      if (str == idt%tagname) then
+        ival = 1
+      else if (idt%required .or. str /= '') then
+        write (errmsg, '(5a)') 'Expected "', trim(idt%tagname), &
+          '" in block header, found "', trim(str), '".'
+        call store_error(errmsg)
+        call this%parser%StoreErrorUnit()
+      end if
+      ! a required keyword carries no value
+      if (idt%required) return
+    case ('STRING')
+      call this%parser%GetString(str, (.not. idt%preserve_case))
+      call header_comment(str, ended)
+      if (str == '' .and. idt%required) then
+        write (errmsg, '(3a)') 'Expected "', trim(idt%tagname), &
+          '" in block header.'
+        call store_error(errmsg)
+        call this%parser%StoreErrorUnit()
+      end if
+    case ('INTEGER')
+      ival = this%parser%GetInteger()
+    case ('DOUBLE')
+      dval = this%parser%GetDouble()
+    case default
+      write (errmsg, '(3a)') 'IDM unsupported block header type "', &
+        trim(idt%datatype), '".'
+      call store_error(errmsg, terminate=.true.)
+    end select
+
+    ! append the value, one entry per block instance
+    call get_isize(idt%mf6varname, this%mf6_input%mempath, isize)
+    select case (idt%datatype)
+    case ('KEYWORD', 'INTEGER')
+      if (isize < 0) then
+        call mem_allocate(int1d, 1, idt%mf6varname, this%mf6_input%mempath)
+      else
+        call mem_setptr(int1d, idt%mf6varname, this%mf6_input%mempath)
+        call mem_reallocate(int1d, isize + 1, idt%mf6varname, &
+                            this%mf6_input%mempath)
+      end if
+      int1d(size(int1d)) = ival
+    case ('DOUBLE')
+      if (isize < 0) then
+        call mem_allocate(dbl1d, 1, idt%mf6varname, this%mf6_input%mempath)
+      else
+        call mem_setptr(dbl1d, idt%mf6varname, this%mf6_input%mempath)
+        call mem_reallocate(dbl1d, isize + 1, idt%mf6varname, &
+                            this%mf6_input%mempath)
+      end if
+      dbl1d(size(dbl1d)) = dval
+    case ('STRING')
+      if (isize < 0) then
+        call mem_allocate(charstr1d, LINELENGTH, 1, idt%mf6varname, &
+                          this%mf6_input%mempath)
+      else
+        call mem_setptr(charstr1d, idt%mf6varname, this%mf6_input%mempath)
+        call mem_reallocate(charstr1d, LINELENGTH, isize + 1, &
+                            idt%mf6varname, this%mf6_input%mempath)
+      end if
+      charstr1d(size(charstr1d)) = str
+    end select
+  end subroutine load_header_value
+
+  !> @brief blank a block header token that is or follows a comment
+  !<
+  subroutine header_comment(str, ended)
+    character(len=*), intent(inout) :: str
+    logical(LGP), intent(inout) :: ended
+    if (str(1:1) == '#' .or. str(1:1) == '!' .or. str(1:2) == '//') &
+      ended = .true.
+    if (ended) str = ''
+  end subroutine header_comment
+
   function block_index_dfn(this, iblk) result(idt)
     class(LoadMf6FileType) :: this
     integer(I4B), intent(in) :: iblk
@@ -587,9 +735,9 @@ contains
                                     this%mf6_input%component_type, &
                                     this%mf6_input%subcomponent_type, &
                                     this%mf6_input%block_dfns(iblk)%blockname)
-    ! if block is reloadable read the block number
-    if (this%mf6_input%block_dfns(iblk)%block_variable) then
-      blocknum = this%parser%GetInteger()
+    ! rows of a repeated block store the block's instance number
+    if (this%mf6_input%block_dfns(iblk)%block_variable_tag /= '') then
+      blocknum = this%iblock_inst
     else
       blocknum = 0
     end if

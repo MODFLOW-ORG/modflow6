@@ -1,16 +1,14 @@
 !> @brief This module contains the GwfMvrPeriodDataModule Module
 !!
 !! This module contains the code for storing and reading
-!! stress period data for the GwfMvr Package.
+!! stress period data for the GwfMvr Package from the input context.
 !!
 !<
 module GwfMvrPeriodDataModule
   use KindModule, only: DP, I4B
   use ConstantsModule, only: LENMEMPATH, LENMODELNAME, LENPACKAGENAME, &
                              LINELENGTH
-  use SimVariablesModule, only: errmsg
   use SimModule, only: store_error
-  use BlockParserModule, only: BlockParserType
 
   implicit none
   private
@@ -37,7 +35,7 @@ module GwfMvrPeriodDataModule
     real(DP), dimension(:), pointer, contiguous :: value => null() !< factor or rate depending on mvrtype
   contains
     procedure :: construct
-    procedure :: read_from_parser
+    procedure :: read_from_memory
     procedure :: destroy
   end type GwfMvrPeriodDataType
 
@@ -69,62 +67,62 @@ contains
     call mem_allocate(this%value, maxsize, 'VALUE', memoryPath)
   end subroutine construct
 
-  !> @brief Fill the arrays from parser
+  !> @brief Copy the current period's mover entries from the input context
   !!
-  !! Use the provided block parser to fill the input arrays.
-  !!
+  !! Model names are read only when modelname is empty, as for an exchange
+  !! mover; otherwise both are set to modelname.
   !<
-  subroutine read_from_parser(this, parser, nmvr, modelname)
+  subroutine read_from_memory(this, input_mempath, input_fname, nmvr, &
+                              modelname)
+    ! -- modules
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
+    use SimModule, only: store_error_filename
     ! -- dummy
     class(GwfMvrPeriodDataType) :: this !< GwfMvrPeriodDataType
-    type(BlockParserType), intent(inout) :: parser !< block parser
+    character(len=*), intent(in) :: input_mempath !< input context memory path
+    character(len=*), intent(in) :: input_fname !< input file name
     integer(I4B), intent(out) :: nmvr !< number of mover entries read
     character(len=LENMODELNAME), intent(in) :: modelname !< name of model or empty string
     ! -- local
+    integer(I4B), pointer :: nbound
+    type(CharacterStringType), dimension(:), pointer, contiguous :: &
+      mnames1, pnames1, mnames2, pnames2, mvrtypes
+    integer(I4B), dimension(:), pointer, contiguous :: id1, id2
+    real(DP), dimension(:), pointer, contiguous :: values
+    character(len=LINELENGTH) :: mvrtype_char
     integer(I4B) :: i
-    integer(I4B) :: maxmvr
-    logical :: endOfBlock
-    character(len=LINELENGTH) :: line
-    character(len=12) :: mvrtype_char
     !
-    ! -- Initialize
-    i = 1
-    maxmvr = size(this%id1)
+    ! -- set input context pointers
+    call mem_setptr(nbound, 'NBOUND', input_mempath)
+    call mem_setptr(pnames1, 'PNAME1', input_mempath)
+    call mem_setptr(id1, 'ID1', input_mempath)
+    call mem_setptr(pnames2, 'PNAME2', input_mempath)
+    call mem_setptr(id2, 'ID2', input_mempath)
+    call mem_setptr(mvrtypes, 'MVRTYPE', input_mempath)
+    call mem_setptr(values, 'VALUE', input_mempath)
+    if (modelname == '') then
+      call mem_setptr(mnames1, 'MNAME1', input_mempath)
+      call mem_setptr(mnames2, 'MNAME2', input_mempath)
+    end if
     !
-    ! -- Read each mover entry
-    do
-      call parser%GetNextLine(endOfBlock)
-      if (endOfBlock) exit
-      !
-      ! -- Raise error if movers exceeds maxmvr
-      if (i > maxmvr) then
-        call parser%GetCurrentLine(line)
-        write (errmsg, '(a,a)') 'Movers exceed MAXMVR on line: ', &
-          trim(adjustl(line))
-        call store_error(errmsg)
-        call parser%StoreErrorUnit()
-      end if
-      !
-      ! -- modelname, package name, id for provider
+    ! -- check the number of movers
+    nmvr = nbound
+    !
+    ! -- copy each mover entry
+    do i = 1, nmvr
       if (modelname == '') then
-        call parser%GetStringCaps(this%mname1(i))
+        this%mname1(i) = mnames1(i)
+        this%mname2(i) = mnames2(i)
       else
         this%mname1(i) = modelname
-      end if
-      call parser%GetStringCaps(this%pname1(i))
-      this%id1(i) = parser%GetInteger()
-      !
-      ! -- modelname, package name, id for receiver
-      if (modelname == '') then
-        call parser%GetStringCaps(this%mname2(i))
-      else
         this%mname2(i) = modelname
       end if
-      call parser%GetStringCaps(this%pname2(i))
-      this%id2(i) = parser%GetInteger()
-      !
-      ! -- Mover type and value
-      call parser%GetStringCaps(mvrtype_char)
+      this%pname1(i) = pnames1(i)
+      this%id1(i) = id1(i)
+      this%pname2(i) = pnames2(i)
+      this%id2(i) = id2(i)
+      mvrtype_char = mvrtypes(i)
       select case (mvrtype_char)
       case ('FACTOR')
         this%imvrtype(i) = 1
@@ -136,13 +134,11 @@ contains
         this%imvrtype(i) = 4
       case default
         call store_error('Invalid mover type: '//trim(mvrtype_char))
-        call parser%StoreErrorUnit()
+        call store_error_filename(input_fname)
       end select
-      this%value(i) = parser%GetDouble()
-      i = i + 1
+      this%value(i) = values(i)
     end do
-    nmvr = i - 1
-  end subroutine read_from_parser
+  end subroutine read_from_memory
 
   !> @brief Destroy memory
   !!

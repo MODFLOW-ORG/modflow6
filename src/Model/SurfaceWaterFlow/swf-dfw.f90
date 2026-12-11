@@ -309,7 +309,6 @@ contains
   subroutine source_options(this)
     ! modules
     use KindModule, only: LGP
-    use InputOutputModule, only: getunit, openfile
     use MemoryManagerExtModule, only: mem_set_value, memorystore_release
     use CharacterStringModule, only: CharacterStringType
     ! dummy
@@ -363,9 +362,7 @@ contains
       found%obs6_filename = .true.
       this%obs%inputFilename = obs6_fnames(1)
       this%obs%active = .true.
-      this%inobspkg = GetUnit()
-      this%obs%inUnitObs = this%inobspkg
-      call openfile(this%inobspkg, this%iout, this%obs%inputFilename, 'OBS')
+      call this%obs%obs_set_input(this%input_mempath, this%iout)
       call this%obs%obs_df(this%iout, this%packName, this%filtyp, this%dis)
       call this%dfw_df_obs()
 
