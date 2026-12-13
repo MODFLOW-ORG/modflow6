@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A PRT, GWT, or GWE Model that reads GWF output through the FMI Package does not use flows across a GWF-GWF Exchange, so results can be incorrect in and near the cells connected by the exchange. Previously these flows were ignored without a message. A warning is now issued if the budget file contains them, which requires the SAVE\\_FLOWS option in the GWF-GWF Exchange."
