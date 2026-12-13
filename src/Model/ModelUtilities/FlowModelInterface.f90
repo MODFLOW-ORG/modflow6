@@ -5,7 +5,7 @@ module FlowModelInterfaceModule
                              LENPACKAGENAME, LENVARNAME, LENMEMPATH
   use SimModule, only: store_error, count_errors, store_error_unit, &
                        store_error_filename, store_warning
-  use SimVariablesModule, only: errmsg
+  use SimVariablesModule, only: errmsg, warnmsg
   use NumericalPackageModule, only: NumericalPackageType
   use BaseDisModule, only: DisBaseType
   use ListModule, only: ListType
@@ -19,6 +19,19 @@ module FlowModelInterfaceModule
   implicit none
   private
   public :: FlowModelInterfaceType
+
+  !> @brief Flows between the flow model and a neighboring flow model
+  !!
+  !! A record of the flow model budget file, with one entry for each
+  !! connection of the exchange that joins the models.
+  !<
+  type :: InterfaceFlowsType
+    character(len=LENPACKAGENAME) :: name_neighbor = '' !< name of the neighboring flow model
+    character(len=LENPACKAGENAME) :: name_exchange = '' !< name of the exchange
+    integer(I4B), dimension(:), allocatable :: nodes !< user node numbers in the flow model
+    integer(I4B), dimension(:), allocatable :: nodes_neighbor !< user node numbers in the neighboring flow model
+    real(DP), dimension(:), allocatable :: flows !< flows, positive into the flow model
+  end type InterfaceFlowsType
 
   type, extends(NumericalPackageType) :: FlowModelInterfaceType
 
@@ -50,6 +63,7 @@ module FlowModelInterfaceModule
     type(HeadFileReaderType) :: hfr !< head file reader
     type(GridFileReaderType) :: gfr !< grid file reader
     type(PackageBudgetType), dimension(:), allocatable :: gwfpackages !< used to get flows between a package and gwf
+    type(InterfaceFlowsType), dimension(:), allocatable :: interfaceflows !< flows to neighboring flow models
     type(BudgetObjectType), pointer :: mvrbudobj => null() !< pointer to the mover budget object
     character(len=16), dimension(:), allocatable :: flowpacknamearray !< array of boundary package names (e.g. LAK-1, SFR-3, etc.)
     character(len=LENVARNAME) :: depvartype = ''
@@ -79,6 +93,7 @@ module FlowModelInterfaceModule
     procedure :: source_packagedata
     procedure :: source_packagedata_other
     procedure :: read_grid
+    procedure :: warn_interface_flows
 
   end type FlowModelInterfaceType
 
@@ -707,6 +722,12 @@ contains
     !
     ! -- check that the flow model and this model have the same active cells
     call this%check_bfr_cells()
+    !
+    ! -- flows within the flow model are an array (imeth 1), flows to
+    !    neighboring flow models are lists (imeth 6)
+    allocate (this%interfaceflows( &
+              count(adjustl(this%bfr%budtxtarray) == 'FLOW-JA-FACE' .and. &
+                    this%bfr%imetharray == 6)))
   end subroutine initialize_bfr
 
   !> @brief Check the active cells of the budget file against this model
@@ -800,7 +821,7 @@ contains
     integer(I4B) :: n
     integer(I4B) :: ipos
     integer(I4B) :: nu, nr
-    integer(I4B) :: ip, i
+    integer(I4B) :: ip, i, iflows
     logical :: readnext
     ! -- format
     character(len=*), parameter :: fmtkstpkper = &
@@ -848,6 +869,7 @@ contains
       ! -- loop through the budget terms for this stress period
       !    i is the counter for gwf flow packages
       ip = 1
+      iflows = 0
       do n = 1, this%bfr%nbudterms
         call this%bfr%read_record(success, this%iout)
         if (.not. success) then
@@ -876,12 +898,23 @@ contains
         type is (BudgetFileHeaderType)
           select case (trim(adjustl(h%budtxt)))
           case ('FLOW-JA-FACE')
-            !
-            ! -- bfr%flowja contains only reduced connections so there is
-            !    a one-to-one match with this%gwfflowja
-            do ipos = 1, size(this%bfr%flowja)
-              this%gwfflowja(ipos) = this%bfr%flowja(ipos)
-            end do
+            if (h%imeth == 1) then
+              !
+              ! -- bfr%flowja contains only reduced connections so there is
+              !    a one-to-one match with this%gwfflowja
+              do ipos = 1, size(this%bfr%flowja)
+                this%gwfflowja(ipos) = this%bfr%flowja(ipos)
+              end do
+            else
+              iflows = iflows + 1
+              associate (iface => this%interfaceflows(iflows))
+                iface%name_neighbor = h%dstmodelname
+                iface%name_exchange = h%dstpackagename
+                iface%nodes = this%bfr%nodesrc
+                iface%nodes_neighbor = this%bfr%nodedst
+                iface%flows = this%bfr%flow
+              end associate
+            end if
           case ('DATA-SPDIS')
             do i = 1, h%nlist
               nu = this%bfr%nodesrc(i)
@@ -925,6 +958,8 @@ contains
           end select
         end select
       end do
+      !
+      if (kstp * kper == 1) call this%warn_interface_flows()
 
       ! If this is the final time step, make sure no records
       ! for this period are being skipped in the budget file.
@@ -945,6 +980,26 @@ contains
       this%iflowsupdated = 0
     end if
   end subroutine advance_bfr
+
+  !> @brief Warn about flows to neighboring flow models
+  !<
+  subroutine warn_interface_flows(this)
+    class(FlowModelInterfaceType) :: this
+    ! -- local
+    integer(I4B) :: i
+    ! -- formats
+    character(len=*), parameter :: fmtwarn = &
+      "('The budget file read by ', a, ' has flows to or from flow model ', &
+      &a, ' through exchange ', a, '. These flows are not used. Results may &
+      &be incorrect in and near the cells connected by the exchange.')"
+    !
+    do i = 1, size(this%interfaceflows)
+      write (warnmsg, fmtwarn) trim(this%model_string()), &
+        trim(adjustl(this%interfaceflows(i)%name_neighbor)), &
+        trim(adjustl(this%interfaceflows(i)%name_exchange))
+      call store_warning(warnmsg)
+    end do
+  end subroutine warn_interface_flows
 
   !> @brief Finalize the budget file reader
   subroutine finalize_bfr(this)
@@ -1106,7 +1161,7 @@ contains
     do i = 1, this%bfr%nbudterms
       select case (trim(adjustl(this%bfr%budtxtarray(i))))
       case ('FLOW-JA-FACE')
-        found_flowja = .true.
+        if (this%bfr%imetharray(i) == 1) found_flowja = .true.
       case ('DATA-SPDIS')
         found_dataspdis = .true.
         this%igwfspdis = 1
