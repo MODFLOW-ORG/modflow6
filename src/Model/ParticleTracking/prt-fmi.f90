@@ -117,6 +117,14 @@ contains
       ! If mover flows are being read from file, read the next set of records
       if (this%iumvr /= 0) &
         call this%mvrbudobj%bfr_advance(this%dis, this%iout)
+
+      ! If running backward, negate the flows just read. If records were
+      ! reused, the arrays still hold negated values. Boundary and storage
+      ! flows are negated in accumulate_flows.
+      if (this%backward .and. this%iflowsupdated /= 0) then
+        this%gwfflowja = -this%gwfflowja
+        this%gwfspdis = -this%gwfspdis
+      end if
     end if
 
     ! Accumulate flows
@@ -336,20 +344,8 @@ contains
     end do
 
     if (count_errors() > 0) call ustop()
-    if (this%backward) then
-      ! Only negate gwfflowja and gwfspdis when new data was read from the
-      ! budget file. When flow data is reused (iflowsupdated=0) these arrays
-      ! already carry their negated values from the previous time step, so
-      ! negating again would flip them back to the forward direction.
-      if (this%iflowsupdated /= 0) then
-        this%gwfflowja = -this%gwfflowja
-        this%gwfspdis = -this%gwfspdis
-      end if
-      ! StorageFlows is always recomputed from gwfstrgss/gwfstrgsy which
-      ! retain their original (non-negated) file values, so it is safe to
-      ! negate every call.
-      this%StorageFlows = -this%StorageFlows
-    end if
+
+    if (this%backward) this%StorageFlows = -this%StorageFlows
 
   end subroutine accumulate_flows
 
