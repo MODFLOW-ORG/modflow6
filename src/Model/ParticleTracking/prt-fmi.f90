@@ -251,14 +251,15 @@ contains
   !> @brief Initialize the budget file reader
   subroutine prtfmi_initialize_bfr(this)
     class(PrtFmiType) :: this
-    integer(I4B) :: ncrbud
-    call this%bfr%initialize(this%iubud, this%iout, ncrbud, this%backward)
+    this%bfr%backward = this%backward
+    call this%FlowModelInterfaceType%initialize_bfr()
   end subroutine prtfmi_initialize_bfr
 
   !> @brief Initialize the head file reader
   subroutine prtfmi_initialize_hfr(this)
     class(PrtFmiType) :: this
-    call this%hfr%initialize(this%iuhds, this%iout, this%backward)
+    this%hfr%backward = this%backward
+    call this%FlowModelInterfaceType%initialize_hfr()
   end subroutine prtfmi_initialize_hfr
 
   !> @brief Accumulate flows

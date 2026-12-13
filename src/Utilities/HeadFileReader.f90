@@ -32,20 +32,17 @@ contains
 
   !< @brief initialize
   !<
-  subroutine initialize(this, iu, iout, backward)
+  subroutine initialize(this, iu, iout)
     ! -- dummy
     class(HeadFileReaderType) :: this
     integer(I4B), intent(in) :: iu
     integer(I4B), intent(in) :: iout
-    logical(LGP), intent(in), optional :: backward
     ! -- local
     integer(I4B) :: kstp_last, kper_last
     logical :: success
     !
     this%inunit = iu
     this%nlay = 0
-    this%backward = .false.
-    if (present(backward)) this%backward = backward
     call this%rewind()
     !
     ! -- Read the first head data record to set kstp_last, kstp_last
