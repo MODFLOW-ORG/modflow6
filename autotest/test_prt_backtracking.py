@@ -6,6 +6,7 @@ include one- and multiple-period simulations, both steady state,
 as well as simulations with multiple time steps per PRT period.
 When the GWF model has several time steps in a period, PRT must
 have the same number of steps in that period, else the run fails.
+The run also fails if the PRT grid does not match the flow files.
 """
 
 import flopy
@@ -28,6 +29,7 @@ cases = [
     simname + "_2x2",  # 2 periods, GWF 2 steps, PRT 2 steps
     simname + "_g2p3",  # 1 period, GWF 2 steps, PRT 3 steps (mismatch)
     simname + "_g3p2",  # 1 period, GWF 3 steps, PRT 2 steps (mismatch)
+    simname + "_grid",  # 1 period, PRT has one column fewer (mismatch)
 ]
 
 # (gwf nper, gwf nstp, prt nper, prt nstp) for cases built with build_gwf_sim
@@ -37,11 +39,19 @@ case_tdis = {
     3: (2, 2, 2, 2),
     4: (1, 2, 1, 3),
     5: (1, 3, 1, 2),
+    6: (1, 1, 1, 1),
 }
 
-
-def is_mismatch(name):
-    return name.endswith(("_g2p3", "_g3p2"))
+# text expected in the PRT simulation listing for the cases that are errors
+errors = {
+    simname + "_g2p3": ("TIME DISCRETIZATION IN BUDGET FILE",),
+    simname + "_g3p2": ("TIME DISCRETIZATION IN BUDGET FILE",),
+    simname + "_grid": (
+        "flow model connections",
+        "active flow model cells",
+        "values in each time step",
+    ),
+}
 
 
 def build_gwf_sim(name, ws, mf6, nper=1, nstp=FlopyReadmeCase.nstp):
@@ -148,13 +158,14 @@ def build_models(idx, test):
 
     prt_name = get_model_name(name, "prt")
     prt = flopy.mf6.ModflowPrt(prt_sim, modelname=prt_name, save_flows=True)
+    ncol = FlopyReadmeCase.ncol - 1 if name.endswith("_grid") else FlopyReadmeCase.ncol
 
     flopy.mf6.modflow.mfprtdis.ModflowPrtdis(
         prt,
         pname="dis",
         nlay=FlopyReadmeCase.nlay,
         nrow=FlopyReadmeCase.nrow,
-        ncol=FlopyReadmeCase.ncol,
+        ncol=ncol,
     )
 
     flopy.mf6.ModflowPrtmip(
@@ -175,7 +186,7 @@ def build_models(idx, test):
 
     releasepts = [
         # particle index, k, i, j, x, y, z
-        [i, 0, 9, 9, float(f"9.{i + 1}"), float(f"0.{i + 1}"), 0.5]
+        [i, 0, 9, ncol - 1, float(f"{ncol - 1}.{i + 1}"), float(f"0.{i + 1}"), 0.5]
         for i in range(9)
     ]
 
@@ -229,9 +240,10 @@ def check_output(idx, test, snapshot):
     prt = prt_sim.get_model(prt_name)
     mg = prt.modelgrid
 
-    if is_mismatch(name):
-        lst = (prt_ws / "mfsim.lst").read_text()
-        assert "TIME DISCRETIZATION IN BUDGET FILE" in lst
+    if name in errors:
+        lst = " ".join((prt_ws / "mfsim.lst").read_text().split())
+        for text in errors[name]:
+            assert text in lst, f"expected: {text}"
         return
 
     prt_track_csv_file = prt_ws / f"{prt_name}.prp.trk.csv"
@@ -306,6 +318,6 @@ def test_mf6model(idx, name, function_tmpdir, targets, plot, snapshot):
         plot=lambda t: plot_output(idx, t) if plot else None,
         targets=targets,
         compare=None,
-        xfail=[False, is_mismatch(name)],
+        xfail=[False, name in errors],
     )
     test.run()

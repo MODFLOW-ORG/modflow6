@@ -48,13 +48,12 @@ contains
 
   !< @brief initialize
   !<
-  subroutine initialize(this, iu, iout, ncrbud, backward)
+  subroutine initialize(this, iu, iout, ncrbud)
     ! -- dummy
     class(BudgetFileReaderType) :: this
     integer(I4B), intent(in) :: iu
     integer(I4B), intent(in) :: iout
     integer(I4B), intent(out) :: ncrbud
-    logical(LGP), intent(in), optional :: backward
     ! -- local
     integer(I4B) :: ibudterm
     integer(I4B) :: kstp_last, kper_last
@@ -63,8 +62,6 @@ contains
     !
     this%inunit = iu
     this%nbudterms = 0
-    this%backward = .false.
-    if (present(backward)) this%backward = backward
     ncrbud = 0
     maxaux = 0
     call this%rewind()
