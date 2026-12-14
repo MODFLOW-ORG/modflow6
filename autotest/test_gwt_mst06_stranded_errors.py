@@ -9,8 +9,8 @@ Cases:
                         well drains decays while the cell stays drained, stays
                         positive, and the budget closes.
   - sy_above_porosity : a specific yield greater than the porosity runs, warns
-                        that no solute is held back from retained water, and
-                        strands sorbed mass alone.
+                        that no solute is held back from retained water and
+                        names the cell, and strands sorbed mass alone.
   - fmi_first_step    : a transport model that reads its flows from files, with
                         a water table that moves in the first time step,
                         strands the sorbed mass from a starting saturation
@@ -113,7 +113,10 @@ def test_sy_above_porosity(function_tmpdir, targets):
 
     def check(test):
         ws = test.workspace
-        assert "Specific yield is greater than the mobile porosity" in listing_text(ws)
+        assert (
+            "Specific yield is greater than the mobile porosity in cell (1,1,1)"
+            in listing_text(ws)
+        )
         assert_budget_closes(ws)
         # at the end of the pumping, nothing was held from retained water
         strand, _ = strand_budget(ws)

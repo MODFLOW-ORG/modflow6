@@ -1063,6 +1063,7 @@ contains
     real(DP) :: sat_new, sat_old, ds, dw
     real(DP) :: released, vdrain, vex
     real(DP) :: mdep, mret, mflush, met, fret, vdrained
+    character(len=LINELENGTH) :: cellid
     !
     tled = DONE / delt
     call this%mst_solute_free()
@@ -1212,11 +1213,12 @@ contains
         vdrain = ds * vcell * this%thetam(n)
         if (.not. this%warned_sy .and. this%fmi%satold(n) /= DNODATA .and. &
             ds > DEM6 .and. released > vdrain * (DONE + DEM6)) then
+          call this%dis%noder_to_string(n, cellid)
           write (warnmsg, '(a)') 'Specific yield is greater than the mobile &
-            &porosity in at least one cell, so the flow model releases more &
-            &water from storage than the mobile domain holds. No solute is &
-            &held back from retained water in those cells. Sorbed mass is &
-            &stranded as usual.'
+            &porosity in cell '//trim(adjustl(cellid))//', and possibly in &
+            &other cells, so the flow model releases more water from storage &
+            &than the mobile domain holds. No solute is held back from &
+            &retained water in those cells. Sorbed mass is stranded as usual.'
           call store_warning(warnmsg)
           this%warned_sy = .true.
         end if
