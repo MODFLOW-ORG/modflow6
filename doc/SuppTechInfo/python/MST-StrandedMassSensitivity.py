@@ -1,7 +1,8 @@
 """
-Figure showing what controls the size of the effect of the MST stranded mass
-option, for one cell whose water table is raised and lowered by a sinusoidal
-head in the cell next to it.
+Figure showing how the stranded mass, the difference in concentration with and
+without stranded mass, and the mass error without it depend on the specific
+yield and on the distribution coefficient, for one cell whose water table is
+raised and lowered by a sinusoidal head in the cell next to it.
 
 The retained water volume is the change in the mobile water volume less the
 water released to storage, so the option is controlled by the specific yield
