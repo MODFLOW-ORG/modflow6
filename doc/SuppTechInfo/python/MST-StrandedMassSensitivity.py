@@ -1,6 +1,7 @@
 """
 Figure showing what controls the size of the effect of the MST stranded mass
-option, for the oscillating water table of MST-StrandedMass.py.
+option, for one cell whose water table is raised and lowered by a sinusoidal
+head in the cell next to it.
 
 The retained water volume is the change in the mobile water volume less the
 water released to storage, so the option is controlled by the specific yield
