@@ -32,7 +32,7 @@ contains
     provider => sto_provider
   end subroutine create_sto_storage_provider
 
-  !> @brief Water held in cell n at head h, relative to an empty cell
+  !> @brief Releasable stored volume (L3) in cell n at head h, from STO
   !<
   function sto_stored_volume(this, n, h) result(vol)
     class(StoStorageProviderType), intent(in) :: this

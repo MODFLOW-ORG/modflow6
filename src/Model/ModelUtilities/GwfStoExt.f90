@@ -74,7 +74,10 @@ module GwfStoExtModule
       integer(I4B), intent(in) :: iprint
       integer(I4B), intent(in) :: ibinun
     end subroutine save_flows_if
-    !> @brief Water held in cell n at head h, relative to an empty cell
+    !> @brief Releasable stored volume (L3) in cell n at head h
+    !!
+    !! Relative to a formulation-specific reference, so only the difference
+    !! between two heads is meaningful; it equals the storage budget.
     !<
     function stored_volume_if(this, n, h) result(vol)
       import GwfStoFormulationType, I4B, DP

@@ -632,7 +632,7 @@ contains
     integer(I4B), intent(in) :: ibinun !< cell-by-cell file unit number
   end subroutine default_storage_save_flows
 
-  !> @brief Water held in cell n at head h for the default formulation
+  !> @brief Releasable stored volume (L3) in cell n for the default formulation
   !<
   function default_storage_stored_volume(this, n, h) result(vol)
     class(DefaultStorageFormulationType), intent(in) :: this !< default formulation
@@ -642,9 +642,11 @@ contains
     vol = this%sto%stored_volume_default_sto(n, h)
   end function default_storage_stored_volume
 
-  !> @brief Water held in cell n at head h, relative to an empty cell
+  !> @brief Releasable stored volume (L3) in cell n at head h
   !!
-  !! Calculated by the storage formulation that handles the cell.
+  !! Calculated by the formulation that handles the cell, relative to its own
+  !! reference, so only the difference between two heads is meaningful; it
+  !! equals the storage budget.
   !<
   function stored_volume(this, n, h) result(vol)
     class(GwfStoType), intent(in) :: this !< GwfStoType object
@@ -653,23 +655,28 @@ contains
     real(DP) :: vol !< stored volume
     ! local
     integer(I4B) :: iform
+    character(len=LINELENGTH) :: cellstr
 
     iform = this%iformulation(n)
     if (iform == DEFAULT_STORAGE) then
       vol = this%default_form%stored_volume(n, h)
     else
       if (.not. this%sto_formulations(iform)%is_active) then
-        write (errmsg, '(a,i0,a,i0)') 'No storage formulation ', iform, &
-          ' is registered for cell ', n
+        call this%dis%noder_to_string(n, cellstr)
+        write (errmsg, '(a,i0,a,a)') 'No storage formulation ', iform, &
+          ' is registered for cell ', trim(adjustl(cellstr))
         call store_error(errmsg, terminate=.true.)
       end if
       vol = this%sto_formulations(iform)%form%stored_volume(n, h)
     end if
   end function stored_volume
 
-  !> @brief Water held in cell n at head h from the STO storage terms
+  !> @brief Releasable stored volume (L3) in cell n at head h from STO
   !!
-  !! Measured as in StoredVolume, at the current storage properties.
+  !! Specific yield and specific storage only, relative to the cell bottom
+  !! for a convertible cell, to the cell center (top with SS_CONFINED_ONLY)
+  !! for a confined cell, and to elevation zero for the specific storage of
+  !! the original formulation.
   !<
   function stored_volume_default_sto(this, n, h) result(vol)
     class(GwfStoType), intent(in) :: this !< GwfStoType object
