@@ -327,6 +327,13 @@ contains
       ! -- Add terms based on qbnd sign
       if (qbnd <= DZERO) then
         hcoftmp = qbnd * omega * this%eqnsclfac
+        !
+        ! -- a mixed sink below the cell concentration (or temperature)
+        !    withdraws water at the aux value; a negative aux value, like a
+        !    negative cell concentration, removes nothing
+        if (lauxmixed .and. ctmp > DZERO) then
+          rhstmp = -qbnd * ctmp * (DONE - omega) * this%eqnsclfac
+        end if
       else
         rhstmp = -qbnd * ctmp * (DONE - omega) * this%eqnsclfac
       end if

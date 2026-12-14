@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A mixed (AUXMIXED or MIXED) sink in the SSM Package whose concentration or temperature was below that of the cell removed no solute or heat, instead of withdrawing water at the specified value. The model budget still balanced, so the error did not show. Results change for GWT and GWE models with a mixed sink, such as evapotranspiration, given a value above zero and below that of the cell. A value of zero, the usual setting for evapotranspiration, gives the same results as before."
