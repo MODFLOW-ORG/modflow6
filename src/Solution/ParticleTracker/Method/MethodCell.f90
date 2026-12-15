@@ -83,7 +83,7 @@ contains
   !<
   subroutine assess(this, particle, cell_defn, tmax)
     ! modules
-    use TdisModule, only: endofsimulation
+    use TdisModule, only: endofsimulation, totimc
     use ParticleModule, only: TERM_WEAKSINK, TERM_NO_EXITS, &
                               TERM_STOPZONE, TERM_INACTIVE
     use ParticleEventModule, only: TERMINATE, TIMESTEP, WEAKSINK, USERTIME
@@ -110,6 +110,19 @@ contains
     if (stop_zone) then
       call this%terminate(particle, status=TERM_STOPZONE)
       return
+    end if
+
+    ! In backward mode the water table can fall past a particle
+    ! between time steps. No forward path leads to such a particle.
+    ! If recharge reached the water table in the step just tracked,
+    ! consider the particle to have entered with it.
+    if (this%fmi%backward .and. (dry_cell .or. dry_particle)) then
+      if (this%fmi%irecharged(cell_defn%icell) == 1 .and. &
+          particle%trelease < totimc .and. &
+          is_close(particle%ttrack, totimc)) then
+        call this%terminate(particle, status=TERM_BOUNDARY)
+        return
+      end if
     end if
 
     if (no_exit_face .and. .not. dry_cell) then

@@ -16,6 +16,10 @@ Cases:
   particle should pass into layer 1 and end at its water table.
 - recharge: recharge raises the water table of a closed box. Particles
   that entered the water as recharge should end at the water table.
+- gap: the same rise in one time step, after a period without recharge.
+  The water table jumps to its new height at the start of the step, so
+  no forward track ends in part of the newly saturated zone. Particles
+  from there should end when the recharge began.
 - lateral: a well at the left end raises the water table of a closed
   box. No water enters through the water table, so no track ends there.
 """
@@ -29,7 +33,7 @@ from framework import TestFramework
 from prt_test_utils import get_model_name
 
 simname = "prtbkwt"
-cases = [f"{simname}{s}" for s in ("dry", "disv", "wet", "rch", "lat")]
+cases = [f"{simname}{s}" for s in ("dry", "disv", "wet", "rch", "gap", "lat")]
 
 nlay, nrow, ncol = 2, 1, 20
 delr, delc = 10.0, 1.0
@@ -57,7 +61,7 @@ BOUNDARY, NO_EXIT, TIMEOUT = 2, 5, 10
 
 
 def is_transient(name):
-    return name[-3:] in ("rch", "lat")
+    return name[-3:] in ("rch", "gap", "lat")
 
 
 def is_disv(name):
@@ -90,6 +94,8 @@ def add_dis(model, name):
 
 
 def periods(name):
+    if name.endswith("gap"):
+        return [(rise_time, 1, 1.0)] * 2
     return [(rise_time, nstp, 1.0)] if is_transient(name) else [(perlen, 1, 1.0)]
 
 
@@ -101,7 +107,7 @@ def releasepts(name):
 
 def build_gwf_sim(name, ws, mf6):
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=ws)
-    flopy.mf6.ModflowTdis(sim, perioddata=periods(name))
+    flopy.mf6.ModflowTdis(sim, nper=len(periods(name)), perioddata=periods(name))
     flopy.mf6.ModflowIms(
         sim,
         outer_dvclose=1e-9,
@@ -147,7 +153,11 @@ def build_gwf_sim(name, ws, mf6):
         flopy.mf6.ModflowGwfrch(
             gwf,
             auxiliary=["iflowface"],
-            stress_period_data=[[cellid(name, 0, j), N, -1] for j in range(ncol)],
+            stress_period_data={
+                int(name.endswith("gap")): [
+                    [cellid(name, 0, j), N, -1] for j in range(ncol)
+                ]
+            },
         )
     flopy.mf6.ModflowGwfoc(
         gwf,
@@ -160,7 +170,7 @@ def build_gwf_sim(name, ws, mf6):
 
 def build_prt_sim(name, gwf_ws, prt_ws, mf6):
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=prt_ws)
-    flopy.mf6.ModflowTdis(sim, perioddata=periods(name))
+    flopy.mf6.ModflowTdis(sim, nper=len(periods(name)), perioddata=periods(name))
     gwf_name = get_model_name(name, "gwf")
     prt_name = get_model_name(name, "prt")
     prt = flopy.mf6.ModflowPrt(sim, modelname=prt_name)
@@ -179,7 +189,8 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
         prt,
         nreleasepts=len(rpts),
         packagedata=rpts,
-        perioddata={0: ["FIRST"]},
+        nreleasetimes=1,
+        releasetimes=[(0.0,)],
         exit_solve_tolerance=1e-8,
         dev_forceternary=is_disv(name),
     )
@@ -250,6 +261,20 @@ def check_output(idx, test):
         assert (ends.istatus[entered] == BOUNDARY).all()
         assert np.allclose(ends.t[entered], t_end[entered], atol=2 * dt)
         assert (ends.istatus[~entered] != BOUNDARY).all()
+    elif name.endswith("gap"):
+        assert np.allclose(heads[-1, 1], b1, atol=1e-3)
+        # backward, a particle rises in proportion to its height, and the
+        # water table falls from b1 to b0 when the recharge began
+        rise = np.exp(rise_time * N / (porosity * b1))
+        t_end = porosity * b1 / N * np.log(b1 / ztransient)
+        entered = ztransient * rise > b0
+        gap = entered & (ztransient * rise < b1)
+        assert 0 < gap.sum() < entered.sum() < len(entered)
+        assert (ends.istatus[entered] == BOUNDARY).all()
+        t_end = np.minimum(t_end, rise_time)
+        assert np.allclose(ends.t[entered], t_end[entered], rtol=1e-3)
+        assert (ends.istatus[~entered] != BOUNDARY).all()
+        assert len(drops[drops.irpt.isin(ends.index[gap])]) == 0
     else:
         assert np.allclose(heads[-1, 1], b1, atol=1e-2)
         assert not (ends.istatus == BOUNDARY).any()

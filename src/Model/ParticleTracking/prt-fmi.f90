@@ -36,6 +36,8 @@ module PrtFmiModule
       BoundaryFlows => null() !< cell boundary flows array
     integer(I4B), dimension(:), pointer, contiguous, public :: &
       BoundaryFaces => null() !< bitmask of assigned boundary faces
+    integer(I4B), dimension(:), pointer, contiguous, public :: &
+      irecharged => null() !< 1 if water entered the cell from outside the model through the water table in the last step tracked, backward mode only
     logical(LGP), pointer, public :: backward => null() !< whether fmi should run backward in time
 
   contains
@@ -54,6 +56,7 @@ module PrtFmiModule
     procedure, private :: iflowface_to_icellface
     procedure :: get_cell_above
     procedure :: find_source_above
+    procedure, private :: mark_recharged
 
   end type PrtFmiType
 
@@ -91,6 +94,7 @@ contains
   subroutine fmi_ad(this)
     ! modules
     use ConstantsModule, only: DHDRY
+    use TdisModule, only: kper, kstp
     ! dummy
     class(PrtFmiType) :: this
     ! local
@@ -105,6 +109,9 @@ contains
     ! a failed time step. A retry is for the same time step and stress
     ! period, so the records read on the first attempt still apply.
     if (iFailedStepRetry == 0) then
+      ! Remember where water entered in the step just tracked
+      if (this%backward .and. kper + kstp > 2) call this%mark_recharged()
+
       ! Set flag to indicated that flows are being updated.  For the case where
       ! flows may be reused (only when flows are read from a file) then set
       ! the flag to zero to indicated that flows were not updated
@@ -187,6 +194,8 @@ contains
   subroutine prtfmi_allocate_arrays(this, nodes)
     class(PrtFmiType) :: this
     integer(I4B), intent(in) :: nodes
+    ! local
+    integer(I4B) :: n
 
     this%max_faces = this%dis%get_max_npolyverts() + 2
     if (this%max_faces > 32) then
@@ -211,6 +220,11 @@ contains
                       'BOUNDARYFLOWS', this%memoryPath)
     call mem_allocate(this%BoundaryFaces, nodes, &
                       'BOUNDARYFACES', this%memoryPath)
+    call mem_allocate(this%irecharged, nodes, &
+                      'IRECHARGED', this%memoryPath)
+    do n = 1, nodes
+      this%irecharged(n) = 0
+    end do
 
   end subroutine prtfmi_allocate_arrays
 
@@ -225,6 +239,7 @@ contains
     call mem_deallocate(this%SinkFlows)
     call mem_deallocate(this%BoundaryFlows)
     call mem_deallocate(this%BoundaryFaces)
+    call mem_deallocate(this%irecharged)
 
     call this%FlowModelInterfaceType%fmi_da()
 
@@ -480,6 +495,30 @@ contains
       end associate
     end do
   end subroutine find_source_above
+
+  !> @brief Mark cells where water entered from outside the model
+  !! through the water table, by the flows currently loaded. Only
+  !! for backward mode, where flows are negated.
+  subroutine mark_recharged(this)
+    class(PrtFmiType) :: this
+    ! local
+    integer(I4B) :: ic, icabove, icsource, iclast
+
+    do ic = 1, this%dis%nodes
+      this%irecharged(ic) = 0
+      if (this%ibdgwfsat0(ic) == 0) cycle
+      if (this%is_net_out_boundary_face(ic, this%max_faces)) then
+        this%irecharged(ic) = 1
+        cycle
+      end if
+      icabove = this%get_cell_above(ic)
+      if (icabove == 0) cycle
+      if (this%ibdgwfsat0(icabove) /= 0) cycle
+      if (this%gwfflowja(this%dis%con%getjaindex(ic, icabove)) >= DZERO) cycle
+      call this%find_source_above(ic, icsource, iclast)
+      if (icsource == 0) this%irecharged(ic) = 1
+    end do
+  end subroutine mark_recharged
 
   !> @brief Convert an iflowface number to a cell face number.
   !! Maps bottom (-2) -> max_faces - 1, top (-1) -> max_faces.
