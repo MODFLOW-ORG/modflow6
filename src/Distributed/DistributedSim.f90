@@ -472,6 +472,13 @@ contains
             trim(exg_type), " coupling have to be assigned to the same rank"
           call store_error(errmsg)
         end if
+      else if (etypes(ie) == 'GWF6-PRT6') then
+        name_a = emnames_a(ie)
+        name_b = emnames_b(ie)
+        write (errmsg, '(5a)') "HPC input error: models ", &
+          trim(name_a), " and ", trim(name_b), " have a GWF6-PRT6 coupling. &
+          &A GWF6-PRT6 coupling is not supported in parallel mode"
+        call store_error(errmsg)
       end if
     end do
 
