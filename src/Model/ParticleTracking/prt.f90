@@ -96,6 +96,7 @@ module PrtModule
     procedure, private :: create_bndpkgs
     procedure, private :: create_exg_prp
     procedure, private :: log_namfile_options
+    procedure, private :: check_sim_models
     procedure, private :: step_end
     procedure, private :: warn_late_tracktimes
 
@@ -257,6 +258,9 @@ contains
     class(BndType), pointer :: packobj
     class(*), pointer :: p
 
+    ! Check that the simulation's models support backward tracking
+    if (this%fmi%backward) call this%check_sim_models()
+
     ! Set up basic packages
     call this%fmi%fmi_ar(this%ibound)
     if (this%inmip > 0) call this%mip%mip_ar()
@@ -349,6 +353,45 @@ contains
     ! Set verbose tracing if requested
     if (this%oc%dump_event_trace) this%tracks%iout = 0
   end subroutine prt_ar
+
+  !> @brief Check the simulation's models when tracking backward
+  !!
+  !! A backward run reverses the simulation's time discretization, so
+  !! every model in it must be a PRT model and must track backward.
+  !<
+  subroutine check_sim_models(this)
+    ! modules
+    use ListsModule, only: basemodellist
+    use BaseModelModule, only: GetBaseModelFromList
+    use SimVariablesModule, only: errmsg
+    ! dummy
+    class(PrtModelType) :: this
+    ! local
+    integer(I4B) :: im
+    class(BaseModelType), pointer :: model
+
+    do im = 1, basemodellist%Count()
+      model => GetBaseModelFromList(basemodellist, im)
+      select type (model)
+      type is (PrtModelType)
+        if (.not. model%fmi%backward) then
+          write (errmsg, '(5a)') &
+            "PRT models in a simulation must track in the same direction. &
+            &Model '", trim(this%name), "' tracks backward and model '", &
+            trim(model%name), "' tracks forward."
+          call store_error(errmsg)
+        end if
+      class default
+        write (errmsg, '(5a)') &
+          "A simulation with backward tracking can contain only PRT models. &
+          &Model '", trim(model%name), "' is a ", trim(model%macronym), " model."
+        call store_error(errmsg)
+      end select
+    end do
+
+    if (count_errors() > 0) call store_error_filename(this%fmi%input_fname)
+
+  end subroutine check_sim_models
 
   !> @brief Read and prepare (calls package read and prepare routines)
   subroutine prt_rp(this)
