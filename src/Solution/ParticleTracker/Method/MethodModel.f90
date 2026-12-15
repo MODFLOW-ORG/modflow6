@@ -1,9 +1,9 @@
 module MethodModelModule
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: DZERO, DONE
+  use ConstantsModule, only: DZERO, DHALF, DONE
   use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE, &
                           LEVEL_SUBFEATURE
-  use ParticleModule, only: ParticleType, TERM_BOUNDARY
+  use ParticleModule, only: ParticleType, TERM_BOUNDARY, TERM_INACTIVE
   use CellDefnModule, only: CellDefnType, SATURATION_DRY, &
                             SATURATION_WATERTABLE, &
                             SATURATION_SATURATED
@@ -37,6 +37,9 @@ module MethodModelModule
     ! cell transfer utilities
     procedure :: update_flowja
     procedure :: load_particle
+    procedure(load_cell_defn), deferred :: load_cell_defn !< load cell definition from the grid
+    procedure :: at_water_table
+    procedure :: leave_water
     ! cell load utilities
     procedure :: load_cell_properties
     procedure :: cap_cell_wt_flow
@@ -49,6 +52,17 @@ module MethodModelModule
     procedure :: load_cell_face_flows
     procedure :: load_cell_method
   end type MethodModelType
+
+  abstract interface
+    subroutine load_cell_defn(this, ic, defn)
+      import MethodModelType
+      import CellDefnType
+      import I4B
+      class(MethodModelType), intent(inout) :: this
+      integer(I4B), intent(in) :: ic
+      type(CellDefnType), pointer, intent(inout) :: defn
+    end subroutine load_cell_defn
+  end interface
 
 contains
 
@@ -107,11 +121,108 @@ contains
         return
       end if
 
+      if (this%at_water_table(defn, particle%iboundary(LEVEL_FEATURE))) then
+        call this%leave_water(particle)
+        return
+      end if
+
       ipos = this%fmi%dis%con%ia(defn%icell) + inbr
       call this%update_flowja(ipos)
       call this%load_particle(particle, this%fmi%dis%con%ja(ipos))
     end associate
   end subroutine pass_to_neighbor
+
+  !> @brief Check if a particle leaving a cell through the given
+  !! face leaves the water through the water table. This is only
+  !! possible in backward mode.
+  function at_water_table(this, defn, iface)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(CellDefnType), intent(in) :: defn
+    integer(I4B), intent(in) :: iface
+    ! return
+    logical(LGP) :: at_water_table
+
+    at_water_table = this%fmi%backward .and. &
+                     iface == defn%npolyverts + 3 .and. &
+                     defn%isatstat == SATURATION_WATERTABLE
+  end function at_water_table
+
+  !> @brief Move a particle out of the water through the water table.
+  !!
+  !! In backward mode, a particle reaches the water table where it
+  !! entered the water. If the water came from outside the model, the
+  !! particle terminates. If it came from a wet cell, through any dry
+  !! cells in between, pass the particle to that cell:
+  !!
+  !!   - if the wet cell is above, to its bottom
+  !!   - if the wet cell is beside a dry cell, to the nearest point on
+  !!     the face between them, halfway up the wet cell's saturated
+  !!     thickness. Forward, particles leaving that face at any height
+  !!     drop to the same point on the water table, so the height is
+  !!     not known.
+  !<
+  subroutine leave_water(this, particle)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(ParticleType), pointer, intent(inout) :: particle
+    ! local
+    type(CellDefnType), pointer :: defn
+    integer(I4B) :: ic, icnext, icsource, iclast, inbr, m
+    real(DP) :: f, v(2), d(2)
+
+    defn => this%cell%defn
+    call this%fmi%find_source_above(defn%icell, icsource, iclast)
+    if (icsource == 0) then
+      call this%dropped(particle)
+      call this%terminate(particle, status=TERM_BOUNDARY)
+      return
+    end if
+    if (iclast /= defn%icell .and. particle%idrymeth == 1) then
+      call this%terminate(particle, status=TERM_INACTIVE)
+      return
+    end if
+
+    associate (con => this%fmi%dis%con)
+      ! update cell-cell flows of particle mass
+      ic = defn%icell
+      do while (ic /= icsource)
+        icnext = icsource
+        if (ic /= iclast) icnext = this%fmi%get_cell_above(ic)
+        m = con%getjaindex(ic, icnext)
+        call this%update_flowja(m)
+        ic = icnext
+      end do
+
+      ! find the face shared with the last cell
+      call this%load_cell_defn(icsource, defn)
+      do m = 1, defn%npolyverts + 3
+        inbr = defn%facenbr(m)
+        if (inbr == 0) cycle
+        if (con%ja(con%ia(icsource) + inbr) == iclast) exit
+      end do
+    end associate
+
+    if (m <= defn%npolyverts) then
+      v = defn%polyvert(:, m)
+      d = defn%polyvert(:, m + 1) - v
+      f = dot_product([particle%x, particle%y] - v, d) / dot_product(d, d)
+      f = min(max(f, DZERO), DONE)
+      particle%x = v(1) + f * d(1)
+      particle%y = v(2) + f * d(2)
+      particle%z = defn%bot + DHALF * (defn%top - defn%bot)
+    else
+      particle%z = defn%bot
+    end if
+    particle%itrdomain(LEVEL_FEATURE) = icsource
+    particle%itrdomain(LEVEL_SUBFEATURE:) = 0
+    particle%iboundary(LEVEL_FEATURE:) = 0
+    particle%icu = this%fmi%dis%get_nodeuser(icsource)
+    particle%ilay = (particle%icu - 1) / this%fmi%dis%get_ncpl() + 1
+    particle%izone = defn%izone
+    call this%dropped(particle)
+
+  end subroutine leave_water
 
   !> @brief Update cell-cell flows of particle mass.
   !! Every particle is currently assigned unit mass.

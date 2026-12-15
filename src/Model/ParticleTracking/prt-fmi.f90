@@ -52,6 +52,8 @@ module PrtFmiModule
     procedure :: is_boundary_face
     procedure :: is_net_out_boundary_face
     procedure, private :: iflowface_to_icellface
+    procedure :: get_cell_above
+    procedure :: find_source_above
 
   end type PrtFmiType
 
@@ -418,6 +420,78 @@ contains
     if (this%BoundaryFlows(ic, icellface) < DZERO) &
       is_net_out_boundary = .true.
   end function is_net_out_boundary_face
+
+  !> @brief Get the cell above a cell, or 0 if there is none.
+  function get_cell_above(this, ic) result(icabove)
+    class(PrtFmiType) :: this
+    integer(I4B), intent(in) :: ic !< node number (reduced)
+    integer(I4B) :: icabove
+    ! local
+    integer(I4B) :: ipos
+
+    icabove = 0
+    associate (con => this%dis%con)
+      do ipos = con%ia(ic) + 1, con%ia(ic + 1) - 1
+        if (con%ihc(con%jas(ipos)) == 0 .and. con%ja(ipos) < ic) then
+          icabove = con%ja(ipos)
+          return
+        end if
+      end do
+    end associate
+  end function get_cell_above
+
+  !> @brief Find where water entering a cell from above came from.
+  !!
+  !! Only for backward mode, where flows are negated. If the cell above
+  !! is dry, take the largest of its inflows: from outside the model,
+  !! from a wet cell beside it, or from the cell above it. In the last
+  !! case repeat for that cell.
+  !!
+  !! The source is a wet cell, or 0 if water came from outside the model.
+  !! The last cell is the one the water passed into from the source: the
+  !! given cell, or a dry cell above it.
+  !<
+  subroutine find_source_above(this, ic, icsource, iclast)
+    class(PrtFmiType) :: this
+    integer(I4B), intent(in) :: ic !< node number (reduced)
+    integer(I4B), intent(out) :: icsource !< wet cell the water came from, or 0
+    integer(I4B), intent(out) :: iclast !< cell the water entered from the source
+    ! local
+    integer(I4B) :: icabove, icn, ipos
+    real(DP) :: q, qmax
+
+    icsource = 0
+    iclast = ic
+    icabove = this%get_cell_above(ic)
+    do while (icabove > 0)
+      if (this%ibdgwfsat0(icabove) /= 0) then
+        icsource = icabove
+        return
+      end if
+
+      iclast = icabove
+      icabove = 0
+      qmax = -this%SinkFlows(iclast) - &
+             sum(min(this%BoundaryFlows(iclast, :), DZERO))
+      associate (con => this%dis%con)
+        do ipos = con%ia(iclast) + 1, con%ia(iclast + 1) - 1
+          icn = con%ja(ipos)
+          q = -this%gwfflowja(ipos)
+          if (q <= qmax) cycle
+          if (con%ihc(con%jas(ipos)) == 0) then
+            if (icn > iclast) cycle ! below
+            icabove = icn
+            icsource = 0
+          else
+            if (this%ibdgwfsat0(icn) == 0) cycle
+            icabove = 0
+            icsource = icn
+          end if
+          qmax = q
+        end do
+      end associate
+    end do
+  end subroutine find_source_above
 
   !> @brief Convert an iflowface number to a cell face number.
   !! Maps bottom (-2) -> max_faces - 1, top (-1) -> max_faces.
