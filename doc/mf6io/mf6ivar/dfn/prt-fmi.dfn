@@ -14,7 +14,7 @@ type keyword
 reader urword
 optional true
 longname backward tracking
-description keyword to enable backward tracking. When backward tracking is enabled, flow signs will be switched and time steps will be solved in reverse order.
+description keyword to indicate that particles will be tracked backward in time, from the end of the flow simulation toward its start.  The TDIS Package must list the stress periods of the flow simulation in reverse order.
 
 # --------------------- prt fmi packagedata ---------------------
 
