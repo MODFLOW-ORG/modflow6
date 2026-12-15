@@ -3,8 +3,8 @@ module PrtFmiModule
   use KindModule, only: DP, I4B, LGP
   use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DZERO, LENAUXNAME, LENPACKAGENAME, LENVARNAME
-  use SimModule, only: store_error
-  use SimVariablesModule, only: errmsg, iFailedStepRetry
+  use SimModule, only: store_error, store_warning
+  use SimVariablesModule, only: errmsg, warnmsg, iFailedStepRetry
   use FlowModelInterfaceModule, only: FlowModelInterfaceType
   use BudgetObjectModule, only: BudgetObjectType
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
@@ -50,6 +50,7 @@ module PrtFmiModule
     procedure :: initialize_hfr => prtfmi_initialize_hfr
     procedure :: initialize_bfr => prtfmi_initialize_bfr
     procedure, private :: accumulate_flows
+    procedure, private :: warn_recharge_without_face
     procedure :: mark_boundary_face
     procedure :: is_boundary_face
     procedure :: is_net_out_boundary_face
@@ -299,6 +300,7 @@ contains
     real(DP) :: qbnd
     character(len=LENAUXNAME) :: auxname
     integer(I4B) :: naux
+    logical(LGP) :: noface
 
     this%StorageFlows = DZERO
     if (this%igwfstrgss /= 0) &
@@ -312,6 +314,7 @@ contains
     this%BoundaryFaces = 0
     do ip = 1, this%nflowpack
       iauxiflowface = 0
+      noface = .false.
       naux = this%gwfpackages(ip)%naux
       if (naux > 0) then
         do j = 1, naux
@@ -346,13 +349,35 @@ contains
           this%SourceFlows(i) = this%SourceFlows(i) + qbnd
         else if (qbnd .lt. DZERO) then
           this%SinkFlows(i) = this%SinkFlows(i) + qbnd
+          noface = .true.
         end if
       end do
+      ! Sinks are inflows to the flow model when running backward
+      if (this%backward .and. noface) call this%warn_recharge_without_face(ip)
     end do
 
     if (this%backward) this%StorageFlows = -this%StorageFlows
 
   end subroutine accumulate_flows
+
+  !> @brief Warn, once per package, of recharge not assigned to a cell face.
+  !!
+  !! Only for backward mode. Recharge without a face is spread through the
+  !! cell, so tracks can't end where it entered.
+  !<
+  subroutine warn_recharge_without_face(this, ip)
+    class(PrtFmiType) :: this
+    integer(I4B), intent(in) :: ip !< flow package index
+
+    if (adjustl(this%gwfpackages(ip)%budtxt) /= 'RCH') return
+    write (warnmsg, '(5a)') &
+      "Recharge package '", trim(adjustl(this%gwfpackages(ip)%name)), &
+      "' has recharge without IFLOWFACE. Backward tracks in PRT model '", &
+      trim(this%name_model), "' will not end where this recharge entered. To &
+      &assign recharge to the top face, give the package an IFLOWFACE &
+      &auxiliary variable with value -1."
+    call store_warning(warnmsg, substring=trim(warnmsg))
+  end subroutine warn_recharge_without_face
 
   !> @brief Mark a face as a boundary face.
   subroutine mark_boundary_face(this, ic, icellface)
