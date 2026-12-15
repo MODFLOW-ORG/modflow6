@@ -4,7 +4,7 @@ module PrtPrtExchangeModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: LENPACKAGENAME, LINELENGTH, LENMEMPATH, &
                              LENMODELNAME, LENBOUNDNAME, LENAUXNAME, &
-                             LENBUDTXT, &
+                             LENBUDTXT, TABCENTER, TABLEFT, &
                              DZERO, DONE, DEM6, DPIO180
   use ErrorUtilModule, only: pstop
   use ListsModule, only: basemodellist, baseexchangelist
@@ -20,6 +20,7 @@ module PrtPrtExchangeModule
   use ExgPrtprtInputModule, only: ExgPrtprtParamFoundType
   use BndModule, only: BndType, GetBndFromList
   use CharacterStringModule
+  use TableModule, only: TableType, table_cr
   use ExplicitModelModule, only: ExplicitModelType
   use MemoryManagerModule, only: mem_allocate, mem_reallocate, mem_deallocate
   use BaseDisModule, only: DisBaseType
@@ -63,6 +64,8 @@ module PrtPrtExchangeModule
     real(DP), dimension(:), pointer, contiguous :: simvals => null() !< net particle mass into model 1, as a rate once the time step is solved
     integer(I4B), pointer :: iflowface1 => null() !< index in auxvar for cell face number in model 1
     integer(I4B), pointer :: iflowface2 => null() !< index in auxvar for cell face number in model 2
+    type(TableType), pointer :: outputtab1 => null() !< flow table for model 1
+    type(TableType), pointer :: outputtab2 => null() !< flow table for model 2
     class(PrtPrtExchangeType), pointer :: self => null() !< pointer to self (for event subscriptions)
   contains
     procedure :: exg_df
@@ -71,6 +74,8 @@ module PrtPrtExchangeModule
     procedure :: exg_ad
     procedure :: exg_cq => prt_prt_cq
     procedure :: exg_bd => prt_prt_bd
+    procedure :: exg_ot => prt_prt_ot
+    procedure, private :: prt_prt_ot_model
     procedure :: connects_model
     procedure, private :: set_model_pointers
     procedure, private :: allocate_scalars
@@ -213,6 +218,14 @@ contains
     if (associated(this%ihc)) then
       call mem_deallocate(this%ihc, 'IHC', this%memoryPath)
     end if
+    if (associated(this%outputtab1)) then
+      call this%outputtab1%table_da()
+      deallocate (this%outputtab1)
+    end if
+    if (associated(this%outputtab2)) then
+      call this%outputtab2%table_da()
+      deallocate (this%outputtab2)
+    end if
     if (associated(this%simvals)) then
       call mem_deallocate(this%simvals, 'SIMVALS', this%memoryPath)
     end if
@@ -309,6 +322,90 @@ contains
     call this%prtmodel2%model_bdentry(budterm, budtxt, this%name)
   end subroutine prt_prt_bd
 
+  !> @brief Save and print flows.
+  subroutine prt_prt_ot(this)
+    class(PrtPrtExchangeType) :: this
+
+    call this%prt_prt_ot_model(this%prtmodel1, this%prtmodel2, this%nodem1, &
+                               this%nodem2, this%simvals, this%outputtab1)
+    call this%prt_prt_ot_model(this%prtmodel2, this%prtmodel1, this%nodem2, &
+                               this%nodem1, -this%simvals, this%outputtab2)
+  end subroutine prt_prt_ot
+
+  !> @brief Save and print one model's flows, if its output control
+  !! saves the budget this time step.
+  subroutine prt_prt_ot_model(this, model, nbrmodel, nodes, nbrnodes, rates, tab)
+    use TdisModule, only: kstp, kper
+    class(PrtPrtExchangeType) :: this
+    type(PrtModelType), pointer, intent(in) :: model !< model to write flows for
+    type(PrtModelType), pointer, intent(in) :: nbrmodel !< the other model
+    integer(I4B), intent(in) :: nodes(:) !< the model's exchange cells
+    integer(I4B), intent(in) :: nbrnodes(:) !< the other model's exchange cells
+    real(DP), intent(in) :: rates(:) !< rates, positive into the model
+    type(TableType), pointer, intent(in) :: tab !< flow table
+    ! local
+    integer(I4B) :: iexg, ibinun
+    character(len=20) :: nodestr
+    character(len=LENBOUNDNAME) :: bname
+
+    if (.not. model%oc%oc_save('BUDGET')) return
+
+    ibinun = 0
+    if (this%ipakcb /= 0) ibinun = model%oc%oc_save_unit('BUDGET')
+    if (ibinun /= 0) then
+      call model%dis%record_srcdst_list_header('    FLOW-JA-FACE', &
+                                               model%name, this%name, &
+                                               nbrmodel%name, this%name, &
+                                               this%naux, this%auxname, &
+                                               ibinun, this%nexg, model%iout)
+      do iexg = 1, this%nexg
+        call model%dis%record_mf6_list_entry( &
+          ibinun, &
+          model%dis%get_nodeuser(nodes(iexg)), &
+          nbrmodel%dis%get_nodeuser(nbrnodes(iexg)), &
+          rates(iexg), this%naux, this%auxvar(:, iexg), &
+          .false., .false.)
+      end do
+    end if
+
+    if (this%iprflow /= 0) then
+      call tab%set_title('EXG '//this%name)
+      call tab%set_kstpkper(kstp, kper)
+      bname = ''
+      do iexg = 1, this%nexg
+        call model%dis%noder_to_string(nodes(iexg), nodestr)
+        if (this%inamedbound == 1) bname = this%boundname(iexg)
+        call tab%print_list_entry(iexg, trim(adjustl(nodestr)), &
+                                  rates(iexg), bname)
+      end do
+    end if
+  end subroutine prt_prt_ot_model
+
+  !> @brief Create a table of flows in a model's list file.
+  subroutine create_outputtab(this, tab, iout)
+    class(PrtPrtExchangeType) :: this
+    type(TableType), pointer, intent(inout) :: tab
+    integer(I4B), intent(in) :: iout !< list file unit
+    ! local
+    character(len=LINELENGTH) :: text
+    integer(I4B) :: ntabcol
+
+    ntabcol = 3
+    if (this%inamedbound == 1) ntabcol = 4
+    call table_cr(tab, this%name, '    ')
+    call tab%table_df(this%nexg, ntabcol, iout, transient=.true.)
+    text = 'NUMBER'
+    call tab%initialize_column(text, 10, alignment=TABCENTER)
+    text = 'CELLID'
+    call tab%initialize_column(text, 20, alignment=TABLEFT)
+    text = 'RATE'
+    call tab%initialize_column(text, 15, alignment=TABCENTER)
+    if (this%inamedbound == 1) then
+      text = 'NAME'
+      call tab%initialize_column(text, 20, alignment=TABLEFT)
+    end if
+  end subroutine create_outputtab
+
   subroutine get_exchange_faces(this, iexg, if1, if2)
     class(PrtPrtExchangeType) :: this
     integer(I4B), intent(in) :: iexg !< exchange connection index
@@ -400,6 +497,11 @@ contains
     end if
     this%boundname(:) = ''
     this%simvals(:) = DZERO
+
+    if (this%iprflow /= 0) then
+      call create_outputtab(this, this%outputtab1, this%prtmodel1%iout)
+      call create_outputtab(this, this%outputtab2, this%prtmodel2%iout)
+    end if
   end subroutine allocate_arrays
 
   !> @brief Read options from IDM.
@@ -509,12 +611,26 @@ contains
     integer(I4B), dimension(:), contiguous, pointer :: ihc
     real(DP), dimension(:, :), contiguous, pointer :: auxvar
     type(CharacterStringType), dimension(:), contiguous, pointer :: boundname
+    character(len=20) :: cellstr1, cellstr2
+    character(len=LENBOUNDNAME) :: bname
+    character(len=LINELENGTH) :: fmtdata
+    ! formats
+    character(len=*), parameter :: fmtlabel = "(5x, 2a20, a10, *(a16))"
+    character(len=*), parameter :: fmtcell = "('(', *(i0, :, ','))"
 
     call mem_setptr(cellidm1, 'CELLIDM1', this%input_mempath)
     call mem_setptr(cellidm2, 'CELLIDM2', this%input_mempath)
     call mem_setptr(ihc, 'IHC', this%input_mempath)
     call mem_setptr(auxvar, 'AUXVAR', this%input_mempath)
     call mem_setptr(boundname, 'BOUNDNAME', this%input_mempath)
+
+    write (iout, '(1x,a)') 'PROCESSING EXCHANGEDATA'
+    if (this%iprpak /= 0) then
+      write (fmtdata, '(a,i0,a)') '(5x, 2a20, i10, ', max(this%naux, 1), &
+        '(1pg16.6), 1x, a)'
+      write (iout, fmtlabel) 'CELLIDM1', 'CELLIDM2', 'IHC', &
+        (adjustr(this%auxname(iaux)), iaux=1, this%naux)
+    end if
 
     do iexg = 1, this%nexg
       this%nodem1(iexg) = this%noder(this%prtmodel1, cellidm1(:, iexg), iout)
@@ -523,10 +639,21 @@ contains
       do iaux = 1, this%naux
         this%auxvar(iaux, iexg) = auxvar(iaux, iexg)
       end do
+      bname = ''
       if (this%inamedbound == 1) then
         this%boundname(iexg) = boundname(iexg)
+        bname = this%boundname(iexg)
+      end if
+      if (this%iprpak /= 0) then
+        write (cellstr1, fmtcell) cellidm1(:, iexg)
+        write (cellstr2, fmtcell) cellidm2(:, iexg)
+        cellstr1 = trim(cellstr1)//')'
+        cellstr2 = trim(cellstr2)//')'
+        write (iout, fmtdata) cellstr1, cellstr2, ihc(iexg), &
+          this%auxvar(:, iexg), trim(bname)
       end if
     end do
+    write (iout, '(1x,a)') 'END OF EXCHANGEDATA'
   end subroutine source_data
 
   !> @brief Returns reduced node number from user specified cell id.

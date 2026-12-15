@@ -107,6 +107,7 @@ CASES = {
     },
     # reduced and user node numbers differ in both models
     "inactive": {
+        "flows": True,
         "inactive_row": 0,
         "heads": (2.0, -1.0),
         "release": (0, (0, 1, 0), (0.5, 0.5, 0.5)),
@@ -293,6 +294,8 @@ def build_models(idx, test):
             prt,
             trackcsv_filerecord=f"{prt.name}.trk.csv",
             budgetcsv_filerecord=f"{prt.name}.bud.csv",
+            budget_filerecord=f"{prt.name}.cbc" if case.get("flows") else None,
+            saverecord=[("BUDGET", "ALL")] if case.get("flows") else None,
         )
         flopy.mf6.ModflowGwfprt(
             sim,
@@ -332,6 +335,10 @@ def build_models(idx, test):
             gwfmodelname1=gwfs[i].name,
             gwfmodelname2=case.get("gwfmodelname2", gwfs[i + 1].name),
             auxiliary=["IFLOWFACE1", "IFLOWFACE2"],
+            boundnames=case.get("flows"),
+            print_input=case.get("flows"),
+            print_flows=case.get("flows"),
+            save_flows=case.get("flows"),
             exchangedata=[
                 (
                     outlet[0],
@@ -339,6 +346,7 @@ def build_models(idx, test):
                     int(not vertical),
                     outlet[1],
                     inlet[1],
+                    *(["face1"] if case.get("flows") else []),
                 )
             ],
             filename=f"{name}{i}.prtprt",
@@ -380,6 +388,37 @@ def check_budget(ws, name, case):
         assert np.isclose(total("STORAGE", "IN"), total("STORAGE", "OUT")), bud
 
 
+def check_flows(ws, name):
+    # one particle crosses from cell 4 of model 1 to cell 3 of model 2
+    nodes = (4, 3)
+    for i, sign in enumerate((-1, 1)):
+        prt = mname(name, "prt", i)
+        cbc = flopy.utils.CellBudgetFile(ws / f"{prt}.cbc", precision="double")
+        flows = cbc.get_data(text="FLOW-JA-FACE")
+        assert len(flows) == cbc.get_nrecords() == 10
+        for flow in flows:
+            assert flow["node"].tolist() == [nodes[i]]
+            assert flow["node2"].tolist() == [nodes[1 - i]]
+        rates = [flow["q"][0] for flow in flows]
+        assert np.allclose(rates, [sign] + [0] * 9)
+
+        # last column of the first row of the first table
+        lines = (ws / f"{prt}.lst").read_text().splitlines()
+        tables = [j for j, ln in enumerate(lines) if "EXG PRT-PRT" in ln]
+        assert len(tables) == 10
+        row = next(ln for ln in lines[tables[0] :] if "(1,2," in ln).split()
+        assert row[1] == f"(1,2,{2 - i})"
+        assert np.isclose(float(row[2]), sign)
+        assert row[3] == "FACE1"
+
+    # exchange cells and IFLOWFACE values
+    lst = (ws / f"{mname(name, 'prt', 0)}.lst").read_text()
+    row = lst.split("PROCESSING EXCHANGEDATA")[1].splitlines()[2].split()
+    assert row[:2] == ["(1,2,2)", "(1,2,1)"]
+    assert [float(v) for v in row[2:5]] == [1, 3, 1]
+    assert row[5] == "FACE1"
+
+
 def check_output(idx, test):
     name = cases[idx]
     case = CASES[name[len(simname) :]]
@@ -408,6 +447,8 @@ def check_output(idx, test):
         if expected is not None:
             assert np.isclose(actual, expected), terms
     check_budget(ws, name, case)
+    if case.get("flows"):
+        check_flows(ws, name)
 
 
 @pytest.mark.parametrize(
