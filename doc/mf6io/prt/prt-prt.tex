@@ -3,7 +3,12 @@ Input to the Particle Tracking (PRT-PRT) Exchange is read from the file that has
 A PRT-PRT Exchange passes particles between two PRT Models whose GWF Models are joined by a GWF-GWF Exchange.  A particle that leaves one model through a connected cell face continues in the other model.
 
 \begin{enumerate}
-\item The flows across the interface come from the GWF-GWF Exchange.  GWFMODELNAME1 and GWFMODELNAME2 are required, and must name the first and second GWF Model of the GWF-GWF Exchange.  Each PRT Model must be coupled to its GWF Model by a GWF-PRT Exchange.  \mf stops with an error if there is no matching GWF-GWF Exchange.
+\item The flows across the interface come from the GWF-GWF Exchange.  GWFMODELNAME1 and GWFMODELNAME2 are required, and must name the first and second GWF Model of the GWF-GWF Exchange.  The flows may be provided in either of two ways, which must be the same for both PRT Models:
+\begin{itemize}
+\item by GWF Models in the same simulation.  Each PRT Model must be coupled to its GWF Model by a GWF-PRT Exchange.
+\item by files from a previous GWF simulation.  Each PRT Model reads the output of its GWF Model through the FMI Package.  SAVE\_FLOWS must be specified in the GWF-GWF Exchange input file, so that the flows between the models are written to the budget files.
+\end{itemize}
+\mf stops with an error if there are no flows for the connections of the PRT-PRT Exchange.
 \item The connections in the EXCHANGEDATA block must be the same as those of the GWF-GWF Exchange, and in the same order.
 \item The auxiliary variables IFLOWFACE1 and IFLOWFACE2 are required.  They give the connected face of the cell in the first and second model, numbered as described in the section on specifying cell face flows using IFLOWFACE.
 \item The two faces of each connection must coincide.  A face connected to more than one face in the other model, as at the edge of a locally refined grid, is not supported.  Faces are compared in world coordinates, so XORIGIN, YORIGIN, and ANGROT must position the two grids correctly relative to each other.
