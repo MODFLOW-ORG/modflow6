@@ -170,6 +170,8 @@ contains
   !! which must not carry particles out of the cell, so set it to zero
   !! unless the top face is an assigned boundary.
   !!
+  !! In backward mode flows are negated, so ignore downward flow.
+  !!
   !! Assumes cell properties and flows are already loaded.
   !<
   subroutine cap_cell_wt_flow(this, defn)
@@ -182,6 +184,10 @@ contains
     itopface = this%fmi%max_faces ! fmi's lateral face indices are not closed
     if (this%fmi%is_boundary_face(defn%icell, itopface)) return
     itopface = defn%npolyverts + 3 ! cell defn's lateral face indices are closed
+    if (this%fmi%backward) then
+      defn%faceflow(itopface) = min(DZERO, defn%faceflow(itopface))
+      return
+    end if
     if (defn%faceflow(itopface) >= DZERO) return
     if (.not. this%has_sink_above(defn%icell)) defn%faceflow(itopface) = DZERO
 

@@ -27,7 +27,7 @@ contains
   function get_verb(this) result(verb)
     class(DroppedEventType), intent(in) :: this
     character(len=:), allocatable :: verb
-    verb = 'dropped to water table'
+    verb = 'crossed water table'
   end function get_verb
 
   function get_text(this) result(text)
