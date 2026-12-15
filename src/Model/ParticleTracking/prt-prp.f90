@@ -8,6 +8,7 @@ module PrtPrpModule
   use ObsModule, only: DefaultObsIdProcessor
   use PrtFmiModule, only: PrtFmiType
   use ParticleModule, only: ParticleType, ParticleStoreType, &
+                            ParticleExitsType, &
                             create_particle, create_particle_store
   use SimModule, only: count_errors, store_error, store_warning, &
                        store_error_filename
@@ -121,7 +122,10 @@ module PrtPrpModule
   !! PRP packages own particles. Call it "Particle Registry Package"?
   type, extends(PrtPrpType) :: ExgPrtPrpType
     logical(LGP), pointer :: has_pending => null() !< whether new particles have been received
+    type(ParticleExitsType), allocatable :: exits(:) !< recent exits of received particles, until they are tracked
   contains
+    procedure :: receive
+    procedure :: restore_exits
     procedure :: prp_allocate_scalars => exg_prp_allocate_scalars
     procedure :: prp_allocate_arrays => exg_prp_allocate_arrays
     procedure :: source_dimensions => exg_prp_dimensions
@@ -533,6 +537,46 @@ contains
     call this%particles_staging%copy_from(this%particles)
     this%has_pending = .false.
   end subroutine exg_prp_ad
+
+  !> @brief Take a particle from another model.
+  subroutine receive(this, particle)
+    class(ExgPrtPrpType), intent(inout) :: this
+    type(ParticleType), intent(in) :: particle !< the particle, in this model's coordinates
+    ! local
+    type(ParticleExitsType), allocatable :: exits(:)
+    integer(I4B) :: np, i
+
+    np = this%nparticles + 1
+    this%nparticles = np
+    this%has_pending = .true.
+    call this%particles_staging%resize(np, trim(this%memoryPath)//'-STAGING')
+    call this%particles_staging%put(particle, np)
+
+    ! the store doesn't hold exits
+    if (.not. allocated(this%exits)) allocate (this%exits(np))
+    if (size(this%exits) < np) then
+      allocate (exits(2 * np))
+      do i = 1, size(this%exits)
+        if (allocated(this%exits(i)%exits)) exits(i) = this%exits(i)
+      end do
+      call move_alloc(exits, this%exits)
+    end if
+    this%exits(np) = ParticleExitsType(particle%exits, particle%nexits)
+  end subroutine receive
+
+  !> @brief Give a newly received particle its exits in other models
+  !! in this time step, so that a loop through several models is found.
+  subroutine restore_exits(this, particle, np)
+    class(ExgPrtPrpType), intent(inout) :: this
+    type(ParticleType), intent(inout) :: particle
+    integer(I4B), intent(in) :: np !< index of the particle
+
+    if (.not. allocated(this%exits)) return
+    if (np > size(this%exits)) return
+    if (.not. allocated(this%exits(np)%exits)) return
+    call move_alloc(this%exits(np)%exits, particle%exits)
+    particle%nexits = this%exits(np)%nexits
+  end subroutine restore_exits
 
   !> @brief No-op flow calculation for exchange PRP.
   !!

@@ -41,6 +41,7 @@ module ParticleModule
 
   !> @brief A cell or subcell exit, for cycle detection.
   type ParticleExitType
+    integer(I4B) :: imdl !< model number
     integer(I4B) :: icu !< user cell number
     integer(I4B) :: ilay !< grid layer
     integer(I4B) :: izone !< zone number
@@ -48,6 +49,12 @@ module ParticleModule
     integer(I4B) :: iface !< exit face
     real(DP) :: ttrack !< exit time
   end type ParticleExitType
+
+  !> @brief A particle's recent exits, kept while it moves between models.
+  type ParticleExitsType
+    type(ParticleExitType), allocatable :: exits(:)
+    integer(I4B) :: nexits
+  end type ParticleExitsType
 
   !> Maximum number of nested local coordinate frames (cell, subcell)
   integer(I4B), parameter :: MAX_FRAMES = 2

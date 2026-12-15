@@ -863,7 +863,6 @@ contains
     logical(LGP), intent(in) :: from_m1
     ! local
     type(PrtModelType), pointer :: prt_src, prt_dst
-    type(ExgPrtPrpType), pointer :: exgprp
     class(BndType), pointer :: exgprp_obj
     type(ParticleType) :: moved
     integer(I4B) :: n_src, n_dst, if1, if2, iflowface_dst
@@ -912,13 +911,7 @@ contains
 
     select type (exgprp_obj)
     type is (ExgPrtPrpType)
-      exgprp => exgprp_obj
-      exgprp%has_pending = .true.
-      exgprp%nparticles = exgprp%nparticles + 1
-      call exgprp%particles_staging%resize( &
-        exgprp%nparticles, &
-        trim(exgprp%memoryPath)//'-STAGING')
-      call exgprp%particles_staging%put(moved, exgprp%nparticles)
+      call exgprp_obj%receive(moved)
     end select
 
     ! unit mass per particle

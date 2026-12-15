@@ -1126,6 +1126,10 @@ contains
           call packobj%particles_staging%get(particle, np)
           ! If the particle was transferred to another model, skip
           if (particle%transferred) cycle
+          select type (packobj)
+          type is (ExgPrtPrpType)
+            call packobj%restore_exits(particle, np)
+          end select
           ! If particle is permanently unreleased, cycle.
           ! Raise a termination event if we haven't yet.
           ! TODO: when we have generic dynamic vectors,

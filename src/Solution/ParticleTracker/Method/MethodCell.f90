@@ -3,7 +3,7 @@ module MethodCellModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DONE, DZERO
   use MathUtilModule, only: is_close
-  use MethodModule, only: MethodType, LEVEL_FEATURE
+  use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE
   use ParticleModule, only: ParticleType, ParticleExitType, ACTIVE, &
                             TERM_NO_EXITS, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
@@ -269,7 +269,8 @@ contains
     tlast = -huge(DONE)
     do i = 1, min(particle%nexits, n)
       associate (prev => particle%exits(i))
-        if (prev%icu == particle%icu .and. &
+        if (prev%imdl == particle%itrdomain(LEVEL_MODEL) .and. &
+            prev%icu == particle%icu .and. &
             prev%ilay == particle%ilay .and. &
             prev%izone == particle%izone .and. &
             prev%isc == isc .and. &
@@ -283,7 +284,8 @@ contains
     end if
     particle%nexits = particle%nexits + 1
     i = mod(particle%nexits - 1, n) + 1
-    particle%exits(i) = ParticleExitType(particle%icu, particle%ilay, &
+    particle%exits(i) = ParticleExitType(particle%itrdomain(LEVEL_MODEL), &
+                                         particle%icu, particle%ilay, &
                                          particle%izone, isc, iface, &
                                          particle%ttrack)
   end function cycles
