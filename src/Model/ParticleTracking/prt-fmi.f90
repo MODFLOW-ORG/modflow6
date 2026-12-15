@@ -372,8 +372,8 @@ contains
     if (adjustl(this%gwfpackages(ip)%budtxt) /= 'RCH') return
     write (warnmsg, '(5a)') &
       "Recharge package '", trim(adjustl(this%gwfpackages(ip)%name)), &
-      "' has recharge without IFLOWFACE. Backward tracks in PRT model '", &
-      trim(this%name_model), "' will not end where this recharge entered. To &
+      "' has recharge without IFLOWFACE. Particles in PRT model '", &
+      trim(this%name_model), "' will not terminate where this recharge entered. To &
       &assign recharge to the top face, give the package an IFLOWFACE &
       &auxiliary variable with value -1."
     call store_warning(warnmsg, substring=trim(warnmsg))
