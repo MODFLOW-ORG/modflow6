@@ -1,0 +1,3 @@
+section = "features"
+subsection = "model"
+description = "The PRT Model can now track particles backward in time, to find where water came from and when it entered the model. Backward tracking uses the binary budget and head files from a completed GWF simulation and is activated with the new BACKWARD option in the PRT Flow Model Interface (FMI) Package. The PRT simulation must list the stress periods of the GWF simulation in reverse order, and can contain only PRT Models. Flows from simulations with adaptive time stepping are not supported. See the MODFLOW 6 input and output guide for details."
