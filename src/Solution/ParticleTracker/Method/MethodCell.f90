@@ -8,8 +8,7 @@ module MethodCellModule
                             TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
   use CellExitEventModule, only: CellExitEventType
-  use CellDefnModule, only: CellDefnType, SATURATION_DRY, &
-                            SATURATION_WATERTABLE
+  use CellDefnModule, only: CellDefnType, SATURATION_DRY
   implicit none
 
   private
@@ -28,7 +27,6 @@ module MethodCellModule
     procedure, public :: terminate_loop
     procedure, public :: get_level
     procedure, public :: try_pass
-    procedure :: leave_water
     procedure :: iboundary_to_icellface
   end type MethodCellType
 
@@ -74,39 +72,7 @@ contains
       return
     end if
 
-    ! leaving through the water table, only possible in backward mode
-    if (this%fmi%backward .and. &
-        icellface == this%fmi%max_faces .and. &
-        this%cell%defn%isatstat == SATURATION_WATERTABLE) &
-      call this%leave_water(particle)
-
   end subroutine try_pass
-
-  !> @brief Move a particle out of the water through the water table.
-  !!
-  !! In backward mode, a particle reaches the water table where it
-  !! entered the water. Put it at the bottom of the cell above, if
-  !! that cell is wet. Otherwise the particle terminates.
-  !<
-  subroutine leave_water(this, particle)
-    ! dummy
-    class(MethodCellType), intent(inout) :: this
-    type(ParticleType), pointer, intent(inout) :: particle
-    ! local
-    integer(I4B) :: ic, inbr
-
-    associate (defn => this%cell%defn, dis => this%fmi%dis)
-      inbr = defn%facenbr(defn%npolyverts + 3)
-      if (inbr == 0) return ! top of the grid
-      call this%dropped(particle)
-      ic = dis%con%ja(dis%con%ia(defn%icell) + inbr)
-      if (this%fmi%ibdgwfsat0(ic) == 0) then
-        call this%terminate(particle, status=TERM_BOUNDARY)
-      else
-        particle%z = dis%bot(ic)
-      end if
-    end associate
-  end subroutine leave_water
 
   !> @brief Check reporting/terminating conditions before tracking
   !! the particle across the cell.
