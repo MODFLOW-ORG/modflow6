@@ -31,12 +31,6 @@ module PrtPrpInputModule
     logical :: istopweaksink = .false.
     logical :: istopzone = .false.
     logical :: drape = .false.
-    logical :: releasetr = .false.
-    logical :: release_times = .false.
-    logical :: times = .false.
-    logical :: release_timesfr = .false.
-    logical :: release_timesfn = .false.
-    logical :: timesfile = .false.
     logical :: idrymeth = .false.
     logical :: frctrn = .false.
     logical :: rttol = .false.
@@ -57,7 +51,6 @@ module PrtPrpInputModule
     logical :: last = .false.
     logical :: frequency = .false.
     logical :: steps = .false.
-    logical :: fraction = .false.
   end type PrtPrpParamFoundType
 
   logical :: prt_prp_multi_package = .true.
@@ -83,6 +76,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -102,6 +96,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -121,6 +116,7 @@ module PrtPrpInputModule
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -140,6 +136,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -159,6 +156,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -178,6 +176,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -197,6 +196,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -216,6 +216,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -235,6 +236,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -254,6 +256,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -273,6 +276,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -292,6 +296,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -311,6 +316,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -330,6 +336,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -349,6 +356,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -368,6 +376,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -387,6 +396,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -406,121 +416,8 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtprp_releasetr = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'PRP', & ! subcomponent
-    'OPTIONS', & ! block
-    'RELEASE_TIMESRECORD', & ! tag name
-    'RELEASETR', & ! fortran variable
-    'RECORD RELEASE_TIMES TIMES', & ! type
-    '', & ! shape
-    '', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtprp_release_times = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'PRP', & ! subcomponent
-    'OPTIONS', & ! block
-    'RELEASE_TIMES', & ! tag name
-    'RELEASE_TIMES', & ! fortran variable
-    'KEYWORD', & ! type
-    '', & ! shape
-    '', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtprp_times = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'PRP', & ! subcomponent
-    'OPTIONS', & ! block
-    'TIMES', & ! tag name
-    'TIMES', & ! fortran variable
-    'DOUBLE1D', & ! type
-    'ANY1D', & ! shape
-    'release times', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtprp_release_timesfr = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'PRP', & ! subcomponent
-    'OPTIONS', & ! block
-    'RELEASE_TIMESFILERECORD', & ! tag name
-    'RELEASE_TIMESFR', & ! fortran variable
-    'RECORD RELEASE_TIMESFILE TIMESFILE', & ! type
-    '', & ! shape
-    '', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .false., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtprp_release_timesfn = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'PRP', & ! subcomponent
-    'OPTIONS', & ! block
-    'RELEASE_TIMESFILE', & ! tag name
-    'RELEASE_TIMESFN', & ! fortran variable
-    'KEYWORD', & ! type
-    '', & ! shape
-    '', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtprp_timesfile = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'PRP', & ! subcomponent
-    'OPTIONS', & ! block
-    'TIMESFILE', & ! tag name
-    'TIMESFILE', & ! fortran variable
-    'STRING', & ! type
-    '', & ! shape
-    'file keyword', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
     )
@@ -539,6 +436,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -558,6 +456,7 @@ module PrtPrpInputModule
     .true., & ! required
     .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -577,6 +476,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -596,6 +496,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -615,6 +516,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -634,6 +536,7 @@ module PrtPrpInputModule
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -653,6 +556,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -672,6 +576,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -691,6 +596,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -710,6 +616,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -729,6 +636,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -748,6 +656,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -767,6 +676,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -786,6 +696,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -805,6 +716,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -824,6 +736,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -843,6 +756,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -862,6 +776,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -881,6 +796,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -900,25 +816,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
-    prtprp_fraction = InputParamDefinitionType &
-    ( &
-    'PRT', & ! component
-    'PRP', & ! subcomponent
-    'PERIOD', & ! block
-    'FRACTION', & ! tag name
-    'FRACTION', & ! fortran variable
-    'DOUBLE1D', & ! type
-    '<NSTP', & ! shape
-    '', & ! longname
-    .false., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -945,12 +843,6 @@ module PrtPrpInputModule
     prtprp_istopweaksink, &
     prtprp_istopzone, &
     prtprp_drape, &
-    prtprp_releasetr, &
-    prtprp_release_times, &
-    prtprp_times, &
-    prtprp_release_timesfr, &
-    prtprp_release_timesfn, &
-    prtprp_timesfile, &
     prtprp_idrymeth, &
     prtprp_frctrn, &
     prtprp_rttol, &
@@ -970,8 +862,7 @@ module PrtPrpInputModule
     prtprp_first, &
     prtprp_last, &
     prtprp_frequency, &
-    prtprp_steps, &
-    prtprp_fraction &
+    prtprp_steps &
     ]
 
   type(InputParamDefinitionType), parameter :: &
@@ -988,6 +879,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -1007,6 +899,7 @@ module PrtPrpInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -1026,6 +919,7 @@ module PrtPrpInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -1039,12 +933,13 @@ module PrtPrpInputModule
     'PERIOD', & ! block
     'RELEASESETTING', & ! tag name
     'RELEASESETTING', & ! fortran variable
-    'KEYSTRING ALL FIRST LAST FREQUENCY STEPS FRACTION', & ! type
+    'KEYSTRING ALL FIRST LAST FREQUENCY STEPS', & ! type
     '', & ! shape
     '', & ! longname
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

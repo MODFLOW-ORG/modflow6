@@ -10,7 +10,6 @@ MODULE IMSLinearBaseModule
   use ConstantsModule, only: LINELENGTH, IZERO, &
                              DZERO, DPREC, DEM6, DEM3, DEM4, DHALF, DONE
   use MathUtilModule, only: is_close
-  use BlockParserModule, only: BlockParserType
   use IMSReorderingModule, only: ims_odrv
   use ConvergenceSummaryModule
   use ImsLinearSettingsModule, only: IPC_ILU0, IPC_MILU0, IPC_ILUT, IPC_MILUT, &
@@ -31,8 +30,6 @@ MODULE IMSLinearBaseModule
     enumerator :: PCFLAG_BADPIVOT = 1 !< bad pivot found, retry with a larger shift
     enumerator :: PCFLAG_REPLACE = 2 !< replace bad pivots with a small value
   end enum
-
-  type(BlockParserType), private :: parser
 
 contains
 
@@ -577,7 +574,7 @@ contains
   !<
   SUBROUTINE ims_base_calc_order(IORD, NEQ, NJA, IA, JA, LORDER, IORDER)
     ! -- modules
-    use SimModule, only: store_error, count_errors
+    use SimModule, only: store_error
     ! -- dummy variables
     integer(I4B), INTENT(IN) :: IORD !< reordering option
     integer(I4B), INTENT(IN) :: NEQ !< number of rows
@@ -613,7 +610,7 @@ contains
         write (errmsg, '(A,1X,A)') &
           'IMSLINEARSUB_CALC_ORDER error creating minimum degree ', &
           'order permutation '
-        call store_error(errmsg)
+        call store_error(errmsg, terminate=.TRUE.)
       END IF
       !
       ! -- DEALLOCATE TEMPORARY STORAGE
@@ -624,11 +621,6 @@ contains
     DO n = 1, NEQ
       IORDER(LORDER(n)) = n
     END DO
-    !
-    ! -- terminate if errors occurred
-    if (count_errors() > 0) then
-      call parser%StoreErrorUnit()
-    end if
   end SUBROUTINE ims_base_calc_order
 
   !
@@ -810,7 +802,7 @@ contains
                           AMAT, IA, JA, APC, IAPC, JAPC, IW, W, &
                           LEVEL, DROPTOL, NJLU, NJW, NWLU, JLU, JW, WLU)
     ! -- modules
-    use SimModule, only: store_error, count_errors
+    use SimModule, only: store_error
     ! -- dummy variables
     integer(I4B), INTENT(IN) :: IOUT !< simulation listing file unit
     integer(I4B), INTENT(IN) :: NJA !< number of non-zero entries
@@ -881,8 +873,7 @@ contains
           else
             write (errmsg, '(a,1x,a)') 'ILUT:', cerr(-ierr)
           end if
-          call store_error(errmsg)
-          call parser%StoreErrorUnit()
+          call store_error(errmsg, terminate=.TRUE.)
         end if
         !
         ! -- ADDITIONAL PRECONDITIONERS

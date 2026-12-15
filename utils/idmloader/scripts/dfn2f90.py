@@ -79,6 +79,7 @@ class Param:
     required: bool
     developmode: bool
     in_record: bool
+    tagged: bool
     preserve_case: bool
     layered: bool
     timeseries: bool
@@ -171,6 +172,23 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
     with dfnfspec.open(encoding="utf-8") as f:
         flat, _ = Dfn._load_v1_flat(f, common=common)
 
+    # Parameters marked "removed" stay in the DFN for the documentation's
+    # table of removals but are left out of the definitions, so the loader
+    # rejects them as unknown input.
+    removed = {
+        (vd.get("block", "").upper(), vd["name"].upper())
+        for vd in flat.values(multi=True)
+        if vd.get("removed", "")
+    }
+
+    def _drop_removed_members(t_raw: str, block_upper: str) -> str:
+        """Drop removed members from a record, recarray or keystring type."""
+        words = t_raw.split()
+        if not words or words[0].lower() not in ("record", "recarray", "keystring"):
+            return t_raw
+        members = [w for w in words[1:] if (block_upper, w.upper()) not in removed]
+        return " ".join([words[0], *members])
+
     # Map each recarray/keystring block to its own member column names, so a
     # member's shape can be checked against its siblings (see ragged-shape
     # detection below) without a separate parsing pass.
@@ -213,11 +231,13 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
             continue
 
         vn = vd["name"].upper()
+        if (blockname_upper, vn) in removed:
+            continue
         mf6vn = vd["mf6internal"].upper() if "mf6internal" in vd else vn
         # sanitize: hyphens are not valid in Fortran identifiers
         mf6vn = mf6vn.replace("-", "_")
 
-        t_raw = vd.get("type", "")
+        t_raw = _drop_removed_members(vd.get("type", ""), blockname_upper)
         aggregate_t = t_raw.lower().startswith("recarray") or t_raw.lower().startswith(
             "keystring"
         )
@@ -293,6 +313,8 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
             "DEV_"
         )
         in_record = vd.get("in_record", "").lower() == "true"
+        # a parameter is preceded by its tag name unless tagged is false
+        tagged = vd.get("tagged", "").lower() != "false"
         preserve_case = vd.get("preserve_case", "").lower() == "true"
         layered = vd.get("layered", "").lower() == "true"
         timeseries = vd.get("time_series", "").lower() == "true"
@@ -309,6 +331,7 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
             required=required,
             developmode=developmode,
             in_record=in_record,
+            tagged=tagged,
             preserve_case=preserve_case,
             layered=layered,
             timeseries=timeseries,

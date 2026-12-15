@@ -6,6 +6,7 @@ module IdmDfnSelectorModule
   use InputDefinitionModule, only: InputParamDefinitionType, &
                                    InputBlockDefinitionType
   use IdmSimDfnSelectorModule
+  use IdmSlnDfnSelectorModule
   use IdmGwfDfnSelectorModule
   use IdmGwtDfnSelectorModule
   use IdmGweDfnSelectorModule
@@ -36,6 +37,8 @@ contains
     select case (component)
     case ('SIM')
       input_definition => sim_param_definitions(subcomponent)
+    case ('SLN')
+      input_definition => sln_param_definitions(subcomponent)
     case ('GWF')
       input_definition => gwf_param_definitions(subcomponent)
     case ('GWT')
@@ -65,6 +68,8 @@ contains
     select case (component)
     case ('SIM')
       input_definition => sim_aggregate_definitions(subcomponent)
+    case ('SLN')
+      input_definition => sln_aggregate_definitions(subcomponent)
     case ('GWF')
       input_definition => gwf_aggregate_definitions(subcomponent)
     case ('GWT')
@@ -94,6 +99,8 @@ contains
     select case (component)
     case ('SIM')
       input_definition => sim_block_definitions(subcomponent)
+    case ('SLN')
+      input_definition => sln_block_definitions(subcomponent)
     case ('GWF')
       input_definition => gwf_block_definitions(subcomponent)
     case ('GWT')
@@ -122,6 +129,8 @@ contains
     select case (component)
     case ('SIM')
       multi_package = sim_idm_multi_package(subcomponent)
+    case ('SLN')
+      multi_package = sln_idm_multi_package(subcomponent)
     case ('GWF')
       multi_package = gwf_idm_multi_package(subcomponent)
     case ('GWT')
@@ -153,6 +162,8 @@ contains
     select case (component)
     case ('SIM')
       is_advanced = sim_idm_is_advanced(subcomponent)
+    case ('SLN')
+      is_advanced = sln_idm_is_advanced(subcomponent)
     case ('GWF')
       is_advanced = gwf_idm_is_advanced(subcomponent)
     case ('GWT')
@@ -184,6 +195,8 @@ contains
     select case (component)
     case ('SIM')
       subpackages => sim_idm_subpackages(subcomponent)
+    case ('SLN')
+      subpackages => sln_idm_subpackages(subcomponent)
     case ('GWF')
       subpackages => gwf_idm_subpackages(subcomponent)
     case ('GWT')
@@ -216,6 +229,8 @@ contains
     select case (component)
     case ('SIM')
       integrated = sim_idm_integrated(subcomponent)
+    case ('SLN')
+      integrated = sln_idm_integrated(subcomponent)
     case ('GWF')
       integrated = gwf_idm_integrated(subcomponent)
     case ('GWT')
@@ -243,6 +258,8 @@ contains
     integrated = .false.
     select case (component)
     case ('SIM')
+      integrated = .true.
+    case ('SLN')
       integrated = .true.
     case ('GWF')
       integrated = .true.
