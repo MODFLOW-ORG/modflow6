@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "basic"
+description = "An input keyword repeated within a block, such as OUTER\\_MAXIMUM given twice in an IMS NONLINEAR block, is now reported with a warning that names the keyword, block, and file. The first value is used. For the IMS and EMS input files, the last value was used previously, without a warning."

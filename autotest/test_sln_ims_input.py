@@ -4,6 +4,7 @@ Test IMS input checks.
 - keywords that are not IMS input (LINEAR_SOLVER, RED_BLACK_ORDERING)
 - an output record without its FILEOUT file name
 - a keyword repeated in a block, which is a warning
+- the INNER_RCLOSE convergence options, and INNER_RCLOSE without a value
 """
 
 import flopy
@@ -19,6 +20,21 @@ LINEAR = (
 # case: (blocks, message, run succeeds)
 cases = {
     "valid": ({}, None, True),
+    "rclose-l2norm": (
+        {"linear": LINEAR.replace("STRICT", "L2NORM_RCLOSE")},
+        None,
+        True,
+    ),
+    "rclose-relative": (
+        {"linear": LINEAR.replace("STRICT", "RELATIVE_RCLOSE")},
+        None,
+        True,
+    ),
+    "rclose-no-value": (
+        {"linear": LINEAR.replace("INNER_RCLOSE 1.0e-6 STRICT", "INNER_RCLOSE")},
+        "Could not read variable of type DOUBLE PRECISION",
+        False,
+    ),
     "linear-solver": (
         {"nonlinear": NONLINEAR + "\n  LINEAR_SOLVER DEFAULT"},
         'Input file tag not found: "LINEAR_SOLVER" in block "NONLINEAR".',
@@ -41,6 +57,10 @@ cases = {
         True,
     ),
 }
+
+
+# residual convergence option reported in the listing file
+rclose_option = {"rclose-l2norm": 2, "rclose-relative": 3}
 
 
 def ims_text(options=OPTIONS, nonlinear=NONLINEAR, linear=LINEAR):
@@ -72,6 +92,7 @@ def test_ims_input(function_tmpdir, targets, case):
     if msg is None:
         lst = (function_tmpdir / "mfsim.lst").read_text()
         assert "PSEUDO-TRANSIENT CONTINUATION DISABLED FOR ALL" in lst
-        assert "RESIDUAL CONVERGENCE OPTION           = 1" in lst
+        option = rclose_option.get(case, 1)
+        assert f"RESIDUAL CONVERGENCE OPTION           = {option}" in lst
     else:
         assert msg in " ".join(" ".join(buff).split())
