@@ -1205,7 +1205,7 @@ contains
             ! Apply the tracking method until the maximum time.
             call this%method%apply(particle, tmax)
             ! If the particle timed out, terminate it.
-            ! "Timed out" means it's still active but
+            ! "Timed out" means it's still active in this model but
             !   - it reached its stop time, or
             !   - the simulation is over.
             ! We can't detect timeout within the tracking
@@ -1213,6 +1213,7 @@ contains
             ! maximum time with no context on what it is.
             ! TODO maybe think about changing that?
             if (particle%istatus <= ACTIVE .and. &
+                .not. particle%transferred .and. &
                 (particle%ttrack == particle%tstop .or. endofsimulation)) &
               call this%method%terminate(particle, status=TERM_TIMEOUT)
           end if

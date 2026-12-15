@@ -146,6 +146,13 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "expect": (1, (2.0, 0.5, 0.5)),
     },
+    # the particle crosses in the last time step
+    "laststep": {
+        "nstp": 1,
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "expect": (1, (2.0, 0.5, 0.5)),
+    },
     # model 2 leaves a gap after model 1, the exchange is rejected
     "gap": {
         "heads": (2.0, -1.0),
@@ -202,9 +209,8 @@ def build_models(idx, test):
         sim_name=name, exe_name=test.targets["mf6"], sim_ws=test.workspace
     )
     retry = case.get("retry", False)
-    tdis = flopy.mf6.ModflowTdis(
-        sim, nper=1, perioddata=[(1.0, 1, 1.0) if retry else (10.0, 10, 1.0)]
-    )
+    perioddata = [(1.0, 1, 1.0) if retry else (10.0, case.get("nstp", 10), 1.0)]
+    tdis = flopy.mf6.ModflowTdis(sim, nper=1, perioddata=perioddata)
     if retry:
         tdis.ats.initialize(
             maxats=1,
