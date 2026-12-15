@@ -9,6 +9,7 @@ module ExgPrtprtInputModule
   public exg_prtprt_block_definitions
   public ExgPrtprtParamFoundType
   public exg_prtprt_multi_package
+  public exg_prtprt_is_advanced
   public exg_prtprt_subpackages
 
   type ExgPrtprtParamFoundType
@@ -28,6 +29,7 @@ module ExgPrtprtInputModule
   end type ExgPrtprtParamFoundType
 
   logical :: exg_prtprt_multi_package = .true.
+  logical :: exg_prtprt_is_advanced = .false.
 
   character(len=16), parameter :: &
     exg_prtprt_subpackages(*) = &

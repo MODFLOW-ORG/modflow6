@@ -180,6 +180,8 @@ contains
       is_advanced = exg_gwfprt_is_advanced
     case ('OLFGWF')
       is_advanced = exg_olfgwf_is_advanced
+    case ('PRTPRT')
+      is_advanced = exg_prtprt_is_advanced
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="EXG"'//&
