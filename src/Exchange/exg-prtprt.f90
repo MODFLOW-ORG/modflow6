@@ -221,6 +221,20 @@ contains
     class(PrtPrtExchangeType) :: this
     integer(I4B) :: iexg, ic1, ic2, if1, if2
     real(DP) :: q
+    ! formats
+    character(len=*), parameter :: fmtnoflows = &
+      "('PRT-PRT exchange ', a, ' has no matching GWF-GWF exchange between &
+      &GWF models ', a, ' and ', a, '. The GWF-GWF exchange must have the &
+      &same connections in the same order, and both GWF models must be &
+      &coupled to the PRT models by GWF-PRT exchanges.')"
+
+    ! GWF-PRT exchanges link the flows
+    if (.not. associated(this%gwfsimvals)) then
+      write (errmsg, fmtnoflows) trim(this%name), &
+        trim(this%gwfmodelname1), trim(this%gwfmodelname2)
+      call store_error(errmsg)
+      call store_error_filename(this%filename)
+    end if
 
     do iexg = 1, this%nexg
       ic1 = this%nodem1(iexg)

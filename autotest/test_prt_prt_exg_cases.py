@@ -144,6 +144,20 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "error": "faces do not coincide",
     },
+    # no GWF-GWF exchange joins the named GWF models
+    "badname": {
+        "heads": (2.0, -1.0),
+        "gwfmodelname2": "nosuchmodel",
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "error": "no matching GWF-GWF exchange",
+    },
+    # the GWF-GWF exchange has different connections
+    "badconn": {
+        "heads": (2.0, -1.0),
+        "gwfcell2": (0, 0, 1),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "error": "no matching GWF-GWF exchange",
+    },
 }
 cases = [f"{simname}{k}" for k in CASES]
 
@@ -272,7 +286,16 @@ def build_models(idx, test):
             nexg=1,
             exgmnamea=gwfs[i].name,
             exgmnameb=gwfs[i + 1].name,
-            exchangedata=[(outlet[0], inlet[0], int(not vertical), 0.5, 0.5, 1.0)],
+            exchangedata=[
+                (
+                    outlet[0],
+                    case.get("gwfcell2", inlet[0]),
+                    int(not vertical),
+                    0.5,
+                    0.5,
+                    1.0,
+                )
+            ],
             filename=f"{name}{i}.gwfgwf",
         )
         flopy.mf6.ModflowPrtprt(
@@ -282,7 +305,7 @@ def build_models(idx, test):
             exgmnamea=prts[i].name,
             exgmnameb=prts[i + 1].name,
             gwfmodelname1=gwfs[i].name,
-            gwfmodelname2=gwfs[i + 1].name,
+            gwfmodelname2=case.get("gwfmodelname2", gwfs[i + 1].name),
             auxiliary=["IFLOWFACE1", "IFLOWFACE2"],
             exchangedata=[
                 (
@@ -306,7 +329,9 @@ def check_output(idx, test):
     case = CASES[name[len(simname) :]]
     ws = Path(test.workspace)
     if "error" in case:
-        assert case["error"] in (ws / "mfsim.lst").read_text()
+        # messages may be wrapped over several lines
+        lst = " ".join((ws / "mfsim.lst").read_text().split())
+        assert case["error"] in lst
         return
     if case.get("retry"):
         assert "Failed solution for step" in (ws / "mfsim.lst").read_text()
