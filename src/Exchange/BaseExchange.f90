@@ -28,6 +28,8 @@ module BaseExchangeModule
     procedure :: exg_fp
     procedure :: exg_da
     procedure :: exg_ad
+    procedure :: exg_cq
+    procedure :: exg_bd
     procedure :: connects_model
   end type BaseExchangeType
 
@@ -76,6 +78,22 @@ contains
   subroutine exg_ad(this)
     class(BaseExchangeType) :: this
   end subroutine exg_ad
+
+  !> @brief Calculate flow
+  subroutine exg_cq(this, icnvg, isuppress_output, isolnid)
+    class(BaseExchangeType) :: this
+    integer(I4B), intent(inout) :: icnvg
+    integer(I4B), intent(in) :: isuppress_output
+    integer(I4B), intent(in) :: isolnid
+  end subroutine exg_cq
+
+  !> @brief Exchange budget
+  subroutine exg_bd(this, icnvg, isuppress_output, isolnid)
+    class(BaseExchangeType) :: this
+    integer(I4B), intent(inout) :: icnvg
+    integer(I4B), intent(in) :: isuppress_output
+    integer(I4B), intent(in) :: isolnid
+  end subroutine exg_bd
 
   !> @brief Should return true when the exchange should be added to the
   !! solution where the model resides

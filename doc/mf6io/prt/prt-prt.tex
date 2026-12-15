@@ -13,7 +13,7 @@ A PRT-PRT Exchange passes particles between two PRT Models whose GWF Models are 
 
 Each PRT Model writes the part of a particle's track that is inside it, in its own model coordinates.  IMDL, IPRP, IRPT, and TRELEASE identify the particle in both models' track files.  The last record in the model a particle leaves is the cell exit at the interface.  A crossing is not a termination.
 
-The particle mass budgets do not account for crossings.  A particle that leaves a model remains in that model's storage, and is not included in the budget of the model it enters.
+A crossing is an outflow in the mass budget of the model the particle leaves and an inflow in the mass budget of the model it enters.  It is included in a FLOW-JA-FACE term labeled with the name of the exchange.  Flow through a connection is the net flow for the time step, so crossings in opposite directions cancel.
 
 IHC is read but not used.  The PRINT\_INPUT, PRINT\_FLOWS, and SAVE\_FLOWS options are accepted but have no effect.
 

@@ -4,6 +4,7 @@ module PrtPrtExchangeModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: LENPACKAGENAME, LINELENGTH, LENMEMPATH, &
                              LENMODELNAME, LENBOUNDNAME, LENAUXNAME, &
+                             LENBUDTXT, &
                              DZERO, DONE, DEM6, DPIO180
   use ErrorUtilModule, only: pstop
   use ListsModule, only: basemodellist, baseexchangelist
@@ -59,6 +60,7 @@ module PrtPrtExchangeModule
     character(len=LENMODELNAME) :: gwfmodelname1 = '' !< name of gwf model for prt model 1
     character(len=LENMODELNAME) :: gwfmodelname2 = '' !< name of gwf model for prt model 2
     real(DP), dimension(:), pointer, contiguous :: gwfsimvals => null() !< gwf flows for exchange
+    real(DP), dimension(:), pointer, contiguous :: simvals => null() !< net particle mass into model 1, as a rate once the time step is solved
     integer(I4B), pointer :: iflowface1 => null() !< index in auxvar for cell face number in model 1
     integer(I4B), pointer :: iflowface2 => null() !< index in auxvar for cell face number in model 2
     class(PrtPrtExchangeType), pointer :: self => null() !< pointer to self (for event subscriptions)
@@ -67,6 +69,8 @@ module PrtPrtExchangeModule
     procedure :: exg_ar
     procedure :: exg_da
     procedure :: exg_ad
+    procedure :: exg_cq => prt_prt_cq
+    procedure :: exg_bd => prt_prt_bd
     procedure :: connects_model
     procedure, private :: set_model_pointers
     procedure, private :: allocate_scalars
@@ -209,6 +213,9 @@ contains
     if (associated(this%ihc)) then
       call mem_deallocate(this%ihc, 'IHC', this%memoryPath)
     end if
+    if (associated(this%simvals)) then
+      call mem_deallocate(this%simvals, 'SIMVALS', this%memoryPath)
+    end if
     if (associated(this%auxvar)) then
       call mem_deallocate(this%auxvar, 'AUXVAR', this%memoryPath)
     end if
@@ -248,6 +255,7 @@ contains
     end if
 
     do iexg = 1, this%nexg
+      this%simvals(iexg) = DZERO
       ic1 = this%nodem1(iexg)
       ic2 = this%nodem2(iexg)
       q = this%gwfsimvals(iexg)
@@ -258,6 +266,48 @@ contains
       call this%prtmodel2%fmi%add_boundary_flow(ic2, if2, -q)
     end do
   end subroutine
+
+  !> @brief Convert the particle mass that crossed each connection to a
+  !! rate and add it to the models' flow residuals.
+  subroutine prt_prt_cq(this, icnvg, isuppress_output, isolnid)
+    use TdisModule, only: delt
+    class(PrtPrtExchangeType) :: this
+    integer(I4B), intent(inout) :: icnvg
+    integer(I4B), intent(in) :: isuppress_output
+    integer(I4B), intent(in) :: isolnid
+    ! local
+    integer(I4B) :: iexg, idiag
+
+    do iexg = 1, this%nexg
+      this%simvals(iexg) = this%simvals(iexg) / delt
+      idiag = this%prtmodel1%dis%con%ia(this%nodem1(iexg))
+      this%prtmodel1%flowja(idiag) = &
+        this%prtmodel1%flowja(idiag) + this%simvals(iexg)
+      idiag = this%prtmodel2%dis%con%ia(this%nodem2(iexg))
+      this%prtmodel2%flowja(idiag) = &
+        this%prtmodel2%flowja(idiag) - this%simvals(iexg)
+    end do
+  end subroutine prt_prt_cq
+
+  !> @brief Add the exchange's particle mass rates to the model budgets.
+  subroutine prt_prt_bd(this, icnvg, isuppress_output, isolnid)
+    use BudgetModule, only: rate_accumulator
+    class(PrtPrtExchangeType) :: this
+    integer(I4B), intent(inout) :: icnvg
+    integer(I4B), intent(in) :: isuppress_output
+    integer(I4B), intent(in) :: isolnid
+    ! local
+    character(len=LENBUDTXT), dimension(1) :: budtxt
+    real(DP), dimension(2, 1) :: budterm
+    real(DP) :: ratin, ratout
+
+    budtxt(1) = '    FLOW-JA-FACE'
+    call rate_accumulator(this%simvals, ratin, ratout)
+    budterm(:, 1) = [ratin, ratout]
+    call this%prtmodel1%model_bdentry(budterm, budtxt, this%name)
+    budterm(:, 1) = [ratout, ratin]
+    call this%prtmodel2%model_bdentry(budterm, budtxt, this%name)
+  end subroutine prt_prt_bd
 
   subroutine get_exchange_faces(this, iexg, if1, if2)
     class(PrtPrtExchangeType) :: this
@@ -338,6 +388,7 @@ contains
     call mem_allocate(this%nodem1, this%nexg, 'NODEM1', this%memoryPath)
     call mem_allocate(this%nodem2, this%nexg, 'NODEM2', this%memoryPath)
     call mem_allocate(this%ihc, this%nexg, 'IHC', this%memoryPath)
+    call mem_allocate(this%simvals, this%nexg, 'SIMVALS', this%memoryPath)
     ! auxname array is allocated while parsing
     call mem_allocate(this%auxvar, this%naux, this%nexg, &
                       'AUXVAR', this%memoryPath)
@@ -348,6 +399,7 @@ contains
       allocate (this%boundname(1))
     end if
     this%boundname(:) = ''
+    this%simvals(:) = DZERO
   end subroutine allocate_arrays
 
   !> @brief Read options from IDM.
@@ -634,6 +686,13 @@ contains
         trim(exgprp%memoryPath)//'-STAGING')
       call exgprp%particles_staging%put(moved, exgprp%nparticles)
     end select
+
+    ! unit mass per particle
+    if (from_m1) then
+      this%simvals(iexg) = this%simvals(iexg) - DONE
+    else
+      this%simvals(iexg) = this%simvals(iexg) + DONE
+    end if
   end subroutine transfer_particle
 
   !> @brief Get the model's coordinate frame, relative to world coordinates.

@@ -79,6 +79,7 @@ module PrtModule
     procedure :: model_ad => prt_ad
     procedure :: model_cq => prt_cq
     procedure :: model_bd => prt_bd
+    procedure :: model_bdentry => prt_bdentry
     procedure :: model_ot => prt_ot
     procedure :: model_da => prt_da
     procedure :: model_solve => prt_solve
@@ -499,10 +500,12 @@ contains
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
-      type is (PrtPrpType)
+      class is (PrtPrpType)
         iprp = iprp + 1
         do np = 1, packobj%nparticles
           call packobj%particles_staging%get(particle, np)
+          ! the model that received the particle accounts for it
+          if (particle%transferred) cycle
           istatus = packobj%particles_staging%istatus(np)
           particle_id = particle%get_id()
           if (istatus == ACTIVE) then
@@ -573,6 +576,19 @@ contains
       call packobj%bnd_bd(this%budget)
     end do
   end subroutine prt_bd
+
+  !> @brief Add budget terms to the model budget
+  subroutine prt_bdentry(this, budterm, budtxt, rowlabel)
+    ! modules
+    use TdisModule, only: delt
+    ! dummy
+    class(PrtModelType) :: this
+    real(DP), dimension(:, :), intent(in) :: budterm
+    character(len=LENBUDTXT), dimension(:), intent(in) :: budtxt
+    character(len=*), intent(in) :: rowlabel
+
+    call this%budget%addentry(budterm, delt, budtxt, rowlabel=rowlabel)
+  end subroutine prt_bdentry
 
   !> @brief Print and/or save model output
   subroutine prt_ot(this)

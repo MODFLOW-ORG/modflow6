@@ -22,7 +22,8 @@ Vertical cases stack single-column, two-layer models instead,
 connected through bottom and top faces, with a CHD on the top
 face of the first model and the bottom face of the last.
 
-Each case checks where the particle terminates.
+Each case checks where the particle terminates, and that it is in
+the mass budget of each model on its path, entering and leaving once.
 """
 
 from pathlib import Path
@@ -136,6 +137,13 @@ CASES = {
         "heads": (2.0, -1.0),
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "expect": (2, (2.0, 0.5, 0.5)),
+    },
+    # the particle spends several time steps in each model, so
+    # its mass is in storage between steps
+    "slow": {
+        "heads": (0.2, -0.1),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "expect": (1, (2.0, 0.5, 0.5)),
     },
     # model 2 leaves a gap after model 1, the exchange is rejected
     "gap": {
@@ -281,7 +289,11 @@ def build_models(idx, test):
                 perioddata={0: ["FIRST"]},
                 extend_tracking=True,
             )
-        flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=f"{prt.name}.trk.csv")
+        flopy.mf6.ModflowPrtoc(
+            prt,
+            trackcsv_filerecord=f"{prt.name}.trk.csv",
+            budgetcsv_filerecord=f"{prt.name}.bud.csv",
+        )
         flopy.mf6.ModflowGwfprt(
             sim,
             exgtype="GWF6-PRT6",
@@ -344,6 +356,30 @@ def build_models(idx, test):
     return sim
 
 
+def check_budget(ws, name, case):
+    nmodels = case.get("nmodels", 2)
+    first, last = case["release"][0], case["expect"][0]
+    step = 1 if last >= first else -1
+    path = list(range(first, last + step, step))
+    for i in range(nmodels):
+        bud = pd.read_csv(ws / f"{mname(name, 'prt', i)}.bud.csv")
+        dt = np.diff(bud["time"], prepend=0.0)
+        mass = bud.drop(columns="time").mul(dt, axis=0)
+        assert np.allclose(mass["TOTAL_IN"], mass["TOTAL_OUT"]), bud
+
+        def total(term, way):
+            cols = [c for c in mass if c.startswith(term) and c.endswith(way)]
+            return mass[cols].to_numpy().sum()
+
+        # mass enters by release or exchange, leaves by exchange or
+        # termination, and none is left in storage
+        assert np.isclose(total("PRP", "IN"), i == first), bud
+        assert np.isclose(total("FLOW-JA-FACE", "IN"), i in path[1:]), bud
+        assert np.isclose(total("FLOW-JA-FACE", "OUT"), i in path[:-1]), bud
+        assert np.isclose(total("TERMINATION", "OUT"), i == last), bud
+        assert np.isclose(total("STORAGE", "IN"), total("STORAGE", "OUT")), bud
+
+
 def check_output(idx, test):
     name = cases[idx]
     case = CASES[name[len(simname) :]]
@@ -371,6 +407,7 @@ def check_output(idx, test):
     for actual, expected in zip([term.x, term.y, term.z], xyz):
         if expected is not None:
             assert np.isclose(actual, expected), terms
+    check_budget(ws, name, case)
 
 
 @pytest.mark.parametrize(

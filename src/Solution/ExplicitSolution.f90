@@ -280,6 +280,7 @@ contains
     ! local
     integer(I4B) :: im
     class(ExplicitModelType), pointer :: mp => null()
+    class(BaseExchangeType), pointer :: ep => null()
 
     ! Calculate flow for each model
     do im = 1, this%modellist%Count()
@@ -287,10 +288,22 @@ contains
       call mp%model_cq(this%icnvg, isuppress_output)
     end do
 
+    ! Calculate flow for each exchange
+    do im = 1, this%exchangelist%Count()
+      ep => GetBaseExchangeFromList(this%exchangelist, im)
+      call ep%exg_cq(isgcnvg, isuppress_output, this%id)
+    end do
+
     ! Budget terms for each model
     do im = 1, this%modellist%Count()
       mp => GetExplicitModelFromList(this%modellist, im)
       call mp%model_bd(this%icnvg, isuppress_output)
+    end do
+
+    ! Budget terms for each exchange
+    do im = 1, this%exchangelist%Count()
+      ep => GetBaseExchangeFromList(this%exchangelist, im)
+      call ep%exg_bd(isgcnvg, isuppress_output, this%id)
     end do
   end subroutine finalizeSolve
 

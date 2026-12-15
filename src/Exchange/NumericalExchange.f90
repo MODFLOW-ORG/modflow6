@@ -24,8 +24,6 @@ module NumericalExchangeModule
     procedure :: exg_cf
     procedure :: exg_fc
     procedure :: exg_cc
-    procedure :: exg_cq
-    procedure :: exg_bd
     procedure :: exg_ot
     procedure :: exg_da
     procedure :: get_iasym
@@ -77,22 +75,6 @@ contains
     class(NumericalExchangeType) :: this
     integer(I4B), intent(inout) :: icnvg
   end subroutine exg_cc
-
-  !> @brief Calculate flow
-  subroutine exg_cq(this, icnvg, isuppress_output, isolnid)
-    class(NumericalExchangeType) :: this
-    integer(I4B), intent(inout) :: icnvg
-    integer(I4B), intent(in) :: isuppress_output
-    integer(I4B), intent(in) :: isolnid
-  end subroutine exg_cq
-
-  !> @brief Exchange budget
-  subroutine exg_bd(this, icnvg, isuppress_output, isolnid)
-    class(NumericalExchangeType) :: this
-    integer(I4B), intent(inout) :: icnvg
-    integer(I4B), intent(in) :: isuppress_output
-    integer(I4B), intent(in) :: isolnid
-  end subroutine exg_bd
 
   !> @brief Output
   subroutine exg_ot(this)

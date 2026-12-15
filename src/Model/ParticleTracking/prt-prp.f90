@@ -536,8 +536,8 @@ contains
 
   !> @brief No-op flow calculation for exchange PRP.
   !!
-  !! Exchange PRP particles are transferred from other models and already
-  !! active, so their mass is already accounted for in the STORAGE term.
+  !! Exchange PRP particles are transferred from other models, and the
+  !! exchange adds their mass to the budget.
   subroutine exg_prp_cq_simrate(this, hnew, flowja, imover)
     class(ExgPrtPrpType) :: this
     real(DP), dimension(:), intent(in) :: hnew
