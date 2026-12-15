@@ -1,3 +1,0 @@
-section = "fixes"
-subsection = "exchanges"
-description = "GWF-PRT Exchanges are not supported in parallel simulations. When an HPC file assigned the models to processes, the simulation stopped with an unrelated error, for instance that the GWF Model was not of the correct type. It now stops with an error that names the models and says the exchange is not supported."
