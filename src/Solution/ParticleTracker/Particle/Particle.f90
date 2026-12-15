@@ -20,10 +20,10 @@ module ParticleModule
   !! A particle may terminate for several reasons, all mutually exclusive.
   !! A particle's final tracking status will always be greater than one.
   !!
-  !! Status codes 1-3 and 5-8 correspond directly to MODPATH 7 status codes.
-  !! Code 4 does not apply to PRT because PRT does not distinguish forwards
-  !! from backwards tracking. Status code 9 provides more specific, subcell-
-  !! level information about a particle which terminates due to no outflow.
+  !! Status codes 1-8 correspond directly to MODPATH 7 status codes.
+  !! Code 3 occurs only in forward tracking, code 4 only in backward
+  !! tracking. Code 9 provides more specific, subcell-level information
+  !! about a particle which terminates due to no outflow.
   !! Code 10 distinguishes particles which have "timed out" upon reaching a
   !! user-specified stop time or the end of the simulation.
   !<
@@ -31,6 +31,7 @@ module ParticleModule
     enumerator :: ACTIVE = 1
     enumerator :: TERM_BOUNDARY = 2 !< terminated at a boundary face
     enumerator :: TERM_WEAKSINK = 3 !< terminated in a weak sink cell
+    enumerator :: TERM_WEAKSOURCE = 4 !< terminated in a weak source cell
     enumerator :: TERM_NO_EXITS = 5 !< terminated in a cell with no exit face
     enumerator :: TERM_STOPZONE = 6 !< terminated in a cell with a stop zone number
     enumerator :: TERM_INACTIVE = 7 !< terminated in an inactive cell

@@ -91,8 +91,9 @@ contains
   subroutine assess(this, particle, cell_defn, tmax)
     ! modules
     use TdisModule, only: endofsimulation, totimc
-    use ParticleModule, only: TERM_WEAKSINK, TERM_NO_EXITS, &
-                              TERM_STOPZONE, TERM_INACTIVE
+    use ParticleModule, only: TERM_WEAKSINK, TERM_WEAKSOURCE, &
+                              TERM_NO_EXITS, TERM_STOPZONE, &
+                              TERM_INACTIVE
     use ParticleEventModule, only: TERMINATE, TIMESTEP, WEAKSINK, USERTIME
     ! dummy
     class(MethodCellType), intent(inout) :: this
@@ -139,7 +140,13 @@ contains
 
     if (weak_sink) then
       if (particle%istopweaksink > 0) then
-        call this%terminate(particle, status=TERM_WEAKSINK)
+        ! In backward mode flows are negated, so a weak source
+        ! appears as a weak sink.
+        if (this%fmi%backward) then
+          call this%terminate(particle, status=TERM_WEAKSOURCE)
+        else
+          call this%terminate(particle, status=TERM_WEAKSINK)
+        end if
         return
       else
         call this%weaksink(particle)
