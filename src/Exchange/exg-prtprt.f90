@@ -63,6 +63,7 @@ module PrtPrtExchangeModule
     real(DP), dimension(:), pointer, contiguous :: simvals => null() !< net particle mass rate into model 1
     real(DP), dimension(:), pointer, contiguous :: massin => null() !< particle mass into model 1 over the time step
     real(DP), dimension(:), pointer, contiguous :: massout => null() !< particle mass out of model 1 over the time step
+    integer(I4B) :: iflows = 0 !< index of the flows for this exchange in model 1's FMI, if read from files
     integer(I4B), pointer :: iflowface1 => null() !< index in auxvar for cell face number in model 1
     integer(I4B), pointer :: iflowface2 => null() !< index in auxvar for cell face number in model 2
     type(TableType), pointer :: outputtab1 => null() !< flow table for model 1
@@ -87,6 +88,7 @@ module PrtPrtExchangeModule
     procedure, private :: noder
     procedure, private :: get_exchange_faces
     procedure, private :: check_faces
+    procedure, private :: use_fmi_flows
     procedure, private :: transfer_particle
   end type PrtPrtExchangeType
 
@@ -200,7 +202,64 @@ contains
     class(PrtPrtExchangeType) :: this
 
     call this%check_faces()
+    if (this%prtmodel1%fmi%flows_from_file .or. &
+        this%prtmodel2%fmi%flows_from_file) call this%use_fmi_flows()
   end subroutine exg_ar
+
+  !> @brief Find the flows across this exchange in the models' FMI packages.
+  !!
+  !! Each model's budget file has the flows. Model 1's are used, as they
+  !! are positive into model 1 like those of a GWF-GWF exchange.
+  !<
+  subroutine use_fmi_flows(this)
+    class(PrtPrtExchangeType) :: this
+    ! local
+    integer(I4B), dimension(this%nexg) :: nodeu1, nodeu2
+    integer(I4B) :: iexg
+    ! formats
+    character(len=*), parameter :: fmtmixed = &
+      "('PRT-PRT exchange ', a, ' requires flows for both models from &
+      &files, or for both from GWF models in the same simulation.')"
+
+    if (.not. (this%prtmodel1%fmi%flows_from_file .and. &
+               this%prtmodel2%fmi%flows_from_file)) then
+      write (errmsg, fmtmixed) trim(this%name)
+      call store_error(errmsg)
+      call store_error_filename(this%filename)
+    end if
+
+    do iexg = 1, this%nexg
+      nodeu1(iexg) = this%prtmodel1%dis%get_nodeuser(this%nodem1(iexg))
+      nodeu2(iexg) = this%prtmodel2%dis%get_nodeuser(this%nodem2(iexg))
+    end do
+
+    this%iflows = this%prtmodel1%fmi%use_interface_flows( &
+                  this%gwfmodelname2, nodeu1, nodeu2)
+    if (this%iflows == 0) &
+      call flows_not_found(this%prtmodel1%name, this%gwfmodelname2)
+    if (this%prtmodel2%fmi%use_interface_flows( &
+        this%gwfmodelname1, nodeu2, nodeu1) == 0) &
+      call flows_not_found(this%prtmodel2%name, this%gwfmodelname1)
+    if (count_errors() > 0) call store_error_filename(this%filename)
+
+    call mem_allocate(this%gwfsimvals, this%nexg, 'GWFSIMVALS', this%memoryPath)
+
+  contains
+
+    subroutine flows_not_found(prtname, gwfname)
+      character(len=*), intent(in) :: prtname !< name of the PRT model
+      character(len=*), intent(in) :: gwfname !< name of the neighboring GWF model
+      character(len=*), parameter :: fmtnotfound = &
+        "('PRT-PRT exchange ', a, ': the GWF budget file read by PRT model ', &
+        &a, ' has no flows to or from GWF model ', a, ' for the connections &
+        &of this exchange. SAVE_FLOWS must be set in the GWF-GWF exchange, &
+        &and the connections must be the same and in the same order.')"
+
+      write (errmsg, fmtnotfound) trim(this%name), trim(prtname), trim(gwfname)
+      call store_error(errmsg)
+    end subroutine flows_not_found
+
+  end subroutine use_fmi_flows
 
   !> @brief Deallocate memory.
   subroutine exg_da(this)
@@ -278,6 +337,9 @@ contains
       call store_error(errmsg)
       call store_error_filename(this%filename)
     end if
+
+    if (this%iflows > 0) this%gwfsimvals(:) = &
+      this%prtmodel1%fmi%interfaceflows(this%iflows)%flows
 
     do iexg = 1, this%nexg
       this%massin(iexg) = DZERO
@@ -667,8 +729,25 @@ contains
         write (iout, fmtdata) cellstr1, cellstr2, &
           this%auxvar(:, iexg), trim(bname)
       end if
+      call check_active(this%prtmodel1, this%nodem1(iexg), cellidm1(:, iexg))
+      call check_active(this%prtmodel2, this%nodem2(iexg), cellidm2(:, iexg))
     end do
     write (iout, '(1x,a)') 'END OF EXCHANGEDATA'
+
+  contains
+
+    subroutine check_active(model, node, cellid)
+      type(PrtModelType), intent(in) :: model
+      integer(I4B), intent(in) :: node !< reduced node number
+      integer(I4B), dimension(:), intent(in) :: cellid
+      character(len=*), parameter :: fmtinactive = &
+                 "(a, ' Cell is outside active grid domain (', i0, *(:, ',', i0))"
+
+      if (node > 0) return
+      write (errmsg, fmtinactive) trim(model%name), cellid
+      call store_error(trim(errmsg)//').')
+    end subroutine check_active
+
   end subroutine source_data
 
   !> @brief Returns reduced node number from user specified cell id.

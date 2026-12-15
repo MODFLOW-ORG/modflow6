@@ -7,7 +7,7 @@ type string
 reader urword
 optional true
 longname name of gwf model for prt model 1
-description name of the GWF model providing flows for the first PRT model. The GWF model must be run in the same simulation as the PRT models.
+description name of the GWF model providing flows for the first PRT model. The GWF model may be in the same simulation, or its output may be read by the PRT model's FMI Package.
 
 block options
 name gwfmodelname2
@@ -15,7 +15,7 @@ type string
 reader urword
 optional true
 longname name of gwf model for prt model 2
-description name of the GWF model providing flows for the second PRT model. The GWF model must be run in the same simulation as the PRT models.
+description name of the GWF model providing flows for the second PRT model. The GWF model may be in the same simulation, or its output may be read by the PRT model's FMI Package.
 
 block options
 name auxiliary
