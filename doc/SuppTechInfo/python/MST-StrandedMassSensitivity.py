@@ -278,7 +278,27 @@ with styles.USGSPlot():
     panel(axd["C"], ratio, {"e10": sy_e10, "e40": sy_e40}, "C")
     panel(axd["D"], kd, {"e10": kd_e10, "e40": kd_e40}, "D")
     for k in "AC":
-        axd[k].set_xlim(1.40, 0.10)
+        axd[k].set_xlim(0.10, 1.40)
+    # -- which side of the axis has the specific yield below the porosity,
+    #    in the empty band of each graph: above the zero line at the bottom
+    #    of A, and at the top of C
+    for k, y, va in (("A", 0.08, "bottom"), ("C", 0.96, "top")):
+        # -- the specific yield equals the porosity on this line
+        axd[k].axvline(1.0, color="0.5", lw=0.6, ls=":", zorder=0)
+        for x, ha, txt in (
+            (0.02, "left", r"$S_y < \theta$"),
+            (0.98, "right", r"$S_y > \theta$"),
+        ):
+            axd[k].text(
+                x,
+                y,
+                txt,
+                transform=axd[k].transAxes,
+                ha=ha,
+                va=va,
+                fontsize=8,
+                color="0.3",
+            )
     for k in "BD":
         axd[k].set_xlim(-0.2, 4.2)
     for k in "AB":
