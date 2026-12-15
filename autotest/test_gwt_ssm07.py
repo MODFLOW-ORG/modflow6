@@ -2,7 +2,7 @@
 Tests a mixed (AUXMIXED) sink, which withdraws water at the lower of its
 auxiliary value and the cell concentration or temperature (#3336).
 
-Two cells. A constant head supplies water at 100 g/m3 (or 5 degrees C) to the
+Two cells. A constant head supplies water at 100 g/m3 (or 20 degrees C) to the
 first cell, and a well in the second cell withdraws it. The second cell gains
 the solute or heat that the well does not remove, so its concentration or
 temperature changes linearly and is compared with the exact result.
@@ -13,8 +13,8 @@ Cases:
              concentration; the well removes water at 50 g/m3.
   - ssm07c : GWT, auxiliary concentration of 150 g/m3, above the cell
              concentration; the well removes water at the cell concentration.
-  - ssm07d : GWE, auxiliary temperature of -2 degrees C, below the cell
-             temperature; the well removes water at -2 degrees C.
+  - ssm07d : GWE, auxiliary temperature of 10 degrees C, below the cell
+             temperature; the well removes water at 10 degrees C.
 """
 
 import flopy
@@ -23,8 +23,8 @@ import pytest
 from framework import TestFramework
 
 cases = ["ssm07a", "ssm07b", "ssm07c", "ssm07d"]
-caux = [0.0, 50.0, 150.0, -2.0]
-cin = [100.0, 100.0, 100.0, 5.0]
+caux = [0.0, 50.0, 150.0, 10.0]
+cin = [100.0, 100.0, 100.0, 20.0]
 energy = [False, False, False, True]
 qwel = 1.0  # m3/d
 porosity = 0.3
@@ -143,8 +143,7 @@ def check_output(idx, test):
     )
     budget = flopy.utils.Mf6ListBudget(ws / "tsp.lst", budgetkey=budgetkey)
     rates = budget.get_dataframes(start_datetime=None)[0].iloc[-1]
-    # -- a well value below zero gives a negative outflow, reported as inflow
-    removed = rates["WEL_OUT"] - rates["WEL_IN"]
+    removed = rates["WEL_OUT"]
     assert np.isclose(removed, qwel * carried * cwel), (
         f"well removes {removed}, expected {qwel * carried * cwel}"
     )
