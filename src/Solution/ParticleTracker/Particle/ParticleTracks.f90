@@ -194,7 +194,8 @@ contains
     type is (ReleaseEventType)
       selected = this%selected%release
     type is (ModelExitEventType)
-      selected = this%selected%featexit
+      ! the cell exit at the same point is already recorded
+      selected = .false.
     type is (CellExitEventType)
       selected = this%selected%featexit
     type is (SubcellExitEventType)
