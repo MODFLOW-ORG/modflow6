@@ -10,8 +10,9 @@ Consecutive models are connected through the east face of the
 first model's last cell and the west face of the next model's
 first cell.
 
-Cases with an inactive row add a row north of the flow path and
-make it inactive, so reduced and user node numbers differ.
+Cases with an inactive row add a row beside the flow path and
+make it inactive. With row 0 inactive, reduced and user node numbers
+differ. With row 1 inactive, the flow path is not at the model origin.
 
 Rotated cases turn the last model 180 degrees relative to the one
 before it, so they are connected through both models' east faces,
@@ -105,9 +106,27 @@ CASES = {
     },
     # reduced and user node numbers differ in both models
     "inactive": {
-        "inactive_row": True,
+        "inactive_row": 0,
         "heads": (2.0, -1.0),
         "release": (0, (0, 1, 0), (0.5, 0.5, 0.5)),
+        "expect": (1, (2.0, 0.5, 0.5)),
+    },
+    # the exchange cells are not at the model origin, so
+    # cell and model coordinates differ along the face
+    "offset": {
+        "inactive_row": 1,
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 1.25, 0.5)),
+        "expect": (1, (2.0, 1.25, 0.5)),
+    },
+    # the first time step fails and is retried with a shorter step.
+    # the particle crosses during the failed attempt, which must not
+    # leave a second copy in model 2. a small well and storage make the
+    # head change exceed the closure criterion only in the longer step.
+    "retry": {
+        "retry": True,
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "expect": (1, (2.0, 0.5, 0.5)),
     },
     # three models, particle crosses two exchanges and is
@@ -138,18 +157,29 @@ def build_models(idx, test):
     case = CASES[name[len(simname) :]]
     nmodels = case.get("nmodels", 2)
     vertical = case.get("vertical", False)
-    row = 1 if case.get("inactive_row") else 0
+    inactive_row = case.get("inactive_row")
+    row = 0 if inactive_row is None else 1 - inactive_row
     hfirst, hlast = case["heads"]
 
     sim = flopy.mf6.MFSimulation(
         sim_name=name, exe_name=test.targets["mf6"], sim_ws=test.workspace
     )
-    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(10.0, 10, 1.0)])
+    retry = case.get("retry", False)
+    tdis = flopy.mf6.ModflowTdis(
+        sim, nper=1, perioddata=[(1.0, 1, 1.0) if retry else (10.0, 10, 1.0)]
+    )
+    if retry:
+        tdis.ats.initialize(
+            maxats=1,
+            perioddata=[(0, 0.3, 1e-5, 0.3, 1.0, 5.0)],
+            filename=f"{name}.ats",
+        )
     ims = flopy.mf6.ModflowIms(
         sim,
         pname="ims",
         complexity="simple",
-        outer_dvclose=1e-8,
+        outer_dvclose=1e-2 if retry else 1e-8,
+        outer_maximum=1 if retry else 25,
         inner_dvclose=1e-8,
     )
     ems = flopy.mf6.ModflowEms(sim, pname="ems", filename=f"{name}.ems")
@@ -175,7 +205,7 @@ def build_models(idx, test):
             xorigin, yorigin, angrot = case.get("origins", origins)[i]
         dis.update(
             {
-                "nrow": row + 1,
+                "nrow": 1 if inactive_row is None else 2,
                 "delr": 1.0,
                 "delc": 1.0,
                 "xorigin": xorigin,
@@ -183,11 +213,16 @@ def build_models(idx, test):
                 "angrot": angrot,
             }
         )
-        if row > 0:
-            dis["idomain"] = [[[0] * dis["ncol"], [1] * dis["ncol"]]]
+        if inactive_row is not None:
+            dis["idomain"] = [[[int(i != inactive_row)] * dis["ncol"] for i in (0, 1)]]
         gwf = flopy.mf6.ModflowGwf(sim, modelname=mname(name, "gwf", i))
         flopy.mf6.ModflowGwfdis(gwf, **dis)
-        flopy.mf6.ModflowGwfic(gwf, strt=0.0)
+        strt = [2.0 - 2 * i, 1.0 - 2 * i] if retry else 0.0
+        flopy.mf6.ModflowGwfic(gwf, strt=strt)
+        if retry:
+            flopy.mf6.ModflowGwfsto(gwf, iconvert=0, ss=1.0, transient={0: True})
+            if i == 0:
+                flopy.mf6.ModflowGwfwel(gwf, stress_period_data=[[(0, 0, 1), 0.1]])
         flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=1.0)
         chd = []
         if i == 0:
@@ -273,6 +308,8 @@ def check_output(idx, test):
     if "error" in case:
         assert case["error"] in (ws / "mfsim.lst").read_text()
         return
+    if case.get("retry"):
+        assert "Failed solution for step" in (ws / "mfsim.lst").read_text()
     trks = []
     for i in range(case.get("nmodels", 2)):
         trk = pd.read_csv(ws / f"{mname(name, 'prt', i)}.trk.csv")

@@ -587,7 +587,7 @@ contains
     integer(I4B) :: icbcun
     integer(I4B) :: ibudfl
     integer(I4B) :: ipflag
-    integer(I4B) :: ip, iprp, np, n
+    integer(I4B) :: ip, np, n
     class(BndType), pointer :: packobj
     type(ParticleType), pointer :: particle
 
@@ -597,16 +597,14 @@ contains
     ! Commit each PRP's staged state and mark terminated particles,
     ! so later steps don't count their termination again
     call create_particle(particle)
-    iprp = 0
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
-      type is (PrtPrpType)
-        iprp = iprp + 1
+      class is (PrtPrpType)
         call packobj%prp_commit()
         do np = 1, packobj%nparticles
           if (packobj%particles%istatus(np) <= ACTIVE) cycle
-          call packobj%particles%get(particle, this%id, iprp, np)
+          call packobj%particles%get(particle, np)
           call this%trm_ids%add(particle%get_id(), 1)
         end do
       end select
@@ -1103,7 +1101,8 @@ contains
       select type (packobj)
       class is (PrtPrpType)
         iprp = iprp + 1
-        if (endofsimulation .and. .not. packobj%extend) &
+        if (endofsimulation .and. .not. packobj%extend .and. &
+            packobj%nreleasepoints > 0) &
           call this%warn_late_tracktimes(packobj, tend)
         do np = 1, packobj%nparticles
           ! Get the particle from the staging store. Make sure

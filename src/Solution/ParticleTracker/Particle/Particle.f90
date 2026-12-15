@@ -430,6 +430,7 @@ contains
     this%tstop(1:np) = source%tstop(:)
     this%ttrack(1:np) = source%ttrack(:)
     this%tusertime(1:np) = source%tusertime(:)
+    this%transferred(1:np) = source%transferred(:)
   end subroutine copy_from
 
   !> @brief Move the particle into a local coordinate frame.

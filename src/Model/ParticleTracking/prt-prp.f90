@@ -522,9 +522,16 @@ contains
     call this%particles%copy_from(this%particles_staging)
   end subroutine prp_commit
 
-  !> @brief No-op AD method override for exchange PRP.
+  !> @brief Reset staging from the committed state for this solve attempt,
+  !! discarding particles received in a previous attempt.
   subroutine exg_prp_ad(this)
     class(ExgPrtPrpType) :: this
+
+    this%nparticles = this%particles%num_stored()
+    call this%particles_staging%resize(this%nparticles, &
+                                       trim(this%memoryPath)//'-STAGING')
+    call this%particles_staging%copy_from(this%particles)
+    this%has_pending = .false.
   end subroutine exg_prp_ad
 
   !> @brief No-op flow calculation for exchange PRP.

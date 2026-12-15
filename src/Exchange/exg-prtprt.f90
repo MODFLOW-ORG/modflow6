@@ -22,7 +22,7 @@ module PrtPrtExchangeModule
   use ExplicitModelModule, only: ExplicitModelType
   use MemoryManagerModule, only: mem_allocate, mem_reallocate, mem_deallocate
   use BaseDisModule, only: DisBaseType
-  use GeomUtilModule, only: transform
+  use GeomUtilModule, only: FrameType, to_frame, from_frame
   use PrtFmiModule, only: IFLOWFACE_TOP, IFLOWFACE_BOTTOM
   use MethodModule, only: LEVEL_MODEL, LEVEL_FEATURE
 
@@ -567,6 +567,7 @@ contains
     type(PrtModelType), pointer :: prt_src, prt_dst
     type(ExgPrtPrpType), pointer :: exgprp
     class(BndType), pointer :: exgprp_obj
+    type(ParticleType) :: moved
     integer(I4B) :: n_dst, if1, if2, iflowface_dst
 
     call this%get_exchange_faces(iexg, if1, if2)
@@ -586,39 +587,50 @@ contains
                   prt_dst%bndlist, &
                   prt_dst%bndlist%Count())
 
+    ! The source model keeps its own copy of the particle, in the exit
+    ! cell. The particle may be in a local coordinate frame when it exits.
+    moved = particle
+    call particle%get_model_coords(moved%x, moved%y, moved%z)
+    call model_to_world(prt_src%dis, moved%x, moved%y)
+    call world_to_model(prt_dst%dis, moved%x, moved%y)
+    call snap_to_face(prt_dst%dis, n_dst, iflowface_dst, &
+                      moved%x, moved%y, moved%z)
+    moved%icu = prt_dst%dis%get_nodeuser(n_dst)
+    moved%itrdomain(LEVEL_MODEL) = prt_dst%id
+    moved%itrdomain(LEVEL_FEATURE) = n_dst
+
     select type (exgprp_obj)
     type is (ExgPrtPrpType)
-      call model_to_world(prt_src%dis, particle%x, particle%y)
-      call world_to_model(prt_dst%dis, particle%x, particle%y)
-      call snap_to_face(prt_dst%dis, n_dst, iflowface_dst, &
-                        particle%x, particle%y, particle%z)
-
-      particle%icu = prt_dst%dis%get_nodeuser(n_dst)
-      particle%advancing = .true.
-      particle%itrdomain(LEVEL_MODEL) = prt_dst%id
-      particle%itrdomain(LEVEL_FEATURE) = n_dst
-
       exgprp => exgprp_obj
       exgprp%has_pending = .true.
       exgprp%nparticles = exgprp%nparticles + 1
-      call exgprp%particles%resize(exgprp%nparticles, exgprp%memoryPath)
-      call exgprp%particles%put(particle, exgprp%nparticles)
+      call exgprp%particles_staging%resize( &
+        exgprp%nparticles, &
+        trim(exgprp%memoryPath)//'-STAGING')
+      call exgprp%particles_staging%put(moved, exgprp%nparticles)
     end select
   end subroutine transfer_particle
+
+  !> @brief Get the model's coordinate frame, relative to world coordinates.
+  function model_frame(dis) result(frame)
+    class(DisBaseType), pointer, intent(in) :: dis
+    type(FrameType) :: frame
+    ! local
+    real(DP) :: ang
+
+    ang = dis%angrot * DPIO180
+    frame = FrameType(dis%xorigin, dis%yorigin, DZERO, sin(ang), cos(ang))
+  end function model_frame
 
   !> @brief Convert a point from model to world coordinates.
   subroutine model_to_world(dis, x, y)
     class(DisBaseType), pointer, intent(in) :: dis
     real(DP), intent(inout) :: x, y
     ! local
-    real(DP) :: xw, yw, zw, ang
+    real(DP) :: z
 
-    ang = dis%angrot * DPIO180
-    call transform(x, y, DZERO, xw, yw, zw, &
-                   dis%xorigin, dis%yorigin, DZERO, &
-                   sin(ang), cos(ang), invert=.true.)
-    x = xw
-    y = yw
+    z = DZERO
+    call from_frame(model_frame(dis), x, y, z)
   end subroutine model_to_world
 
   !> @brief Convert a point from world to model coordinates.
@@ -626,14 +638,10 @@ contains
     class(DisBaseType), pointer, intent(in) :: dis
     real(DP), intent(inout) :: x, y
     ! local
-    real(DP) :: xm, ym, zm, ang
+    real(DP) :: z
 
-    ang = dis%angrot * DPIO180
-    call transform(x, y, DZERO, xm, ym, zm, &
-                   dis%xorigin, dis%yorigin, DZERO, &
-                   sin(ang), cos(ang))
-    x = xm
-    y = ym
+    z = DZERO
+    call to_frame(model_frame(dis), x, y, z)
   end subroutine world_to_model
 
   !> @brief Get the vertices of a cell face in model coordinates.
