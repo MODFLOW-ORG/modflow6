@@ -139,7 +139,14 @@ def get_cellid(grid, k, icell2d):
     return (k, *divmod(icell2d, ncol)) if grid == "dis" else (k, icell2d)
 
 
-def build_gwf_sim(name, ws, mf6, grid, periods):
+def build_gwf_sim(
+    name, ws, mf6, grid, periods, well_rate=-0.5, recharge=0.001, water_table=None
+):
+    """
+    Flow is confined unless a water table elevation is given, to which
+    constant heads are relative. Then the top layer is unconfined.
+    """
+    datum = water_table or 0.0
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=ws)
     flopy.mf6.ModflowTdis(sim, nper=len(periods), perioddata=periods)
     flopy.mf6.ModflowIms(
@@ -150,14 +157,24 @@ def build_gwf_sim(name, ws, mf6, grid, periods):
     kwargs, centers, locate = get_grid(grid)
     dis = flopy.mf6.ModflowGwfdis if grid == "dis" else flopy.mf6.ModflowGwfdisv
     dis(gwf, **kwargs)
-    flopy.mf6.ModflowGwfic(gwf)
+    flopy.mf6.ModflowGwfic(gwf, strt=datum)
     flopy.mf6.ModflowGwfnpf(
-        gwf, k=2.0, k33=0.2, save_specific_discharge=True, save_saturation=True
+        gwf,
+        icelltype=[int(water_table is not None), 0, 0],
+        k=2.0,
+        k33=0.2,
+        save_specific_discharge=True,
+        save_saturation=True,
     )
     if len(periods) > 1:
         # large enough for the heads to change throughout each period
         flopy.mf6.ModflowGwfsto(
-            gwf, ss=1e-2, steady_state={0: True}, transient={1: True}
+            gwf,
+            iconvert=[int(water_table is not None), 0, 0],
+            ss=1e-2,
+            sy=0.1,
+            steady_state={0: True},
+            transient={1: True},
         )
     ids = range(len(centers))
     left = [i for i in ids if centers[i, 0] < delr + 0.1]
@@ -166,8 +183,12 @@ def build_gwf_sim(name, ws, mf6, grid, periods):
         gwf,
         stress_period_data={
             kper: [
-                *[[get_cellid(grid, k, i), h] for k in range(nlay) for i in left],
-                *[[get_cellid(grid, k, i), 0.0] for k in range(nlay) for i in right],
+                *[
+                    [get_cellid(grid, k, i), datum + h]
+                    for k in range(nlay)
+                    for i in left
+                ],
+                *[[get_cellid(grid, k, i), datum] for k in range(nlay) for i in right],
             ]
             for kper, h in enumerate(left_heads[: len(periods)])
         },
@@ -175,10 +196,10 @@ def build_gwf_sim(name, ws, mf6, grid, periods):
     flopy.mf6.ModflowGwfrch(
         gwf,
         auxiliary=["IFLOWFACE"],
-        stress_period_data=[[get_cellid(grid, 0, i), 0.001, -1] for i in ids],
+        stress_period_data=[[get_cellid(grid, 0, i), recharge, -1] for i in ids],
     )
     well = get_cellid(grid, nlay - 1, locate(*well_point))
-    flopy.mf6.ModflowGwfwel(gwf, stress_period_data=[[well, -0.5]])
+    flopy.mf6.ModflowGwfwel(gwf, stress_period_data=[[well, well_rate]])
     flopy.mf6.ModflowGwfoc(
         gwf,
         head_filerecord=f"{gwf_name}.hds",
@@ -188,8 +209,13 @@ def build_gwf_sim(name, ws, mf6, grid, periods):
     return sim
 
 
-def build_prt_sim(name, gwf_ws, ws, mf6, grid, periods, points, backward=False):
-    """Points are a list of (k, icell2d, x, y, z)."""
+def build_prt_sim(
+    name, gwf_ws, ws, mf6, grid, periods, points, stoptime, backward=False, **kwargs
+):
+    """
+    Points are a list of (k, icell2d, x, y, z). Any other arguments are
+    options for the release point package.
+    """
     if backward:
         periods = [
             (perlen, nstp if nstp > 1 else 2, 1 / mult)
@@ -222,7 +248,8 @@ def build_prt_sim(name, gwf_ws, ws, mf6, grid, periods, points, backward=False):
         releasetimes=[(0.0,)],
         exit_solve_tolerance=1e-10,
         extend_tracking=True,
-        stoptime=sum(perlen for perlen, *_ in cases[name[len(simname) + 1 :]][1]),
+        stoptime=stoptime,
+        **kwargs,
     )
     flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=[f"{prt_name}.trk.csv"])
     ems = flopy.mf6.ModflowEms(sim, filename=f"{prt_name}.ems")
@@ -237,11 +264,19 @@ def build_models(case, test):
     points = [
         (int((top - z) // 10.0), locate(x, y), x, y, z) for x, y, z in release_points
     ]
+    total = sum(perlen for perlen, *_ in fwd_periods)
     fwd_ws = test.workspace / "gwf"
     sims = [
         build_gwf_sim(test.name, fwd_ws, mf6, grid, fwd_periods),
         build_prt_sim(
-            test.name, fwd_ws, test.workspace / "fwd", mf6, grid, fwd_periods, points
+            test.name,
+            fwd_ws,
+            test.workspace / "fwd",
+            mf6,
+            grid,
+            fwd_periods,
+            points,
+            total,
         ),
     ]
     if bwd_periods != fwd_periods:
@@ -281,6 +316,7 @@ def check_output(case, test):
         grid,
         bwd_periods,
         points,
+        total,
         backward=True,
     )
     sim.write_simulation(silent=True)
