@@ -165,6 +165,13 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "error": "must be in the same solution",
     },
+    # each GWF model and its PRT model have their own process
+    "ranks": {
+        "parallel": True,
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "error": "PRT6-PRT6 coupling have to be assigned to the same rank",
+    },
 }
 cases = [f"{simname}{k}" for k in CASES]
 
@@ -331,6 +338,9 @@ def build_models(idx, test):
     for i, group in enumerate(groups):
         ems = flopy.mf6.ModflowEms(sim, pname=f"ems{i}", filename=f"{name}{i}.ems")
         sim.register_solution_package(ems, group)
+    if case.get("parallel"):
+        partitions = [(m.name, i) for ms in (gwfs, prts) for i, m in enumerate(ms)]
+        flopy.mf6.ModflowUtlhpc(sim, partitions=partitions)
     return sim
 
 
@@ -339,8 +349,10 @@ def check_output(idx, test):
     case = CASES[name[len(simname) :]]
     ws = Path(test.workspace)
     if "error" in case:
-        # messages may be wrapped over several lines
-        lst = " ".join((ws / "mfsim.lst").read_text().split())
+        # messages may be wrapped over several lines. in parallel each
+        # process has a list file, and the first to stop has the message
+        lst = " ".join(p.read_text() for p in ws.glob("mfsim*.lst"))
+        lst = " ".join(lst.split())
         assert case["error"] in lst
         return
     if case.get("retry"):
@@ -361,8 +373,15 @@ def check_output(idx, test):
             assert np.isclose(actual, expected), terms
 
 
-@pytest.mark.parametrize("idx, name", enumerate(cases))
+@pytest.mark.parametrize(
+    "idx, name",
+    [
+        pytest.param(i, name, marks=pytest.mark.parallel if c.get("parallel") else ())
+        for i, (name, c) in enumerate(zip(cases, CASES.values()))
+    ],
+)
 def test_mf6model(idx, name, function_tmpdir, targets):
+    case = CASES[name[len(simname) :]]
     test = TestFramework(
         name=name,
         workspace=function_tmpdir,
@@ -370,6 +389,8 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
         compare=None,
-        xfail="error" in CASES[name[len(simname) :]],
+        xfail="error" in case,
+        parallel=case.get("parallel", False),
+        ncpus=2 if case.get("parallel") else 1,
     )
     test.run()

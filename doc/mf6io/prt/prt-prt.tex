@@ -8,7 +8,7 @@ A PRT-PRT Exchange passes particles between two PRT Models whose GWF Models are 
 \item The auxiliary variables IFLOWFACE1 and IFLOWFACE2 are required.  They give the connected face of the cell in the first and second model, numbered as described in the section on specifying cell face flows using IFLOWFACE.
 \item The two faces of each connection must coincide.  A face connected to more than one face in the other model, as at the edge of a locally refined grid, is not supported.  Faces are compared in world coordinates, so XORIGIN, YORIGIN, and ANGROT must position the two grids correctly relative to each other.
 \item Both PRT Models must be in the same EMS solution.  \mf stops with an error if they are not.
-\item Both PRT Models must be on the same process in a parallel simulation.
+\item Both PRT Models must be on the same process in a parallel simulation.  \mf stops with an error if they are not.
 \end{enumerate}
 
 Each PRT Model writes the part of a particle's track that is inside it, in its own model coordinates.  IMDL, IPRP, IRPT, and TRELEASE identify the particle in both models' track files.  The last record in the model a particle leaves is the cell exit at the interface.  A crossing is not a termination.
