@@ -210,7 +210,7 @@ type keyword
 reader urword
 optional true
 longname track drops to water table
-description keyword to indicate that particle tracking output is to be written when a particle is dropped to the water table via DRY\_TRACKING\_METHOD DROP.
+description keyword to indicate that particle tracking output is to be written when a particle is dropped to the water table via DRY\_TRACKING\_METHOD DROP, or leaves the water through the water table when tracking backward.
 
 block options
 name track_timesrecord

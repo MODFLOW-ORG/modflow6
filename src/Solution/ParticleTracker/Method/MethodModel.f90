@@ -48,6 +48,7 @@ contains
   !! cells which contain a water table should not have upward
   !! flow through the top (i.e., the water table). Prevent it
   !! by capping the top face flow at zero in these conditions.
+  !! In backward mode flows are negated, so cap downward flow.
   !!
   !! Assumes cell properties and flows are already loaded.
   !<
@@ -63,7 +64,11 @@ contains
     if (this%fmi%is_boundary_face(defn%icell, itopface)) return
     if (defn%isatstat == SATURATION_WATERTABLE) then
       itopface = defn%npolyverts + 3 ! cell defn's lateral face indices are closed
-      defn%faceflow(itopface) = max(DZERO, defn%faceflow(itopface))
+      if (this%fmi%backward) then
+        defn%faceflow(itopface) = min(DZERO, defn%faceflow(itopface))
+      else
+        defn%faceflow(itopface) = max(DZERO, defn%faceflow(itopface))
+      end if
     end if
 
   end subroutine cap_cell_wt_flow
