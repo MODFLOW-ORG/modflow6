@@ -280,7 +280,9 @@ def test_et_conc(function_tmpdir, targets):
         assert conc[-1] > c_et, f"concentration {conc}"
         # what the mixing of evapotranspiration does not carry out of the cell
         # is left behind, and the share in the drained part is deposited
-        lb = flopy.utils.Mf6ListBudget(ws / "gwt.lst", budgetkey="MASS BUDGET FOR MST")
+        lb = flopy.utils.Mf6ListBudget(
+            ws / "gwt.lst", budgetkey="MASS BUDGET FOR STRANDED MASS"
+        )
         deposit = net_in(
             lb.get_dataframes(diff=False, start_datetime=None)[0], "ET-DEPOSIT"
         ).to_numpy()

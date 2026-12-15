@@ -306,6 +306,7 @@ contains
     if (this%inmst > 0) then
       if (this%mst%istrand /= 0) then
         if (this%inssm > 0) this%mst%ssm => this%ssm
+        call this%mst%mst_strand_budget_df()
       end if
     end if
   end subroutine gwt_ar

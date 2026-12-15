@@ -212,14 +212,19 @@ def strand_budget(ws):
     """Cumulative budgets of the stranded mass and of the transport model."""
     lst = os.path.join(ws, "gwt.lst")
     budgets = []
-    for key in ("MASS BUDGET FOR MST", "MASS BUDGET FOR ENTIRE MODEL"):
+    for key in ("MASS BUDGET FOR STRANDED MASS", "MASS BUDGET FOR ENTIRE MODEL"):
         lb = flopy.utils.Mf6ListBudget(lst, budgetkey=key)
         budgets.append(lb.get_dataframes(diff=False, start_datetime=None)[1])
     return budgets
 
 
 def held_mass(cum, phase):
-    """Mass of one phase in the stranded mass, from its cumulative storage."""
+    """Mass of one phase in the stranded mass, from its cumulative storage.
+
+    A phase the model cannot strand is not in the budget and holds nothing.
+    """
+    if f"STORAGE-{phase}_OUT" not in cum:
+        return np.zeros(len(cum))
     return (cum[f"STORAGE-{phase}_OUT"] - cum[f"STORAGE-{phase}_IN"]).to_numpy()
 
 
@@ -306,7 +311,13 @@ def assert_budget_closes(ws):
     # the listing file carries about seven significant digits, so a net
     # transfer between large gross terms is known only to a part in a million
     # of those terms at the same time
+    # the evapotranspiration terms are reported together, and only for a model
+    # with a sink that can leave solute behind; DECAY-ET also needs decay
+    et_terms = ("STORAGE-ET", "ET-DEPOSIT", "RECHARGE-FLUSH")
+    present = [f"{t}_OUT" in strand for t in et_terms]
+    assert all(present) or not any(present), f"ET terms {present}"
     terms = ("MOBILE-DOMAIN", "ET-DEPOSIT", "RECHARGE-FLUSH")
+    terms = [t for t in terms if f"{t}_OUT" in strand]
     gross = sum(
         strand[c].to_numpy()
         for t in terms
@@ -530,6 +541,8 @@ def test_decay(function_tmpdir, targets):
         ws = test.workspace
         assert_budget_closes(ws)
         strand, _ = strand_budget(ws)
+        # no sink leaves solute behind, so no evapotranspiration terms
+        assert "ET-DEPOSIT_OUT" not in strand, "unexpected ET terms"
         times = strand.index.to_numpy()
         dslv = held_mass(strand, "AQUEOUS")
         srb = held_mass(strand, "SORBED")

@@ -9,7 +9,7 @@
 !<
 module GwtMstModule
 
-  use KindModule, only: DP, I4B
+  use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DONE, DZERO, IZERO, DTWO, DHALF, DEM6, &
                              LENBUDTXT, MAXCHARLEN, MNORMAL, LINELENGTH, &
                              DHNOFLO, DNODATA
@@ -38,7 +38,7 @@ module GwtMstModule
   !
   ! -- budget of the stranded mass reservoirs, which is reported separately
   !    because decay of stranded mass never passes through the concentration
-  !    equation
+  !    equation; only the terms the model can produce are reported
   integer(I4B), parameter :: NBDITEMS_STRAND = 9
   character(len=LENBUDTXT), dimension(NBDITEMS_STRAND) :: budtxt_strand
   data budtxt_strand/' STORAGE-AQUEOUS', '  STORAGE-SORBED', &
@@ -108,6 +108,9 @@ module GwtMstModule
     real(DP), dimension(:), pointer, contiguous :: cstrand => null() !< stranded mass held in each cell
     type(StrandedMassType), pointer :: strand => null() !< stranded mass reservoirs
     type(BudgetType), pointer :: strandbudget => null() !< budget of the reservoirs
+    integer(I4B) :: nbditems_strand_out = 0 !< number of reservoir budget terms reported
+    integer(I4B) :: istrandterm(NBDITEMS_STRAND) = 0 !< reservoir budget terms reported
+    logical :: strand_budget_on = .false. !< a cell has been partly saturated, so the reservoir budget is reported
     real(DP) :: budterm_strand(2, NBDITEMS_STRAND) !< reservoir mass summaries
     ! -- misc
     integer(I4B), dimension(:), pointer, contiguous :: ibound => null() !< pointer to model ibound
@@ -122,6 +125,7 @@ module GwtMstModule
     procedure :: mst_ar
     procedure, private :: strand_fallback
     procedure, private :: mst_decay_strand
+    procedure :: mst_strand_budget_df
     procedure :: mst_fc
     procedure :: mst_fc_sto
     procedure :: mst_vold
@@ -239,15 +243,64 @@ contains
     !
     ! -- Create isotherm object if sorption is active
     this%isotherm => create_isotherm(this%isrb, this%distcoef, this%sp2)
-    !
-    ! -- Create the stranded mass budget if the option is active
-    if (this%istrand /= IZERO) then
-      call budget_cr(this%strandbudget, this%memoryPath)
-      call this%strandbudget%budget_df(NBDITEMS_STRAND, 'MASS', 'M', &
-                                       bdzone=this%packName)
-      this%budterm_strand(:, :) = DZERO
-    end if
   end subroutine mst_ar
+
+  !> @brief Create the stranded mass budget
+  !!
+  !! Sorption and decay terms are reported only if the options are active,
+  !! and the evapotranspiration terms only if a sink can leave solute behind
+  !! or the starting stranded mass includes deposited solute.
+  !<
+  subroutine mst_strand_budget_df(this)
+    ! -- dummy
+    class(GwtMstType) :: this !< GwtMstType object
+    ! -- local
+    logical(LGP) :: ldeposit, lsrb, ldcy
+    logical(LGP), dimension(NBDITEMS_STRAND) :: active
+    integer(I4B) :: i, ip, n
+    !
+    ldeposit = .false.
+    if (associated(this%ssm)) then
+      do ip = 1, size(this%ssm%isrctype)
+        if (this%ssm%isrctype(ip) == 2 .or. this%ssm%isrctype(ip) == 4) then
+          ldeposit = .true.
+        end if
+      end do
+    end if
+    do n = 1, this%dis%nodes
+      if (this%strand%stranded_et(n) > DZERO) ldeposit = .true.
+      if (this%strand%total(n) > DZERO) this%strand_budget_on = .true.
+    end do
+    !
+    ! -- terms in the order of budtxt_strand; zero-order decay leaves the
+    !    deposited solute alone
+    lsrb = this%isrb /= SORPTION_OFF
+    ldcy = this%idcy /= DECAY_OFF
+    active(1) = .true.
+    active(2) = lsrb
+    active(3) = ldcy
+    active(4) = ldcy .and. lsrb
+    active(5) = .true.
+    active(6) = ldeposit
+    active(7) = ldeposit .and. this%idcy == DECAY_FIRST_ORDER
+    active(8) = ldeposit
+    active(9) = ldeposit
+    this%nbditems_strand_out = 0
+    do i = 1, NBDITEMS_STRAND
+      if (active(i)) then
+        this%nbditems_strand_out = this%nbditems_strand_out + 1
+        this%istrandterm(this%nbditems_strand_out) = i
+      end if
+    end do
+    !
+    call budget_cr(this%strandbudget, this%memoryPath)
+    call this%strandbudget%budget_df(this%nbditems_strand_out, 'MASS', 'M', &
+                                     bdzone='STRANDED MASS')
+    do i = 1, NBDITEMS_STRAND
+      this%budterm_strand(1, i) = DZERO
+      this%budterm_strand(2, i) = DZERO
+    end do
+  end subroutine mst_strand_budget_df
 
   !> @brief Use the storage formulation of earlier versions where stranded
   !! mass has not been implemented
@@ -1097,6 +1150,7 @@ contains
         msrb = DZERO
         sat_new = this%fmi%gwfsat(n)
         sat_old = this%fmi%gwfsatold(n, delt, this%thetam(n))
+        if (sat_old > sat_new) this%strand_budget_on = .true.
         !
         ! -- the flow model reports no storage for a cell that goes dry, so
         !    whether it drained during the first time step cannot be told
@@ -1176,6 +1230,7 @@ contains
       if (this%isrb /= SORPTION_OFF) rhobm = this%bulk_density(n)
       sat_new = this%fmi%gwfsat(n)
       sat_old = this%fmi%gwfsatold(n, delt, this%thetam(n))
+      if (sat_new < DONE .or. sat_old < DONE) this%strand_budget_on = .true.
       released = DZERO
       if (this%fmi%igwfstrgsy /= 0) released = this%fmi%gwfstrgsy(n) * delt
       !
@@ -1883,11 +1938,24 @@ contains
     integer(I4B), intent(in) :: ibudfl !< flag indicating budget should be written
     ! -- local
     integer(I4B) :: isuppress_output = 0
+    integer(I4B) :: i, j, nbd
+    real(DP), dimension(2, NBDITEMS_STRAND) :: budterm
+    character(len=LENBUDTXT), dimension(NBDITEMS_STRAND) :: budtxt
 
     if (this%istrand == IZERO) return
+    !
+    ! -- nothing can be stranded until a cell is partly saturated
+    if (.not. this%strand_budget_on) return
 
     call this%strandbudget%reset()
-    call this%strandbudget%addentry(this%budterm_strand, delt, budtxt_strand, &
+    nbd = this%nbditems_strand_out
+    do i = 1, nbd
+      j = this%istrandterm(i)
+      budterm(1, i) = this%budterm_strand(1, j)
+      budterm(2, i) = this%budterm_strand(2, j)
+      budtxt(i) = budtxt_strand(j)
+    end do
+    call this%strandbudget%addentry(budterm(:, 1:nbd), delt, budtxt(1:nbd), &
                                     isuppress_output)
     call this%strandbudget%finalize_step(delt)
     if (ibudfl /= 0) then
