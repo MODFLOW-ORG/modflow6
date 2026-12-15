@@ -57,7 +57,6 @@ module PrtPrtExchangeModule
     integer(I4B), pointer :: inamedbound => null() !< flag to read boundnames
     integer(I4B), dimension(:), pointer, contiguous :: nodem1 => null() !< reduced node numbers in model 1
     integer(I4B), dimension(:), pointer, contiguous :: nodem2 => null() !< reduced node numbers in model 2
-    integer(I4B), dimension(:), pointer, contiguous :: ihc => null() !< horizontal connection indicator array, size: nexg
     character(len=LENMODELNAME) :: gwfmodelname1 = '' !< name of gwf model for prt model 1
     character(len=LENMODELNAME) :: gwfmodelname2 = '' !< name of gwf model for prt model 2
     real(DP), dimension(:), pointer, contiguous :: gwfsimvals => null() !< gwf flows for exchange
@@ -214,9 +213,6 @@ contains
     end if
     if (associated(this%nodem2)) then
       call mem_deallocate(this%nodem2, 'NODEM2', this%memoryPath)
-    end if
-    if (associated(this%ihc)) then
-      call mem_deallocate(this%ihc, 'IHC', this%memoryPath)
     end if
     if (associated(this%outputtab1)) then
       call this%outputtab1%table_da()
@@ -484,7 +480,6 @@ contains
 
     call mem_allocate(this%nodem1, this%nexg, 'NODEM1', this%memoryPath)
     call mem_allocate(this%nodem2, this%nexg, 'NODEM2', this%memoryPath)
-    call mem_allocate(this%ihc, this%nexg, 'IHC', this%memoryPath)
     call mem_allocate(this%simvals, this%nexg, 'SIMVALS', this%memoryPath)
     ! auxname array is allocated while parsing
     call mem_allocate(this%auxvar, this%naux, this%nexg, &
@@ -608,34 +603,31 @@ contains
     integer(I4B), dimension(:, :), contiguous, pointer :: cellidm1 => null()
     integer(I4B), dimension(:, :), contiguous, pointer :: cellidm2 => null()
     integer(I4B) :: iexg, iaux
-    integer(I4B), dimension(:), contiguous, pointer :: ihc
     real(DP), dimension(:, :), contiguous, pointer :: auxvar
     type(CharacterStringType), dimension(:), contiguous, pointer :: boundname
     character(len=20) :: cellstr1, cellstr2
     character(len=LENBOUNDNAME) :: bname
     character(len=LINELENGTH) :: fmtdata
     ! formats
-    character(len=*), parameter :: fmtlabel = "(5x, 2a20, a10, *(a16))"
+    character(len=*), parameter :: fmtlabel = "(5x, 2a20, *(a16))"
     character(len=*), parameter :: fmtcell = "('(', *(i0, :, ','))"
 
     call mem_setptr(cellidm1, 'CELLIDM1', this%input_mempath)
     call mem_setptr(cellidm2, 'CELLIDM2', this%input_mempath)
-    call mem_setptr(ihc, 'IHC', this%input_mempath)
     call mem_setptr(auxvar, 'AUXVAR', this%input_mempath)
     call mem_setptr(boundname, 'BOUNDNAME', this%input_mempath)
 
     write (iout, '(1x,a)') 'PROCESSING EXCHANGEDATA'
     if (this%iprpak /= 0) then
-      write (fmtdata, '(a,i0,a)') '(5x, 2a20, i10, ', max(this%naux, 1), &
+      write (fmtdata, '(a,i0,a)') '(5x, 2a20, ', max(this%naux, 1), &
         '(1pg16.6), 1x, a)'
-      write (iout, fmtlabel) 'CELLIDM1', 'CELLIDM2', 'IHC', &
+      write (iout, fmtlabel) 'CELLIDM1', 'CELLIDM2', &
         (adjustr(this%auxname(iaux)), iaux=1, this%naux)
     end if
 
     do iexg = 1, this%nexg
       this%nodem1(iexg) = this%noder(this%prtmodel1, cellidm1(:, iexg), iout)
       this%nodem2(iexg) = this%noder(this%prtmodel2, cellidm2(:, iexg), iout)
-      this%ihc(iexg) = ihc(iexg)
       do iaux = 1, this%naux
         this%auxvar(iaux, iexg) = auxvar(iaux, iexg)
       end do
@@ -649,7 +641,7 @@ contains
         write (cellstr2, fmtcell) cellidm2(:, iexg)
         cellstr1 = trim(cellstr1)//')'
         cellstr2 = trim(cellstr2)//')'
-        write (iout, fmtdata) cellstr1, cellstr2, ihc(iexg), &
+        write (iout, fmtdata) cellstr1, cellstr2, &
           this%auxvar(:, iexg), trim(bname)
       end if
     end do

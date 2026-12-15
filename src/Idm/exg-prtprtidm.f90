@@ -23,7 +23,6 @@ module ExgPrtprtInputModule
     logical :: nexg = .false.
     logical :: cellidm1 = .false.
     logical :: cellidm2 = .false.
-    logical :: ihc = .false.
     logical :: auxvar = .false.
     logical :: boundname = .false.
   end type ExgPrtprtParamFoundType
@@ -228,25 +227,6 @@ module ExgPrtprtInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    exgprtprt_ihc = InputParamDefinitionType &
-    ( &
-    'EXG', & ! component
-    'PRTPRT', & ! subcomponent
-    'EXCHANGEDATA', & ! block
-    'IHC', & ! tag name
-    'IHC', & ! fortran variable
-    'INTEGER', & ! type
-    '', & ! shape
-    'integer flag for connection type', & ! longname
-    .true., & ! required
-    .false., & ! developmode
-    .true., & ! multi-record
-    .false., & ! preserve case
-    .false., & ! layered
-    .false. & ! timeseries
-    )
-
-  type(InputParamDefinitionType), parameter :: &
     exgprtprt_auxvar = InputParamDefinitionType &
     ( &
     'EXG', & ! component
@@ -297,7 +277,6 @@ module ExgPrtprtInputModule
     exgprtprt_nexg, &
     exgprtprt_cellidm1, &
     exgprtprt_cellidm2, &
-    exgprtprt_ihc, &
     exgprtprt_auxvar, &
     exgprtprt_boundname &
     ]
@@ -310,7 +289,7 @@ module ExgPrtprtInputModule
     'EXCHANGEDATA', & ! block
     'EXCHANGEDATA', & ! tag name
     'EXCHANGEDATA', & ! fortran variable
-    'RECARRAY CELLIDM1 CELLIDM2 IHC AUX BOUNDNAME', & ! type
+    'RECARRAY CELLIDM1 CELLIDM2 AUX BOUNDNAME', & ! type
     'NEXG', & ! shape
     'exchange data', & ! longname
     .true., & ! required

@@ -76,7 +76,7 @@ description keyword and integer value specifying the number of PRT-PRT exchanges
 
 block exchangedata
 name exchangedata
-type recarray cellidm1 cellidm2 ihc aux boundname
+type recarray cellidm1 cellidm2 aux boundname
 shape (nexg)
 reader urword
 optional false
@@ -104,16 +104,6 @@ optional false
 longname cellid of second cell
 description is the cellid of the cell in model 2 as specified in the simulation name file. For a structured grid that uses the DIS input file, CELLIDM2 is the layer, row, and column numbers of the cell.   For a grid that uses the DISV input file, CELLIDM2 is the layer number and CELL2D number for the two cells.  If the model uses the unstructured discretization (DISU) input file, then CELLIDM2 is the node number for the cell.
 numeric_index true
-
-block exchangedata
-name ihc
-type integer
-in_record true
-tagged false
-reader urword
-optional false
-longname integer flag for connection type
-description is an integer flag indicating the direction between node n and all of its m connections. If IHC = 0 then the connection is vertical.  If IHC = 1 then the connection is horizontal. If IHC = 2 then the connection is horizontal for a vertically staggered grid.
 
 block exchangedata
 name aux

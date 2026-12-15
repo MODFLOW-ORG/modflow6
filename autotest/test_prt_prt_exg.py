@@ -294,13 +294,13 @@ def build_models(idx, test):
 
     if "disv" in name:
         prtprt_data = [
-            # nodem1, nodem2, ihc, iflowface1, iflowface2
-            ((0, ncol - 1), (0, 0), 1, 2, 4)
+            # nodem1, nodem2, iflowface1, iflowface2
+            ((0, ncol - 1), (0, 0), 2, 4)
         ]
     else:
         prtprt_data = [
-            # nodem1, nodem2, ihc, iflowface1, iflowface2
-            ((0, 0, ncol - 1), (0, 0, 0), 1, 3, 1)
+            # nodem1, nodem2, iflowface1, iflowface2
+            ((0, 0, ncol - 1), (0, 0, 0), 3, 1)
         ]
     flopy.mf6.ModflowPrtprt(
         sim,

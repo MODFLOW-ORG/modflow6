@@ -349,7 +349,6 @@ def build_models(idx, test):
                 (
                     outlet[0],
                     inlet[0],
-                    int(not vertical),
                     outlet[1],
                     inlet[1],
                     *(["face1"] if case.get("flows") else []),
@@ -421,8 +420,8 @@ def check_flows(ws, name):
     lst = (ws / f"{mname(name, 'prt', 0)}.lst").read_text()
     row = lst.split("PROCESSING EXCHANGEDATA")[1].splitlines()[2].split()
     assert row[:2] == ["(1,2,2)", "(1,2,1)"]
-    assert [float(v) for v in row[2:5]] == [1, 3, 1]
-    assert row[5] == "FACE1"
+    assert [float(v) for v in row[2:4]] == [3, 1]
+    assert row[4] == "FACE1"
 
 
 def check_output(idx, test):

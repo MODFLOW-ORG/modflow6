@@ -10,8 +10,8 @@ END DIMENSIONS
 
 # east face of the first model to west face of the second
 BEGIN EXCHANGEDATA
-# cellidm1  cellidm2  ihc  iflowface1  iflowface2
-  1 1 4     1 1 1     1    3           1
-  1 2 4     1 2 1     1    3           1
-  1 3 4     1 3 1     1    3           1
+# cellidm1  cellidm2  iflowface1  iflowface2
+  1 1 4     1 1 1     3           1
+  1 2 4     1 2 1     3           1
+  1 3 4     1 3 1     3           1
 END EXCHANGEDATA
