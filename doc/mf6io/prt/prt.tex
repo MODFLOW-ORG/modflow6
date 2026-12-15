@@ -68,6 +68,64 @@ If STAY is selected, a dry particle will remain stationary until a) the water ta
 
 With the Newton-Raphson formulation, a boundary package can remove water from a dry-but-active cell. For example, evapotranspiration may be assigned to a dry cell with an extinction depth that reaches below the cell. The water is drawn up through the water table in a cell below. A particle carried up to the water table by this flow terminates there with status code 2, regardless of the DRY\_TRACKING\_METHOD option. If no boundary package removes water from the dry-but-active cells above the water table, any upward flow through it is due to solver error and is ignored.
 
+\subsection{Backward Tracking}
+
+By default, particles are tracked forward, in the direction of groundwater flow, to determine where they go.  Particles can also be tracked backward, against the direction of flow, to determine where the water at the release points came from and when it entered the model.  Backward tracking can be used, for example, to delineate the area that contributes water to a well, by releasing particles around the well screen.  Backward tracking is activated by specifying the BACKWARD option in the FMI Package.
+
+Backward tracking starts at the end of the flow simulation, so it requires flows and heads from a completed GWF simulation.  The PRT Model must run in a separate simulation and read the binary budget and head files through the FMI Package.  A simulation with backward tracking can contain only PRT Models, and all of them must track backward.  \mf stops with an error if either condition is not met.  Backward tracking is not supported for flows from a GWF simulation that used adaptive time stepping (ATS).
+
+\subsubsection{Time Discretization}
+
+The PRT simulation advances from the end of the GWF simulation to its start.  The TDIS Package for the PRT simulation must therefore list the stress periods of the GWF simulation in reverse order.  Each stress period has the same PERLEN and NSTP as in the GWF simulation, and the reciprocal of its TSMULT, which should be specified to full precision.  For example, if the GWF simulation has the following stress periods:
+
+\begin{verbatim}
+BEGIN PERIODDATA
+  100.0   1  1.0
+  200.0  10  1.2
+END PERIODDATA
+\end{verbatim}
+
+\noindent then the PRT simulation must have these:
+
+\begin{verbatim}
+BEGIN PERIODDATA
+  200.0  10  0.8333333333333333
+  100.0   1  1.0
+END PERIODDATA
+\end{verbatim}
+
+\noindent If a stress period in the binary budget and head files has only one time step, it can be divided into any number of time steps in the PRT simulation.  If the files contain only one time step in total, and the budget file has no storage terms, then the flow is the same at all times and any stress periods can be used.  Otherwise, \mf stops with an error if the stress periods and time steps do not match those in the files.
+
+All times in the input and output of the PRT Model, including RELEASETIMES, STOPTIME, TRACKTIMES, and the times in particle track output, are measured backward from the end of the GWF simulation.  A time $t$ in the PRT simulation corresponds to time $T - t$ in the GWF simulation, where $T$ is the length of the GWF simulation.  In the example above, a particle with a release time of 0 is released at the end of the GWF simulation, at time 300, and a particle track record with a time of 50 corresponds to time 250.  Stress periods and time steps are likewise numbered in the order in which the PRT Model solves them, so that stress period 1 of the PRT simulation is the last stress period of the GWF simulation.
+
+If the EXTEND\_TRACKING option is specified in the PRP Package, particles can be tracked past the start of the GWF simulation, using the flows from its first time step.
+
+\subsubsection{Sources and Sinks}
+
+Backward tracking reverses the direction of all flows, so sources and sinks exchange roles.  A particle moves away from a pumping well, and terminates where water entered the model, such as at a recharge boundary or an injection well.
+
+Where a particle terminates depends on how the inflow is assigned to the cell:
+
+\begin{itemize}
+\item If the inflow is assigned to a cell face with IFLOWFACE, a particle that reaches the face terminates there with status code 2.
+\item If the inflow is distributed over the volume of the cell and the cell has no exit face for backward tracking, a particle that enters the cell terminates with status code 5.
+\item If the inflow is distributed over the volume of the cell and water also enters the cell from neighboring cells, the cell is a weak source.  By default, particles pass through weak sources.  If the STOP\_AT\_WEAK\_SINK option is specified in the PRP Package, a particle that enters a weak source terminates with status code 4.
+\end{itemize}
+
+\noindent Recharge should be assigned to the top face of the cell by including an IFLOWFACE auxiliary variable with a value of -1 in the recharge package.  Particles then terminate where and when the recharge entered the groundwater.  If recharge is distributed over the volume of the cell, particles do not terminate at the water table, and their paths and travel times may be too long.  \mf issues a warning if a recharge package has recharge that is not assigned to a cell face.
+
+The particle mass budget is not reversed.  Particle mass enters the model where particles are released and leaves the model where they terminate, as it does in forward tracking.
+
+\subsubsection{Water Table}
+
+When tracking backward, a particle can leave the water through the water table, at the place where the water entered.  If the water came from outside the model, the particle terminates with status code 2.  If the water came from a saturated or partially saturated cell, the particle is passed to that cell and tracking continues.
+
+When the Newton-Raphson formulation is used, water may reach the water table by passing through one or more dry-but-active cells.  In this case the particle follows the largest inflow to each dry cell.  If that inflow is from a wet cell beside the dry cell, the particle is placed on the face shared by the two cells, at the middle of the saturated thickness of the wet cell.  This elevation is an approximation.  When tracking forward, particles that leave the wet cell at different elevations drop to the same point on the water table, so the elevation of a particle before it dropped cannot be determined by tracking backward.
+
+The water table may also fall below a particle from one time step to the next.  When tracking backward, this happens where the water table rose during the GWF simulation.  If water from outside the model entered through the water table in the time step that was just tracked, the particle is assumed to have entered with it, and terminates with status code 2.  Otherwise, the DRY\_TRACKING\_METHOD option applies as it does for forward tracking.  Both outcomes are approximations, because the water table changes abruptly between time steps.  The error can be reduced by using shorter time steps in the GWF simulation.
+
+If DRY\_TRACKING\_METHOD is STOP, a particle also terminates, with status code 7, if it leaves the water through the water table and the water came from a wet cell through one or more dry cells.
+
 \subsection{Particle Track Output}
 
 The PRT Model supports both binary and CSV particle track output files. A particle track CSV file contains the output data in tabular format. The first line of the CSV file contains column names. Each subsequent line in the file contains a row of data for a single particle track record, with the following fields:
