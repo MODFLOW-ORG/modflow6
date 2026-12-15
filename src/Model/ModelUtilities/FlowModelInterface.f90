@@ -10,7 +10,7 @@ module FlowModelInterfaceModule
   use BaseDisModule, only: DisBaseType
   use ListModule, only: ListType
   use BudgetFileReaderModule, only: BudgetFileReaderType, BudgetFileHeaderType
-  use HeadFileReaderModule, only: HeadFileReaderType
+  use HeadFileReaderModule, only: HeadFileReaderType, HeadFileHeaderType
   use GridFileReaderModule, only: GridFileReaderType
   use PackageBudgetModule, only: PackageBudgetType
   use BudgetObjectModule, only: BudgetObjectType, budgetobject_cr_bfr
@@ -1016,7 +1016,7 @@ contains
     ! modules
     use TdisModule, only: kstp, kper, endofsimulation
     class(FlowModelInterfaceType) :: this
-    integer(I4B) :: nu, nr, i, ilay
+    integer(I4B) :: nu, nr, i, n, ilay
     integer(I4B) :: ncpl
     integer(I4B) :: prev_gwf_kper
     real(DP) :: val
@@ -1072,7 +1072,7 @@ contains
       prev_gwf_kper = this%hfr%header%kper
       !
       ! -- loop through the layered heads for this time step
-      do ilay = 1, this%hfr%nlay
+      do n = 1, this%hfr%nlay
         !
         ! -- read next head chunk
         call this%hfr%read_record(success, this%iout)
@@ -1099,6 +1099,20 @@ contains
                                                this%hfr%header%kstp, &
                                                prev_gwf_kper)) then
           write (errmsg, fmtbadtdis)
+          call store_error(errmsg)
+          call store_error_unit(this%iuhds)
+        end if
+        !
+        ! -- get the layer from the record header, since
+        !    layers are read in reverse in backward mode
+        ilay = n
+        select type (h => this%hfr%header)
+        type is (HeadFileHeaderType)
+          ilay = h%ilay
+        end select
+        if (ilay < 1 .or. ilay > this%hfr%nlay) then
+          write (errmsg, '(4x,a,i0,a)') &
+            'INVALID LAYER NUMBER (', ilay, ') IN GWF HEAD FILE.'
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
         end if
