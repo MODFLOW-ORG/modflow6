@@ -140,6 +140,17 @@ contains
     integer(I4B) :: iout
     class(*), pointer :: p
 
+    ! a solution only repeats tracking for its own models, so a particle
+    ! passed to a model in another solution might not be tracked
+    if (this%prtmodel1%idsoln /= this%prtmodel2%idsoln) then
+      write (errmsg, '(7a)') 'PRT-PRT exchange ', trim(this%name), &
+        ' connects models in different solutions. PRT models ', &
+        trim(this%prtmodel1%name), ' and ', trim(this%prtmodel2%name), &
+        ' must be in the same solution.'
+      call store_error(errmsg)
+      call store_error_filename(this%filename)
+    end if
+
     iout = this%prtmodel1%iout
     call this%source_options(iout)
     call this%source_dimensions(iout)

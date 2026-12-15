@@ -158,6 +158,13 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "error": "no matching GWF-GWF exchange",
     },
+    # each PRT model has its own solution
+    "ems": {
+        "separate_ems": True,
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "error": "must be in the same solution",
+    },
 }
 cases = [f"{simname}{k}" for k in CASES]
 
@@ -196,7 +203,6 @@ def build_models(idx, test):
         outer_maximum=1 if retry else 25,
         inner_dvclose=1e-8,
     )
-    ems = flopy.mf6.ModflowEms(sim, pname="ems", filename=f"{name}.ems")
 
     # (cellid, iflowface) of the inlet and outlet of each model
     def ends(i):
@@ -320,7 +326,11 @@ def build_models(idx, test):
         )
 
     sim.register_solution_package(ims, [g.name for g in gwfs])
-    sim.register_solution_package(ems, [p.name for p in prts])
+    prt_names = [p.name for p in prts]
+    groups = [[n] for n in prt_names] if case.get("separate_ems") else [prt_names]
+    for i, group in enumerate(groups):
+        ems = flopy.mf6.ModflowEms(sim, pname=f"ems{i}", filename=f"{name}{i}.ems")
+        sim.register_solution_package(ems, group)
     return sim
 
 
