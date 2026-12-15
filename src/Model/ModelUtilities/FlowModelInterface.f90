@@ -61,6 +61,8 @@ module FlowModelInterfaceModule
     procedure :: allocate_arrays
     procedure :: allocate_gwfpackages
     procedure :: allocate_scalars
+    procedure :: check_backward_period
+    procedure :: check_backward_time
     procedure :: check_bfr_cells
     procedure :: check_grid_connections
     procedure :: model_string
@@ -75,6 +77,7 @@ module FlowModelInterfaceModule
     procedure :: initialize_gwfterms_from_bfr
     procedure :: initialize_gwfterms_from_gwfbndlist
     procedure :: initialize_hfr
+    procedure :: single_steady_step
     procedure :: source_options
     procedure :: source_packagedata
     procedure :: source_packagedata_other
@@ -871,6 +874,8 @@ contains
           call store_error(errmsg)
           call store_error_unit(this%iubud)
         end if
+        if (this%bfr%backward) &
+          call this%check_backward_time(this%bfr%header, 'BUDGET', this%iubud)
         !
         ! -- parse based on the type of data, and compress all user node
         !    numbers into reduced node numbers
@@ -956,6 +961,8 @@ contains
         end if
       end if
     else
+      if (this%bfr%backward .and. kstp == 1) &
+        call this%check_backward_period('BUDGET', this%iubud)
       !
       ! -- write message to indicate that flows are being reused
       write (this%iout, fmtbudkstpkper) kstp, kper, &
@@ -1087,6 +1094,8 @@ contains
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
         end if
+        if (this%hfr%backward) &
+          call this%check_backward_time(this%hfr%header, 'HEAD', this%iuhds)
         !
         ! -- get the layer from the record header, since
         !    layers are read in reverse in backward mode
@@ -1132,6 +1141,8 @@ contains
         end if
       end if
     else
+      if (this%hfr%backward .and. kstp == 1) &
+        call this%check_backward_period('HEAD', this%iuhds)
       write (this%iout, fmthdskstpkper) kstp, kper, &
         this%hfr%header%kstp, this%hfr%header%kper
     end if
@@ -1162,6 +1173,83 @@ contains
       if (hdr_kstp /= nstp(kper) - kstp + 1) matches = .false.
     end if
   end function backward_record_matches
+
+  !> @brief Check the time of a record read in backward mode
+  !!
+  !! The flow model step must end at the time in its stress period where
+  !! the model's step starts, counting back from the end of the period.
+  !! When one flow model step covers several model steps, the record is
+  !! read in the first, so this compares the period lengths.
+  !<
+  subroutine check_backward_time(this, header, filetype, iunit)
+    use TdisModule, only: kstp, kper, delt, pertim, perlen
+    use BinaryFileReaderModule, only: BinaryFileHeaderType
+    use MathUtilModule, only: is_close
+    class(FlowModelInterfaceType) :: this
+    class(BinaryFileHeaderType), intent(in) :: header !< header of the record just read
+    character(len=*), intent(in) :: filetype !< type of file, for messages
+    integer(I4B), intent(in) :: iunit !< file unit number
+    ! -- local
+    real(DP), parameter :: rtol = 1.0e-5_DP !< fraction of the period length
+    real(DP) :: expected
+    ! -- formats
+    character(len=*), parameter :: fmttimeerr = &
+      "('Stress period ', i0, ', time step ', i0, ' does not match the time &
+      &discretization of the flow model. It needs a flow model step ending at &
+      &time ', 1pg0.8, ' in the stress period, but period ', i0, ', step ', &
+      &i0, ' in the GWF ', a, ' file ends at ', 1pg0.8, '. To track backward, &
+      &TDIS must have the stress periods of the flow model in reverse order, &
+      &with the reciprocal of each TSMULT.')"
+    !
+    expected = perlen(kper) - (pertim - delt)
+    if (is_close(expected, header%pertim, atol=rtol * perlen(kper))) return
+    if (this%single_steady_step()) return
+    write (errmsg, fmttimeerr) kper, kstp, expected, header%kper, header%kstp, &
+      filetype, header%pertim
+    call store_error(errmsg)
+    call store_error_unit(iunit)
+  end subroutine check_backward_time
+
+  !> @brief Check a stress period with no records left to read in backward mode
+  !<
+  subroutine check_backward_period(this, filetype, iunit)
+    use TdisModule, only: kper
+    class(FlowModelInterfaceType) :: this
+    character(len=*), intent(in) :: filetype !< type of file, for messages
+    integer(I4B), intent(in) :: iunit !< file unit number
+    ! -- formats
+    character(len=*), parameter :: fmtpererr = &
+      "('The simulation has more stress periods than the GWF ', a, ' file. &
+      &There is nothing to read for period ', i0, '.')"
+    !
+    if (this%single_steady_step()) return
+    write (errmsg, fmtpererr) filetype, kper
+    call store_error(errmsg)
+    call store_error_unit(iunit)
+  end subroutine check_backward_period
+
+  !> @brief Return true if the flow model files hold one steady time step
+  !!
+  !! The flow is then the same at all times, so the model's stress periods
+  !! and time steps need not match the flow model's. Only for backward mode,
+  !! where the files are indexed.
+  !<
+  function single_steady_step(this) result(steady)
+    class(FlowModelInterfaceType) :: this
+    logical(LGP) :: steady
+    ! -- local
+    integer(I4B) :: i
+    !
+    steady = this%bfr%nrecords == this%bfr%nbudterms
+    if (this%iuhds /= 0) &
+      steady = steady .and. this%hfr%nrecords == this%hfr%nlay
+    do i = 1, this%bfr%nbudterms
+      select case (trim(adjustl(this%bfr%budtxtarray(i))))
+      case ('STO-SS', 'STO-SY')
+        steady = .false.
+      end select
+    end do
+  end function single_steady_step
 
   !> @brief Finalize the head file reader
   subroutine finalize_hfr(this)
