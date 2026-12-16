@@ -3,10 +3,9 @@ Test the time discretization check for backward tracking.
 
 One row with uniform flow from left to right, at a different rate in
 each stress period. A backward run must use the flow model's periods
-and time steps, in the same order, and no more periods than the flow
-model has. Anything else is an error, unless the flow model has a single
-time step and no storage: then the flow is the same at all times, and
-any time discretization will do.
+and time steps, in the same order. Anything else is an error, unless the
+flow model has a single time step and no storage: then the flow is the
+same at all times, and any time discretization will do.
 """
 
 import flopy
@@ -31,7 +30,7 @@ two_single = [(100.0, 1, 1.0), (50.0, 1, 1.0)]
 reverse = two[::-1]
 
 length_error = "does not match the time discretization of the flow model"
-extra_error = "has more stress periods than the GWF BUDGET file"
+number_error = "must have the same number of stress periods as the flow model"
 
 # name: (flow model periods, storage, PRT periods, expected error)
 cases = {
@@ -39,7 +38,8 @@ cases = {
     "rev": (two, True, reverse, length_error),
     "revns": (two, False, reverse, length_error),
     "mult": (two, True, [(100.0, 4, 1 / 1.5), (50.0, 4, 1 / 1.5)], length_error),
-    "extra": (two, True, [(100.0, 1, 1.0), *two], extra_error),
+    "extra": (two, True, [(100.0, 1, 1.0), *two], number_error),
+    "fewer": (two, True, two[1:], number_error),
     "split": (two_single, True, [(100.0, 2, 1.0), (50.0, 3, 1.2)], None),
     "onelen": (one, True, [(200.0, 1, 1.0)], length_error),
     "steady": (one, False, [(300.0, 1, 1.0), (200.0, 2, 1.5)], None),
