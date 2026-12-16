@@ -913,6 +913,7 @@ contains
     character(len=LINELENGTH), dimension(:), allocatable :: members
     integer(I4B) :: nmember, n
     logical(LGP) :: ended
+    character(len=LINELENGTH) :: str
 
     ended = .false.
     idt => &
@@ -936,6 +937,16 @@ contains
       end do
     else
       call this%load_header_value(idt, ended)
+    end if
+
+    ! only a comment may follow the header values
+    call this%parser%GetString(str)
+    call header_comment(str, ended)
+    if (str /= '') then
+      write (errmsg, '(3a)') 'Unexpected text "', trim(str), &
+        '" in block header.'
+      call store_error(errmsg)
+      call this%parser%StoreErrorUnit()
     end if
   end subroutine parse_block_header
 

@@ -3,8 +3,8 @@ Test OBS input forms read by the input data model.
 
 A three cell model with constant heads of 1 and 0 at its ends has a head
 of 0.5 in the middle cell and a flow of 0.5 between cells. The model OBS
-file has an empty CONTINUOUS block, BINARY blocks, and a comment after a
-block header. The CHD OBS file has only an OPTIONS block. The "name" case
+file has an empty CONTINUOUS block, BINARY blocks, and comments (#, !
+and //) after block headers. The CHD OBS file has only an OPTIONS block. The "name" case
 names the model OBS file the same as the NPF package.
 """
 
@@ -18,14 +18,14 @@ MODEL_OBS = """BEGIN options
   DIGITS 10
 END options
 
-BEGIN continuous FILEOUT empty.csv
+BEGIN continuous FILEOUT empty.csv // no observations
 END continuous
 
 BEGIN continuous FILEOUT head.bsv BINARY  # head in the middle cell
   h2 HEAD 1 1 2
 END continuous
 
-BEGIN continuous FILEOUT flow.bsv BINARY
+BEGIN continuous FILEOUT flow.bsv BINARY ! flow between cells
   q12 FLOW-JA-FACE 1 1 1 1 1 2
 END continuous
 """
@@ -70,3 +70,67 @@ def test_obs_blocks(function_tmpdir, targets, case):
     flow = flopy.utils.Mf6Obs(ws / "flow.bsv", isBinary=True).get_data()
     assert np.allclose(head["H2"], 0.5)
     assert np.allclose(np.abs(flow["Q12"]), 0.5)
+
+
+# model OBS file text and the expected error, or None if the run should
+# succeed with a warning
+ERROR_CASES = {
+    "text_after_fname": (
+        "BEGIN continuous FILEOUT h.csv junk\n  h2 HEAD 1 1 2\nEND continuous\n",
+        'Expected "BINARY" in block header, found "JUNK".',
+    ),
+    "text_after_binary": (
+        "BEGIN continuous FILEOUT h.bsv BINARY junk\n  h2 HEAD 1 1 2\nEND continuous\n",
+        'Unexpected text "junk" in block header.',
+    ),
+    "no_fileout": (
+        "BEGIN continuous h.csv\n  h2 HEAD 1 1 2\nEND continuous\n",
+        'Expected "FILEOUT" in block header, found "H.CSV".',
+    ),
+    "no_fname": (
+        "BEGIN continuous FILEOUT\n  h2 HEAD 1 1 2\nEND continuous\n",
+        'Expected "OBS_OUTPUT_FILE_NAME" in block header.',
+    ),
+    "unknown_option": (
+        "BEGIN options\n  UNKNOWN\nEND options\n",
+        'Input file tag not found: "UNKNOWN" in block "OPTIONS".',
+    ),
+    "repeated_digits": (
+        "BEGIN options\n  DIGITS 5\n  DIGITS 12\nEND options\n"
+        "BEGIN continuous FILEOUT h.csv\n  h2 HEAD 1 1 2\nEND continuous\n",
+        None,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", ERROR_CASES.keys())
+def test_obs_input_errors(function_tmpdir, targets, case):
+    text, error = ERROR_CASES[case]
+    ws = function_tmpdir
+    sim = flopy.mf6.MFSimulation(sim_ws=str(ws), exe_name=targets["mf6"])
+    flopy.mf6.ModflowTdis(sim)
+    flopy.mf6.ModflowIms(sim)
+    gwf = flopy.mf6.ModflowGwf(sim, modelname="gwf")
+    flopy.mf6.ModflowGwfdis(gwf, ncol=3)
+    flopy.mf6.ModflowGwfic(gwf, strt=0.5)
+    flopy.mf6.ModflowGwfnpf(gwf)
+    flopy.mf6.ModflowGwfchd(
+        gwf, stress_period_data=[[(0, 0, 0), 1.0], [(0, 0, 2), 0.0]]
+    )
+    sim.write_simulation(silent=True)
+    (ws / "gwf.obs").write_text(text)
+    nam = (ws / "gwf.nam").read_text()
+    nam = nam.replace("END packages", "  OBS6  gwf.obs\nEND packages")
+    (ws / "gwf.nam").write_text(nam)
+
+    success, buff = sim.run_simulation(silent=True, report=True)
+    out = " ".join(" ".join(buff).split())
+    if error is None:
+        assert success, out
+        assert "WARNING" in out
+        lst = (ws / "gwf.lst").read_text()
+        assert "number of digits of precision set to:  5" in lst
+    else:
+        assert not success
+        assert error in out
+        assert "gwf.obs" in out
