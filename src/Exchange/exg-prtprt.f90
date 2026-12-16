@@ -148,6 +148,14 @@ contains
     integer(I4B) :: iout
     class(*), pointer :: p
 
+    if (associated(this%prtmodel1, this%prtmodel2)) then
+      write (errmsg, '(5a)') 'PRT-PRT exchange ', trim(this%name), &
+        ' connects PRT model ', trim(this%prtmodel1%name), &
+        ' to itself, but periodic exchanges are not supported.'
+      call store_error(errmsg)
+      call store_error_filename(this%filename)
+    end if
+
     ! a solution only repeats tracking for its own models, so a particle
     ! passed to a model in another solution might not be tracked
     if (this%prtmodel1%idsoln /= this%prtmodel2%idsoln) then
@@ -943,7 +951,8 @@ contains
       end do
       if (.not. coincide) then
         write (errmsg, '(3a,i0,a)') 'PRT-PRT exchange ', trim(this%name), &
-          ' connection ', iexg, ': faces do not coincide.'
+          ' connection ', iexg, ': faces do not coincide. '// &
+          'Periodic exchanges are not supported.'
         call store_error(errmsg)
       end if
     end do

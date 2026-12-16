@@ -160,6 +160,14 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "error": "faces do not coincide",
     },
+    # the exchange joins the two ends of one model
+    "periodic": {
+        "nmodels": 1,
+        "joins": [(0, 0)],
+        "heads": (2.0, -1.0),
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
+        "error": "periodic exchanges are not supported",
+    },
     # no GWF-GWF exchange joins the named GWF models
     "badname": {
         "heads": (2.0, -1.0),
@@ -312,14 +320,15 @@ def build_models(idx, test):
         )
         prts.append(prt)
 
-    for i in range(nmodels - 1):
-        outlet, inlet = ends(i)[1], ends(i + 1)[0]
+    joins = case.get("joins", [(i, i + 1) for i in range(nmodels - 1)])
+    for i, j in joins:
+        outlet, inlet = ends(i)[1], ends(j)[0]
         flopy.mf6.ModflowGwfgwf(
             sim,
             exgtype="GWF6-GWF6",
             nexg=1,
             exgmnamea=gwfs[i].name,
-            exgmnameb=gwfs[i + 1].name,
+            exgmnameb=gwfs[j].name,
             exchangedata=[
                 (
                     outlet[0],
@@ -337,9 +346,9 @@ def build_models(idx, test):
             exgtype="PRT6-PRT6",
             nexg=1,
             exgmnamea=prts[i].name,
-            exgmnameb=prts[i + 1].name,
+            exgmnameb=prts[j].name,
             gwfmodelname1=gwfs[i].name,
-            gwfmodelname2=case.get("gwfmodelname2", gwfs[i + 1].name),
+            gwfmodelname2=case.get("gwfmodelname2", gwfs[j].name),
             auxiliary=["IFLOWFACE1", "IFLOWFACE2"],
             boundnames=case.get("flows"),
             print_input=case.get("flows"),

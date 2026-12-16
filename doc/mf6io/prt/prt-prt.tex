@@ -7,6 +7,7 @@ A PRT-PRT Exchange passes particles between two PRT Models whose GWF Models are 
 \item The connections in the EXCHANGEDATA block must be the same as those of the GWF-GWF Exchange, and in the same order.
 \item The auxiliary variables IFLOWFACE1 and IFLOWFACE2 are required.  They give the connected face of the cell in the first and second model, numbered as described in the section on specifying cell face flows using IFLOWFACE.
 \item The two faces of each connection must coincide.  A face connected to more than one face in the other model, as at the edge of a locally refined grid, is not supported.  Faces are compared in world coordinates, so XORIGIN, YORIGIN, and ANGROT must position the two grids correctly relative to each other.
+\item Periodic exchanges are not supported, whether they connect a model to itself or two models at opposite ends of a domain.  \mf stops with an error.
 \item Both PRT Models must be in the same EMS solution.  \mf stops with an error if they are not.
 \item Both PRT Models must be on the same process in a parallel simulation.  \mf stops with an error if they are not.
 \end{enumerate}
