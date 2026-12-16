@@ -25,7 +25,7 @@ module MawModule
                                GetUnit, openfile, assign_iounit
   use BaseDisModule, only: DisBaseType
   use SimModule, only: count_errors, store_error, store_error_filename, &
-                       store_warning
+                       store_warning, store_note
   use SimVariablesModule, only: errmsg, warnmsg
   use MemoryManagerModule, only: mem_allocate, mem_reallocate, mem_setptr, &
                                  mem_deallocate, get_isize
@@ -263,6 +263,7 @@ module MawModule
     procedure, private :: maw_source_packagedata
     procedure, private :: maw_source_connectiondata
     procedure, private :: maw_source_angledata
+    procedure, private :: maw_check_unused_screens
     procedure, private :: maw_cell_extent
     procedure, private :: maw_calc_lcorr
     procedure, private :: maw_check_attributes
@@ -825,6 +826,9 @@ contains
     !
     ! -- read optional ANGLEDATA (non-vertical well connections)
     call this%maw_source_angledata()
+    !
+    ! -- note screen elevations that the conductance equation does not use
+    call this%maw_check_unused_screens()
     !
     ! -- alias deprecated variable names
     call this%maw_checkin_deprecated_names()
@@ -1543,6 +1547,50 @@ contains
     !
     if (count_errors() > 0) call store_error_filename(this%input_fname)
   end subroutine maw_source_angledata
+
+  !> @brief Note connections whose screen elevations are not used
+  !!
+  !! The SPECIFIED, THIEM, SKIN, and CUMULATIVE conductance equations use the
+  !! top and bottom of the connected cell in place of the screen.
+  !<
+  subroutine maw_check_unused_screens(this)
+    ! -- dummy
+    class(MawType), intent(inout) :: this
+    ! -- local
+    integer(I4B) :: n
+    integer(I4B) :: j
+    integer(I4B) :: jpos
+    integer(I4B) :: node
+    integer(I4B) :: nunused
+    real(DP) :: topusr
+    real(DP) :: botusr
+    !
+    nunused = 0
+    do n = 1, this%nmawwells
+      if (this%ieqn(n) == 4) cycle
+      do j = 1, this%ngwfnodes(n)
+        jpos = this%get_jpos(n, j)
+        node = this%get_gwfnode(n, j)
+        !
+        ! -- the user screen, limited to the cell, is narrower than the
+        !    screen used
+        topusr = min(this%usrtopscrn(jpos), this%dis%top(node))
+        botusr = max(this%usrbotscrn(jpos), this%dis%bot(node))
+        if (topusr < this%topscrn(jpos) .or. botusr > this%botscrn(jpos)) then
+          nunused = nunused + 1
+        end if
+      end do
+    end do
+    !
+    if (nunused > 0) then
+      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
+        'The screen top and bottom of', nunused, &
+        'connections in multi-aquifer well package', trim(this%packName), &
+        'are not used. The SPECIFIED, THIEM, SKIN, and CUMULATIVE '// &
+        'conductance equations use the top and bottom of the connected cell.'
+      call store_note(warnmsg)
+    end if
+  end subroutine maw_check_unused_screens
 
   !> @brief In-cell screen length of a non-vertical well connection
   !!
