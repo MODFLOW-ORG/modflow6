@@ -22,7 +22,7 @@ velocity = 0.1
 perlen = 100.0
 x0 = 55.0
 
-type_error = "simulation with backward tracking can contain only PRT models"
+type_error = "simulation that runs backward can contain only PRT models"
 ats_error = "BACKWARD cannot be used with adaptive time steps"
 
 # name: (number of PRT models, GWF model in the backward simulation,
