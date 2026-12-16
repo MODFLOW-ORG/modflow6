@@ -1,3 +1,3 @@
 section = "features"
 subsection = "exchanges"
-description = "Added a PRT-PRT Exchange, which passes particles between two PRT Models whose GWF Models are joined by a GWF-GWF Exchange. A particle that leaves one model through a connected cell face continues in the other model, and each model writes its part of the track. Each connected cell face must coincide with a single cell face in the other model, so locally refined interfaces are not yet supported. Particle mass budgets do not yet account for particles that cross between models."
+description = "Added a PRT-PRT Exchange, which passes particles between two PRT Models whose GWF Models are joined by a GWF-GWF Exchange. A particle that leaves one model through a connected cell face continues in the other model, and each model writes its part of the track. Each connected cell face must coincide with a single cell face in the other model, so locally refined interfaces are not yet supported."
