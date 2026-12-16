@@ -674,6 +674,7 @@ contains
   !! connections of this model.
   !<
   subroutine initialize_bfr(this)
+    use TdisModule, only: backward
     class(FlowModelInterfaceType) :: this
     integer(I4B) :: ncrbud
     ! -- formats
@@ -682,6 +683,7 @@ contains
       &' has ', i0, '. The model grid, including IDOMAIN, must be the same &
       &as the grid of the flow model.')"
     !
+    this%bfr%backward = backward
     call this%bfr%initialize(this%iubud, this%iout, ncrbud)
     !
     ! -- check that the flow model and this model have the same connections
@@ -777,6 +779,7 @@ contains
   !!
   !! Advance the budget file reader by reading the next chunk
   !! of information for the current time step and stress period.
+  !! In backward mode all flows are negated.
   !<
   subroutine advance_bfr(this)
     ! -- modules
@@ -791,6 +794,7 @@ contains
     integer(I4B) :: nu, nr
     integer(I4B) :: ip, i, ii
     integer(I4B) :: prev_gwf_kper
+    real(DP) :: qsign
     logical :: readnext
     ! -- format
     character(len=*), parameter :: fmtkstpkper = &
@@ -844,6 +848,10 @@ contains
       ! -- Save GWF kper before reading to verify backward progression
       prev_gwf_kper = this%bfr%header%kper
       !
+      ! -- Flows change sign in backward mode
+      qsign = DONE
+      if (this%bfr%backward) qsign = -DONE
+      !
       ! -- loop through the budget terms for this stress period
       !    i is the counter for gwf flow packages
       ip = 1
@@ -888,16 +896,16 @@ contains
             ! -- bfr%flowja contains only reduced connections so there is
             !    a one-to-one match with this%gwfflowja
             do ipos = 1, size(this%bfr%flowja)
-              this%gwfflowja(ipos) = this%bfr%flowja(ipos)
+              this%gwfflowja(ipos) = qsign * this%bfr%flowja(ipos)
             end do
           case ('DATA-SPDIS')
             do i = 1, h%nlist
               nu = this%bfr%nodesrc(i)
               nr = this%dis%get_nodenumber(nu, 0)
               if (nr <= 0) cycle
-              this%gwfspdis(1, nr) = this%bfr%auxvar(1, i)
-              this%gwfspdis(2, nr) = this%bfr%auxvar(2, i)
-              this%gwfspdis(3, nr) = this%bfr%auxvar(3, i)
+              this%gwfspdis(1, nr) = qsign * this%bfr%auxvar(1, i)
+              this%gwfspdis(2, nr) = qsign * this%bfr%auxvar(2, i)
+              this%gwfspdis(3, nr) = qsign * this%bfr%auxvar(3, i)
             end do
           case ('DATA-SAT')
             do i = 1, h%nlist
@@ -910,13 +918,13 @@ contains
             do nu = 1, this%dis%nodesuser
               nr = this%dis%get_nodenumber(nu, 0)
               if (nr <= 0) cycle
-              this%gwfstrgss(nr) = this%bfr%flow(nu)
+              this%gwfstrgss(nr) = qsign * this%bfr%flow(nu)
             end do
           case ('STO-SY')
             do nu = 1, this%dis%nodesuser
               nr = this%dis%get_nodenumber(nu, 0)
               if (nr <= 0) cycle
-              this%gwfstrgsy(nr) = this%bfr%flow(nu)
+              this%gwfstrgsy(nr) = qsign * this%bfr%flow(nu)
             end do
           case default
             ! Match by package name and budget text
@@ -934,6 +942,8 @@ contains
                   nu = this%gwfpackages(ii)%nodelist(i)
                   nr = this%dis%get_nodenumber(nu, 0)
                   this%gwfpackages(ii)%nodelist(i) = nr
+                  this%gwfpackages(ii)%flow(i) = &
+                    qsign * this%gwfpackages(ii)%flow(i)
                 end do
                 exit
               end if
@@ -982,6 +992,7 @@ contains
 
   !> @brief Initialize the head file reader
   subroutine initialize_hfr(this)
+    use TdisModule, only: backward
     class(FlowModelInterfaceType) :: this
     ! -- local
     integer(I4B) :: nvalues
@@ -991,6 +1002,7 @@ contains
       &' has ', i0, ' cells. The model grid must be the same as the grid of &
       &the flow model.')"
     !
+    this%hfr%backward = backward
     call this%hfr%initialize(this%iuhds, this%iout)
     !
     ! -- check that the head file has one value for every cell of this model
@@ -1201,13 +1213,13 @@ contains
     ! -- formats
     character(len=*), parameter :: fmtnpererr = &
       "('The number of stress periods is ', i0, ', but the last stress period &
-      &in the GWF ', a, ' file is ', i0, '. To track backward, the simulation &
+      &in the GWF ', a, ' file is ', i0, '. To run backward, the simulation &
       &must have the same number of stress periods as the flow model.')"
     character(len=*), parameter :: fmttimeerr = &
       "('Stress period ', i0, ', time step ', i0, ' does not match the time &
       &discretization of the flow model. It needs a flow model step ending at &
       &time ', 1pg0.8, ' in the stress period, but period ', i0, ', step ', &
-      &i0, ' in the GWF ', a, ' file ends at ', 1pg0.8, '. To track backward, &
+      &i0, ' in the GWF ', a, ' file ends at ', 1pg0.8, '. To run backward, &
       &TDIS must have the stress periods of the flow model.')"
     !
     if (kper == 1 .and. header%kper /= nper) then
