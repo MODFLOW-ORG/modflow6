@@ -85,7 +85,7 @@ module SimTdisInputModule
     'BACKWARD', & ! fortran variable
     'KEYWORD', & ! type
     '', & ! shape
-    'backward tracking', & ! longname
+    'run backward in time', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
