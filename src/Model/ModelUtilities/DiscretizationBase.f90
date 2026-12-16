@@ -17,7 +17,7 @@ module BaseDisModule
   use MemoryManagerModule, only: mem_allocate
   use MemoryManagerExtModule, only: mem_set_value
   use MemoryHelperModule, only: create_mem_path
-  use TdisModule, only: kstp, kper, pertim, totim, delt
+  use TdisModule, only: period_number, step_number, pertim, totim, delt
   use TimeSeriesManagerModule, only: TimeSeriesManagerType
   use MatrixBaseModule
 
@@ -995,8 +995,8 @@ contains
     data text(1)/'    FLOW-JA-FACE'/
 
     ! -- write full ja array
-    call ubdsv1(kstp, kper, text(1), ibinun, flowja, size(flowja), 1, 1, &
-                iout, delt, pertim, totim)
+    call ubdsv1(step_number(), period_number(), text(1), ibinun, flowja, &
+                size(flowja), 1, 1, iout, delt, pertim, totim)
   end subroutine record_connection_array
 
   !> @brief Convert reduced node number to string (nodenumber), (k,j) or (k,i,j)

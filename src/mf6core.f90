@@ -504,7 +504,7 @@ contains
     use KindModule, only: I4B
     use ConstantsModule, only: LINELENGTH, MNORMAL, MVALIDATE
     use TdisModule, only: tdis_set_counters, tdis_set_timestep, &
-                          kstp, kper
+                          period_number, step_number
     use ListsModule, only: basemodellist, baseexchangelist
     use BaseModelModule, only: BaseModelType, GetBaseModelFromList
     use BaseExchangeModule, only: BaseExchangeType, GetBaseExchangeFromList
@@ -537,7 +537,8 @@ contains
     !
     ! -- set base line
     write (line, '(a,i0,a,i0,a)') &
-      'start timestep kper="', kper, '" kstp="', kstp, '" mode="'
+      'start timestep kper="', period_number(), '" kstp="', step_number(), &
+      '" mode="'
     !
     ! -- evaluate simulation mode
     select case (isim_mode)

@@ -21,7 +21,7 @@ simname = "bkt"
 ncol, delr = 11, 10.0
 length = delr * (ncol - 1)
 porosity = 0.1
-velocities = [0.1, 0.4]
+velocities = [0.1, 0.4, 0.2, 0.3]
 x0 = 85.0
 
 # flow model periods

@@ -780,7 +780,8 @@ contains
   !<
   subroutine advance_bfr(this)
     ! -- modules
-    use TdisModule, only: kstp, kper, endofsimulation
+    use TdisModule, only: kstp, kper, endofsimulation, &
+                          period_number, step_number
     ! -- dummy
     class(FlowModelInterfaceType) :: this
     ! -- local
@@ -838,7 +839,7 @@ contains
     if (readnext) then
       !
       ! -- Write the current time step and stress period
-      write (this%iout, fmtkstpkper) kstp, kper
+      write (this%iout, fmtkstpkper) step_number(), period_number()
       !
       ! -- Save GWF kper before reading to verify backward progression
       prev_gwf_kper = this%bfr%header%kper
@@ -965,7 +966,7 @@ contains
         call this%check_backward_period('BUDGET', this%iubud)
       !
       ! -- write message to indicate that flows are being reused
-      write (this%iout, fmtbudkstpkper) kstp, kper, &
+      write (this%iout, fmtbudkstpkper) step_number(), period_number(), &
         this%bfr%header%kstp, this%bfr%header%kper
       !
       ! -- set the flag to indicate that flows were not updated
@@ -1006,7 +1007,8 @@ contains
   !> @brief Advance the head file reader
   subroutine advance_hfr(this)
     ! modules
-    use TdisModule, only: kstp, kper, endofsimulation
+    use TdisModule, only: kstp, kper, endofsimulation, &
+                          period_number, step_number
     class(FlowModelInterfaceType) :: this
     integer(I4B) :: nu, nr, i, n, ilay
     integer(I4B) :: ncpl
@@ -1058,7 +1060,7 @@ contains
     if (readnext) then
       !
       ! -- write to list file that heads are being read
-      write (this%iout, fmtkstpkper) kstp, kper
+      write (this%iout, fmtkstpkper) step_number(), period_number()
       !
       ! -- Save GWF kper before reading to verify backward progression
       prev_gwf_kper = this%hfr%header%kper
@@ -1143,7 +1145,7 @@ contains
     else
       if (this%hfr%backward .and. kstp == 1) &
         call this%check_backward_period('HEAD', this%iuhds)
-      write (this%iout, fmthdskstpkper) kstp, kper, &
+      write (this%iout, fmthdskstpkper) step_number(), period_number(), &
         this%hfr%header%kstp, this%hfr%header%kper
     end if
   end subroutine advance_hfr
@@ -1182,7 +1184,8 @@ contains
   !! read in the first, so this compares the period lengths.
   !<
   subroutine check_backward_time(this, header, filetype, iunit)
-    use TdisModule, only: kstp, kper, delt, pertim, perlen
+    use TdisModule, only: kper, delt, pertim, perlen, period_number, &
+                          step_number
     use BinaryFileReaderModule, only: BinaryFileHeaderType
     use MathUtilModule, only: is_close
     class(FlowModelInterfaceType) :: this
@@ -1198,14 +1201,13 @@ contains
       &discretization of the flow model. It needs a flow model step ending at &
       &time ', 1pg0.8, ' in the stress period, but period ', i0, ', step ', &
       &i0, ' in the GWF ', a, ' file ends at ', 1pg0.8, '. To track backward, &
-      &TDIS must have the stress periods of the flow model in reverse order, &
-      &with the reciprocal of each TSMULT.')"
+      &TDIS must have the stress periods of the flow model.')"
     !
     expected = perlen(kper) - (pertim - delt)
     if (is_close(expected, header%pertim, atol=rtol * perlen(kper))) return
     if (this%single_steady_step()) return
-    write (errmsg, fmttimeerr) kper, kstp, expected, header%kper, header%kstp, &
-      filetype, header%pertim
+    write (errmsg, fmttimeerr) period_number(), step_number(), expected, &
+      header%kper, header%kstp, filetype, header%pertim
     call store_error(errmsg)
     call store_error_unit(iunit)
   end subroutine check_backward_time
@@ -1213,7 +1215,7 @@ contains
   !> @brief Check a stress period with no records left to read in backward mode
   !<
   subroutine check_backward_period(this, filetype, iunit)
-    use TdisModule, only: kper
+    use TdisModule, only: period_number
     class(FlowModelInterfaceType) :: this
     character(len=*), intent(in) :: filetype !< type of file, for messages
     integer(I4B), intent(in) :: iunit !< file unit number
@@ -1223,7 +1225,7 @@ contains
       &There is nothing to read for period ', i0, '.')"
     !
     if (this%single_steady_step()) return
-    write (errmsg, fmtpererr) filetype, kper
+    write (errmsg, fmtpererr) filetype, period_number()
     call store_error(errmsg)
     call store_error_unit(iunit)
   end subroutine check_backward_period
