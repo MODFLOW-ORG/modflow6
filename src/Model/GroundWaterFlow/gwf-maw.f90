@@ -49,6 +49,11 @@ module MawModule
   public :: maw_create
   public :: maw_damp_weight
   public :: maw_screen_length
+  public :: maw_effective_radius
+  public :: maw_thiem_term
+  public :: maw_transmissivity_contrast
+  public :: maw_skin_term
+  public :: maw_mean_conductance
   !
   !> @brief input context data pointers for MAW.
   !!
@@ -1609,6 +1614,109 @@ contains
     lw = (dz - DTWO * radius * sin(omega)) / cos(omega)
   end function maw_screen_length
 
+  !> @brief Effective radius of a cell for the Thiem equation
+  !!
+  !! Peaceman's anisotropic form for a square cell with the same area, or
+  !! sqrt(area / (8 pi)).
+  !<
+  pure function maw_effective_radius(k11, k22, thick, area, peaceman) &
+    result(eradius)
+    ! -- dummy
+    real(DP), intent(in) :: k11 !< hydraulic conductivity in the first direction
+    real(DP), intent(in) :: k22 !< hydraulic conductivity in the second direction
+    real(DP), intent(in) :: thick !< aquifer thickness
+    real(DP), intent(in) :: area !< cell area
+    logical(LGP), intent(in) :: peaceman !< use Peaceman's anisotropic form
+    ! -- return
+    real(DP) :: eradius
+    ! -- local
+    real(DP) :: dx
+    real(DP) :: dy
+    real(DP) :: Txx
+    real(DP) :: Tyy
+    real(DP) :: yx4
+    real(DP) :: xy4
+    !
+    if (peaceman) then
+      Txx = k11 * thick
+      Tyy = k22 * thick
+      dx = sqrt(area)
+      dy = dx
+      yx4 = (Tyy / Txx)**DQUARTER
+      xy4 = (Txx / Tyy)**DQUARTER
+      eradius = 0.28_DP * ((yx4 * dx)**DTWO + &
+                           (xy4 * dy)**DTWO)**DHALF / (yx4 + xy4)
+    else
+      eradius = sqrt(area / (DEIGHT * DPI))
+    end if
+  end function maw_effective_radius
+
+  !> @brief Thiem loss coefficient, ln(re / rw) / (2 pi T)
+  !<
+  pure function maw_thiem_term(eradius, radius, t2pi) result(lc)
+    ! -- dummy
+    real(DP), intent(in) :: eradius !< effective radius
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: t2pi !< 2 pi times the aquifer transmissivity
+    ! -- return
+    real(DP) :: lc
+    !
+    lc = log(eradius / radius) / t2pi
+  end function maw_thiem_term
+
+  !> @brief Ratio of the aquifer transmissivity to the skin transmissivity
+  !<
+  pure function maw_transmissivity_contrast(sqrtk11k22, thick, hks, thickw) &
+    result(tcontrast)
+    ! -- dummy
+    real(DP), intent(in) :: sqrtk11k22 !< geometric mean horizontal conductivity
+    real(DP), intent(in) :: thick !< aquifer thickness
+    real(DP), intent(in) :: hks !< skin hydraulic conductivity
+    real(DP), intent(in) :: thickw !< screen thickness
+    ! -- return
+    real(DP) :: tcontrast
+    !
+    tcontrast = (sqrtk11k22 * thick) / (hks * thickw)
+  end function maw_transmissivity_contrast
+
+  !> @brief Skin loss coefficient, (Tcontrast - 1) ln(rs / rw) / (2 pi T)
+  !<
+  pure function maw_skin_term(tcontrast, sradius, radius, t2pi) result(lc)
+    ! -- dummy
+    real(DP), intent(in) :: tcontrast !< transmissivity contrast
+    real(DP), intent(in) :: sradius !< skin radius
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: t2pi !< 2 pi times the aquifer transmissivity
+    ! -- return
+    real(DP) :: lc
+    ! -- local
+    real(DP) :: skin
+    !
+    skin = (tcontrast - DONE) * log(sradius / radius)
+    lc = skin / t2pi
+  end function maw_skin_term
+
+  !> @brief Conductance of the filter pack for the MEAN equation
+  !<
+  pure function maw_mean_conductance(hks, radius, sradius, thickw) result(c)
+    ! -- dummy
+    real(DP), intent(in) :: hks !< skin hydraulic conductivity
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: sradius !< skin radius
+    real(DP), intent(in) :: thickw !< screen thickness
+    ! -- return
+    real(DP) :: c
+    ! -- local
+    real(DP) :: ravg
+    real(DP) :: slen
+    real(DP) :: pavg
+    !
+    ravg = DHALF * (radius + sradius)
+    slen = sradius - radius
+    pavg = DTWOPI * ravg
+    c = hks * pavg * thickw / slen
+  end function maw_mean_conductance
+
   !> @brief Maximum horizontal extent of a cell
   !!
   !! The extent is the largest distance between two cell vertices where they
@@ -1721,21 +1829,6 @@ contains
     data ccond(2)/'SKIN      '/
     data ccond(3)/'CUMULATIVE'/
     data ccond(4)/'MEAN      '/
-    ! -- format
-    character(len=*), parameter :: fmtwelln = &
-      "(1X,//43X,'MULTI-AQUIFER WELL DATA'&
-      &/1X,109('-'),&
-      &/1X,7(A10,1X),A16)"
-    character(len=*), parameter :: fmtwelld = &
-      &"(1X,I10,1X,4(G10.3,1X),I10,1X,A10,1X,A16)"
-    character(len=*), parameter :: fmtline = &
-      &"(1X,119('-'),//)"
-    character(len=*), parameter :: fmtwellcn = &
-      "(1X,//37X,'MULTI-AQUIFER WELL CONNECTION DATA'&
-      &/1X,119('-'),&
-      &/1X,2(A10,1X),A20,7(A10,1X))"
-    character(len=*), parameter :: fmtwellcd = &
-      &"(1X,2(I10,1X),A20,1X,2(G10.3,1X),2(A10,1X),3(G10.3,1X))"
     !
     ! -- initialize xnewpak
     do n = 1, this%nmawwells
@@ -4255,23 +4348,12 @@ contains
     real(DP) :: tthkw
     real(DP) :: tthka
     real(DP) :: Tcontrast
-    real(DP) :: skin
-    real(DP) :: ravg
-    real(DP) :: slen
-    real(DP) :: pavg
     real(DP) :: gwfsat
     real(DP) :: gwftop
     real(DP) :: gwfbot
     real(DP) :: lc1
     real(DP) :: lc2
-    real(DP) :: dx
-    real(DP) :: dy
-    real(DP) :: Txx
-    real(DP) :: Tyy
     real(DP) :: T2pi
-    real(DP) :: yx4
-    real(DP) :: xy4
-    ! -- formats
     !
     ! -- initialize conductance variables
     iTcontrastErr = 0
@@ -4314,32 +4396,22 @@ contains
     T2pi = DTWOPI * tthka * sqrtk11k22
     !
     ! -- calculate effective radius
-    if (this%dis%ndim == 3 .and. this%ieffradopt /= 0) then
-      Txx = k11 * tthka
-      Tyy = k22 * tthka
-      dx = sqrt(this%dis%area(node))
-      dy = dx
-      yx4 = (Tyy / Txx)**DQUARTER
-      xy4 = (Txx / Tyy)**DQUARTER
-      eradius = 0.28_DP * ((yx4 * dx)**DTWO + &
-                           (xy4 * dy)**DTWO)**DHALF / (yx4 + xy4)
-    else
-      area = this%dis%area(node)
-      eradius = sqrt(area / (DEIGHT * DPI))
-    end if
+    area = this%dis%area(node)
+    eradius = maw_effective_radius(k11, k22, tthka, area, &
+                                   this%dis%ndim == 3 .and. &
+                                   this%ieffradopt /= 0)
     !
     ! -- conductance calculations
     ! -- Thiem equation (1) and cumulative Thiem and skin equations (3)
     if (this%ieqn(i) == 1 .or. this%ieqn(i) == 3) then
-      lc1 = log(eradius / this%radius(i)) / T2pi
+      lc1 = maw_thiem_term(eradius, this%radius(i), T2pi)
     end if
     !
     ! -- skin equation (2) and cumulative Thiem and skin equations (3)
     if (this%ieqn(i) == 2 .or. this%ieqn(i) == 3) then
       hks = this%hk(jpos)
       if (tthkw * hks > DZERO) then
-        Tcontrast = (sqrtk11k22 * tthka) / (hks * tthkw)
-        skin = (Tcontrast - DONE) * log(this%sradius(jpos) / this%radius(i))
+        Tcontrast = maw_transmissivity_contrast(sqrtk11k22, tthka, hks, tthkw)
         !
         ! -- trap invalid transmissvity contrast if using skin equation (2).
         !    Not trapped for cumulative Thiem and skin equations (3)
@@ -4356,18 +4428,16 @@ contains
             'CUMULATIVE or MEAN conductance equations.'
           call store_error(errmsg)
         else
-          lc2 = skin / T2pi
+          lc2 = maw_skin_term(Tcontrast, this%sradius(jpos), &
+                              this%radius(i), T2pi)
         end if
       end if
     end if
     ! -- conductance using screen elevations, hk, well radius,
     !    and screen radius
     if (this%ieqn(i) == 4) then
-      hks = this%hk(jpos)
-      ravg = DHALF * (this%radius(i) + this%sradius(jpos))
-      slen = this%sradius(jpos) - this%radius(i)
-      pavg = DTWOPI * ravg
-      c = hks * pavg * tthkw / slen
+      c = maw_mean_conductance(this%hk(jpos), this%radius(i), &
+                               this%sradius(jpos), tthkw)
     end if
     !
     ! -- calculate final conductance for Thiem (1), Skin (2), and

@@ -36,6 +36,7 @@ if test_drive.found()
     'List',
     'ListIterator',
     'MathUtil',
+    'MawConductance',
     'MawNonVertical',
     'MawNur',
     'MemoryAlias',
