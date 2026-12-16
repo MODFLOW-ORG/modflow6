@@ -5,7 +5,7 @@ A one-row confined strip of uniform recharge, with no flow at x = 0 and
 a constant head at the right end. Recharge assigned to the top face ends
 a backward track at the top of the cell. Recharge without a face is
 spread through the cell and can't, so a backward run warns once for each
-recharge package with any.
+package with any. Recharge is from lists, arrays or the unsaturated zone.
 """
 
 import flopy
@@ -26,17 +26,57 @@ perlen = 1000.0
 TOP = -1
 BOUNDARY = 2
 
-# name: (backward, [(package name, rate, IFLOWFACE by column)], packages warned of)
+# name: (backward, packages, names of packages warned of)
+# Packages are (type, name, rate, IFLOWFACE by column)
 # IFLOWFACE is None if the package has no such auxiliary variable
 cases = {
-    "top": (True, [("rcha", N, [TOP] * ncol)], []),
-    "none": (True, [("rcha", N, None)], ["RCHA"]),
-    "zero": (True, [("rcha", N, [0] * ncol)], ["RCHA"]),
-    "some": (True, [("rcha", N, [0] + [TOP] * (ncol - 1))], ["RCHA"]),
-    "two": (True, [("rcha", N / 2, [TOP] * ncol), ("rchb", N / 2, None)], ["RCHB"]),
-    "out": (True, [("rcha", N, [TOP] * ncol), ("rchb", -N / 10, None)], []),
-    "fwd": (False, [("rcha", N, None)], []),
+    "top": (True, [("rch", "r1", N, [TOP] * ncol)], []),
+    "none": (True, [("rch", "r1", N, None)], ["R1"]),
+    "zero": (True, [("rch", "r1", N, [0] * ncol)], ["R1"]),
+    "some": (True, [("rch", "r1", N, [0] + [TOP] * (ncol - 1))], ["R1"]),
+    "two": (
+        True,
+        [("rch", "r1", N / 2, [TOP] * ncol), ("rch", "r2", N / 2, None)],
+        ["R2"],
+    ),
+    "out": (
+        True,
+        [("rch", "r1", N, [TOP] * ncol), ("rch", "r2", -N / 10, None)],
+        [],
+    ),
+    "fwd": (False, [("rch", "r1", N, None)], []),
+    "arr_top": (True, [("rcha", "r1", N, [TOP] * ncol)], []),
+    "arr_none": (True, [("rcha", "r1", N, None)], ["R1"]),
+    "uzf_top": (True, [("uzf", "u1", N, [TOP] * ncol)], []),
+    "uzf_none": (True, [("uzf", "u1", N, None)], ["U1"]),
 }
+
+
+def add_recharge(gwf, kind, pname, rate, faces):
+    kwargs = {
+        "pname": pname,
+        "filename": f"{gwf.name}.{pname}",
+        "auxiliary": ["iflowface"] if faces else None,
+    }
+    aux = [[face] for face in faces] if faces else [[]] * ncol
+    if kind == "rch":
+        data = [[(0, 0, j), rate, *aux[j]] for j in range(ncol)]
+        flopy.mf6.ModflowGwfrch(gwf, stress_period_data=data, **kwargs)
+    elif kind == "rcha":
+        if faces:
+            kwargs["aux"] = [[faces]]
+        flopy.mf6.ModflowGwfrcha(gwf, recharge=rate, **kwargs)
+    else:
+        flopy.mf6.ModflowGwfuzf(
+            gwf,
+            nuzfcells=ncol,
+            packagedata=[
+                [j, (0, 0, j), 1, -1, 0.1, 1.0, 0.05, 0.35, 0.1, 4.0]
+                for j in range(ncol)
+            ],
+            perioddata=[[j, rate, 0, 0, 0, 0, 0, 0, *aux[j]] for j in range(ncol)],
+            **kwargs,
+        )
 
 
 def build_gwf_sim(name, ws, mf6, packages):
@@ -48,19 +88,15 @@ def build_gwf_sim(name, ws, mf6, packages):
     flopy.mf6.ModflowGwfdis(
         gwf, nrow=1, ncol=ncol, delr=delr, delc=1.0, top=top, botm=0.0
     )
-    flopy.mf6.ModflowGwfic(gwf, strt=2 * top)
-    flopy.mf6.ModflowGwfnpf(gwf, save_specific_discharge=True, save_saturation=True)
-    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[[(0, 0, ncol - 1), 2 * top]])
-    for pname, rate, faces in packages:
-        flopy.mf6.ModflowGwfrch(
-            gwf,
-            pname=pname,
-            filename=f"{gwf_name}.{pname}",
-            auxiliary=["iflowface"] if faces else None,
-            stress_period_data=[
-                [(0, 0, j), rate, *([faces[j]] if faces else [])] for j in range(ncol)
-            ],
-        )
+    # confined, with heads below the top so the unsaturated zone can drain
+    head = 0.5 * top
+    flopy.mf6.ModflowGwfic(gwf, strt=head)
+    flopy.mf6.ModflowGwfnpf(
+        gwf, k=100.0, save_specific_discharge=True, save_saturation=True
+    )
+    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[[(0, 0, ncol - 1), head]])
+    for package in packages:
+        add_recharge(gwf, *package)
     flopy.mf6.ModflowGwfoc(
         gwf,
         head_filerecord=f"{gwf_name}.hds",
@@ -120,9 +156,9 @@ def check_output(case, test):
     lst = " ".join((prt_ws / "mfsim.lst").read_text().split())
     assert lst.count("without IFLOWFACE") == len(warned)
     for pname in warned:
-        assert f"Recharge package '{pname}'" in lst
+        assert f"Package '{pname}' has recharge without IFLOWFACE" in lst
 
-    if case == "top":
+    if case.endswith("top"):
         pls = pd.read_csv(prt_ws / f"{get_model_name(test.name, 'prt')}.trk.csv")
         end = pls.iloc[-1]
         assert end.istatus == BOUNDARY
