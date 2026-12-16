@@ -115,7 +115,7 @@ contains
   !! deduplicating any times closer than the set tolerance.
   !<
   subroutine advance(this, lines)
-    use TdisModule, only: totimc, kstp, endofperiod
+    use TdisModule, only: totimc, step_number, is_last_step
     class(ParticleReleaseScheduleType), intent(inout) :: this
     character(len=LINELENGTH), intent(in), optional :: lines(:)
     integer(I4B) :: it, i
@@ -144,7 +144,8 @@ contains
     ! Add a release time configured by period-block settings, if one
     ! is scheduled this time step and doesn't coincide with any
     ! explicitly configured release time (see above).
-    if (this%step_select%is_selected(kstp, endofperiod=endofperiod)) then
+    if (this%step_select%is_selected(step_number(), &
+                                     endofperiod=is_last_step())) then
       trelease = totimc
       if (.not. this%time_select%contains_close( &
           trelease, &

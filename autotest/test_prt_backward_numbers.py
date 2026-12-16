@@ -2,9 +2,10 @@
 Test period and step numbers in backward tracking.
 
 Stress periods and time steps have the flow model's numbers in all input
-and output, though they run in reverse. Times count back from the end of
-the flow simulation. Flow is uniform along one row, at a different rate
-in each stress period.
+and output, though they run in reverse. Period block settings apply
+until the next block, in the flow model's order. Times count back from
+the end of the flow simulation. Flow is uniform along one row, at a
+different rate in each stress period.
 """
 
 import re
@@ -30,7 +31,16 @@ REASON_RELEASE = 0
 
 # name: period block settings for releases and for saving the budget
 cases = {
-    "all": {0: ["ALL"]},
+    "all": {0: [("ALL",)]},
+    "first": {0: [("FIRST",)]},
+    "last": {0: [("LAST",)]},
+    "freq": {0: [("FREQUENCY", 2)]},
+    "steps": {0: [("STEPS", 1, 3)]},
+    "two": {0: [("FIRST",), ("STEPS", 3)], 2: [("LAST",)]},
+    "each": {0: [("LAST",)], 1: [("ALL",)], 2: [("FIRST",)], 3: [("STEPS", 1)]},
+    "late": {1: [("ALL",)], 3: [("FIRST",)]},
+    "above": {2: [("ALL",)], 4: [("FIRST",)]},
+    "open": {1: [("ALL",)], 3: [("FIRST",)]},
 }
 
 
@@ -46,6 +56,32 @@ def get_steps():
             steps[kper, kstp] = (t, t + delt)
             t += delt
     return {k: (t - steps[k][1], t - steps[k][0]) for k in reversed(steps)}
+
+
+def is_selected(kstp, nstp, keyword, *values):
+    match keyword:
+        case "ALL":
+            return True
+        case "FIRST":
+            return kstp == 1
+        case "LAST":
+            return kstp == nstp
+        case "FREQUENCY":
+            return kstp % values[0] == 0
+        case "STEPS":
+            return kstp in values
+
+
+def get_selected(settings):
+    """Get the numbers of the selected time steps, in the order of tracking."""
+    selected = []
+    for kper, kstp in get_steps():
+        blocks = [i for i in settings if i < kper]
+        block = settings[max(blocks)] if blocks else []
+        nstp = periods[kper - 1][1]
+        if any(is_selected(kstp, nstp, *setting) for setting in block):
+            selected.append((kper, kstp))
+    return selected
 
 
 def build_prt_sim(name, gwf_ws, prt_ws, mf6, settings):
@@ -77,7 +113,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, settings):
         budget_filerecord=f"{prt_name}.bud",
         trackcsv_filerecord=[f"{prt_name}.trk.csv"],
         saverecord={
-            kper: [("BUDGET", *setting.split()) for setting in block]
+            kper: [("BUDGET", *setting) for setting in block]
             for kper, block in settings.items()
         },
     )
@@ -89,17 +125,22 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, settings):
 def build_models(case, test):
     mf6 = test.targets["mf6"]
     gwf_ws = test.workspace / "gwf"
-    return (
-        build_gwf_sim(test.name, gwf_ws, mf6, periods, True),
-        build_prt_sim(test.name, gwf_ws, test.workspace / "prt", mf6, cases[case]),
-    )
+    prt_ws = test.workspace / "prt"
+    gwf_sim = build_gwf_sim(test.name, gwf_ws, mf6, periods, True)
+    prt_sim = build_prt_sim(test.name, gwf_ws, prt_ws, mf6, cases[case])
+    if case == "open":
+        prt = prt_sim.get_model()
+        prt.prp.perioddata.store_as_external_file("prp.txt")
+        prt.oc.saverecord.store_as_external_file("oc.txt")
+    return gwf_sim, prt_sim
 
 
 def check_output(case, test):
     prt_ws = test.workspace / "prt"
     prt_name = get_model_name(test.name, "prt")
     steps = get_steps()
-    selected = list(steps)
+    selected = get_selected(cases[case])
+    assert selected
 
     # list file
     lst = (prt_ws / "mfsim.lst").read_text()

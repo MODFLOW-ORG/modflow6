@@ -198,7 +198,7 @@ def build_models(idx, test):
         filename=f"{prt_name}_1.prp",
         nreleasepts=len(releasepts),
         packagedata=releasepts,
-        perioddata={0: ["FIRST"]},
+        perioddata={0: ["LAST"]},
         track_filerecord=[prp_track_file],
         trackcsv_filerecord=[prp_track_csv_file],
         stop_at_weak_sink=False,
