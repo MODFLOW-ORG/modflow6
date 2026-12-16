@@ -74,7 +74,7 @@ def build_gwf_sim(name, ws, mf6):
 
 def build_prt_sim(name, gwf_ws, prt_ws, mf6):
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=prt_ws)
-    flopy.mf6.ModflowTdis(sim, perioddata=[(perlen, 1, 1.0)])
+    flopy.mf6.ModflowTdis(sim, backward=True, perioddata=[(perlen, 1, 1.0)])
     gwf_name = get_model_name(name, "gwf")
     prt_name = get_model_name(name, "prt")
     prt = flopy.mf6.ModflowPrt(sim, modelname=prt_name)
@@ -91,7 +91,6 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
     flopy.mf6.ModflowPrtmip(prt, porosity=porosity)
     flopy.mf6.ModflowPrtfmi(
         prt,
-        backward=True,
         packagedata=[
             ("GWFHEAD", gwf_ws / f"{gwf_name}.hds"),
             ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud"),

@@ -18,6 +18,14 @@ longname starting date and time
 description is the starting date and time of the simulation.  This is a text string that is used as a label within the simulation list file.  The value has no effect on the simulation.  The recommended format for the starting date and time is described at https://www.w3.org/TR/NOTE-datetime.
 
 block options
+name backward
+type keyword
+reader urword
+optional true
+longname backward tracking
+description keyword to indicate that particles will be tracked backward in time, from the end of the flow simulation toward its start.  Stress periods must be listed in the same order as in the flow simulation.  This option can be used only if all models in the simulation are PRT Models, and cannot be used with ATS.
+
+block options
 name ats_filerecord
 type record ats6 filein ats6_filename
 shape

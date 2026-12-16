@@ -1,9 +1,9 @@
 """
-Test which models can share a simulation with a backward tracking model.
+Test which simulations can track backward.
 
-A backward run reverses the simulation's time discretization, so all its
-models must be PRT models and all must track backward. Flow is uniform
-and steady from left to right along one row.
+The BACKWARD option reverses the simulation's time discretization, so
+all models must be PRT models, and adaptive time steps aren't allowed.
+Flow is uniform and steady from left to right along one row.
 """
 
 import flopy
@@ -23,16 +23,16 @@ perlen = 100.0
 x0 = 55.0
 
 type_error = "simulation with backward tracking can contain only PRT models"
-direction_error = "must track in the same direction"
+ats_error = "BACKWARD cannot be used with adaptive time steps"
 
-# name: (PRT models' BACKWARD options, GWF model in the PRT simulation,
-#        GWF-PRT exchange, expected error)
+# name: (number of PRT models, GWF model in the backward simulation,
+#        GWF-PRT exchange, adaptive time steps, expected error)
 cases = {
-    "two": ([True, True], False, False, None),
-    "bwdfwd": ([True, False], False, False, direction_error),
-    "fwdbwd": ([False, True], False, False, direction_error),
-    "gwf": ([True], True, False, type_error),
-    "exg": ([True], True, True, type_error),
+    "two": (2, False, False, False, None),
+    "gwf": (1, True, False, False, type_error),
+    "exg": (1, True, True, False, type_error),
+    "noprt": (0, True, False, False, type_error),
+    "ats": (1, False, False, True, ats_error),
 }
 
 
@@ -63,13 +63,13 @@ def add_gwf_model(sim, name):
     )
 
 
-def add_prt_model(sim, prt_name, backward, packagedata):
+def add_prt_model(sim, prt_name, packagedata):
     prt = flopy.mf6.ModflowPrt(sim, modelname=prt_name)
     flopy.mf6.ModflowPrtdis(
         prt, nrow=1, ncol=ncol, delr=delr, delc=1.0, top=1.0, botm=0.0
     )
     flopy.mf6.ModflowPrtmip(prt, porosity=porosity)
-    flopy.mf6.ModflowPrtfmi(prt, backward=backward or None, packagedata=packagedata)
+    flopy.mf6.ModflowPrtfmi(prt, packagedata=packagedata)
     flopy.mf6.ModflowPrtprp(
         prt,
         nreleasepts=1,
@@ -81,26 +81,28 @@ def add_prt_model(sim, prt_name, backward, packagedata):
     flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=[f"{prt_name}.trk.csv"])
 
 
-def build_sim(name, ws, mf6):
+def build_sim(name, ws, mf6, backward=False, ats=False):
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=ws)
-    flopy.mf6.ModflowTdis(sim, perioddata=[(perlen, 1, 1.0)])
+    tdis = flopy.mf6.ModflowTdis(sim, backward=backward, perioddata=[(perlen, 1, 1.0)])
+    if ats:
+        tdis.ats.initialize(maxats=1, perioddata=[(0, 10.0, 1.0, perlen, 2.0, 5.0)])
     return sim
 
 
 def get_prt_names(case, test):
-    return [get_model_name(test.name, f"p{i}") for i in range(len(cases[case][0]))]
+    return [get_model_name(test.name, f"p{i}") for i in range(cases[case][0])]
 
 
 def build_models(case, test):
     mf6 = test.targets["mf6"]
     gwf_ws = test.workspace / "gwf"
-    backward, gwf, exchange, _ = cases[case]
+    _, gwf, exchange, ats, _ = cases[case]
     gwf_name = get_model_name(test.name, "gwf")
 
     gwf_sim = build_sim(test.name, gwf_ws, mf6)
     add_gwf_model(gwf_sim, test.name)
 
-    prt_sim = build_sim(test.name, test.workspace / "prt", mf6)
+    prt_sim = build_sim(test.name, test.workspace / "prt", mf6, backward=True, ats=ats)
     if gwf:
         add_gwf_model(prt_sim, test.name)
     packagedata = [
@@ -108,10 +110,11 @@ def build_models(case, test):
         ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud"),
     ]
     prt_names = get_prt_names(case, test)
-    for prt_name, bwd in zip(prt_names, backward):
-        add_prt_model(prt_sim, prt_name, bwd, None if exchange else packagedata)
-    ems = flopy.mf6.ModflowEms(prt_sim, filename=f"{test.name}.ems")
-    prt_sim.register_solution_package(ems, prt_names)
+    for prt_name in prt_names:
+        add_prt_model(prt_sim, prt_name, None if exchange else packagedata)
+    if prt_names:
+        ems = flopy.mf6.ModflowEms(prt_sim, filename=f"{test.name}.ems")
+        prt_sim.register_solution_package(ems, prt_names)
     if exchange:
         flopy.mf6.ModflowGwfprt(
             prt_sim,
@@ -125,7 +128,7 @@ def build_models(case, test):
 
 def check_output(case, test):
     prt_ws = test.workspace / "prt"
-    error = cases[case][3]
+    error = cases[case][-1]
     if error:
         lst = " ".join((prt_ws / "mfsim.lst").read_text().split())
         assert lst.count(error) == 1
@@ -145,6 +148,6 @@ def test_mf6model(case, function_tmpdir, targets):
         check=lambda t: check_output(case, t),
         targets=targets,
         compare=None,
-        xfail=[False, cases[case][3] is not None],
+        xfail=[False, cases[case][-1] is not None],
     )
     test.run()
