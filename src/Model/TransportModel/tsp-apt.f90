@@ -2356,7 +2356,7 @@ contains
     if (this%istrand /= 0) then
       !
       ! -- mass moved to and returned from the held mass, with the held mass
-      text = '        STRANDED'
+      text = 'STORAGE-STRANDED'
       idx = idx + 1
       maxlist = this%ncv
       naux = 1
@@ -2530,7 +2530,7 @@ contains
     end do
     deallocate (auxvartmp)
     !
-    ! -- STRANDED
+    ! -- STORAGE-STRANDED
     if (this%istrand /= 0) then
       idx = idx + 1
       call this%budobj%budterm(idx)%reset(this%ncv)
@@ -3052,7 +3052,7 @@ contains
           end if
         case ('STORAGE')
           call this%rp_obs_byfeature(obsrv)
-        case ('STRANDED')
+        case ('STORAGE-STRANDED')
           if (this%istrand == 0) then
             write (errmsg, '(5a)') &
               'Observation ', trim(obsrv%Name), ' in package ', &
@@ -3142,7 +3142,7 @@ contains
             if (this%iboundpak(jj) /= 0) then
               v = this%qsto(jj)
             end if
-          case ('STRANDED')
+          case ('STORAGE-STRANDED')
             if (this%iboundpak(jj) /= 0) then
               v = this%qstrand(jj)
             end if

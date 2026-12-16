@@ -901,7 +901,7 @@ contains
     !
     ! -- Store obs type and assign procedure pointer
     !    for stranded observation type.
-    call this%obs%StoreObsType('stranded', .true., indx)
+    call this%obs%StoreObsType('storage-stranded', .true., indx)
     this%obs%obsData(indx)%ProcessIdPtr => apt_process_obsID
     !
     ! -- Store obs type and assign procedure pointer

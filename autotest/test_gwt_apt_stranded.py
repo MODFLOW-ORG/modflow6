@@ -160,7 +160,7 @@ def lake_model(
     gwt = add_gwt(sim, 2, botm, idomain, legacy=not strand)
     kwargs = {}
     if strand:
-        kwargs.update(observations={"lkt.obs.csv": [("held", "stranded", 1)]})
+        kwargs.update(observations={"lkt.obs.csv": [("held", "storage-stranded", 1)]})
     kwargs.update(lkt_kwargs or {})
     flopy.mf6.ModflowGwtlkt(
         gwt,
@@ -230,7 +230,7 @@ def feature_series(ws, flowbud, transportbud, conc, strand):
     held = np.zeros_like(vol)
     if strand:
         tb = flopy.utils.CellBudgetFile(ws / transportbud, precision="double")
-        held = np.array([r["MASS"] for r in tb.get_data(text="STRANDED")])
+        held = np.array([r["MASS"] for r in tb.get_data(text="STORAGE-STRANDED")])
     return vol, c, held
 
 
@@ -248,8 +248,8 @@ def assert_held(ws, pname):
     text = (ws / "gwt.lst").read_text()
     note = "WILL HOLD THE MASS OF A FEATURE THAT GOES DRY" in " ".join(text.split())
     assert note, "the package did not report that it holds mass"
-    held = re.search(rf"{pname} BUDGET.*?STRANDED", text, re.S) is not None
-    assert held, f"no STRANDED term in the {pname} budget"
+    held = re.search(rf"{pname} BUDGET.*?STORAGE-STRANDED", text, re.S) is not None
+    assert held, f"no STORAGE-STRANDED term in the {pname} budget"
 
 
 def test_lake(function_tmpdir, targets):
