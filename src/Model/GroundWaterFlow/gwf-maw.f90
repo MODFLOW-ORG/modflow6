@@ -1619,8 +1619,7 @@ contains
         'The screen top and bottom of', nunused, &
         'connections in multi-aquifer well package', trim(this%packName), &
         'are not used. The SPECIFIED, THIEM, SKIN, and CUMULATIVE '// &
-        'conductance equations use the top and bottom of the connected cell. '// &
-        'The PARTIAL_PENETRATION option keeps the screen for THIEM.'
+        'conductance equations use the top and bottom of the connected cell.'
       call store_note(warnmsg)
     end if
   end subroutine maw_check_unused_screens
