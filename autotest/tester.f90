@@ -14,6 +14,7 @@ program tester
   use TestGwfSfrCommon, only: collect_gwfsfrcommon
   use TestGwfStorageUtils, only: collect_gwfstorageutils
   use TestHashTable, only: collect_hashtable
+  use TestHGeoUtil, only: collect_hgeoutil
   use TestImsLinear, only: collect_imslinear
   use TestInputOutput, only: collect_inputoutput
   use TestKeyValueList, only: collect_keyvaluelist
@@ -62,6 +63,7 @@ program tester
                new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
                new_testsuite("GwfStorageUtils", collect_gwfstorageutils), &
                new_testsuite("HashTable", collect_hashtable), &
+               new_testsuite("HGeoUtil", collect_hgeoutil), &
                new_testsuite("ImsLinear", collect_imslinear), &
                new_testsuite("InputOutput", collect_inputoutput), &
                new_testsuite("KeyValueList", collect_keyvaluelist), &
