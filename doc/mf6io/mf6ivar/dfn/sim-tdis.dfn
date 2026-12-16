@@ -22,8 +22,8 @@ name backward
 type keyword
 reader urword
 optional true
-longname backward tracking
-description keyword to indicate that particles will be tracked backward in time, from the end of the flow simulation toward its start.  Stress periods must be listed in the same order as in the flow simulation.  This option can be used only if all models in the simulation are PRT Models, and cannot be used with ATS.
+longname run backward in time
+description keyword to indicate that the simulation will run backward in time, from the end of the flow simulation toward its start.  Stress periods must be listed in the same order as in the flow simulation.  This option can be used only if all models in the simulation are PRT Models, and cannot be used with ATS.
 
 block options
 name ats_filerecord

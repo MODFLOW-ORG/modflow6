@@ -895,7 +895,7 @@ contains
       if (model_type == 'PRT6') cycle
       model_name = mnames(n)
       write (errmsg, '(5a)') &
-        "A simulation with backward tracking can contain only PRT models. &
+        "A simulation that runs backward can contain only PRT models. &
         &Model '", trim(model_name), "' has type ", trim(model_type), "."
       call store_error(errmsg, terminate=.true.)
     end do
