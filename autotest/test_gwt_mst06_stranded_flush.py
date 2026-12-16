@@ -16,7 +16,8 @@ Cases:
              deposit as an exact exponential.
   - et_conc: evapotranspiration at 20 g/m3, balanced by a well injecting clean
              water; only the solute that the mixing of evapotranspiration does
-             not carry out of the cell is left behind and deposited.
+             not carry out of the cell is left behind and deposited, and
+             nothing is deposited once the cell falls below 20 g/m3.
   - restart: a simulation started from the concentration and the stranded
              mass state (STRANDED_STATE FILEOUT and FILEIN) that another wrote
              at the end of the deposition ends where a single simulation does.
@@ -277,7 +278,10 @@ def test_et_conc(function_tmpdir, targets):
         ws = test.workspace
         assert_budget_closes(ws)
         _, conc = series(ws, "gwt.ucn", "CONCENTRATION")
-        assert conc[-1] > c_et, f"concentration {conc}"
+        # evapotranspiration removes solute at 20 g/m3, so the clean water
+        # from the well dilutes the cell below that concentration
+        above = conc > c_et
+        assert above[0] and not above[-1], f"concentration {conc}"
         # what the mixing of evapotranspiration does not carry out of the cell
         # is left behind, and the share in the drained part is deposited
         lb = flopy.utils.Mf6ListBudget(
@@ -292,10 +296,13 @@ def test_et_conc(function_tmpdir, targets):
         incm = lbm.get_dataframes(diff=False, start_datetime=None)[0]
         evt_out = incm["EVT_OUT"].to_numpy()
         expected = (1.0 - sat) * (q_et * conc - evt_out)
-        assert np.allclose(deposit, expected, rtol=1e-5), (
+        assert np.allclose(deposit, expected, rtol=1e-5, atol=1e-6 * q_et * cinit), (
             f"deposit {deposit} expected {expected}"
         )
-        assert deposit.min() > 0.0, f"deposit {deposit}"
+        # below 20 g/m3, evapotranspiration removes solute at the
+        # concentration of the cell and leaves nothing behind
+        assert deposit[above].min() > 0.0, f"deposit {deposit}"
+        assert np.all(deposit[~above] == 0.0), f"deposit {deposit}"
 
     run_framework(function_tmpdir, targets, build, check)
 

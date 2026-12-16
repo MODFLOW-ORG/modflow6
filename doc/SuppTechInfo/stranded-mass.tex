@@ -141,7 +141,7 @@ With stranded mass, the solute that such a sink leaves behind is divided between
 \frac{d M_{et}}{dt} = \left ( 1 - S_w \right ) Q_e \left ( C - C_e \right ) - \frac{Q_r}{V_d} M_{et} ,
 \end{equation}
 
-\noindent where $Q_e$ is the rate at which the sink removes water ($L^3/T$), $C_e$ is the concentration at which it removes solute ($M/L^3$), $Q_r$ is the recharge that enters the cell from the Recharge (RCH) Package ($L^3/T$), and $V_d$ is the drained pore volume ($L^3$). $C_e$ is zero for a mixed sink whose concentration is below that of the cell, because the Source and Sink Mixing Package removes no solute with that water. The equation is integrated over the time step with the concentration at the end of the step. The mass deposited and the mass flushed are
+\noindent where $Q_e$ is the rate at which the sink removes water ($L^3/T$), $C_e$ is the concentration at which it removes solute ($M/L^3$), $Q_r$ is the recharge that enters the cell from the Recharge (RCH) Package ($L^3/T$), and $V_d$ is the drained pore volume ($L^3$). Only a mixed sink whose concentration is below that of the cell leaves solute behind. The Source and Sink Mixing Package removes solute with that water at the mixed concentration, so $C_e$ is that concentration. A mixed concentration of zero or less removes no solute, so $C_e$ is zero. Other sinks remove solute at the concentration of the cell and leave nothing behind. The equation is integrated over the time step with the concentration at the end of the step. The mass deposited and the mass flushed are
 
 \begin{equation}
 \label{eqn:strandet}
