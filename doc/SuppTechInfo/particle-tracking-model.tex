@@ -85,18 +85,18 @@ The GWF-PRT Exchange establishes the link between a PRT model and its correspond
 
 \subsection{Backward Tracking} \label{sec:backwardtracking}
 
-The PRT Model can track particles backward in time, against the direction of flow, to determine where the water at the release points came from and when it entered the model. Backward tracking requires flows and heads from a completed GWF simulation and is activated by an option described in the \mf input instructions.
+The PRT Model can track particles backward in time, against the direction of flow, to determine where the water at release points came from and when it entered the model.
 
-When tracking backward, the PRT simulation advances from the end of the GWF simulation to its start. The binary budget and head files are read from the last time step to the first, and the direction of all flows is reversed. The tracking approach described above is then applied to the reversed flows. Sources and sinks exchange roles, so a particle moves away from a pumping well and terminates where water entered the model. Water released from storage is treated as a sink, as in MODPATH 7.
+When tracking backward, the PRT simulation advances from the end of the GWF simulation to its start. The binary budget and head files are read from the last time step to the first, and the direction of all flows is reversed. The tracking approach described above is then applied to the reversed flows. Sources and sinks exchange roles. Water released from storage is treated as a sink, as in MODPATH 7.
 
 Within a saturated flow field, backward tracking retraces the path of a particle tracked forward, to within the accuracy of the solution for the particle trajectory. This is not always possible at the water table, for two reasons:
 
 \begin{itemize}
-\item Different forward paths can lead to the same place at the same time. For example, particles that enter a dry cell at different elevations drop to the same point on the water table. A backward particle that reaches that point could have come from any of these elevations, so the PRT Model selects one of them.
-\item Some places are not on any forward path. For example, when the water table rises abruptly from one time step to the next, recharge enters at the new water table, and no particle passes through the newly saturated interval below it at that time. A backward particle in this interval has no forward path to follow, so the PRT Model assigns it an origin.
+\item Different forward paths can lead to the same position at the same time. For example, particles that enter a dry cell at different elevations may drop to the same point on the water table. A backward particle that reaches that point could have come from any of these elevations.
+\item Some positions are not on any forward path. For example, when the water table rises abruptly from one time step to the next in the GWF simulation, recharge enters at the new water table, and no particle passes through the newly saturated interval below it at that time. A backward particle in this interval has no forward path to follow.
 \end{itemize}
 
-\noindent In mathematical terms, a forward path can be retraced only if the mapping from starting points to ending points is both injective (no two starting points have the same ending point) and surjective (every point is the ending point of some path). The rules that the PRT Model follows where this is not the case are described in the PRT chapter of the \mf Description of Input and Output document.
+\noindent In mathematical terms, a forward path can be fully retraced backward only if the mapping from starting points to ending points is both injective (no two starting points have the same ending point) and surjective (every point is the ending point of some path). The rules that the PRT Model follows where this is not the case are described in the PRT chapter of the \mf Description of Input and Output document.
 
 \subsection{Summary of Main Assumptions and Limitations}
 
