@@ -1,11 +1,15 @@
 """
 An input file block that the package does not define, or a defined block
-out of its place, is an error. It must never be skipped silently, which
-would also skip the valid blocks after it.
+out of its place, must never be skipped silently. It is an error if a
+defined block follows it, whose input would otherwise be lost. Unknown
+blocks after every defined block give a warning.
 
 Each case edits one input file of a small GWF-GWT simulation and runs it.
 If the run succeeds, its results must match the unedited run, so no input
-was lost; the run must then fail with an error that names the block.
+was lost, unless the case expects lost input; an error must name the block.
+
+A misspelled last block (DSP GRIDDATA) is only a warning, and its input is
+lost: the reader cannot tell it from an unknown block.
 
 Not an error: comments and blank lines after the last block, repeated
 SOLUTIONGROUP blocks, a block in a file that has no blocks to read (the
@@ -122,17 +126,36 @@ def append(new):
     return edit
 
 
-# input file, edit, and text the error must give, or None if the edit is
-# not an error
+# input file, edit, and the expected result: text the error must give,
+# None if the run succeeds, or ("WARNING", text) if it succeeds with a
+# warning ("LOST", text if it also loses the input of the edited block)
 CASES = {
     "ims_unknown": ("flow.ims", insert_before("nonlinear", UNKNOWN), '"FOOBLOCK"'),
     "ims_misspelled": ("flow.ims", rename("nonlinear", "nonlinea"), '"NONLINEA"'),
     "dsp_unknown": ("trans.dsp", insert_before("griddata", UNKNOWN), '"FOOBLOCK"'),
-    "dsp_misspelled": ("trans.dsp", rename("griddata", "griddta"), '"GRIDDTA"'),
+    "dsp_misspelled": ("trans.dsp", rename("options", "optionz"), '"OPTIONZ"'),
+    "dsp_misspelled_last": (
+        "trans.dsp",
+        rename("griddata", "griddta"),
+        ("LOST", '"GRIDDTA" IN FILE "TRANS.DSP" IS NOT READ'),
+    ),
     "dsp_out_of_order": ("trans.dsp", move_after("options", "griddata"), '"OPTIONS"'),
     "dsp_repeated": ("trans.dsp", repeat_empty_first("options"), '"OPTIONS"'),
-    "dsp_trailing": ("trans.dsp", append(UNKNOWN), '"FOOBLOCK"'),
-    "nam_trailing": ("flow.nam", append(UNKNOWN), '"FOOBLOCK"'),
+    "dsp_trailing": (
+        "trans.dsp",
+        append(UNKNOWN),
+        ("WARNING", '"FOOBLOCK" IN FILE "TRANS.DSP" IS NOT READ'),
+    ),
+    "ims_trailing": (
+        "flow.ims",
+        append(UNKNOWN),
+        ("WARNING", '"FOOBLOCK" IN FILE "FLOW.IMS" IS NOT READ'),
+    ),
+    "nam_trailing": (
+        "flow.nam",
+        append(UNKNOWN),
+        ("WARNING", '"FOOBLOCK" IN FILE "FLOW.NAM" IS NOT READ'),
+    ),
     "chd_before_period": ("flow.chd", insert_before("period", UNKNOWN), "FOOBLOCK"),
     "dsp_trailing_comment": ("trans.dsp", append("\n# a comment\n\n"), None),
     "simnam_two_groups": ("mfsim.nam", split_solution_group, None),
@@ -175,14 +198,22 @@ def test_unknown_blocks(function_tmpdir, targets, case):
     f.write_text(edit(f.read_text()))
     success, out = run(sim)
 
+    kind, text = error if isinstance(error, tuple) else (None, error)
     if success:
-        # nothing may be lost: the edited run reads all the input
         conc, flags = evidence(ws)
         lost = [k for k, v in flags.items() if not v]
-        assert not lost, f"input not read: {lost}"
-        assert np.allclose(conc, base_conc), "input not read: results differ"
+        if kind == "LOST":
+            assert lost == ["DSP GRIDDATA read"], lost
+        else:
+            # nothing may be lost: the edited run reads all the input
+            assert not lost, f"input not read: {lost}"
+            assert np.allclose(conc, base_conc), "input not read: results differ"
 
-    if error is None:
+    if kind is not None:
+        assert success, out
+        assert "WARNING" in out.upper(), out
+        assert text in out.upper(), out
+    elif error is None:
         assert success, out
     else:
         assert not success, f"no error for {error} in {fname}"
@@ -192,8 +223,8 @@ def test_unknown_blocks(function_tmpdir, targets, case):
 
 @pytest.mark.parametrize("stray", [False, True])
 def test_disu_vertices_without_nvert(function_tmpdir, targets, stray):
-    """DISU VERTICES and CELL2D blocks are not read without NVERT; a block
-    after them is still checked."""
+    """DISU VERTICES and CELL2D blocks are not read without NVERT; an unknown
+    block after them still gives a warning."""
     from flopy.utils.gridutil import get_disu_kwargs
 
     ws = function_tmpdir
@@ -219,8 +250,6 @@ def test_disu_vertices_without_nvert(function_tmpdir, targets, stray):
     f.write_text(text)
 
     success, out = run(sim)
+    assert success, out
     if stray:
-        assert not success, "no error for a block after CELL2D"
-        assert '"FOOBLOCK"' in out.upper(), out
-    else:
-        assert success, out
+        assert '"FOOBLOCK" IN FILE "M.DISU" IS NOT READ' in out.upper(), out

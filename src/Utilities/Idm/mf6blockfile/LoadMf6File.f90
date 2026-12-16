@@ -136,52 +136,80 @@ contains
     call this%finalize()
   end subroutine load
 
-  !> @brief error for a block after the last block read
+  !> @brief check for blocks after the last block read
   !!
   !! Blocks are read in definition order, so reading stops at a block that
-  !! is not defined, out of order or repeated. That block and every block
-  !! after it would otherwise be skipped without a message. A block that is
-  !! not read by design, such as DISU VERTICES without NVERT, is passed over.
+  !! is not defined, out of order or repeated. It is an error if a defined
+  !! block is not read, because its input would be lost. Unknown blocks
+  !! after every defined block only give a warning. A block that is not
+  !! read by design, such as DISU VERTICES without NVERT, is passed over.
   !! A definition with no named blocks reads nothing from its file.
   !<
   subroutine check_unread_block(this)
+    use ArrayHandlersModule, only: expandarray
+    use SimModule, only: store_warning
     class(LoadMf6FileType) :: this
-    character(len=LINELENGTH) :: blockname, blocks
-    logical(LGP) :: isfound, defined, endOfBlock
-    integer(I4B) :: ierr, iblk
+    character(len=LINELENGTH), dimension(:), allocatable :: unknown
+    character(len=LINELENGTH) :: blockname, first, blocks
+    logical(LGP) :: isfound, defined, lost, endOfBlock
+    integer(I4B) :: ierr, iblk, n
 
     if (all(this%mf6_input%block_dfns(:)%blockname == '')) return
 
+    ! read the names of the remaining blocks
+    allocate (unknown(0))
+    first = ''
+    lost = .false.
     do
       call this%parser%GetBlock('*', isfound, ierr, blockNameFound=blockname)
-      if (.not. isfound) return
-      if (.not. any(this%skipped_blocks == blockname)) exit
+      if (.not. isfound) exit
+      if (.not. any(this%skipped_blocks == blockname)) then
+        if (first == '') first = blockname
+        if (any(this%mf6_input%block_dfns(:)%blockname == blockname)) then
+          lost = .true.
+        else
+          call expandarray(unknown)
+          unknown(size(unknown)) = blockname
+        end if
+      end if
       do
         call this%parser%GetNextLine(endOfBlock)
         if (endOfBlock) exit
       end do
     end do
 
-    defined = .false.
-    blocks = ''
-    do iblk = 1, size(this%mf6_input%block_dfns)
-      associate (name => this%mf6_input%block_dfns(iblk)%blockname)
-        if (blockname == name) defined = .true.
-        if (iblk > 1) blocks = trim(blocks)//','
-        blocks = trim(blocks)//' '//trim(name)
-      end associate
-    end do
+    if (first /= '') then
+      defined = .false.
+      blocks = ''
+      do iblk = 1, size(this%mf6_input%block_dfns)
+        associate (name => this%mf6_input%block_dfns(iblk)%blockname)
+          if (first == name) defined = .true.
+          if (iblk > 1) blocks = trim(blocks)//','
+          blocks = trim(blocks)//' '//trim(name)
+        end associate
+      end do
 
-    if (defined) then
-      write (errmsg, '(5a)') 'Block "', trim(blockname), &
-        '" is out of order, repeated, or not expected here. Blocks are &
-        &read in the order:', trim(blocks), '.'
-    else
-      write (errmsg, '(5a)') 'Unknown block "', trim(blockname), &
-        '". Blocks for this input file, in order:', trim(blocks), '.'
+      if (lost) then
+        if (defined) then
+          write (errmsg, '(5a)') 'Block "', trim(first), &
+            '" is out of order, repeated, or not expected here. Blocks are &
+            &read in the order:', trim(blocks), '.'
+        else
+          write (errmsg, '(5a)') 'Unknown block "', trim(first), &
+            '". Blocks for this input file, in order:', trim(blocks), '.'
+        end if
+        call store_error(errmsg)
+        call this%parser%StoreErrorUnit()
+      else
+        do n = 1, size(unknown)
+          write (warnmsg, '(7a)') 'Unknown block "', trim(unknown(n)), &
+            '" in file "', trim(this%filename), '" is not read. Blocks for &
+            &this input file, in order:', trim(blocks), '.'
+          call store_warning(warnmsg)
+        end do
+      end if
     end if
-    call store_error(errmsg)
-    call this%parser%StoreErrorUnit()
+    deallocate (unknown)
   end subroutine check_unread_block
 
   !> @brief init
