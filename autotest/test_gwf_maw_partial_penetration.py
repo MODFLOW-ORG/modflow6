@@ -1,0 +1,295 @@
+"""
+Test the PARTIAL_PENETRATION option of the multi-aquifer well package.
+
+A well pumps from the center cell of one confined layer with constant heads on
+its edges. With the option, the saturated conductance of a partly screened
+THIEM connection is 1 / (Thiem + Rp), where Rp is the pseudo-skin of Yildiz and
+Cinar (1997, eq. A-34) divided by 2 pi Kh b. The flow from the cell is checked
+against that conductance and the simulated well and cell heads, with Rp summed
+here independently. The accuracy of the series itself is tested in
+TestHGeoUtil.f90.
+
+Cases:
+  - mawpp_center : screen centered in the cell, Kz = Kh.
+  - mawpp_top    : screen at the top of the cell, Kz = Kh.
+  - mawpp_aniso  : screen at the top of the cell, Kz = Kh / 10.
+  - mawpp_k22    : screen at the top of the cell, K22 = K11 / 4.
+  - mawpp_full   : full screen (Thiem only), and a partly screened MEAN well,
+                   which the option does not change.
+  - mawpp_fcorr  : FLOW_CORRECTION with a constant well head below the kept
+                   screen bottom; the flow uses the screen bottom.
+  - mawpp_warn   : partial screen below an active cell that is not connected
+                   to the well; a warning is written.
+  - mawpp_errors : SPECIFIED, SKIN, and CUMULATIVE partial screens, a slanted
+                   connection, convertible and THICKSTRT cells, and a screen
+                   that continues into a connected cell are errors (xfail).
+"""
+
+import os
+import re
+
+import flopy
+import numpy as np
+import pytest
+from framework import TestFramework
+from scipy.special import k0e, k1e
+
+cases = [
+    "mawpp_center",
+    "mawpp_top",
+    "mawpp_aniso",
+    "mawpp_k22",
+    "mawpp_full",
+    "mawpp_fcorr",
+    "mawpp_warn",
+    "mawpp_errors",
+]
+
+# grid: one 20 m confined layer; the well is in the center cell
+nrow = ncol = 11
+delr = 10.0
+iwell = nrow // 2
+top, bot = 0.0, -20.0
+hbound = 10.0
+
+# well properties
+radius = 0.1
+rate = -500.0
+hks, sradius = 1.0, 0.3
+
+# case properties: (k11, k22, k33, screen top, screen bottom)
+props = {
+    "mawpp_center": (10.0, 10.0, 10.0, -8.0, -12.0),
+    "mawpp_top": (10.0, 10.0, 10.0, 0.0, -4.0),
+    "mawpp_aniso": (10.0, 10.0, 1.0, 0.0, -4.0),
+    "mawpp_k22": (10.0, 2.5, 5.0, 0.0, -4.0),
+    "mawpp_full": (10.0, 10.0, 1.0, top, bot),
+    "mawpp_fcorr": (10.0, 10.0, 1.0, 0.0, -4.0),
+}
+
+# constant well head of the flow correction case, below the screen bottom
+hfcorr = -6.0
+
+# warning case: an unconnected 10 m layer above the screened layer
+warn_botm = [-10.0, -30.0]
+
+# error case: (conductance equation, layer, screen top, screen bottom) of each
+# well, and the cell type of the layer-2 cell of each well
+errwells = [
+    ("SPECIFIED", 1, -10.0, -14.0),
+    ("SKIN", 1, -10.0, -14.0),
+    ("CUMULATIVE", 1, -10.0, -14.0),
+    ("THIEM", 1, -10.0, -14.0),  # slanted
+    ("THIEM", 1, -10.0, -14.0),  # convertible cell
+    ("THIEM", 1, -10.0, -14.0),  # THICKSTRT cell
+]
+errmsgs = [
+    "uses a conductance equation other than THIEM or MEAN",
+    "is not vertical",
+    "is in a convertible cell",
+    "is in a THICKSTRT cell",
+    "continues into an adjacent cell connected to the well",
+]
+
+
+def pseudo_skin(hwd, hbd, hpd, nterm=2_000_000):
+    """Return the pseudo-skin of one interval (Yildiz and Cinar, eq. A-34)."""
+    n = np.arange(1, nterm + 1, dtype=float)
+    lam = n * np.pi / hwd
+    rn = np.sin(n * np.pi * (hbd + hpd)) - np.sin(n * np.pi * hbd)
+    terms = k0e(lam) / (lam * k1e(lam)) * rn**2 / n**2
+    return 2.0 / (np.pi**2 * hpd**2) * terms.sum()
+
+
+def thiem_conductance(k11, k22, k33, scrn_top, scrn_bot):
+    """Return the THIEM conductance with the partial penetration loss."""
+    thick = top - bot
+    kh = np.sqrt(k11 * k22)
+    t2pi = 2.0 * np.pi * kh * thick
+    re = np.sqrt(delr * delr / (8.0 * np.pi))
+    lc = np.log(re / radius) / t2pi
+    if scrn_top < top or scrn_bot > bot:
+        hwd = thick / radius * np.sqrt(kh / k33)
+        hbd = (scrn_bot - bot) / thick
+        hpd = (scrn_top - scrn_bot) / thick
+        lc += pseudo_skin(hwd, hbd, hpd) / t2pi
+    return 1.0 / lc
+
+
+def chd_edges(lays):
+    return [
+        [(k, i, j), hbound]
+        for k in lays
+        for i in range(nrow)
+        for j in range(ncol)
+        if i in (0, nrow - 1) or j in (0, ncol - 1)
+    ]
+
+
+def build_models(idx, test):
+    name = cases[idx]
+    sim = flopy.mf6.MFSimulation(sim_name=name, sim_ws=test.workspace)
+    flopy.mf6.ModflowTdis(sim)
+    flopy.mf6.ModflowIms(
+        sim,
+        outer_dvclose=1e-10,
+        inner_dvclose=1e-11,
+        rcloserecord=1e-8,
+        inner_maximum=200,
+        linear_acceleration="BICGSTAB",
+    )
+    gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
+    if name == "mawpp_errors":
+        return build_errors(sim, gwf)
+
+    if name == "mawpp_warn":
+        k11, k22, k33 = 10.0, 10.0, 1.0
+        scrn = (-10.0, -14.0)
+        botm, lay = warn_botm, 1
+    else:
+        k11, k22, k33, *scrn = props[name]
+        botm, lay = [bot], 0
+    nlay = len(botm)
+    flopy.mf6.ModflowGwfdis(
+        gwf, nlay=nlay, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=botm
+    )
+    flopy.mf6.ModflowGwfic(gwf, strt=hbound)
+    flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=k11, k22=k22, k33=k33)
+    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd_edges(range(nlay)))
+
+    wellcell = (lay, iwell, iwell)
+    packagedata = [[0, radius, botm[-1], hbound, "THIEM", 1]]
+    connectiondata = [[0, 0, wellcell, scrn[0], scrn[1], hks, sradius]]
+    if name == "mawpp_fcorr":
+        perioddata = [[0, "status", "constant"], [0, "well_head", hfcorr]]
+    else:
+        perioddata = [[0, "rate", rate]]
+    if name == "mawpp_full":
+        # a partly screened MEAN well in another cell
+        packagedata.append([1, radius, bot, hbound, "MEAN", 1])
+        connectiondata.append([1, 0, (0, iwell, iwell - 2), -8.0, -12.0, hks, sradius])
+        perioddata.append([1, "rate", rate / 10.0])
+    maw = flopy.mf6.ModflowGwfmaw(
+        gwf,
+        partial_penetration=True,
+        flow_correction=name == "mawpp_fcorr",
+        packagedata=packagedata,
+        connectiondata=connectiondata,
+        perioddata={0: perioddata},
+    )
+    nwell = len(packagedata)
+    obs = [(f"h{i + 1}", "head", i + 1) for i in range(nwell)]
+    obs += [(f"q{i + 1}", "maw", i + 1, 1) for i in range(nwell)]
+    maw.obs.initialize(continuous={(f"{name}.maw.obs.bin", "binary"): obs})
+    cells = [wellcell] + [c[2] for c in connectiondata[1:]]
+    gobs = [(f"hc{i + 1}", "head", c) for i, c in enumerate(cells)]
+    flopy.mf6.ModflowUtlobs(gwf, continuous={(f"{name}.gwf.obs.bin", "binary"): gobs})
+    return sim, None
+
+
+def build_errors(sim, gwf):
+    nlay = 2
+    flopy.mf6.ModflowGwfdis(
+        gwf,
+        nlay=nlay,
+        nrow=nrow,
+        ncol=ncol,
+        delr=delr,
+        delc=delr,
+        top=top,
+        botm=warn_botm,
+    )
+    flopy.mf6.ModflowGwfic(gwf, strt=hbound)
+    # the cell of the fifth well is convertible and that of the sixth uses
+    # THICKSTRT
+    icelltype = np.zeros((nlay, nrow, ncol), dtype=int)
+    icelltype[1, 1, 5] = 1
+    icelltype[1, 1, 6] = -1
+    flopy.mf6.ModflowGwfnpf(gwf, icelltype=icelltype, thickstrt=True, k=10.0, k33=1.0)
+    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd_edges([0, 1]))
+
+    packagedata, connectiondata, perioddata = [], [], []
+    for ifno, (condeqn, lay, stop, sbot) in enumerate(errwells):
+        packagedata.append([ifno, radius, warn_botm[-1], hbound, condeqn, 1])
+        connectiondata.append([ifno, 0, (lay, 1, ifno + 1), stop, sbot, hks, sradius])
+        perioddata.append([ifno, "rate", rate])
+    # a full screen in layer 1 that continues into a partial screen in layer 2
+    ifno = len(errwells)
+    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 2])
+    connectiondata.append([ifno, 0, (0, 3, 3), top, warn_botm[0], hks, sradius])
+    connectiondata.append([ifno, 1, (1, 3, 3), warn_botm[0], -14.0, hks, sradius])
+    perioddata.append([ifno, "rate", rate])
+    flopy.mf6.ModflowGwfmaw(
+        gwf,
+        partial_penetration=True,
+        non_vertical_wells=True,
+        packagedata=packagedata,
+        connectiondata=connectiondata,
+        angledata=[[3, 0, 10.0]],
+        perioddata={0: perioddata},
+    )
+    return sim, None
+
+
+def list_text(ws):
+    with open(os.path.join(ws, "mfsim.lst")) as f:
+        # messages are wrapped, so the line breaks are removed first
+        return " ".join(f.read().split())
+
+
+def check_output(idx, test):
+    name = cases[idx]
+    text = list_text(test.workspace)
+    warned = re.search(r"The partial penetration correction of (\d+) connections", text)
+
+    if name == "mawpp_errors":
+        assert len(re.findall("partly screened connection of maw well", text)) == 7
+        for msg in errmsgs:
+            assert msg in text, f"missing error: {msg}"
+        return
+
+    if name == "mawpp_warn":
+        assert warned is not None and int(warned.group(1)) == 1, "no warning"
+        k11, k22, k33, stop, sbot = 10.0, 10.0, 1.0, -10.0, -14.0
+        # the screened layer is 20 m thick, as in the other cases, so the
+        # screen is shifted up 10 m to the elevations of the one-layer grid
+        c = thiem_conductance(k11, k22, k33, stop + 10.0, sbot + 10.0)
+    else:
+        assert warned is None, "unexpected partial penetration warning"
+        c = thiem_conductance(*props[name])
+
+    ws = test.workspace
+    maw = flopy.utils.Mf6Obs(ws / f"{name}.maw.obs.bin", isBinary=True).get_data()
+    gwf = flopy.utils.Mf6Obs(ws / f"{name}.gwf.obs.bin", isBinary=True).get_data()
+    hwell, q, hcell = maw["H1"][-1], maw["Q1"][-1], gwf["HC1"][-1]
+
+    # flow from the cell to the well; with the flow correction the well head
+    # is replaced by the screen bottom
+    hlow = props[name][4] if name == "mawpp_fcorr" else hwell
+    if name == "mawpp_fcorr":
+        assert hwell < hlow, f"well head {hwell} is not below the screen bottom"
+    qexp = c * (hcell - hlow)
+    assert abs(qexp) > 1.0, f"flow is too small ({qexp})"
+    assert np.isclose(q, qexp, rtol=1e-5), f"connection flow {q}, expected {qexp}"
+
+    if name == "mawpp_full":
+        # the MEAN well uses its own conductance over the screen
+        ravg = 0.5 * (radius + sradius)
+        cmean = hks * 2.0 * np.pi * ravg * 4.0 / (sradius - radius)
+        qmean = cmean * (gwf["HC2"][-1] - maw["H2"][-1])
+        assert np.isclose(maw["Q2"][-1], qmean, rtol=1e-6), (
+            f"MEAN flow {maw['Q2'][-1]}, expected {qmean}"
+        )
+
+
+@pytest.mark.parametrize("idx, name", enumerate(cases))
+def test_mf6model(idx, name, function_tmpdir, targets):
+    test = TestFramework(
+        name=name,
+        workspace=function_tmpdir,
+        build=lambda t: build_models(idx, t),
+        check=lambda t: check_output(idx, t),
+        targets=targets,
+        xfail=name == "mawpp_errors",
+    )
+    test.run()
