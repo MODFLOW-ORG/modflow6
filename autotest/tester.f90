@@ -21,6 +21,7 @@ program tester
   use TestList, only: collect_list
   use TestListIterator, only: collect_listiterator
   use TestMathUtil, only: collect_mathutil
+  use TestMawConductance, only: collect_mawconductance
   use TestMawNonVertical, only: collect_mawnonvertical
   use TestMawNur, only: collect_mawnur
   use TestMemoryAlias, only: collect_memoryalias
@@ -69,6 +70,7 @@ program tester
                new_testsuite("List", collect_list), &
                new_testsuite("ListIterator", collect_listiterator), &
                new_testsuite("MathUtil", collect_mathutil), &
+               new_testsuite("MawConductance", collect_mawconductance), &
                new_testsuite("MawNonVertical", collect_mawnonvertical), &
                new_testsuite("MawNur", collect_mawnur), &
                new_testsuite("MemoryAlias", collect_memoryalias), &
