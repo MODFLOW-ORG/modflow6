@@ -362,9 +362,13 @@ contains
     class(PrtFmiType) :: this
     integer(I4B), intent(in) :: ip !< flow package index
 
-    if (adjustl(this%gwfpackages(ip)%budtxt) /= 'RCH') return
+    select case (adjustl(this%gwfpackages(ip)%budtxt))
+    case ('RCH', 'RCHA', 'UZF-GWRCH')
+    case default
+      return
+    end select
     write (warnmsg, '(5a)') &
-      "Recharge package '", trim(adjustl(this%gwfpackages(ip)%name)), &
+      "Package '", trim(adjustl(this%gwfpackages(ip)%name)), &
       "' has recharge without IFLOWFACE. Particles in PRT model '", &
       trim(this%name_model), "' will not terminate where this recharge entered. To &
       &assign recharge to the top face, give the package an IFLOWFACE &

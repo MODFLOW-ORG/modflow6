@@ -103,7 +103,7 @@ Where a particle terminates depends on how the inflow is assigned to the cell:
 \item If the inflow is distributed over the volume of the cell and water also enters the cell from neighboring cells, the cell is a weak source.  By default, particles pass through weak sources.  If the STOP\_AT\_WEAK\_SINK option is specified in the PRP Package, a particle that enters a weak source terminates with status code 4.
 \end{itemize}
 
-\noindent Recharge should be assigned to the top face of the cell by including an IFLOWFACE auxiliary variable with a value of -1 in the recharge package.  Particles then terminate where and when the recharge entered the groundwater.  If recharge is distributed over the volume of the cell, particles do not terminate at the water table, and their paths and travel times may be too long.  \mf issues a warning if a recharge package has recharge that is not assigned to a cell face.
+\noindent Recharge should be assigned to the top face of the cell by including an IFLOWFACE auxiliary variable with a value of -1 in the RCH or UZF Package.  Particles then terminate where and when the recharge entered the groundwater.  If recharge is distributed over the volume of the cell, particles do not terminate at the water table, and their paths and travel times may be too long.  \mf issues a warning if an RCH or UZF Package has recharge that is not assigned to a cell face.
 
 The particle mass budget is not reversed.  Particle mass enters the model where particles are released and leaves the model where they terminate, as it does in forward tracking.
 
