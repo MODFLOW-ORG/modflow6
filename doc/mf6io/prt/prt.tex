@@ -70,13 +70,13 @@ With the Newton-Raphson formulation, a boundary package can remove water from a 
 
 \subsection{Backward Tracking}
 
-By default, particles are tracked forward, in the direction of groundwater flow, to determine where they go.  Particles can also be tracked backward, against the direction of flow, to determine where the water at the release points came from and when it entered the model.  Backward tracking can be used, for example, to delineate the area that contributes water to a well, by releasing particles around the well screen.  Backward tracking is activated by specifying the BACKWARD option in the FMI Package.
+By default, particles are tracked forward, in the direction of groundwater flow, to determine where they go.  Particles can also be tracked backward, against the direction of flow, to determine where the water at the release points came from and when it entered the model.  Backward tracking can be used, for example, to delineate the area that contributes water to a well, by releasing particles around the well screen.  Backward tracking is activated by specifying the BACKWARD option in the TDIS Package.
 
-Backward tracking starts at the end of the flow simulation, so it requires flows and heads from a completed GWF simulation.  The PRT Model must run in a separate simulation and read the binary budget and head files through the FMI Package.  A simulation with backward tracking can contain only PRT Models, and all of them must track backward.  \mf stops with an error if either condition is not met.  Backward tracking is not supported for flows from a GWF simulation that used adaptive time stepping (ATS).
+Backward tracking starts at the end of the flow simulation, so it requires flows and heads from a completed GWF simulation.  The PRT Model must run in a separate simulation and read the binary budget and head files through the FMI Package.  A simulation with backward tracking can contain only PRT Models, all of which track backward; otherwise, \mf stops with an error.  Backward tracking cannot be used with adaptive time stepping (ATS), or with flows from a GWF simulation that used it.
 
 \subsubsection{Time Discretization}
 
-The PRT simulation advances from the end of the GWF simulation to its start.  The TDIS Package for the PRT simulation must therefore list the stress periods of the GWF simulation in reverse order.  Each stress period has the same PERLEN and NSTP as in the GWF simulation, and the reciprocal of its TSMULT, which should be specified to full precision.  For example, if the GWF simulation has the following stress periods:
+The PRT simulation advances from the end of the GWF simulation to its start.  The TDIS Package for the PRT simulation must list the stress periods of the GWF simulation, in the same order and with the same values of PERLEN, NSTP, and TSMULT.  \mf then solves the stress periods, and the time steps within them, in reverse.  For example, if the GWF simulation has the following stress periods, then the PRT simulation must have them too:
 
 \begin{verbatim}
 BEGIN PERIODDATA
@@ -85,18 +85,11 @@ BEGIN PERIODDATA
 END PERIODDATA
 \end{verbatim}
 
-\noindent then the PRT simulation must have these:
-
-\begin{verbatim}
-BEGIN PERIODDATA
-  200.0  10  0.8333333333333333
-  100.0   1  1.0
-END PERIODDATA
-\end{verbatim}
-
 \noindent If a stress period in the binary budget and head files has only one time step, it can be divided into any number of time steps in the PRT simulation.  If the files contain only one time step in total, and the budget file has no storage terms, then the flow is the same at all times and any stress periods can be used.  Otherwise, \mf stops with an error if the stress periods and time steps do not match those in the files.
 
-All times in the input and output of the PRT Model, including RELEASETIMES, STOPTIME, TRACKTIMES, and the times in particle track output, are measured backward from the end of the GWF simulation.  A time $t$ in the PRT simulation corresponds to time $T - t$ in the GWF simulation, where $T$ is the length of the GWF simulation.  In the example above, a particle with a release time of 0 is released at the end of the GWF simulation, at time 300, and a particle track record with a time of 50 corresponds to time 250.  Stress periods and time steps are likewise numbered in the order in which the PRT Model solves them, so that stress period 1 of the PRT simulation is the last stress period of the GWF simulation.
+All times in the input and output of the PRT Model, including RELEASETIMES, STOPTIME, TRACKTIMES, and the times in particle track output, are measured backward from the end of the GWF simulation.  A time $t$ in the PRT simulation corresponds to time $T - t$ in the GWF simulation, where $T$ is the length of the GWF simulation.  In the example above, a particle with a release time of 0 is released at the end of the GWF simulation, at time 300, and a particle track record with a time of 50 corresponds to time 250.
+
+Stress periods and time steps, in contrast, have the same numbers as in the GWF simulation, in both input and output.  In the example above, the PRT simulation starts with time step 10 of stress period 2 and ends with time step 1 of stress period 1.  Settings in the PERIOD blocks of the PRP and OC Packages apply to the stress period with the number of the block and to later ones, up to the next block, as they do in forward tracking.  Likewise, FIRST selects the first time step of a stress period in the GWF simulation, which is the last one that the PRT Model solves.  Particles released in a time step are released when tracking enters it, at the time that the time step ended in the GWF simulation.  To release particles at the end of the GWF simulation, specify a release time of 0, or the LAST time step in a PERIOD block for the last stress period.
 
 If the EXTEND\_TRACKING option is specified in the PRP Package, particles can be tracked past the start of the GWF simulation, using the flows from its first time step.
 
