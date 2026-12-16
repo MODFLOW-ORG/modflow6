@@ -774,7 +774,7 @@ contains
   !> @brief Print intercell flows
   subroutine prt_ot_printflow(this, ibudfl, flowja)
     ! modules
-    use TdisModule, only: kper, kstp
+    use TdisModule, only: period_number, step_number
     use ConstantsModule, only: LENBIGLINE
     ! dummy
     class(PrtModelType) :: this
@@ -792,7 +792,7 @@ contains
 
     ! Write flowja to list file if requested
     if (ibudfl /= 0 .and. this%iprflow > 0) then
-      write (this%iout, fmtiprflow) kper, kstp
+      write (this%iout, fmtiprflow) period_number(), step_number()
       do n = 1, this%dis%nodes
         line = ''
         call this%dis%noder_to_string(n, tempstr)
@@ -834,7 +834,7 @@ contains
   !> @brief Print budget summary
   subroutine prt_ot_bdsummary(this, ibudfl, ipflag)
     ! modules
-    use TdisModule, only: kstp, kper, totim, delt
+    use TdisModule, only: period_number, step_number, totim, delt
     ! dummy
     class(PrtModelType) :: this
     integer(I4B), intent(in) :: ibudfl
@@ -846,7 +846,8 @@ contains
     ! Package budget summary
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
-      call packobj%bnd_ot_bdsummary(kstp, kper, this%iout, ibudfl)
+      call packobj%bnd_ot_bdsummary(step_number(), period_number(), this%iout, &
+                                    ibudfl)
     end do
 
     ! model budget summary
@@ -854,7 +855,7 @@ contains
     if (ibudfl /= 0) then
       ipflag = 1
       ! model budget summary
-      call this%budget%budget_ot(kstp, kper, this%iout)
+      call this%budget%budget_ot(step_number(), period_number(), this%iout)
     end if
 
     ! Write to budget csv

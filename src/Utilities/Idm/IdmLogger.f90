@@ -65,11 +65,11 @@ contains
   !> @brief log a dynamic header message
   !<
   subroutine idm_log_period_header(component, iout)
-    use TdisModule, only: kper, kstp
+    use TdisModule, only: kstp, period_number
     character(len=*), intent(in) :: component !< component name
     integer(I4B), intent(in) :: iout
     if (iparamlog > 0 .and. iout > 0 .and. kstp == 1) then
-      write (iout, '(/1x,a,i0,a)') 'IDP PERIOD ', kper, &
+      write (iout, '(/1x,a,i0,a)') 'IDP PERIOD ', period_number(), &
         ' load for component: '//trim(component)
     end if
   end subroutine idm_log_period_header

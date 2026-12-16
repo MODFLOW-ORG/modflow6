@@ -13,7 +13,7 @@ module DisModule
   use SimVariablesModule, only: errmsg, idm_context
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
   use MemoryManagerExtModule, only: mem_set_value, memorystore_remove
-  use TdisModule, only: kstp, kper, pertim, totim, delt
+  use TdisModule, only: period_number, step_number, pertim, totim, delt
 
   implicit none
   private
@@ -1521,8 +1521,8 @@ contains
       istart = 1
       do k = 1, nlay
         istop = istart + nrow * ncol - 1
-        call ulaprufw(ncol, nrow, kstp, kper, k, iout, dtemp(istart:istop), &
-                      aname, cdatafmp, nvaluesp, nwidthp, editdesc)
+        call ulaprufw(ncol, nrow, step_number(), period_number(), k, iout, &
+                dtemp(istart:istop), aname, cdatafmp, nvaluesp, nwidthp, editdesc)
         istart = istop + 1
       end do
     end if
@@ -1536,17 +1536,17 @@ contains
         istop = istart + nrow * ncol - 1
         if (ifirst == 1) write (iout, fmthsv) &
           trim(adjustl(aname)), idataun, &
-          kstp, kper
+          step_number(), period_number()
         ifirst = 0
-        call ulasav(dtemp(istart:istop), aname, kstp, kper, &
-                    pertim, totim, ncol, nrow, k, idataun)
+        call ulasav(dtemp(istart:istop), aname, step_number(), &
+                    period_number(), pertim, totim, ncol, nrow, k, idataun)
         istart = istop + 1
       end do
     elseif (idataun < 0) then
       !
       ! -- write entire array as one record
-      call ubdsv1(kstp, kper, aname, -idataun, dtemp, ncol, nrow, nlay, &
-                  iout, delt, pertim, totim)
+      call ubdsv1(step_number(), period_number(), aname, -idataun, dtemp, &
+                  ncol, nrow, nlay, iout, delt, pertim, totim)
     end if
     !
   end subroutine record_array
@@ -1576,8 +1576,8 @@ contains
     ncol = this%mshape(3)
     !
     ! -- Use ubdsv06 to write list header
-    call ubdsv06(kstp, kper, text, textmodel, textpackage, dstmodel, dstpackage, &
-                 ibdchn, naux, auxtxt, ncol, nrow, nlay, &
+    call ubdsv06(step_number(), period_number(), text, textmodel, &
+      textpackage, dstmodel, dstpackage, ibdchn, naux, auxtxt, ncol, nrow, nlay, &
                  nlist, iout, delt, pertim, totim)
     !
   end subroutine record_srcdst_list_header
