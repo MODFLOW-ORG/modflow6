@@ -83,7 +83,7 @@ contains
   !<
   subroutine assess(this, particle, cell_defn, tmax)
     ! modules
-    use TdisModule, only: endofsimulation, totimc
+    use TdisModule, only: backward, endofsimulation, totimc
     use ParticleModule, only: TERM_WEAKSINK, TERM_WEAKSOURCE, &
                               TERM_NO_EXITS, TERM_STOPZONE, &
                               TERM_INACTIVE
@@ -117,7 +117,7 @@ contains
     ! between time steps. No forward path leads to such a particle.
     ! If recharge reached the water table in the step just tracked,
     ! consider the particle to have entered with it.
-    if (this%fmi%backward .and. (dry_cell .or. dry_particle)) then
+    if (backward .and. (dry_cell .or. dry_particle)) then
       if (this%fmi%irecharged(cell_defn%icell) == 1 .and. &
           particle%trelease < totimc .and. &
           is_close(particle%ttrack, totimc)) then
@@ -135,7 +135,7 @@ contains
       if (particle%istopweaksink > 0) then
         ! In backward mode flows are negated, so a weak source
         ! appears as a weak sink.
-        if (this%fmi%backward) then
+        if (backward) then
           call this%terminate(particle, status=TERM_WEAKSOURCE)
         else
           call this%terminate(particle, status=TERM_WEAKSINK)

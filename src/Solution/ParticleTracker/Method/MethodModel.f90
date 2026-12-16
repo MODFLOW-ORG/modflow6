@@ -61,6 +61,8 @@ contains
   !! face leaves the water through the water table. This is only
   !! possible in backward mode.
   function at_water_table(this, defn, iface)
+    ! modules
+    use TdisModule, only: backward
     ! dummy
     class(MethodModelType), intent(inout) :: this
     type(CellDefnType), pointer, intent(in) :: defn
@@ -68,7 +70,7 @@ contains
     ! return
     logical(LGP) :: at_water_table
 
-    at_water_table = this%fmi%backward .and. &
+    at_water_table = backward .and. &
                      iface == defn%npolyverts + 3 .and. &
                      defn%isatstat == SATURATION_WATERTABLE
   end function at_water_table
@@ -163,6 +165,8 @@ contains
   !! Assumes cell properties and flows are already loaded.
   !<
   subroutine cap_cell_wt_flow(this, defn)
+    ! modules
+    use TdisModule, only: backward
     class(MethodModelType), intent(inout) :: this
     type(CellDefnType), pointer, intent(inout) :: defn
     ! local
@@ -174,7 +178,7 @@ contains
     if (this%fmi%is_boundary_face(defn%icell, itopface)) return
     if (defn%isatstat == SATURATION_WATERTABLE) then
       itopface = defn%npolyverts + 3 ! cell defn's lateral face indices are closed
-      if (this%fmi%backward) then
+      if (backward) then
         defn%faceflow(itopface) = min(DZERO, defn%faceflow(itopface))
       else
         defn%faceflow(itopface) = max(DZERO, defn%faceflow(itopface))

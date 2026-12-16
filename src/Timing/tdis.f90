@@ -26,6 +26,7 @@ module TdisModule
   integer(I4B), public, pointer :: kper => null() !< current stress period number
   integer(I4B), public, pointer :: kstp => null() !< current time step number
   integer(I4B), public, pointer :: inats => null() !< flag indicating ats active for simulation
+  logical(LGP), public, pointer :: backward => null() !< flag indicating that the simulation runs backward in time
   logical(LGP), public, pointer :: readnewdata => null() !< flag indicating time to read new data
   logical(LGP), public, pointer :: endofperiod => null() !< flag indicating end of stress period
   logical(LGP), public, pointer :: endofsimulation => null() !< flag indicating end of simulation
@@ -363,6 +364,7 @@ contains
     call mem_deallocate(kper)
     call mem_deallocate(kstp)
     call mem_deallocate(inats)
+    call mem_deallocate(backward)
     call mem_deallocate(readnewdata)
     call mem_deallocate(endofperiod)
     call mem_deallocate(endofsimulation)
@@ -416,6 +418,7 @@ contains
                        found%time_units)
     call mem_set_value(datetime0, 'START_DATE_TIME', input_mempath, &
                        found%start_date_time)
+    call mem_set_value(backward, 'BACKWARD', input_mempath, found%backward)
     !
     if (found%time_units) then
       if (itmuni == 0) then
@@ -433,6 +436,12 @@ contains
     if (filein_fname(fname, 'ATS6_FILENAME', input_mempath, &
                      input_fname)) then
       inats = 1
+    end if
+    !
+    ! -- adaptive time steps can't be run in reverse
+    if (backward .and. inats > 0) then
+      call store_error('BACKWARD cannot be used with adaptive time steps (ATS).')
+      call store_error_filename(input_fname)
     end if
     !
     ! -- log values to list file
@@ -462,6 +471,10 @@ contains
       write (iout, fmtdatetime0) datetime0
     end if
     !
+    if (backward) then
+      write (iout, '(4x,a)') 'SIMULATION WILL RUN BACKWARD IN TIME'
+    end if
+    !
     write (iout, '(1x,a)') 'END OF TDIS OPTIONS'
   end subroutine tdis_source_options
 
@@ -478,6 +491,7 @@ contains
     call mem_allocate(kper, 'KPER', 'TDIS')
     call mem_allocate(kstp, 'KSTP', 'TDIS')
     call mem_allocate(inats, 'INATS', 'TDIS')
+    call mem_allocate(backward, 'BACKWARD', 'TDIS')
     call mem_allocate(readnewdata, 'READNEWDATA', 'TDIS')
     call mem_allocate(endofperiod, 'ENDOFPERIOD', 'TDIS')
     call mem_allocate(endofsimulation, 'ENDOFSIMULATION', 'TDIS')
@@ -502,6 +516,7 @@ contains
     kper = 0
     kstp = 0
     inats = 0
+    backward = .false.
     readnewdata = .true.
     endofperiod = .true.
     endofsimulation = .false.
@@ -597,7 +612,23 @@ contains
     end do
     !
     write (iout, '(1x,a)') 'END OF TDIS PERIODDATA'
+    !
+    if (backward) call reverse_timing()
   end subroutine tdis_source_timing
+
+  !> @brief Reverse the order of the stress periods and their time steps
+  !!
+  !! The reciprocal of a period's time step multiplier gives the same time
+  !! steps in reverse order.
+  !<
+  subroutine reverse_timing()
+    ! -- modules
+    use ConstantsModule, only: DONE
+    !
+    perlen = perlen(nper:1:-1)
+    nstp = nstp(nper:1:-1)
+    tsmult = DONE / tsmult(nper:1:-1)
+  end subroutine reverse_timing
 
   !> @brief Check the tdis timing information
   !!
