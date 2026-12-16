@@ -1193,14 +1193,17 @@ contains
 
   !> @brief Check the time of a record read in backward mode
   !!
+  !! The first record read must be from the last stress period, so that
+  !! period numbers are the same as the flow model's.
+  !!
   !! The flow model step must end at the time in its stress period where
   !! the model's step starts, counting back from the end of the period.
   !! When one flow model step covers several model steps, the record is
   !! read in the first, so this compares the period lengths.
   !<
   subroutine check_backward_time(this, header, filetype, iunit)
-    use TdisModule, only: kper, delt, pertim, perlen, period_number, &
-                          step_number
+    use TdisModule, only: kper, nper, delt, pertim, perlen, &
+                          period_number, step_number
     use BinaryFileReaderModule, only: BinaryFileHeaderType
     use MathUtilModule, only: is_close
     class(FlowModelInterfaceType) :: this
@@ -1211,12 +1214,23 @@ contains
     real(DP), parameter :: rtol = 1.0e-5_DP !< fraction of the period length
     real(DP) :: expected
     ! -- formats
+    character(len=*), parameter :: fmtnpererr = &
+      "('The number of stress periods is ', i0, ', but the last stress period &
+      &in the GWF ', a, ' file is ', i0, '. To track backward, the simulation &
+      &must have the same number of stress periods as the flow model.')"
     character(len=*), parameter :: fmttimeerr = &
       "('Stress period ', i0, ', time step ', i0, ' does not match the time &
       &discretization of the flow model. It needs a flow model step ending at &
       &time ', 1pg0.8, ' in the stress period, but period ', i0, ', step ', &
       &i0, ' in the GWF ', a, ' file ends at ', 1pg0.8, '. To track backward, &
       &TDIS must have the stress periods of the flow model.')"
+    !
+    if (kper == 1 .and. header%kper /= nper) then
+      if (this%single_steady_step()) return
+      write (errmsg, fmtnpererr) nper, filetype, header%kper
+      call store_error(errmsg)
+      call store_error_unit(iunit)
+    end if
     !
     expected = perlen(kper) - (pertim - delt)
     if (is_close(expected, header%pertim, atol=rtol * perlen(kper))) return
