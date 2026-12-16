@@ -11,7 +11,7 @@ module InputLoadTypeModule
                              LENMEMPATH, LENVARNAME
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error, store_error_filename
-  use ModflowInputModule, only: ModflowInputType
+  use ModflowInputModule, only: ModflowInputType, period_block_index
   use ListModule, only: ListType
   use InputDefinitionModule, only: InputParamDefinitionType
   use NCFileVarsModule, only: NCPackageVarsType
@@ -432,25 +432,18 @@ contains
     character(len=*), intent(in) :: component_name
     character(len=*), intent(in) :: component_input_name
     character(len=*), intent(in) :: input_name
-    integer(I4B) :: iblock
 
     this%mf6_input = mf6_input
     this%component_name = component_name
     this%component_input_name = component_input_name
     this%input_name = input_name
-    this%iperblock = 0
 
     ! create subpackage list
     call this%subpkg_list%create(this%mf6_input%component_type, &
                                  this%mf6_input%component_name)
 
     ! identify period block definition
-    do iblock = 1, size(mf6_input%block_dfns)
-      if (mf6_input%block_dfns(iblock)%blockname == 'PERIOD') then
-        this%iperblock = iblock
-        exit
-      end if
-    end do
+    this%iperblock = period_block_index(mf6_input)
   end subroutine static_init
 
   !> @brief create the subpackage list
