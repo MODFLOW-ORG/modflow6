@@ -1014,7 +1014,6 @@ contains
           'CONDEQN for well', imaw, &
           "must be 'CUMULATIVE', 'THIEM', 'MEAN', or 'SKIN'."
         call store_error(errmsg)
-        this%ieqn(imaw) = CONDEQN_SPECIFIED
       end select
       !
       ! -- ngwfnodes
