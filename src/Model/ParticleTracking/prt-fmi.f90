@@ -46,8 +46,6 @@ module PrtFmiModule
     procedure :: allocate_scalars => prtfmi_allocate_scalars
     procedure :: allocate_arrays => prtfmi_allocate_arrays
     procedure :: source_options => prtfmi_source_options
-    procedure :: initialize_hfr => prtfmi_initialize_hfr
-    procedure :: initialize_bfr => prtfmi_initialize_bfr
     procedure, private :: accumulate_flows
     procedure, private :: warn_recharge_without_face
     procedure :: mark_boundary_face
@@ -126,14 +124,6 @@ contains
       ! If mover flows are being read from file, read the next set of records
       if (this%iumvr /= 0) &
         call this%mvrbudobj%bfr_advance(this%dis, this%iout)
-
-      ! If running backward, negate the flows just read. If records were
-      ! reused, the arrays still hold negated values. Boundary and storage
-      ! flows are negated in accumulate_flows.
-      if (backward .and. this%iflowsupdated /= 0) then
-        this%gwfflowja = -this%gwfflowja
-        this%gwfspdis = -this%gwfspdis
-      end if
     end if
 
     ! Accumulate flows
@@ -187,7 +177,7 @@ contains
   !!
   !! Sets max_faces here rather than in an fmi_df override. Calling the
   !! parent fmi_df through the parent component would bind the procedures
-  !! it calls (source_options, initialize_bfr/hfr) to the parent versions.
+  !! it calls (source_options) to the parent versions.
   !<
   subroutine prtfmi_allocate_arrays(this, nodes)
     class(PrtFmiType) :: this
@@ -263,22 +253,6 @@ contains
     write (this%iout, '(1x,a)') 'END OF FMI OPTIONS'
   end subroutine prtfmi_source_options
 
-  !> @brief Initialize the budget file reader
-  subroutine prtfmi_initialize_bfr(this)
-    use TdisModule, only: backward
-    class(PrtFmiType) :: this
-    this%bfr%backward = backward
-    call this%FlowModelInterfaceType%initialize_bfr()
-  end subroutine prtfmi_initialize_bfr
-
-  !> @brief Initialize the head file reader
-  subroutine prtfmi_initialize_hfr(this)
-    use TdisModule, only: backward
-    class(PrtFmiType) :: this
-    this%hfr%backward = backward
-    call this%FlowModelInterfaceType%initialize_hfr()
-  end subroutine prtfmi_initialize_hfr
-
   !> @brief Accumulate flows
   subroutine accumulate_flows(this)
     ! modules
@@ -343,7 +317,6 @@ contains
         end if
 
         qbnd = this%gwfpackages(ip)%get_flow(ib)
-        if (backward) qbnd = -qbnd
         if (icellface > 0) then
           call this%mark_boundary_face(i, icellface)
           this%BoundaryFlows(i, icellface) = &
@@ -360,8 +333,6 @@ contains
     end do
 
     if (count_errors() > 0) call ustop()
-
-    if (backward) this%StorageFlows = -this%StorageFlows
 
   end subroutine accumulate_flows
 
