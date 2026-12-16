@@ -144,6 +144,7 @@ module GwtMstInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -163,6 +164,7 @@ module GwtMstInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -182,6 +184,7 @@ module GwtMstInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -201,6 +204,7 @@ module GwtMstInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -220,6 +224,7 @@ module GwtMstInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -239,6 +244,7 @@ module GwtMstInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -258,6 +264,7 @@ module GwtMstInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -277,6 +284,7 @@ module GwtMstInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -296,6 +304,7 @@ module GwtMstInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -315,6 +324,7 @@ module GwtMstInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
