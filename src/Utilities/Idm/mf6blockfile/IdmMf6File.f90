@@ -42,12 +42,18 @@ module IdmMf6FileModule
     integer(I4B), pointer :: ionper => null() !< memory managed variable, next load period
     logical(LGP), pointer :: hasperiodblocks => null() !< memory managed variable, file has a PERIOD block
     class(AsciiDynamicPkgLoadBaseType), pointer :: rp_loader => null()
+    integer(I4B), allocatable :: blocks(:) !< PERIOD block numbers, backward simulation only
+    integer(I4B) :: iblock = 0 !< number of the loaded PERIOD block, backward simulation only
   contains
     procedure :: init => dynamic_init
     procedure :: df => dynamic_df
     procedure :: ts_advance => dynamic_ad
     procedure :: rp => dynamic_rp
     procedure :: read_ionper => dynamic_read_ionper
+    procedure, private :: scan_blocks
+    procedure, private :: seek_block
+    procedure, private :: skip_block
+    procedure, private :: rp_backward
     procedure :: create_loader => dynamic_create_loader
     procedure :: destroy => dynamic_destroy
   end type Mf6FileDynamicPkgLoadType
@@ -190,11 +196,16 @@ contains
   !> @brief define routine for dynamic loader
   !<
   subroutine dynamic_df(this)
+    use TdisModule, only: backward
     class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
     ! invoke loader define
     call this%rp_loader%df()
     ! read first ionper
-    call this%read_ionper()
+    if (backward) then
+      call this%scan_blocks()
+    else
+      call this%read_ionper()
+    end if
   end subroutine dynamic_df
 
   !> @brief advance routine for dynamic loader
@@ -208,8 +219,13 @@ contains
   !> @brief read and prepare routine for dynamic loader
   !<
   subroutine dynamic_rp(this)
-    use TdisModule, only: kper, nper
+    use TdisModule, only: backward, kper, nper
     class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
+
+    if (backward) then
+      call this%rp_backward()
+      return
+    end if
 
     ! check if ready to load
     if (this%ionper /= kper) return
@@ -227,6 +243,88 @@ contains
       this%ionper = nper + 1
     end if
   end subroutine dynamic_rp
+
+  !> @brief read and prepare when stress periods run in reverse
+  !!
+  !! As in a forward simulation, a block applies to the period with its
+  !! number and later ones, until the next block. No settings apply to
+  !! periods before the first block.
+  !<
+  subroutine rp_backward(this)
+    use MemoryManagerModule, only: mem_setptr
+    use TdisModule, only: kper, period_number
+    class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
+    integer(I4B), pointer :: nbound
+    integer(I4B) :: iblock
+
+    ! find the block for this period
+    iblock = maxval([0, pack(this%blocks, this%blocks <= period_number())])
+    if (iblock == this%iblock) return
+
+    if (iblock > 0) then
+      call this%seek_block(iblock)
+      call this%rp_loader%rp(this%parser)
+    else
+      call mem_setptr(nbound, 'NBOUND', this%mf6_input%mempath)
+      nbound = 0
+    end if
+    this%iblock = iblock
+    this%iper = kper
+  end subroutine rp_backward
+
+  !> @brief find the numbers of the file's PERIOD blocks, up to nper
+  !<
+  subroutine scan_blocks(this)
+    use ArrayHandlersModule, only: expandarray
+    use TdisModule, only: nper
+    class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
+
+    allocate (this%blocks(0))
+    do
+      call this%read_ionper()
+      if (this%ionper > nper) exit
+      call expandarray(this%blocks)
+      this%blocks(size(this%blocks)) = this%ionper
+      ! read_ionper checks the next number against iper
+      this%iper = this%ionper
+      call this%skip_block()
+    end do
+    this%iper = 0
+
+    ! the last block is loaded in the first period
+    if (size(this%blocks) > 0) this%ionper = 1
+  end subroutine scan_blocks
+
+  !> @brief go to the first line of a PERIOD block
+  !<
+  subroutine seek_block(this, iblock)
+    class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
+    integer(I4B), intent(in) :: iblock !< block number
+    character(len=LINELENGTH) :: blockname
+    logical(LGP) :: found
+    integer(I4B) :: ierr
+
+    call this%parser%RewindFile()
+    do
+      call this%parser%GetBlock('*', found, ierr, blockNameFound=blockname)
+      if (blockname == 'PERIOD') then
+        if (this%parser%GetInteger() == iblock) return
+      end if
+      call this%skip_block()
+    end do
+  end subroutine seek_block
+
+  !> @brief read to the end of a block
+  !<
+  subroutine skip_block(this)
+    class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
+    logical(LGP) :: endofblock
+
+    endofblock = .false.
+    do while (.not. endofblock)
+      call this%parser%GetNextLine(endofblock)
+    end do
+  end subroutine skip_block
 
   !> @brief dynamic loader read ionper of next period block
   !<

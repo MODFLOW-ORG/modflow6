@@ -35,6 +35,7 @@ module BlockParserModule
   contains
     procedure, public :: Initialize
     procedure, public :: Clear
+    procedure, public :: RewindFile
     procedure, public :: GetBlock
     procedure, public :: GetCellid
     procedure, public :: GetCurrentLine
@@ -114,6 +115,22 @@ contains
     this%line = ''
     deallocate (this%line)
   end subroutine Clear
+
+  !> @brief Return to the start of the file
+  !<
+  subroutine RewindFile(this)
+    ! -- dummy variables
+    class(BlockParserType), intent(inout) :: this !< BlockParserType object
+    !
+    ! -- close an open/close file that wasn't read to its end
+    if (this%iuext /= this%inunit) close (this%iuext)
+    this%iuext = this%inunit
+    this%iuactive = this%inunit
+    !
+    rewind (this%inunit)
+    this%line_reader%nbackspace = 0
+    this%line_reader%iostat = 0
+  end subroutine RewindFile
 
   !> @brief Get block
   !!

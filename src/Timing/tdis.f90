@@ -21,6 +21,7 @@ module TdisModule
   public :: tdis_da
   public :: period_number
   public :: step_number
+  public :: is_last_step
   public :: ats
   !
   integer(I4B), public, pointer :: nper => null() !< number of stress period
@@ -273,6 +274,16 @@ contains
     n = kstp
     if (backward) n = nstp(kper) - kstp + 1
   end function step_number
+
+  !> @brief Return whether the current time step has the last number in its
+  !! stress period. When periods run in reverse it is the first to run.
+  !<
+  function is_last_step() result(last)
+    logical(LGP) :: last
+    !
+    last = endofperiod
+    if (backward) last = kstp == 1
+  end function is_last_step
 
   !> @brief Set time step length
   !<
