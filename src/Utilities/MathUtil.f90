@@ -8,7 +8,8 @@ module MathUtilModule
   implicit none
   private
   public :: f1d, is_close, mod_offset, zero_ch, zero_br, &
-            get_perturbation, arange, linspace
+            get_perturbation, arange, linspace, &
+            bessel_k0, bessel_k1, bessel_k0e, bessel_k1e
 
   interface mod_offset
     module procedure :: mod_offset_int, mod_offset_dbl
@@ -432,5 +433,116 @@ contains
       array(i) = start + range * (i - 1) / (num - 1)
     end do
   end function linspace
+
+  !> @brief Modified Bessel function of the second kind of order zero, K0(x)
+  !!
+  !! Returns huge(x) for x not greater than zero.
+  !<
+  elemental function bessel_k0(x) result(v)
+    real(DP), intent(in) :: x !< argument
+    real(DP) :: v
+    if (x <= DZERO) then
+      v = huge(x)
+    else
+      v = exp(-x) * bessel_k_scaled(0, x)
+    end if
+  end function bessel_k0
+
+  !> @brief Modified Bessel function of the second kind of order one, K1(x)
+  !!
+  !! Returns huge(x) for x not greater than zero.
+  !<
+  elemental function bessel_k1(x) result(v)
+    real(DP), intent(in) :: x !< argument
+    real(DP) :: v
+    if (x <= DZERO) then
+      v = huge(x)
+    else
+      v = exp(-x) * bessel_k_scaled(1, x)
+    end if
+  end function bessel_k1
+
+  !> @brief Exponentially scaled modified Bessel function, exp(x) K0(x)
+  !!
+  !! Returns huge(x) for x not greater than zero.
+  !<
+  elemental function bessel_k0e(x) result(v)
+    real(DP), intent(in) :: x !< argument
+    real(DP) :: v
+    if (x <= DZERO) then
+      v = huge(x)
+    else
+      v = bessel_k_scaled(0, x)
+    end if
+  end function bessel_k0e
+
+  !> @brief Exponentially scaled modified Bessel function, exp(x) K1(x)
+  !!
+  !! Returns huge(x) for x not greater than zero.
+  !<
+  elemental function bessel_k1e(x) result(v)
+    real(DP), intent(in) :: x !< argument
+    real(DP) :: v
+    if (x <= DZERO) then
+      v = huge(x)
+    else
+      v = bessel_k_scaled(1, x)
+    end if
+  end function bessel_k1e
+
+  !> @brief Scaled modified Bessel function exp(x) K_nu(x) for nu = 0 or 1
+  !!
+  !! Trapezoid rule on exp(-x (cosh t - 1)) cosh(nu t) for t from 0 to
+  !! infinity (DLMF 10.32.9; Trefethen and Weideman, 2014).
+  !<
+  pure function bessel_k_scaled(nu, x) result(v)
+    integer(I4B), intent(in) :: nu !< order, 0 or 1
+    real(DP), intent(in) :: x !< argument, greater than zero
+    real(DP) :: v
+    ! -- local
+    real(DP), parameter :: euler = 0.57721566490153286_DP !< Euler's constant
+    real(DP), parameter :: xsmall = 1.0e-10_DP !< below this, series terms
+    real(DP), parameter :: hmax = 0.25_DP !< largest step
+    real(DP), parameter :: hfac = 0.4_DP !< step is hfac / sqrt(x) for large x
+    real(DP), parameter :: rtol = 1.0e-18_DP !< relative size of last term
+    integer(I4B), parameter :: kmax = 100000 !< limit on the number of terms
+    integer(I4B) :: k
+    real(DP) :: h
+    real(DP) :: t
+    real(DP) :: e
+    real(DP) :: term
+    real(DP) :: s
+    !
+    ! -- leading terms of the series for small x
+    if (x < xsmall) then
+      if (nu == 0) then
+        v = -(log(DHALF * x) + euler)
+      else
+        v = DONE / x
+      end if
+      v = v * exp(x)
+      return
+    end if
+    !
+    ! -- trapezoid rule, accurate to about 1e-15 for x from 1e-14 to 1e8;
+    !    the step shrinks as 1 / sqrt(x) because the integrand narrows,
+    !    cosh(t) - 1 is written as 2 sinh(t / 2)**2 to keep its precision for
+    !    small t, and the sum stops past the peak of the integrand once the
+    !    terms are negligible
+    h = min(hmax, hfac / sqrt(x))
+    s = DHALF
+    do k = 1, kmax
+      t = k * h
+      e = DTWO * x * sinh(DHALF * t)**2
+      if (nu == 0) then
+        term = exp(-e)
+      else
+        term = DHALF * (exp(t - e) + exp(-t - e))
+      end if
+      s = s + term
+      if (term < rtol * s .and. e > DONE) exit
+    end do
+    v = h * s
+  end function bessel_k_scaled
 
 end module MathUtilModule
