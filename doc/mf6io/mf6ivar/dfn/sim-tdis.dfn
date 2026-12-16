@@ -23,7 +23,7 @@ type keyword
 reader urword
 optional true
 longname run backward in time
-description keyword to indicate that the simulation will run backward in time, from the end of the flow simulation toward its start.  Stress periods must be listed in the same order as in the flow simulation.  This option can be used only if all models in the simulation are PRT Models, and cannot be used with ATS.
+description keyword to indicate that the simulation will run backward in time, from the end of the flow simulation toward its start.  Stress periods must be listed in the same order as in the flow simulation.  This option can be used only with certain model types, and cannot be used with ATS.
 
 block options
 name ats_filerecord
