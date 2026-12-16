@@ -131,6 +131,16 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "expect": (1, (2.0, 0.5, 0.5)),
     },
+    # unconfined flow with a falling water table. The particle stays at the
+    # same height relative to the water table, 0.9 of the saturated
+    # thickness, in cells of either model.
+    "watertable": {
+        "icelltype": 1,
+        "heads": (0.9, 0.3),
+        "strt": 0.9,
+        "release": (0, (0, 0, 0), (0.5, 0.5, 0.81)),
+        "expect": (1, (2.0, 0.5, 0.27)),
+    },
     # three models, particle crosses two exchanges and is
     # tracked once in each model
     "chain": {
@@ -267,13 +277,13 @@ def build_models(idx, test):
             dis["idomain"] = [[[int(i != inactive_row)] * dis["ncol"] for i in (0, 1)]]
         gwf = flopy.mf6.ModflowGwf(sim, modelname=mname(name, "gwf", i))
         flopy.mf6.ModflowGwfdis(gwf, **dis)
-        strt = [2.0 - 2 * i, 1.0 - 2 * i] if retry else 0.0
+        strt = [2.0 - 2 * i, 1.0 - 2 * i] if retry else case.get("strt", 0.0)
         flopy.mf6.ModflowGwfic(gwf, strt=strt)
         if retry:
             flopy.mf6.ModflowGwfsto(gwf, iconvert=0, ss=1.0, transient={0: True})
             if i == 0:
                 flopy.mf6.ModflowGwfwel(gwf, stress_period_data=[[(0, 0, 1), 0.1]])
-        flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=1.0)
+        flopy.mf6.ModflowGwfnpf(gwf, icelltype=case.get("icelltype", 0), k=1.0)
         chd = []
         if i == 0:
             chd.append([inlet[0], hfirst, inlet[1]])

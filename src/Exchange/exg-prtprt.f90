@@ -787,17 +787,20 @@ contains
     type(ExgPrtPrpType), pointer :: exgprp
     class(BndType), pointer :: exgprp_obj
     type(ParticleType) :: moved
-    integer(I4B) :: n_dst, if1, if2, iflowface_dst
+    integer(I4B) :: n_src, n_dst, if1, if2, iflowface_dst
+    real(DP) :: zrel
 
     call this%get_exchange_faces(iexg, if1, if2)
     if (from_m1) then
       prt_src => this%prtmodel1
       prt_dst => this%prtmodel2
+      n_src = this%nodem1(iexg)
       n_dst = this%nodem2(iexg)
       iflowface_dst = if2
     else
       prt_src => this%prtmodel2
       prt_dst => this%prtmodel1
+      n_src = this%nodem2(iexg)
       n_dst = this%nodem1(iexg)
       iflowface_dst = if1
     end if
@@ -812,6 +815,16 @@ contains
     call particle%get_model_coords(moved%x, moved%y, moved%z)
     call model_to_world(prt_src%dis, moved%x, moved%y)
     call world_to_model(prt_dst%dis, moved%x, moved%y)
+    ! Through a lateral face, keep the particle's relative height in the
+    ! saturated part of the cell, as between cells of one model.
+    if (iflowface_dst > 0) then
+      associate (src => prt_src%dis, dst => prt_dst%dis)
+        zrel = (moved%z - src%bot(n_src)) / &
+               (prt_src%fmi%gwfsat(n_src) * (src%top(n_src) - src%bot(n_src)))
+        moved%z = dst%bot(n_dst) + zrel * prt_dst%fmi%gwfsat(n_dst) * &
+                  (dst%top(n_dst) - dst%bot(n_dst))
+      end associate
+    end if
     call snap_to_face(prt_dst%dis, n_dst, iflowface_dst, &
                       moved%x, moved%y, moved%z)
     moved%icu = prt_dst%dis%get_nodeuser(n_dst)
