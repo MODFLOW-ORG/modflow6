@@ -243,7 +243,7 @@ The binary grid file for DISU grids may contain information on the vertices and 
 
 \newpage
 \subsection{Dependent Variable File}
-In the present \mf version, the \texttt{TEXT} value is specified as the name of the dependent variable.  For example, ``HEAD'' is specified for a GWF Model, ``CONCENTRATION'' for a GWT Model, and ``TEMPERATURE'' for a GWE Model.  Cells that have been assigned an IDOMAIN value of zero or less are assigned a head value of $1.0$ x $10^{30}$.  Cells that have been deactivated (such as when a GWF model cell becomes dry) are assigned a value of $-1.0$ x $10^{30}$.  In the case of GWF, the large negative value allows the results from a previous simulation to be used as starting heads for a subsequent simulation.  GWF model cells assigned a large negative value as an initial condition will start the simulation as dry.  Note that the dry inactive value is not used if the Newton-Raphson Formulation is active.  In this case, a dry cell will have a calculated head value that is below or at the bottom of the cell.
+In the present \mf version, the \texttt{TEXT} value is specified as the name of the dependent variable.  For example, ``HEAD'' is specified for a GWF Model, ``CONCENTRATION'' for a GWT Model, and ``TEMPERATURE'' for a GWE Model.  The MST Package of a GWT Model can write two more files in this format: the sorbed concentration, with a \texttt{TEXT} value of ``SORBATE'', and the stranded mass of each cell (mass), with a \texttt{TEXT} value of ``STRANDED''.  Stranded mass is written for every cell, including a cell that is dry, because a dry cell keeps its stranded mass.  Cells that have been assigned an IDOMAIN value of zero or less are assigned a head value of $1.0$ x $10^{30}$.  Cells that have been deactivated (such as when a GWF model cell becomes dry) are assigned a value of $-1.0$ x $10^{30}$.  In the case of GWF, the large negative value allows the results from a previous simulation to be used as starting heads for a subsequent simulation.  GWF model cells assigned a large negative value as an initial condition will start the simulation as dry.  Note that the dry inactive value is not used if the Newton-Raphson Formulation is active.  In this case, a dry cell will have a calculated head value that is below or at the bottom of the cell.
 
 \subsubsection{DIS Grids}
 For each stress period, time step, and layer for which data are saved to the binary output file, the following two records are written:
@@ -501,7 +501,8 @@ The remaining flow terms in table \ref{table:gwfbud} are all written using IMETH
 \texttt{UZF-GWD-TO-MVR} & 6 & groundwater discharge to land surface from UZF Package that is routed to Mover Package\\
 \texttt{FLOW-JA-FACE} & 6 & flow to or from a cell in another GWF Model; TXT1ID1 is the name of the GWF Model described by this budget file, TXT2ID1 is the name of the GWF-GWF Exchange, TXT1ID2 is the name of the connected GWF Model, TXT2ID2 is the name of the GWF-GWF Exchange, and ID2 is the cell or node number of the cell in the connected model \\
 \texttt{DATA-SPDIS} & 6 & specific discharge at the cell center.  The x, y, and z components are stored in auxiliary variables called ``qx'', ``qy'', and ``qz'', respectively.   The flow value written for each cell is zero.  The ``DATA'' prefix on the text identifier can be used by post-processors to recognize that the record does not contain a cell flow budget term. \\
-\texttt{DATA-SAT} & 6 & cell saturation.  The cell saturation is stored in an auxiliary variable called ``sat''.   The flow value written for each cell is zero.  The ``DATA'' prefix on the text identifier can be used by post-processors to recognize that the record does not contain a cell flow budget term.  The cell saturation can be used by post-processors to determine how much of the cell is saturated without having to know the value for ICELLTYPE or the value for head.  If a cell is marked as confined (ICELLTYPE=0) then saturation is always one.  If ICELLTYPE is one, then saturation ranges between zero and one.  For Newton GWF simulations, saturation is zero if the head is below the cell bottom.
+\texttt{DATA-SAT} & 6 & cell saturation.  The cell saturation is stored in an auxiliary variable called ``sat''.   The flow value written for each cell is zero.  The ``DATA'' prefix on the text identifier can be used by post-processors to recognize that the record does not contain a cell flow budget term.  The cell saturation can be used by post-processors to determine how much of the cell is saturated without having to know the value for ICELLTYPE or the value for head.  If a cell is marked as confined (ICELLTYPE=0) then saturation is always one.  If ICELLTYPE is one, then saturation ranges between zero and one.  For Newton GWF simulations, saturation is zero if the head is below the cell bottom. \\
+\texttt{DATA-STOVOL} & 6 & storage volumes, written when the SAVE\_STORAGE\_VOLUME option of the STO Package is specified.  The volume of water in compressible storage (L$^3$), the cell saturation at the end of the previous time step, and the specific yield are stored in auxiliary variables called ``vss'', ``satold'', and ``sy'', respectively.  The flow value written for each cell is zero.  A GWT Model that reads its flows from the budget file uses these values to calculate stranded mass.
 \label{table:gwfbud}
 \end{longtable}
 
@@ -690,6 +691,7 @@ The remaining flow terms in table \ref{table:gwtbud} are all written using IMETH
 \texttt{DECAY-AQUEOUS} & 1 & solute aqueous decay; array of size (NCELLS) \\
 \texttt{STORAGE-SORBED} & 1 & solute sorbed storage; array of size (NCELLS) \\
 \texttt{DECAY-SORBED} & 1 & solute sorbed decay; array of size (NCELLS) \\
+\texttt{STORAGE-STRANDED} & 1 & solute moved between the mobile domain and the stranded mass of the MST Package, including solute deposited by evapotranspiration and flushed back by recharge; array of size (NCELLS) \\
 \texttt{SOURCE-SINK MIX} & 6 & mass flow from SSM sources and sinks \\
 \texttt{CNC} & 6 & mass flow for constant-concentration cells \\
 \texttt{SRC} & 6 & mass flow for specified mass source cells \\
@@ -706,6 +708,27 @@ The remaining flow terms in table \ref{table:gwtbud} are all written using IMETH
 
 \vspace{5mm}
 For each stress period, time step, and data type that is saved to the LKT, MWT, SFT, and UZT Packages binary output files as \texttt{IMETH=6} budget file type. For all advanced transport packages, \texttt{NDIM1} is equal to the number of nodes, \texttt{NDIM2} is equal to 1, and \texttt{NDIM3} is equal to -1. The data that are written to the LKT, MWT, SFT, and UZT Package binary files are mass flows with entries similar to those listed in Tables~\ref{table:binarylak} to~\ref{table:binaryuzf} for the advanced flow packages.
+
+\subsubsection{GWT Model Stranded Mass State File}
+The STRANDED\_STATE FILEOUT option of the MST Package writes the stranded mass state of each cell, so that a later simulation can start from it with the STRANDED\_STATE FILEIN option.  The FILEIN option reads the records of the last time step in the file.  The file has the budget file format and uses \texttt{IMETH=6}.  It is written for each time step in which concentrations are saved by Output Control.  Each of these time steps has the six records listed in table~\ref{table:gwtstrandstate}, and each record has one entry for every cell of the model.  ID1 and ID2 are the cell number, TXT1ID1 and TXT1ID2 are the name of the GWT Model, and TXT2ID1 and TXT2ID2 are the name of the MST Package.  The flow value written for each cell is zero.  The value is stored in an auxiliary variable called ``mass'' for the first three records and ``held'' for the last three.
+
+\begin{longtable}{p{3.5cm} p{2cm} p{9cm}}
+\caption{Records in the stranded mass state file written by the STRANDED\_STATE FILEOUT option of the GWT Model MST Package}
+\tabularnewline
+\hline
+\textbf{Data Type (TEXT)} & \textbf{Method Code (IMETH)} & \textbf{Description} \\
+\hline
+\endhead
+\hline
+\endfoot
+\texttt{DATA-STRAND-DSLV} & 6 & solute held in the water retained in the drained part of the cell (mass) \\
+\texttt{DATA-STRAND-SRB} & 6 & sorbate held on the aquifer material in the drained part of the cell (mass) \\
+\texttt{DATA-STRAND-ET} & 6 & solute deposited by evapotranspiration in the drained part of the cell (mass) \\
+\texttt{DATA-RETAINED} & 6 & volume of retained water that holds the solute of DATA-STRAND-DSLV (L$^3$) \\
+\texttt{DATA-HELD-SRB} & 6 & fraction of the cell that holds the sorbate of DATA-STRAND-SRB (dimensionless) \\
+\texttt{DATA-HELD-ET} & 6 & fraction of the cell that holds the solute of DATA-STRAND-ET (dimensionless)
+\label{table:gwtstrandstate}
+\end{longtable}
 
 \newpage
 \subsubsection{Budget File Contents for the GWE Model}
