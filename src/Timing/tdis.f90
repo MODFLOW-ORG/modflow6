@@ -19,6 +19,8 @@ module TdisModule
   public :: tdis_delt_reset
   public :: tdis_ot
   public :: tdis_da
+  public :: period_number
+  public :: step_number
   public :: ats
   !
   integer(I4B), public, pointer :: nper => null() !< number of stress period
@@ -138,9 +140,9 @@ contains
     ! -- Print stress period and time step to console
     select case (isim_mode)
     case (MVALIDATE)
-      write (line, fmtvspts) kper, kstp
+      write (line, fmtvspts) period_number(), step_number()
     case (MNORMAL)
-      write (line, fmtspts) cpref, kper, kstp, trim(cend)
+      write (line, fmtspts) cpref, period_number(), step_number(), trim(cend)
     end select
     if (isim_level >= VALL) &
       call write_message(line)
@@ -148,7 +150,7 @@ contains
     !
     ! -- Write message if first time step
     if (kstp == 1) then
-      write (iout, fmtspi) kper, perlen(kper)
+      write (iout, fmtspi) period_number(), perlen(kper)
       if (ats%isAdaptivePeriod(kper)) then
         call ats%ats_period_message(kper)
       else
@@ -250,6 +252,28 @@ contains
     endofsimulation = endofperiod .and. kper == nper
   end subroutine tdis_set_end_flags
 
+  !> @brief Return the current stress period's number in input and output
+  !!
+  !! Periods have the same numbers when they run in reverse.
+  !<
+  function period_number() result(n)
+    integer(I4B) :: n
+    !
+    n = kper
+    if (backward) n = nper - kper + 1
+  end function period_number
+
+  !> @brief Return the current time step's number in input and output
+  !!
+  !! Time steps have the same numbers when they run in reverse.
+  !<
+  function step_number() result(n)
+    integer(I4B) :: n
+    !
+    n = kstp
+    if (backward) n = nstp(kper) - kstp + 1
+  end function step_number
+
   !> @brief Set time step length
   !<
   subroutine tdis_set_delt()
@@ -304,7 +328,7 @@ contains
       &"(1X, '        TOTAL TIME', 1P, 5G12.5,/)"
     !
     ! -- Write header message for the information that follows
-    write (iout, fmttmsmry) kstp, kper
+    write (iout, fmttmsmry) step_number(), period_number()
     !
     ! -- Use time unit indicator to get factor to convert to seconds
     cnv = DZERO

@@ -62,7 +62,7 @@ contains
   !> @brief Prepare an event for dispatching, loading it with
   !! the current state of the particle. For internal use only.
   subroutine prep_event(this, particle, event)
-    use TdisModule, only: kper, kstp
+    use TdisModule, only: period_number, step_number
     ! dummy
     class(ParticleEventDispatcherType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
@@ -76,8 +76,8 @@ contains
     ! switch to model coordinates if needed
     call particle%get_model_coords(x, y, z)
 
-    event%kper = kper
-    event%kstp = kstp
+    event%kper = period_number()
+    event%kstp = step_number()
     event%imdl = particle%imdl
     event%iprp = particle%iprp
     event%irpt = particle%irpt
