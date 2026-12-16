@@ -22,6 +22,9 @@ Vertical cases stack single-column, two-layer models instead,
 connected through bottom and top faces, with a CHD on the top
 face of the first model and the bottom face of the last.
 
+The opposed case has two rows with flow in opposite directions, separated
+by an inactive row, each with its own exchange connection and particles.
+
 Each case checks where the particle terminates, and that it is in
 the mass budget of each model on its path, entering and leaving once.
 """
@@ -156,6 +159,25 @@ CASES = {
         "release": (0, (0, 0, 0), (0.5, 0.5, 0.5)),
         "expect": (1, (2.0, 0.5, 0.5)),
     },
+    # flow from model 1 to model 2 in row 0 and from 2 to 1 in row 2.
+    # two particles cross from 1 to 2 and one from 2 to 1 in one time
+    # step, and the budgets count each direction separately
+    "opposed": {
+        "opposed": True,
+        "inactive_row": 1,
+        "nstp": 1,
+        "heads": (2.0, -1.0),
+        "releases": [
+            (0, (0, 0, 0), (0.5, 2.25, 0.5)),
+            (0, (0, 0, 0), (0.5, 2.75, 0.5)),
+            (1, (0, 2, 0), (0.5, 0.5, 0.5)),
+        ],
+        "expects": [
+            (1, (2.0, 2.25, 0.5)),
+            (1, (2.0, 2.75, 0.5)),
+            (0, (0.0, 0.5, 0.5)),
+        ],
+    },
     # the particle crosses in the last time step
     "laststep": {
         "nstp": 1,
@@ -220,7 +242,9 @@ def build_models(idx, test):
     nmodels = case.get("nmodels", 2)
     vertical = case.get("vertical", False)
     inactive_row = case.get("inactive_row")
-    row = 0 if inactive_row is None else 1 - inactive_row
+    opposed = case.get("opposed", False)
+    nrow = 3 if opposed else 1 if inactive_row is None else 2
+    rows = [r for r in range(nrow) if r != inactive_row]
     hfirst, hlast = case["heads"]
 
     sim = flopy.mf6.MFSimulation(
@@ -245,7 +269,7 @@ def build_models(idx, test):
     )
 
     # (cellid, iflowface) of the inlet and outlet of each model
-    def ends(i):
+    def ends(i, row=rows[0]):
         if vertical:
             return ((0, 0, 0), -1), ((1, 0, 0), -2)
         if "origins" in case and i == nmodels - 1 and i > 0:
@@ -255,7 +279,6 @@ def build_models(idx, test):
     origins = [(2.0 * i, 0.0, 0.0) for i in range(nmodels)]
     gwfs, prts = [], []
     for i in range(nmodels):
-        inlet, outlet = ends(i)
         if vertical:
             top = 2.0 * (nmodels - i)
             dis = {"nlay": 2, "ncol": 1, "top": top, "botm": [top - 1, top - 2]}
@@ -265,7 +288,7 @@ def build_models(idx, test):
             xorigin, yorigin, angrot = case.get("origins", origins)[i]
         dis.update(
             {
-                "nrow": 1 if inactive_row is None else 2,
+                "nrow": nrow,
                 "delr": 1.0,
                 "delc": 1.0,
                 "xorigin": xorigin,
@@ -274,7 +297,7 @@ def build_models(idx, test):
             }
         )
         if inactive_row is not None:
-            dis["idomain"] = [[[int(i != inactive_row)] * dis["ncol"] for i in (0, 1)]]
+            dis["idomain"] = [[[int(r in rows)] * dis["ncol"] for r in range(nrow)]]
         gwf = flopy.mf6.ModflowGwf(sim, modelname=mname(name, "gwf", i))
         flopy.mf6.ModflowGwfdis(gwf, **dis)
         strt = [2.0 - 2 * i, 1.0 - 2 * i] if retry else case.get("strt", 0.0)
@@ -285,10 +308,13 @@ def build_models(idx, test):
                 flopy.mf6.ModflowGwfwel(gwf, stress_period_data=[[(0, 0, 1), 0.1]])
         flopy.mf6.ModflowGwfnpf(gwf, icelltype=case.get("icelltype", 0), k=1.0)
         chd = []
-        if i == 0:
-            chd.append([inlet[0], hfirst, inlet[1]])
-        if i == nmodels - 1:
-            chd.append([outlet[0], hlast, outlet[1]])
+        for r in rows:
+            inlet, outlet = ends(i, r)
+            h0, h1 = (hlast, hfirst) if opposed and r == rows[1] else (hfirst, hlast)
+            if i == 0:
+                chd.append([inlet[0], h0, inlet[1]])
+            if i == nmodels - 1:
+                chd.append([outlet[0], h1, outlet[1]])
         if chd:
             flopy.mf6.ModflowGwfchd(
                 gwf, stress_period_data=chd, auxiliary=["IFLOWFACE"]
@@ -305,12 +331,13 @@ def build_models(idx, test):
         prt = flopy.mf6.ModflowPrt(sim, modelname=mname(name, "prt", i))
         flopy.mf6.ModflowPrtdis(prt, **dis)
         flopy.mf6.ModflowPrtmip(prt, porosity=porosity)
-        irel, cellid, (x, y, z) = case["release"]
-        if irel == i:
+        releases = case.get("releases") or [case["release"]]
+        points = [(cellid, *xyz) for irel, cellid, xyz in releases if irel == i]
+        if points:
             flopy.mf6.ModflowPrtprp(
                 prt,
-                nreleasepts=1,
-                packagedata=[(0, cellid, x, y, z)],
+                nreleasepts=len(points),
+                packagedata=[(n, *point) for n, point in enumerate(points)],
                 perioddata={0: ["FIRST"]},
                 extend_tracking=True,
             )
@@ -332,11 +359,11 @@ def build_models(idx, test):
 
     joins = case.get("joins", [(i, i + 1) for i in range(nmodels - 1)])
     for i, j in joins:
-        outlet, inlet = ends(i)[1], ends(j)[0]
+        faces = [(ends(i, r)[1], ends(j, r)[0]) for r in rows]
         flopy.mf6.ModflowGwfgwf(
             sim,
             exgtype="GWF6-GWF6",
-            nexg=1,
+            nexg=len(faces),
             exgmnamea=gwfs[i].name,
             exgmnameb=gwfs[j].name,
             exchangedata=[
@@ -348,13 +375,14 @@ def build_models(idx, test):
                     0.5,
                     1.0,
                 )
+                for outlet, inlet in faces
             ],
             filename=f"{name}{i}.gwfgwf",
         )
         flopy.mf6.ModflowPrtprt(
             sim,
             exgtype="PRT6-PRT6",
-            nexg=1,
+            nexg=len(faces),
             exgmnamea=prts[i].name,
             exgmnameb=prts[j].name,
             gwfmodelname1=gwfs[i].name,
@@ -372,6 +400,7 @@ def build_models(idx, test):
                     inlet[1],
                     *(["face1"] if case.get("flows") else []),
                 )
+                for outlet, inlet in faces
             ],
             filename=f"{name}{i}.prtprt",
         )
@@ -410,6 +439,19 @@ def check_budget(ws, name, case):
         assert np.isclose(total("FLOW-JA-FACE", "OUT"), i in path[:-1]), bud
         assert np.isclose(total("TERMINATION", "OUT"), i == last), bud
         assert np.isclose(total("STORAGE", "IN"), total("STORAGE", "OUT")), bud
+
+
+def check_budget_opposed(ws, name):
+    # mass out of model 1 and into model 1
+    nout, nin = 2, 1
+    for i, (mass_in, mass_out) in enumerate([(nin, nout), (nout, nin)]):
+        bud = pd.read_csv(ws / f"{mname(name, 'prt', i)}.bud.csv")
+        assert len(bud) == 1
+        mass = bud.iloc[0] * bud["time"][0]
+        assert np.isclose(mass["TOTAL_IN"], mass["TOTAL_OUT"]), bud
+        for way, expected in (("IN", mass_in), ("OUT", mass_out)):
+            cols = [c for c in bud if c.startswith("FLOW-JA-FACE") and c.endswith(way)]
+            assert np.isclose(mass[cols].sum(), expected), bud
 
 
 def check_flows(ws, name):
@@ -463,14 +505,19 @@ def check_output(idx, test):
         trks.append(trk)
     trk = pd.concat(trks)
     terms = trk[trk.ireason == 3]
-    assert len(terms) == 1, terms
-    imdl, xyz = case["expect"]
-    term = terms.iloc[0]
-    assert term.model == imdl, terms
-    for actual, expected in zip([term.x, term.y, term.z], xyz):
-        if expected is not None:
-            assert np.isclose(actual, expected), terms
-    check_budget(ws, name, case)
+    expects = case.get("expects") or [case["expect"]]
+    assert len(terms) == len(expects), terms
+    if case.get("opposed"):
+        terms = terms.sort_values(["model", "y"], ascending=[False, True])
+    for (_, term), (imdl, xyz) in zip(terms.iterrows(), expects):
+        assert term.model == imdl, terms
+        for actual, expected in zip([term.x, term.y, term.z], xyz):
+            if expected is not None:
+                assert np.isclose(actual, expected), terms
+    if case.get("opposed"):
+        check_budget_opposed(ws, name)
+    else:
+        check_budget(ws, name, case)
     if case.get("flows"):
         check_flows(ws, name)
 
