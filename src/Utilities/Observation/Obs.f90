@@ -152,7 +152,7 @@ module ObsModule
   implicit none
 
   private
-  public :: ObsType, DefaultObsIdProcessor, obs_cr
+  public :: ObsType, DefaultObsIdProcessor, obs_cr, obs_input_release
 
   type :: ObsType
     ! -- Public members
@@ -169,7 +169,6 @@ module ObsModule
     ! -- Private members
     integer(I4B), private :: iprecision = 2 ! 2=double; 1=single
     integer(I4B), private :: idigits = 0
-    character(len=LINELENGTH), private :: outputFilename = ''
     character(len=20), private :: obsfmtcont = ''
     logical, private :: echo = .false.
     logical, private :: more
@@ -523,10 +522,12 @@ contains
   !> @brief Set the observation input from the parent package
   !!
   !! The parent input context stores the memory path of its OBS6 input
-  !! as OBS6_MEMPATH, if an OBS6 file was given.
+  !! as OBS6_MEMPATH, if an OBS6 file was given. Both it and the parent's
+  !! OBS6_FILENAME are released here, after their last use.
   !<
   subroutine obs_set_input(this, parent_mempath, iout)
     use MemoryManagerModule, only: mem_setptr, get_isize
+    use MemoryManagerExtModule, only: memorystore_release
     use CharacterStringModule, only: CharacterStringType
     class(ObsType), intent(inout) :: this
     character(len=*), intent(in) :: parent_mempath !< parent input mempath
@@ -539,6 +540,8 @@ contains
       call mem_setptr(mempaths, 'OBS6_MEMPATH', parent_mempath)
       mempath = mempaths(1)
       call this%obs_set_input_mempath(mempath, iout)
+      call memorystore_release('OBS6_MEMPATH', parent_mempath)
+      call memorystore_release('OBS6_FILENAME', parent_mempath)
     end if
   end subroutine obs_set_input
 
@@ -559,6 +562,32 @@ contains
     this%inUnitObs = GetUnit()
     call openfile(this%inUnitObs, iout, this%inputFilename, 'OBS')
   end subroutine obs_set_input_mempath
+
+  !> @brief Release OBS6 input that is not read
+  !!
+  !! For a package that does not read its OBS6 input, such as an exchange
+  !! that only copies data on this process.
+  !<
+  subroutine obs_input_release(parent_mempath)
+    use MemoryManagerModule, only: mem_setptr, get_isize
+    use MemoryManagerExtModule, only: memorystore_release
+    use CharacterStringModule, only: CharacterStringType
+    character(len=*), intent(in) :: parent_mempath !< parent input mempath
+    type(CharacterStringType), dimension(:), pointer, contiguous :: mempaths
+    character(len=LENMEMPATH) :: mempath
+    integer(I4B) :: isize
+    call get_isize('OBS6_MEMPATH', parent_mempath, isize)
+    if (isize > 0) then
+      call mem_setptr(mempaths, 'OBS6_MEMPATH', parent_mempath)
+      mempath = mempaths(1)
+      call memorystore_release('INPUT_FNAME', mempath)
+      call memorystore_release('DIGITS', mempath)
+      call memorystore_release('PRINT_INPUT', mempath)
+      call release_obs_blocks(mempath)
+      call memorystore_release('OBS6_MEMPATH', parent_mempath)
+      call memorystore_release('OBS6_FILENAME', parent_mempath)
+    end if
+  end subroutine obs_input_release
 
   !> @brief Read observation options and output formats
   !!
@@ -631,12 +660,12 @@ contains
   !!  Subroutine to set the observation options from the input context.
   !<
   subroutine source_obs_options(this)
-    use MemoryManagerModule, only: mem_setptr, get_isize
+    use MemoryManagerExtModule, only: mem_set_value
     ! -- dummy
     class(ObsType) :: this
     ! -- local
-    integer(I4B), pointer :: digits
-    integer(I4B) :: localdigits, isize
+    integer(I4B), pointer :: ival
+    integer(I4B) :: localdigits
     logical(LGP) :: found_digits, found_print
     ! -- formats
 10  format('No options block found in OBS input. Defaults will be used.')
@@ -644,15 +673,12 @@ contains
 50  format('Text output number of digits set to internal representation (G0).')
 60  format(/, 'Processing observation options:',/)
     !
-    localdigits = -1
-    call get_isize('DIGITS', this%input_mempath, isize)
-    found_digits = (isize >= 0)
-    if (found_digits) then
-      call mem_setptr(digits, 'DIGITS', this%input_mempath)
-      localdigits = digits
-    end if
-    call get_isize('PRINT_INPUT', this%input_mempath, isize)
-    found_print = (isize >= 0)
+    allocate (ival)
+    ival = -1
+    call mem_set_value(ival, 'DIGITS', this%input_mempath, found_digits)
+    localdigits = ival
+    call mem_set_value(ival, 'PRINT_INPUT', this%input_mempath, found_print)
+    deallocate (ival)
     !
     if (.not. (found_digits .or. found_print)) then
       if (this%iout > 0) write (this%iout, 10)
@@ -686,6 +712,7 @@ contains
     ! -- Assign type variables
     if (localdigits >= 0) this%idigits = localdigits
   end subroutine source_obs_options
+
   !> @brief Define observation output formats
   !!
   !!  Subroutine to define observation output formats.
@@ -721,6 +748,7 @@ contains
     ! -- build headers
     call this%build_headers()
   end subroutine source_observations
+
   !> @brief Get the number of observations
   !!
   !!  Function to get the number of observationns in this ObsType object.
@@ -906,7 +934,6 @@ contains
   !<
   subroutine source_obs_blocks(this)
     use MemoryManagerModule, only: mem_setptr, get_isize
-    use MemoryManagerExtModule, only: memorystore_release
     use CharacterStringModule, only: CharacterStringType
     ! -- dummy
     class(ObsType), intent(inout) :: this
@@ -1039,13 +1066,21 @@ contains
     end if
     !
     ! -- release the input, which has been copied
-    call memorystore_release('OBSNAME', this%input_mempath)
-    call memorystore_release('OBSTYPE', this%input_mempath)
-    call memorystore_release('ID', this%input_mempath)
-    call memorystore_release('CONTINUOUSNUM', this%input_mempath)
-    call memorystore_release('OBS_OUTPUT_FNAME', this%input_mempath)
-    call memorystore_release('BINARY', this%input_mempath)
+    call release_obs_blocks(this%input_mempath)
   end subroutine source_obs_blocks
+
+  !> @brief Release the CONTINUOUS block input
+  !<
+  subroutine release_obs_blocks(input_mempath)
+    use MemoryManagerExtModule, only: memorystore_release
+    character(len=*), intent(in) :: input_mempath !< OBS input mempath
+    call memorystore_release('OBSNAME', input_mempath)
+    call memorystore_release('OBSTYPE', input_mempath)
+    call memorystore_release('ID', input_mempath)
+    call memorystore_release('CONTINUOUSNUM', input_mempath)
+    call memorystore_release('OBS_OUTPUT_FNAME', input_mempath)
+    call memorystore_release('BINARY', input_mempath)
+  end subroutine release_obs_blocks
 
   !> @brief Write observation data
   !!

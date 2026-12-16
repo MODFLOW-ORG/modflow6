@@ -25,7 +25,7 @@ module GwfGwfExchangeModule
   use GhostNodeModule, only: GhostNodeType
   use GwfExgMoverModule, only: GwfExgMoverType
   use ObserveModule, only: ObserveType
-  use ObsModule, only: ObsType
+  use ObsModule, only: ObsType, obs_input_release
   use SimVariablesModule, only: errmsg, model_loc_idx
   use TableModule, only: TableType, table_cr
   use MatrixBaseModule
@@ -1323,6 +1323,8 @@ contains
         this%obs%active = .true.
         call this%obs%obs_set_input(this%input_mempath, iout)
       end if
+    else
+      call obs_input_release(this%input_mempath)
     end if
     !
     write (iout, '(1x,a)') 'END OF GWF-GWF EXCHANGE OPTIONS'

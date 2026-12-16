@@ -773,6 +773,7 @@ contains
                 this%eqnsclfac, this%depvartype)
     call oc_cr(this%oc, this%name, mempathoc, this%inoc, this%iout)
     call tsp_obs_cr(this%obs, this%inobs, this%depvartype)
+    ! -- obs inUnitObs points to inobs, so opening the OBS input sets inobs
     if (mempathobs /= '') &
       call this%obs%obs_set_input_mempath(mempathobs, this%iout)
   end subroutine create_tsp_packages

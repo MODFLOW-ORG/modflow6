@@ -309,7 +309,7 @@ contains
   subroutine source_options(this)
     ! modules
     use KindModule, only: LGP
-    use MemoryManagerExtModule, only: mem_set_value, memorystore_release
+    use MemoryManagerExtModule, only: mem_set_value
     use CharacterStringModule, only: CharacterStringType
     ! dummy
     class(SwfDfwType) :: this !< this instance
@@ -365,8 +365,6 @@ contains
       call this%obs%obs_set_input(this%input_mempath, this%iout)
       call this%obs%obs_df(this%iout, this%packName, this%filtyp, this%dis)
       call this%dfw_df_obs()
-
-      call memorystore_release('OBS6_FILENAME', this%input_mempath)
     end if
 
     ! log values to list file
