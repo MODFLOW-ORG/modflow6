@@ -38,7 +38,6 @@ module PrtFmiModule
       BoundaryFaces => null() !< bitmask of assigned boundary faces
     integer(I4B), dimension(:), pointer, contiguous, public :: &
       irecharged => null() !< 1 if water entered the cell from outside the model through the water table in the last step tracked, backward mode only
-    logical(LGP), pointer, public :: backward => null() !< whether fmi should run backward in time
 
   contains
 
@@ -95,7 +94,7 @@ contains
   subroutine fmi_ad(this)
     ! modules
     use ConstantsModule, only: DHDRY
-    use TdisModule, only: kper, kstp
+    use TdisModule, only: backward, kper, kstp
     ! dummy
     class(PrtFmiType) :: this
     ! local
@@ -111,7 +110,7 @@ contains
     ! period, so the records read on the first attempt still apply.
     if (iFailedStepRetry == 0) then
       ! Remember where water entered in the step just tracked
-      if (this%backward .and. kper + kstp > 2) call this%mark_recharged()
+      if (backward .and. kper + kstp > 2) call this%mark_recharged()
 
       ! Set flag to indicated that flows are being updated.  For the case where
       ! flows may be reused (only when flows are read from a file) then set
@@ -131,7 +130,7 @@ contains
       ! If running backward, negate the flows just read. If records were
       ! reused, the arrays still hold negated values. Boundary and storage
       ! flows are negated in accumulate_flows.
-      if (this%backward .and. this%iflowsupdated /= 0) then
+      if (backward .and. this%iflowsupdated /= 0) then
         this%gwfflowja = -this%gwfflowja
         this%gwfspdis = -this%gwfspdis
       end if
@@ -181,8 +180,6 @@ contains
 
     call mem_allocate(this%max_faces, 'MAX_FACES', this%memoryPath)
     this%max_faces = 0
-    call mem_allocate(this%backward, 'BACKWARD', this%memoryPath)
-    this%backward = .false.
 
   end subroutine prtfmi_allocate_scalars
 
@@ -232,7 +229,6 @@ contains
     class(PrtFmiType) :: this
 
     call mem_deallocate(this%max_faces)
-    call mem_deallocate(this%backward)
     call mem_deallocate(this%StorageFlows)
     call mem_deallocate(this%SourceFlows)
     call mem_deallocate(this%SinkFlows)
@@ -249,15 +245,13 @@ contains
     use MemoryManagerExtModule, only: mem_set_value
     class(PrtFmiType) :: this
     ! local
-    logical(LGP) :: found_ipakcb, found_backward
+    logical(LGP) :: found_ipakcb
     character(len=*), parameter :: fmtisvflow = &
       "(4x,'CELL-BY-CELL FLOW INFORMATION WILL BE SAVED TO BINARY FILE &
       &WHENEVER ICBCFL IS NOT ZERO AND FLOW IMBALANCE CORRECTION ACTIVE.')"
 
     call mem_set_value(this%ipakcb, 'SAVE_FLOWS', this%input_mempath, &
                        found_ipakcb)
-    call mem_set_value(this%backward, 'BACKWARD', this%input_mempath, &
-                       found_backward)
 
     write (this%iout, '(1x,a)') 'PROCESSING FMI OPTIONS'
 
@@ -266,30 +260,29 @@ contains
       write (this%iout, fmtisvflow)
     end if
 
-    if (found_backward) then
-      this%backward = .true.
-      write (this%iout, '(4x,a)') 'FMI WILL RUN BACKWARD IN TIME.'
-    end if
-
     write (this%iout, '(1x,a)') 'END OF FMI OPTIONS'
   end subroutine prtfmi_source_options
 
   !> @brief Initialize the budget file reader
   subroutine prtfmi_initialize_bfr(this)
+    use TdisModule, only: backward
     class(PrtFmiType) :: this
-    this%bfr%backward = this%backward
+    this%bfr%backward = backward
     call this%FlowModelInterfaceType%initialize_bfr()
   end subroutine prtfmi_initialize_bfr
 
   !> @brief Initialize the head file reader
   subroutine prtfmi_initialize_hfr(this)
+    use TdisModule, only: backward
     class(PrtFmiType) :: this
-    this%hfr%backward = this%backward
+    this%hfr%backward = backward
     call this%FlowModelInterfaceType%initialize_hfr()
   end subroutine prtfmi_initialize_hfr
 
   !> @brief Accumulate flows
   subroutine accumulate_flows(this)
+    ! modules
+    use TdisModule, only: backward
     ! dummy
     class(PrtFmiType) :: this
     ! local
@@ -350,7 +343,7 @@ contains
         end if
 
         qbnd = this%gwfpackages(ip)%get_flow(ib)
-        if (this%backward) qbnd = -qbnd
+        if (backward) qbnd = -qbnd
         if (icellface > 0) then
           call this%mark_boundary_face(i, icellface)
           this%BoundaryFlows(i, icellface) = &
@@ -363,12 +356,12 @@ contains
         end if
       end do
       ! Sinks are inflows to the flow model when running backward
-      if (this%backward .and. noface) call this%warn_recharge_without_face(ip)
+      if (backward .and. noface) call this%warn_recharge_without_face(ip)
     end do
 
     if (count_errors() > 0) call ustop()
 
-    if (this%backward) this%StorageFlows = -this%StorageFlows
+    if (backward) this%StorageFlows = -this%StorageFlows
 
   end subroutine accumulate_flows
 

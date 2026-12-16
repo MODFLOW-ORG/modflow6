@@ -128,13 +128,14 @@ def track(test, direction, points, stoptime=None):
     prt_name = get_model_name(name, "prt")
     ws = test.workspace / direction
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=test.targets["mf6"], sim_ws=ws)
-    flopy.mf6.ModflowTdis(sim, perioddata=[(1000.0, 1, 1.0)])
+    flopy.mf6.ModflowTdis(
+        sim, backward=direction == "back", perioddata=[(1000.0, 1, 1.0)]
+    )
     prt = flopy.mf6.ModflowPrt(sim, modelname=prt_name)
     add_dis(prt, name)
     flopy.mf6.ModflowPrtmip(prt, porosity=porosity)
     flopy.mf6.ModflowPrtfmi(
         prt,
-        backward=direction == "back",
         packagedata=[
             ("GWFHEAD", gwf_ws / f"{gwf_name}.hds"),
             ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud"),

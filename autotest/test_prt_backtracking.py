@@ -1,5 +1,5 @@
 """
-Test backward particle tracking with PRT-FMI's BACKWARD option.
+Test backward particle tracking with TDIS's BACKWARD option.
 Use the Flopy README example, but start particles in the bottom
 right corner. They should terminate in the top left. Test cases
 include one- and multiple-period simulations, both steady state,
@@ -154,6 +154,7 @@ def build_models(idx, test):
             )
         ]
         * prt_nper,
+        backward=True,
     )
 
     prt_name = get_model_name(name, "prt")
@@ -181,7 +182,6 @@ def build_models(idx, test):
     flopy.mf6.ModflowPrtfmi(
         prt,
         packagedata=pd,
-        backward=True,
     )
 
     releasepts = [

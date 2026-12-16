@@ -217,12 +217,9 @@ def build_prt_sim(
     options for the release point package.
     """
     if backward:
-        periods = [
-            (perlen, nstp if nstp > 1 else 2, 1 / mult)
-            for perlen, nstp, mult in periods[::-1]
-        ]
+        periods = [(perlen, max(nstp, 2), mult) for perlen, nstp, mult in periods]
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=ws)
-    flopy.mf6.ModflowTdis(sim, nper=len(periods), perioddata=periods)
+    flopy.mf6.ModflowTdis(sim, backward=backward, nper=len(periods), perioddata=periods)
     gwf_name = get_model_name(name, "gwf")
     prt_name = get_model_name(name, "prt")
     prt = flopy.mf6.ModflowPrt(sim, modelname=prt_name)
@@ -231,7 +228,6 @@ def build_prt_sim(
     flopy.mf6.ModflowPrtmip(prt, porosity=porosity)
     flopy.mf6.ModflowPrtfmi(
         prt,
-        backward=backward,
         packagedata=[
             ("GWFHEAD", gwf_ws / f"{gwf_name}.hds"),
             ("GWFBUDGET", gwf_ws / f"{gwf_name}.bud"),
