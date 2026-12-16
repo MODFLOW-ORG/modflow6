@@ -60,7 +60,9 @@ module PrtPrtExchangeModule
     character(len=LENMODELNAME) :: gwfmodelname1 = '' !< name of gwf model for prt model 1
     character(len=LENMODELNAME) :: gwfmodelname2 = '' !< name of gwf model for prt model 2
     real(DP), dimension(:), pointer, contiguous :: gwfsimvals => null() !< gwf flows for exchange
-    real(DP), dimension(:), pointer, contiguous :: simvals => null() !< net particle mass into model 1, as a rate once the time step is solved
+    real(DP), dimension(:), pointer, contiguous :: simvals => null() !< net particle mass rate into model 1
+    real(DP), dimension(:), pointer, contiguous :: massin => null() !< particle mass into model 1 over the time step
+    real(DP), dimension(:), pointer, contiguous :: massout => null() !< particle mass out of model 1 over the time step
     integer(I4B), pointer :: iflowface1 => null() !< index in auxvar for cell face number in model 1
     integer(I4B), pointer :: iflowface2 => null() !< index in auxvar for cell face number in model 2
     type(TableType), pointer :: outputtab1 => null() !< flow table for model 1
@@ -233,6 +235,12 @@ contains
     if (associated(this%simvals)) then
       call mem_deallocate(this%simvals, 'SIMVALS', this%memoryPath)
     end if
+    if (associated(this%massin)) then
+      call mem_deallocate(this%massin, 'MASSIN', this%memoryPath)
+    end if
+    if (associated(this%massout)) then
+      call mem_deallocate(this%massout, 'MASSOUT', this%memoryPath)
+    end if
     if (associated(this%auxvar)) then
       call mem_deallocate(this%auxvar, 'AUXVAR', this%memoryPath)
     end if
@@ -272,7 +280,8 @@ contains
     end if
 
     do iexg = 1, this%nexg
-      this%simvals(iexg) = DZERO
+      this%massin(iexg) = DZERO
+      this%massout(iexg) = DZERO
       ic1 = this%nodem1(iexg)
       ic2 = this%nodem2(iexg)
       q = this%gwfsimvals(iexg)
@@ -296,7 +305,7 @@ contains
     integer(I4B) :: iexg, idiag
 
     do iexg = 1, this%nexg
-      this%simvals(iexg) = this%simvals(iexg) / delt
+      this%simvals(iexg) = (this%massin(iexg) - this%massout(iexg)) / delt
       idiag = this%prtmodel1%dis%con%ia(this%nodem1(iexg))
       this%prtmodel1%flowja(idiag) = &
         this%prtmodel1%flowja(idiag) + this%simvals(iexg)
@@ -307,8 +316,9 @@ contains
   end subroutine prt_prt_cq
 
   !> @brief Add the exchange's particle mass rates to the model budgets.
+  !! Mass that crosses a connection in opposite directions does not cancel.
   subroutine prt_prt_bd(this, icnvg, isuppress_output, isolnid)
-    use BudgetModule, only: rate_accumulator
+    use TdisModule, only: delt
     class(PrtPrtExchangeType) :: this
     integer(I4B), intent(inout) :: icnvg
     integer(I4B), intent(in) :: isuppress_output
@@ -319,7 +329,8 @@ contains
     real(DP) :: ratin, ratout
 
     budtxt(1) = '    FLOW-JA-FACE'
-    call rate_accumulator(this%simvals, ratin, ratout)
+    ratin = sum(this%massin) / delt
+    ratout = sum(this%massout) / delt
     budterm(:, 1) = [ratin, ratout]
     call this%prtmodel1%model_bdentry(budterm, budtxt, this%name)
     budterm(:, 1) = [ratout, ratin]
@@ -489,6 +500,8 @@ contains
     call mem_allocate(this%nodem1, this%nexg, 'NODEM1', this%memoryPath)
     call mem_allocate(this%nodem2, this%nexg, 'NODEM2', this%memoryPath)
     call mem_allocate(this%simvals, this%nexg, 'SIMVALS', this%memoryPath)
+    call mem_allocate(this%massin, this%nexg, 'MASSIN', this%memoryPath)
+    call mem_allocate(this%massout, this%nexg, 'MASSOUT', this%memoryPath)
     ! auxname array is allocated while parsing
     call mem_allocate(this%auxvar, this%naux, this%nexg, &
                       'AUXVAR', this%memoryPath)
@@ -500,6 +513,8 @@ contains
     end if
     this%boundname(:) = ''
     this%simvals(:) = DZERO
+    this%massin(:) = DZERO
+    this%massout(:) = DZERO
 
     if (this%iprflow /= 0) then
       call create_outputtab(this, this%outputtab1, this%prtmodel1%iout)
@@ -816,9 +831,9 @@ contains
 
     ! unit mass per particle
     if (from_m1) then
-      this%simvals(iexg) = this%simvals(iexg) - DONE
+      this%massout(iexg) = this%massout(iexg) + DONE
     else
-      this%simvals(iexg) = this%simvals(iexg) + DONE
+      this%massin(iexg) = this%massin(iexg) + DONE
     end if
   end subroutine transfer_particle
 

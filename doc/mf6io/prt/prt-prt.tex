@@ -16,7 +16,7 @@ A PRT Model does not account for flow through a GWF-GWF Exchange that has no mat
 
 Each PRT Model writes the part of a particle's track that is inside it, in its own model coordinates.  IMDL, IPRP, IRPT, and TRELEASE identify the particle in both models' track files.  The last record in the model a particle leaves is the cell exit at the interface.  A crossing is not a termination.
 
-A crossing is an outflow in the mass budget of the model the particle leaves and an inflow in the mass budget of the model it enters.  It is included in a FLOW-JA-FACE term labeled with the name of the exchange.  Flow through a connection is the net flow for the time step, so crossings in opposite directions cancel.
+A crossing is an outflow in the mass budget of the model the particle leaves and an inflow in the mass budget of the model it enters.  It is included in a FLOW-JA-FACE term labeled with the name of the exchange.  The budget counts crossings in each direction separately.  Printed and saved flows have the net flow through each connection for the time step.
 
 \vspace{5mm}
 \subsubsection{Structure of Blocks}
