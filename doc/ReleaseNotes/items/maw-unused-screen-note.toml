@@ -1,0 +1,3 @@
+section = "features"
+subsection = "advanced"
+description = "The Multi-Aquifer Well (MAW) Package now writes a note when the screen top and bottom given for a connection are not used. The SPECIFIED, THIEM, SKIN, and CUMULATIVE conductance equations use the top and bottom of the connected cell, so a screen that covers only part of the cell has no effect with these equations. Simulated results are not affected."
