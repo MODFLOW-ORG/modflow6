@@ -111,6 +111,72 @@ longname file keyword
 description name of the binary output file to write concentration information.
 
 block options
+name stranded_tolerance
+type double precision
+reader urword
+optional true
+longname tolerance for holding the solute of a dry reach
+description real value that defines the fraction of its volume at the start of a time step to which a reach must dry, and the fraction of its water that may leave it as outflow during the time step, for the reach to hold its solute instead of returning it with the outflow.  The default is 1.0E-10.  The value is used only when stranded mass is simulated.
+mf6internal strandtol
+
+block options
+name stranded_state_filerecord
+type record stranded_state fileout strandoutfile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+mf6internal strandout_rec
+
+block options
+name stranded_state
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname stranded state keyword
+description keyword to specify that record corresponds to the held mass state.
+
+block options
+name strandoutfile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file keyword
+description name of the binary budget-format output file to write the held mass state of each reach whenever concentrations are saved.  The file can be read with STRANDED\_STATE FILEIN by a simulation that continues from this one.
+
+block options
+name stranded_state_fileinrecord
+type record stranded_state filein strandinfile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+mf6internal strandin_rec
+
+block options
+name strandinfile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file keyword
+description name of a binary file written with STRANDED\_STATE FILEOUT.  The held mass state at the last time step in the file is the held mass at the start of the simulation.
+
+block options
 name budget_filerecord
 type record budget fileout budgetfile
 shape

@@ -1,0 +1,3 @@
+section = "features"
+subsection = "model"
+description = "The new STRANDED\\_STATE FILEOUT option of the Mobile Storage and Transfer (MST) Package saves the stranded mass of each cell, and the part of the cell that holds it, to a budget-format file, and STRANDED\\_STATE FILEIN starts a simulation from the last time step in that file, so a simulation can continue from the end of another."
