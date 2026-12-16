@@ -1,7 +1,7 @@
 !> @brief General-purpose hydrogeologic functions.
 module HGeoUtilModule
   use KindModule, only: DP, I4B
-  use ConstantsModule, only: DZERO, DONE, DTWO, DPI
+  use ConstantsModule, only: DZERO, DONE, DTWO, DFOUR, DEIGHT, DEM6, DPI
   use MathUtilModule, only: bessel_k0e, bessel_k1e
   use PseudoInverseModule, only: pinv
 
@@ -123,7 +123,7 @@ contains
     real(DP), intent(out) :: sp !< pseudo-skin
     real(DP), dimension(:), intent(out) :: qd !< flow fraction of each interval
     ! -- local variables
-    real(DP), parameter :: tol = 1.0e-6_DP !< bound on the series truncation error
+    real(DP), parameter :: tol = DEM6 !< bound on the series truncation error
     real(DP), parameter :: mmax = 1.0e8_DP !< limit on the number of series terms
     integer(I4B) :: nint
     integer(I4B) :: i
@@ -153,7 +153,7 @@ contains
     !
     ! -- K0 / K1 tends to one, so a term is at most 4 hwd / (pi n**3) and the
     !    terms after m add less than tol to any coefficient
-    rm = sqrt(4.0_DP * hwd / (DPI**3 * hpmin**2 * tol))
+    rm = sqrt(DFOUR * hwd / (DPI**3 * hpmin**2 * tol))
     m = int(min(rm, mmax), I4B) + 1
     !
     ! -- series terms of the coefficients (eqs. A-25, A-26, A-36)
@@ -237,8 +237,8 @@ contains
       s1 = DONE
       do k = 1, nterm
         f = real(2 * k - 1, DP)**2
-        a0 = -a0 * f / (k * 8.0_DP * z)
-        a1 = a1 * (4.0_DP - f) / (k * 8.0_DP * z)
+        a0 = -a0 * f / (k * DEIGHT * z)
+        a1 = a1 * (DFOUR - f) / (k * DEIGHT * z)
         s0 = s0 + a0
         s1 = s1 + a1
       end do

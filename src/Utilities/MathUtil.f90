@@ -3,6 +3,7 @@ module MathUtilModule
   use ErrorUtilModule, only: pstop
   use ConstantsModule, only: MAXCHARLEN, LENHUGELINE, &
                              DZERO, DPREC, DSAME, DHALF, DONE, DTWO, DTHREE, &
+                             DQUARTER, DEM10, DEULER, &
                              LINELENGTH, LENHUGELINE, VSUMMARY
 
   implicit none
@@ -500,9 +501,8 @@ contains
     real(DP), intent(in) :: x !< argument, greater than zero
     real(DP) :: v
     ! -- local
-    real(DP), parameter :: euler = 0.57721566490153286_DP !< Euler's constant
-    real(DP), parameter :: xsmall = 1.0e-10_DP !< below this, series terms
-    real(DP), parameter :: hmax = 0.25_DP !< largest step
+    real(DP), parameter :: xsmall = DEM10 !< below this, series terms
+    real(DP), parameter :: hmax = DQUARTER !< largest step
     real(DP), parameter :: hfac = 0.4_DP !< step is hfac / sqrt(x) for large x
     real(DP), parameter :: rtol = 1.0e-18_DP !< relative size of last term
     integer(I4B), parameter :: kmax = 100000 !< limit on the number of terms
@@ -516,7 +516,7 @@ contains
     ! -- leading terms of the series for small x
     if (x < xsmall) then
       if (nu == 0) then
-        v = -(log(DHALF * x) + euler)
+        v = -(log(DHALF * x) + DEULER)
       else
         v = DONE / x
       end if
