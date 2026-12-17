@@ -26,6 +26,7 @@ module TdisModule
   public :: clock_time
   public :: clock_times
   public :: io_pertim
+  public :: io_totim
   public :: ats
   !
   integer(I4B), public, pointer :: nper => null() !< number of stress period
@@ -353,15 +354,28 @@ contains
     input_times = input_times(indx)
   end function clock_times
 
-  !> @brief Return the time since the start of the stress period, in input
-  !! and output. When periods run in reverse it is the simulation time less
-  !! the time at the start of the period.
+  !> @brief Return the time at the end of the time step, in output
+  !!
+  !! When periods run in reverse it is the simulation time at which the time
+  !! step ended in the simulation, so output for a time step has the same
+  !! time in either direction.
+  !<
+  function io_totim() result(t)
+    real(DP) :: t
+    !
+    t = totim
+    if (backward) t = io_time(totimc)
+  end function io_totim
+
+  !> @brief Return the time since the start of the stress period at the end
+  !! of the time step, in output. When periods run in reverse it is the time
+  !! at which the time step ended in the simulation.
   !<
   function io_pertim() result(t)
     real(DP) :: t
     !
     t = pertim
-    if (backward) t = perlen(kper) - pertim
+    if (backward) t = perlen(kper) - (pertim - delt)
   end function io_pertim
 
   !> @brief Return whether the current time step has the last number in its
@@ -441,11 +455,11 @@ contains
     ! -- If FACTOR=0 then time units are non-standard
     if (cnv == DZERO) then
       ! -- Print times in non-standard time units
-      write (iout, fmttmstpmsg) delt, io_pertim(), io_time(totim)
+      write (iout, fmttmstpmsg) delt, io_pertim(), io_totim()
     else
       ! -- Calculate length of time step & elapsed time in seconds
       delsec = cnv * delt
-      totsec = cnv * io_time(totim)
+      totsec = cnv * io_totim()
       persec = cnv * io_pertim()
       !
       ! -- Calculate times in minutes, hours, days, and years
