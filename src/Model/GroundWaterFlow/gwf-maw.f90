@@ -1696,7 +1696,10 @@ contains
             end if
           end do
           if (openface) then
-            cmsg = 'continues into an adjacent cell connected to the well'
+            ! -- keep a reason found above
+            if (len_trim(cmsg) == 0) then
+              cmsg = 'continues into an adjacent cell connected to the well'
+            end if
           else
             warn = .true.
           end if
