@@ -22,6 +22,10 @@ module TdisModule
   public :: period_number
   public :: step_number
   public :: is_last_step
+  public :: io_time
+  public :: clock_time
+  public :: clock_times
+  public :: io_pertim
   public :: ats
   !
   integer(I4B), public, pointer :: nper => null() !< number of stress period
@@ -50,6 +54,8 @@ module TdisModule
   character(len=LINELENGTH), pointer :: input_fname => null() !< input filename for tdis
 
   class(AtsType), pointer :: ats => null()
+  real(DP), allocatable :: input_clock_times(:) !< clock times converted from input, sorted
+  real(DP), allocatable :: input_times(:) !< input times, in the order of input_clock_times
   !
 contains
 
@@ -275,6 +281,89 @@ contains
     if (backward) n = nstp(kper) - kstp + 1
   end function step_number
 
+  !> @brief Return the time in input and output for a time on the clock
+  !!
+  !! When periods run in reverse, the clock counts the time elapsed since
+  !! the end of the simulation, and input and output use the simulation
+  !! time it corresponds to. A time converted from input is given back as
+  !! it was in the input.
+  !<
+  pure function io_time(time) result(t)
+    real(DP), intent(in) :: time !< time on the clock
+    real(DP) :: t
+    ! -- local
+    integer(I4B) :: lo, hi, mid
+    !
+    t = time
+    if (.not. backward) return
+    t = totalsimtime - time
+    if (.not. allocated(input_clock_times)) return
+    lo = 1
+    hi = size(input_clock_times)
+    do while (lo <= hi)
+      mid = (lo + hi) / 2
+      if (input_clock_times(mid) == time) then
+        t = input_times(mid)
+        return
+      else if (input_clock_times(mid) < time) then
+        lo = mid + 1
+      else
+        hi = mid - 1
+      end if
+    end do
+  end function io_time
+
+  !> @brief Return the time on the clock for a time in input
+  !<
+  function clock_time(t) result(time)
+    real(DP), intent(in) :: t !< time in input
+    real(DP) :: time
+    ! -- local
+    real(DP) :: times(1)
+    !
+    times = clock_times([t])
+    time = times(1)
+  end function clock_time
+
+  !> @brief Return the times on the clock for times in input
+  !!
+  !! When periods run in reverse, the times are kept, so that output at the
+  !! returned clock times gives them back unchanged.
+  !<
+  function clock_times(t) result(times)
+    ! -- modules
+    use SortModule, only: qsort
+    ! -- dummy
+    real(DP), intent(in) :: t(:) !< times in input
+    real(DP) :: times(size(t))
+    ! -- local
+    integer(I4B), allocatable :: indx(:)
+    integer(I4B) :: i
+    !
+    times = t
+    if (.not. backward) return
+    times = totalsimtime - t
+    if (.not. allocated(input_clock_times)) then
+      allocate (input_clock_times(0), input_times(0))
+    end if
+    input_clock_times = [input_clock_times, times]
+    input_times = [input_times, t]
+    indx = [(i, i=1, size(input_clock_times))]
+    call qsort(indx, input_clock_times)
+    input_times = input_times(indx)
+  end function clock_times
+
+  !> @brief Return the time since the start of the stress period, in input
+  !! and output. When periods run in reverse it is the simulation time less
+  !! the time at the start of the period.
+  !<
+  function io_pertim() result(t)
+    real(DP) :: t
+    !
+    t = pertim
+    if (backward) t = perlen(kper) - pertim
+  end function io_pertim
+
   !> @brief Return whether the current time step has the last number in its
   !! stress period. When periods run in reverse it is the first to run.
   !<
@@ -422,6 +511,8 @@ contains
     call mem_deallocate(perlen)
     call mem_deallocate(nstp)
     call mem_deallocate(tsmult)
+    if (allocated(input_clock_times)) deallocate (input_clock_times)
+    if (allocated(input_times)) deallocate (input_times)
   end subroutine tdis_da
 
   !> @brief Source the timing discretization options
