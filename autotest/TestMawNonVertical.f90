@@ -32,6 +32,7 @@ contains
                 new_unittest("connection_length_vertical", &
                              test_connlen_vertical), &
                 new_unittest("connection_length_tilted", test_connlen_tilted), &
+                new_unittest("connection_length_limit", test_connlen_limit), &
                 new_unittest("connection_length_horizontal", &
                              test_connlen_horizontal), &
                 new_unittest("extent_dis_cell", test_extent_dis), &
@@ -127,10 +128,27 @@ contains
   !<
   subroutine test_connlen_tilted(error)
     type(error_type), allocatable, intent(out) :: error
-    call check(error, &
-               maw_connection_length(dz, radius, 6.0e1_DP, DZERO) == &
-               maw_screen_length(dz, radius, 6.0e1_DP * DPIO180))
+    real(DP) :: lw
+    ! (10 - 2 * 0.25 * sin(60)) / cos(60)
+    lw = maw_connection_length(dz, radius, 6.0e1_DP, DZERO)
+    call check(error, is_close(lw, 19.13397459621556_DP))
   end subroutine test_connlen_tilted
+
+  !> @brief The length is calculated just short of the near-horizontal limit
+  !! and is zero beyond it.
+  !<
+  subroutine test_connlen_limit(error)
+    type(error_type), allocatable, intent(out) :: error
+    ! cos(89.99) is about 1.7e-4, above the limit of 1e-6
+    call check(error, maw_connection_length(dz, radius, 89.99_DP, DZERO) > &
+               DZERO)
+    ! cos(89.9999) is about 1.7e-6, still above the limit
+    call check(error, maw_connection_length(dz, radius, 89.9999_DP, DZERO) > &
+               DZERO)
+    ! cos(89.99999) is about 1.7e-7, below the limit
+    call check(error, maw_connection_length(dz, radius, 89.99999_DP, DZERO) == &
+               DZERO)
+  end subroutine test_connlen_limit
 
   !> @brief A horizontal connection without a specified length has none.
   !<
