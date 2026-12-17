@@ -88,7 +88,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
             [i, (0, 0, int(x0 // delr)), x0, 0.5, z] for i, z in enumerate(z0)
         ],
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(sum(perlen for perlen, *_ in periods),)],
         exit_solve_tolerance=1e-5,
     )
     flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=[f"{prt_name}.trk.csv"])
@@ -119,7 +119,8 @@ def check_output(test):
         test.workspace / "prt" / f"{get_model_name(test.name, 'prt')}.trk.csv"
     )
     z_start = trk.irpt.map(dict(enumerate(z0, start=1)))
-    i = integral(trk.t.to_numpy())
+    trk["travel"] = trk.trelease - trk.t
+    i = integral(trk.travel.to_numpy())
     assert np.allclose(trk.x, x0 * np.exp(-i), atol=1e-4)
     assert np.allclose(trk.z, z_start * np.exp(i), atol=1e-4)
 
@@ -127,9 +128,10 @@ def check_output(test):
     assert ends.istatus.tolist() == [TERM_BOUNDARY, TERM_BOUNDARY, TERM_TIMEOUT]
     needed = np.log(height / np.array(z0))
     last = periods[-1][0]
-    assert integral(ends.t.iloc[0]) < integral(last) < integral(ends.t.iloc[1])
-    assert np.allclose(integral(ends.t.iloc[:2]), needed[:2], atol=1e-5)
-    assert np.isclose(ends.t.iloc[2], sum(perlen for perlen, *_ in periods))
+    travel = ends.travel
+    assert integral(travel.iloc[0]) < integral(last) < integral(travel.iloc[1])
+    assert np.allclose(integral(travel.iloc[:2]), needed[:2], atol=1e-5)
+    assert np.isclose(ends.t.iloc[2], 0.0)
 
 
 @pytest.mark.parametrize("name", cases)

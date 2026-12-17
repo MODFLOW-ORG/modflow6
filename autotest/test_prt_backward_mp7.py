@@ -133,7 +133,7 @@ def build_models(case, test):
             grid,
             periods,
             get_points(grid, water_table),
-            sum(perlen for perlen, *_ in periods),
+            0.0,
             backward=True,
             stop_at_weak_sink=stop,
         ),
@@ -163,13 +163,15 @@ def check_output(case, test):
     assert len(prt) == len(get_points(grid, water_table))
     assert (prt.istatus == mp7.status.replace(STATUSES)).all()
 
+    # MODPATH 7 times count back from the reference time, the end
+    total = sum(perlen for perlen, *_ in periods)
     same = pd.Series(True, index=prt.index)
     if water_table is not None:
         # the water table moves in the transient periods
-        moving = sum(perlen for perlen, *_ in periods[1:])
-        same[trk[(trk.ilay == 1) & (trk.t < moving - 1e-6)].irpt.unique()] = False
+        steady = periods[0][0]
+        same[trk[(trk.ilay == 1) & (trk.t > steady + 1e-6)].irpt.unique()] = False
         assert (prt[same].istatus == TERM_BOUNDARY).any()
-    assert np.allclose(prt.t[same], mp7.time[same], atol=1e-3)
+    assert np.allclose(total - prt.t[same], mp7.time[same], atol=1e-3)
     for c in "xyz":
         assert np.allclose(prt[c][same], mp7[c][same], atol=1e-4), c
 

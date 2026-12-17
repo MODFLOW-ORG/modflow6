@@ -1,8 +1,10 @@
 """
 Test release, tracking and stopping options when tracking backward.
 
-Times count back from the end of the flow simulation. Flow is uniform
-along one row, at a different rate in each stress period.
+Times are the flow model's simulation time, and decrease along a track.
+Flow is uniform along one row, at a different rate in each stress period.
+Some times are chosen so that T - (T - t) is not exactly t, and output
+gives them back as they were in the input.
 """
 
 import numpy as np
@@ -27,7 +29,7 @@ TERM_STOPZONE, TERM_TIMEOUT = 6, 10
 
 # the stop zone is a column whose right edge is at x = 50
 zone_column = 4
-tracktimes = [0.0, 30.0, 90.0, 100.0, 200.0]
+tracktimes = [0.1, 12.3, 150.0, 210.0, total]
 
 
 def as_rows(times):
@@ -36,37 +38,48 @@ def as_rows(times):
 
 # name: (release options, release times, end times, end status)
 cases = {
-    "stop": ({"stoptime": 75.0}, [0.0], [75.0], TERM_TIMEOUT),
+    "stop": ({"stoptime": 175.0}, [total], [175.0], TERM_TIMEOUT),
     "travel": (
-        {"stoptraveltime": 75.0, **as_rows([0.0, 30.0])},
-        [0.0, 30.0],
-        [75.0, 105.0],
+        {"stoptraveltime": 75.0, **as_rows([220.0, total])},
+        [220.0, total],
+        [145.0, 175.0],
         TERM_TIMEOUT,
     ),
     # 12 in each of the last two periods, then 11 at a velocity of 0.4
-    "zone": ({"istopzone": 1}, [0.0], [127.5], TERM_STOPZONE),
+    "zone": ({"istopzone": 1}, [total], [122.5], TERM_STOPZONE),
     "times": (
-        as_rows([0.0, 40.0, 95.0]),
-        [0.0, 40.0, 95.0],
-        [total] * 3,
+        as_rows([95.7, 210.0, total]),
+        [95.7, 210.0, total],
+        [0.0] * 3,
         TERM_TIMEOUT,
     ),
+    # from t = 0, so the first release is where tracking ends
     "freq": (
         {"release_time_frequency": 60.0, "nreleasetimes": None, "releasetimes": None},
         [0.0, 60.0, 120.0, 180.0, 240.0],
-        [total] * 5,
+        [0.0] * 5,
         TERM_TIMEOUT,
     ),
-    "track": ({}, [0.0], [total], TERM_TIMEOUT),
+    "track": ({}, [total], [0.0], TERM_TIMEOUT),
+    # times outside the flow simulation are skipped
+    "skip": (as_rows([-5.0, 95.7, total + 10.0]), [95.7], [0.0], TERM_TIMEOUT),
+}
+
+skipped = {
+    "skip": [
+        "Skipping negative release time (t=-5.0",
+        "Skipping release time falling after the end of the simulation "
+        f"(t={total + 10.0}",
+    ]
 }
 
 
 def get_distance(t):
-    """Get the distance a particle released at time zero travels by time t."""
+    """Get the distance a particle released at the end travels back to time t."""
     times = np.cumsum([0.0, *[perlen for perlen, *_ in periods[::-1]]])
     rates = velocities[::-1]
     distances = np.cumsum([0.0, *(np.diff(times) * rates)])
-    return np.interp(t, times, distances)
+    return np.interp(total - np.asarray(t), times, distances)
 
 
 def build_models(case, test):
@@ -92,13 +105,16 @@ def build_models(case, test):
 def check_output(case, test):
     _, trelease, tend, status = cases[case]
     name = get_model_name(test.name, "prt")
+    lst = " ".join((test.workspace / "prt" / "mfsim.lst").read_text().split())
+    for warning in skipped.get(case, []):
+        assert warning in lst
     pls = pd.read_csv(test.workspace / "prt" / f"{name}.trk.csv")
     if case == "track":
-        assert np.allclose(pls.t, tracktimes)
+        assert sorted(pls.t) == tracktimes
         assert (pls.ireason == REASON_USERTIME).all()
     else:
         released = pls[pls.ireason == REASON_RELEASE]
-        assert np.allclose(np.sort(released.t), trelease)
+        assert sorted(released.t) == trelease
         ends = pls.groupby("trelease").last()
         assert np.allclose(ends.t, tend)
         assert (ends.istatus == status).all()
