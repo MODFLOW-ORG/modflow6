@@ -101,7 +101,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, periods):
         nreleasepts=1,
         packagedata=[[0, (0, 0, int(x0 // delr)), x0, 0.5, 0.5]],
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(sum(perlen for perlen, *_ in periods),)],
         exit_solve_tolerance=1e-5,
     )
     flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=[f"{prt_name}.trk.csv"])
@@ -135,7 +135,7 @@ def check_output(case, test):
     v = velocities if len(gwf_periods) > 1 else [velocities[0]] * len(prt_periods)
     distance = sum(vi * perlen for vi, (perlen, *_) in zip(v, prt_periods))
     assert end.istatus == 10, end
-    assert np.isclose(end.t, sum(perlen for perlen, *_ in prt_periods))
+    assert np.isclose(end.t, 0.0)
     assert np.isclose(end.x, x0 - distance, atol=1e-4), end
 
 
