@@ -55,10 +55,15 @@ module MawModule
   end enum
   character(len=LENPACKAGENAME) :: text = '             MAW'
 
+  ! -- the cosine of the tilt angle at or below which a connection is treated as
+  !    (near) horizontal, about 89.99994 degrees from vertical
+  real(DP), parameter :: COSHORIZONTAL = DEM6
+
   private
   public :: maw_create
   public :: maw_damp_weight
   public :: maw_screen_length
+  public :: maw_connection_length
   public :: maw_effective_radius
   public :: maw_thiem_term
   public :: maw_transmissivity_contrast
@@ -284,7 +289,6 @@ module MawModule
     procedure, private :: maw_check_unused_screens
     procedure, private :: maw_check_partial_penetration
     procedure, private :: maw_cell_extent
-    procedure, private :: maw_calc_lcorr
     procedure, private :: maw_check_attributes
     procedure, private :: maw_set_attribute_error
     procedure, private :: maw_set_period_value
@@ -1329,7 +1333,7 @@ contains
   !> @brief Source ANGLEDATA block from input context for non-vertical MAW connections
   !<
   subroutine maw_source_angledata(this)
-    use ConstantsModule, only: DZERO, DEM6, DTWO, DPIO180, DNODATA
+    use ConstantsModule, only: DZERO, DTWO, DPIO180, DNODATA
     use MathUtilModule, only: is_close
     use MemoryManagerExtModule, only: memorystore_release
     ! -- dummy
@@ -1348,7 +1352,6 @@ contains
     real(DP), dimension(:), pointer, contiguous :: connlen_arr => null()
     integer(I4B), allocatable :: iachk(:)
     integer(I4B), allocatable :: nboundchk(:)
-    real(DP), parameter :: coszero = DEM6
     real(DP), parameter :: dninety = 9.0d1
     !
     call get_isize('ANGLEDATA_IFNO', this%input_mempath, nangle)
@@ -1446,17 +1449,8 @@ contains
         end if
         !
         omega = angle * DPIO180
-        !
-        ! -- the in-cell screen length is specified directly or derived from
-        !    the screen elevations, well radius, and tilt angle; it cannot be
-        !    derived for a (near) horizontal connection
-        if (this%connlen(jpos) > DZERO) then
-          lw = this%connlen(jpos)
-        else if (cos(omega) > coszero) then
-          lw = maw_screen_length(dz, this%radius(imaw), omega)
-        else
-          lw = DZERO
-        end if
+        lw = maw_connection_length(dz, this%radius(imaw), angle, &
+                                   this%connlen(jpos))
         !
         ! -- the in-cell screen length is used only by the conductance
         !    equations calculated by the program (it is not used by the
@@ -1465,7 +1459,7 @@ contains
         !    be derived from the screen elevations, and the calculated length
         !    must be positive.
         if (this%ieqn(imaw) /= CONDEQN_SPECIFIED) then
-          if (cos(omega) <= coszero .and. this%connlen(jpos) <= DZERO) then
+          if (cos(omega) <= COSHORIZONTAL .and. this%connlen(jpos) <= DZERO) then
             write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
               'A connection length must be specified for the (near) '// &
               'horizontal maw well', imaw, 'connection', iconn, &
@@ -1525,7 +1519,7 @@ contains
         ! -- the radial (THIEM, SKIN, and CUMULATIVE) conductance equations use
         !    the horizontal-plane flow geometry, so a (near) horizontal
         !    connection is an approximation; recommend the MEAN equation
-        if (cos(omega) <= coszero .and. &
+        if (cos(omega) <= COSHORIZONTAL .and. &
             this%ieqn(imaw) /= CONDEQN_MEAN .and. &
             this%ieqn(imaw) /= CONDEQN_SPECIFIED) then
           write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
@@ -1537,7 +1531,7 @@ contains
           call store_warning(warnmsg)
         end if
         !
-        if (cos(omega) <= coszero .and. &
+        if (cos(omega) <= COSHORIZONTAL .and. &
             (this%ieqn(imaw) == CONDEQN_MEAN .or. &
              this%ieqn(imaw) == CONDEQN_SPECIFIED)) then
           topexp = this%botscrn(jpos) + DTWO * this%radius(imaw)
@@ -1752,6 +1746,34 @@ contains
     lw = (dz - DTWO * radius * sin(omega)) / cos(omega)
   end function maw_screen_length
 
+  !> @brief In-cell screen length of a well connection
+  !!
+  !! The specified connection length if it is positive; otherwise the length
+  !! from the screen extent and tilt angle, or zero for a (near) horizontal
+  !! connection.
+  !<
+  pure function maw_connection_length(dz, radius, angle, connlen) result(lw)
+    use ConstantsModule, only: DPIO180
+    ! -- dummy
+    real(DP), intent(in) :: dz !< vertical screen extent
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: angle !< tilt angle from vertical, in degrees
+    real(DP), intent(in) :: connlen !< specified connection length (<= 0 if none)
+    ! -- return
+    real(DP) :: lw
+    ! -- local
+    real(DP) :: omega
+    !
+    omega = angle * DPIO180
+    if (connlen > DZERO) then
+      lw = connlen
+    else if (cos(omega) > COSHORIZONTAL) then
+      lw = maw_screen_length(dz, radius, omega)
+    else
+      lw = DZERO
+    end if
+  end function maw_connection_length
+
   !> @brief Effective radius of a cell for the Thiem equation
   !!
   !! Peaceman's anisotropic form for a square cell with the same area, or
@@ -1931,53 +1953,6 @@ contains
       deallocate (polyverts)
     end if
   end function maw_cell_extent
-
-  !> @brief Calculate the length correction factor for a multi-aquifer well
-  !! connection
-  !!
-  !! The saturated conductance of a non-vertical (slanted) connection is scaled
-  !! by the ratio of the in-cell screen length to the vertical screen thickness.
-  !! The factor is 1.0 for vertical connections (angle = 0 and no connection
-  !! length specified). The in-cell screen length is either specified directly
-  !! (CONNLEN > 0) or derived from the screen elevations and the tilt angle,
-  !! accounting for the vertical band occupied by the finite-radius borehole.
-  !<
-  function maw_calc_lcorr(this, i, jpos) result(lcorr)
-    use ConstantsModule, only: DZERO, DONE, DTWO, DPIO180
-    ! -- dummy
-    class(MawType), intent(inout) :: this
-    integer(I4B), intent(in) :: i !< well number
-    integer(I4B), intent(in) :: jpos !< connection position
-    ! -- return
-    real(DP) :: lcorr
-    ! -- local
-    real(DP) :: dz
-    real(DP) :: omega
-    real(DP) :: lw
-    !
-    ! -- default to no correction (vertical connection)
-    lcorr = DONE
-    if (this%angle(jpos) == DZERO .and. this%connlen(jpos) <= DZERO) then
-      return
-    end if
-    !
-    ! -- vertical screen thickness
-    dz = this%topscrn(jpos) - this%botscrn(jpos)
-    if (dz <= DZERO) then
-      return
-    end if
-    !
-    ! -- in-cell screen length: specified directly or derived from the screen
-    !    elevations and the tilt angle
-    if (this%connlen(jpos) > DZERO) then
-      lw = this%connlen(jpos)
-    else
-      omega = this%angle(jpos) * DPIO180
-      lw = maw_screen_length(dz, this%radius(i), omega)
-    end if
-    !
-    lcorr = lw / dz
-  end function maw_calc_lcorr
 
   !> @brief Read the initial parameters for this package
   !<
@@ -4540,6 +4515,8 @@ contains
     real(DP) :: lc2
     real(DP) :: lc3
     real(DP) :: T2pi
+    real(DP) :: dzw
+    real(DP) :: lw
     !
     ! -- initialize conductance variables
     iTcontrastErr = 0
@@ -4657,11 +4634,14 @@ contains
       call store_error(errmsg)
     end if
     !
-    ! -- scale the saturated conductance by the length correction factor for
-    !    non-vertical (slanted) connections. The factor is 1.0 for vertical
-    !    connections, so this has no effect unless an ANGLEDATA block was read.
-    if (this%inonvert /= 0) then
-      c = c * this%maw_calc_lcorr(i, jpos)
+    ! -- scale the saturated conductance of a non-vertical (slanted)
+    !    connection by the ratio of the in-cell screen length to the vertical
+    !    screen extent; the ratio is one for a vertical connection
+    dzw = topw - botw
+    if (this%inonvert /= 0 .and. dzw > DZERO) then
+      lw = maw_connection_length(dzw, this%radius(i), this%angle(jpos), &
+                                 this%connlen(jpos))
+      c = c * (lw / dzw)
     end if
     !
     ! -- set saturated conductance
