@@ -84,7 +84,7 @@ Stress periods and time steps, in contrast, have the same numbers as in the GWF 
 
 If the EXTEND\_TRACKING option is specified in the PRP Package, particles can be tracked past the start of the GWF simulation, using the flows from its first time step.  Times before the start are negative.
 
-When a backward simulation is run through the application programming interface (API), the simulation time that the API reports is the time elapsed since the end of the GWF simulation, $T - t$, and stress periods and time steps are numbered in the order in which they are solved.
+When a backward simulation is run through the application programming interface (API), the simulation time that the API reports is the time elapsed since the end of the GWF simulation, $T$ minus the time in the GWF simulation, and stress periods and time steps are numbered in the order in which they are solved.
 
 \subsubsection{Sources and Sinks}
 
