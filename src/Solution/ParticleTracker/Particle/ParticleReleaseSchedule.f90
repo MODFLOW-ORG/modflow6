@@ -80,13 +80,14 @@ contains
 
   !> @brief Write the release schedule to the given output unit.
   subroutine log(this, iout)
+    use TdisModule, only: io_time
     class(ParticleReleaseScheduleType), intent(inout) :: this !< this instance
     integer(I4B), intent(in) :: iout !< output unit
     character(len=*), parameter :: fmt = &
       &"(6x,A,': ',50(G0,' '))"
 
     if (this%any()) then
-      write (iout, fmt) 'RELEASE SCHEDULE', this%times
+      write (iout, fmt) 'RELEASE SCHEDULE', io_time(this%times)
     else
       write (iout, "(1x,a,1x,a)") 'NO RELEASES SCHEDULED'
     end if
