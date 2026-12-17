@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The Skeletal Storage, Compaction, and Subsidence (CSUB) Package reported interbed storage for an interbed in a constant-head or inactive cell in a transient stress period. The elastic and inelastic storage rates kept their values from the previous time step, or values that had never been set, and were included in the model budget, the cell-by-cell budget file, and observations, which could cause large budget discrepancies. The DELAY-FLOWTOP and DELAY-FLOWBOT observations of a delay interbed in these cells had the same problem. These rates and flows are now zero."

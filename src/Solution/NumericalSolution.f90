@@ -5,13 +5,10 @@ module NumericalSolutionModule
   use ErrorUtilModule, only: pstop
   use TimerModule, only: code_timer
   use ProfilerModule
-  use ConstantsModule, only: LINELENGTH, LENSOLUTIONNAME, LENPAKLOC, &
-                             DPREC, DZERO, DEM20, DEM15, DEM6, &
-                             DEM4, DEM3, DEM2, DEM1, DHALF, DONETHIRD, &
-                             DONE, DTHREE, DEP3, DEP6, DEP20, DNODATA, &
-                             TABLEFT, TABRIGHT, &
-                             MNORMAL, MVALIDATE, &
-                             LENMEMPATH
+  use ConstantsModule, only: LINELENGTH, LENSOLUTIONNAME, LENPAKLOC, DPREC, &
+                             DZERO, DEM20, DEM15, DEM3, DEM2, DEM1, DHALF, &
+                             DONETHIRD, DONE, DTHREE, TABLEFT, TABRIGHT, &
+                             MNORMAL, MVALIDATE, LENMEMPATH
   use MemoryHelperModule, only: create_mem_path
   use TableModule, only: TableType, table_cr
   Use MessageModule, only: write_message
@@ -31,9 +28,9 @@ module NumericalSolutionModule
                                      GetNumericalExchangeFromList
   use SparseModule, only: sparsematrix
   use SimVariablesModule, only: iout, isim_mode, errmsg, &
-                                proc_id, nr_procs, simulation_mode
+                                proc_id, nr_procs, simulation_mode, &
+                                idm_context
   use SimStagesModule
-  use BlockParserModule, only: BlockParserType
   use IMSLinearModule
   use MatrixBaseModule
   use VectorBaseModule
@@ -52,12 +49,34 @@ module NumericalSolutionModule
   public :: CastAsNumericalSolutionClass
   public :: create_numerical_solution
 
-  integer(I4B), parameter :: IMS_SOLVER = 1
-  integer(I4B), parameter :: PETSC_SOLVER = 2
+  !> @brief Linear solvers
+  !<
+  enum, bind(C)
+    enumerator :: IMS_SOLVER = 1 !< IMS linear solver
+    enumerator :: PETSC_SOLVER = 2 !< PETSc linear solver
+  end enum
+
+  !> @brief Under-relaxation methods
+  !<
+  enum, bind(C)
+    enumerator :: UR_NONE = 0 !< no under-relaxation
+    enumerator :: UR_SIMPLE = 1 !< simple under-relaxation
+    enumerator :: UR_COOLEY = 2 !< Cooley under-relaxation
+    enumerator :: UR_DBD = 3 !< delta-bar-delta under-relaxation
+  end enum
+
+  !> @brief Pseudo-transient continuation options
+  !<
+  enum, bind(C)
+    enumerator :: PTC_FIRST_OFF = -1 !< not used in the first stress period
+    enumerator :: PTC_OFF = 0 !< not used
+    enumerator :: PTC_ON = 1 !< used in every stress period
+  end enum
 
   type, extends(BaseSolutionType) :: NumericalSolutionType
     character(len=LENMEMPATH) :: memory_path !< the path for storing solution variables in the memory manager
     character(len=LINELENGTH) :: fname !< input file name
+    character(len=LENMEMPATH) :: input_mempath !< input context mempath
     character(len=16) :: solver_mode !< the type of solve: sequential, parallel, mayve block, etc.
     type(ListType), pointer :: modellist !< list of models in solution
     type(ListType), pointer :: exchangelist !< list of exchanges in solution
@@ -76,7 +95,6 @@ module NumericalSolutionModule
     real(DP), dimension(:), pointer, contiguous :: x => null() !< dependent-variable vector values
     integer(I4B), dimension(:), pointer, contiguous :: active => null() !< active cell array
     real(DP), dimension(:), pointer, contiguous :: xtemp => null() !< temporary vector for previous dependent-variable iterate
-    type(BlockParserType) :: parser !< block parser object
     !
     ! -- sparse matrix data
     real(DP), pointer :: theta => null() !< under-relaxation theta
@@ -194,6 +212,8 @@ module NumericalSolutionModule
     procedure, private :: sln_reset
     procedure, private :: sln_ls
     procedure, private :: sln_setouter
+    procedure, private :: sln_source_options
+    procedure, private :: sln_source_nonlinear
     procedure, private :: sln_backtracking
     procedure, private :: sln_calcdx
     procedure, private :: sln_calc_residual
@@ -232,19 +252,17 @@ contains
   !!
   !!  Create a new solution using the data in filename, assign this new
   !!  solution an id number and store the solution in the basesolutionlist.
-  !!  Also open the filename for later reading.
+  !!  The solution input is read from the input context in sln_ar.
   !!
   !<
   subroutine create_numerical_solution(num_sol, filename, id)
     ! -- modules
     use SimVariablesModule, only: iout
-    use InputOutputModule, only: getunit, openfile
     ! -- dummy variables
     class(NumericalSolutionType), pointer :: num_sol !< the create solution
     character(len=*), intent(in) :: filename !< solution input file name
     integer(I4B), intent(in) :: id !< solution id
     ! -- local variables
-    integer(I4B) :: inunit
     class(BaseSolutionType), pointer :: solbase => null()
     character(len=LENSOLUTIONNAME) :: solutionname
     !
@@ -263,18 +281,10 @@ contains
     !
     num_sol%id = id
     !
-    ! -- Open solution input file for reading later after problem size is known
-    !    Check to see if the file is already opened, which can happen when
-    !    running in single model mode
-    inquire (file=filename, number=inunit)
-
-    if (inunit < 0) inunit = getunit()
-    num_sol%iu = inunit
+    ! -- set the input file name and input context, read in sln_ar
+    num_sol%fname = filename
+    num_sol%input_mempath = create_mem_path(solutionname, 'IMS', idm_context)
     write (iout, '(/a,a)') ' Creating solution: ', num_sol%name
-    call openfile(num_sol%iu, iout, filename, 'IMS')
-    !
-    ! -- Initialize block parser
-    call num_sol%parser%Initialize(num_sol%iu, iout)
   end subroutine create_numerical_solution
 
   !> @brief Allocate scalars
@@ -352,8 +362,8 @@ contains
     this%itertot_sim = 0
     this%mxiter = 0
     this%linsolver = IMS_SOLVER
-    this%nonmeth = 0
-    this%iprims = 0
+    this%nonmeth = UR_NONE
+    this%iprims = PRINT_NONE
     this%theta = DONE
     this%akappa = DZERO
     this%gamma = DONE
@@ -367,7 +377,7 @@ contains
     this%icsvinnerout = 0
     this%nitermax = 0
     this%convnmod = 0
-    this%iallowptc = 1
+    this%iallowptc = PTC_ON
     this%iptcopt = 0
     this%iptcout = 0
     this%l2norm0 = DZERO
@@ -536,306 +546,45 @@ contains
     ! -- modules
     use MemoryManagerModule, only: mem_reallocate
     use SimVariablesModule, only: iout
-    use SimModule, only: store_error, count_errors, deprecation_warning
-    use InputOutputModule, only: getunit, openfile
+    use SimModule, only: store_error, count_errors, store_error_filename
     ! -- dummy variables
     class(NumericalSolutionType) :: this !< NumericalSolutionType instance
     ! -- local variables
     class(NumericalModelType), pointer :: mp => null()
     class(NumericalExchangeType), pointer :: cp => null()
-    character(len=linelength) :: keyword
-    character(len=linelength) :: fname
-    character(len=linelength) :: msg
     integer(I4B) :: i
     integer(I4B) :: ifdparam, mxvl, npp
     integer(I4B) :: ierr
-    logical(LGP) :: isfound, endOfBlock
-    integer(I4B) :: ival
-    real(DP) :: rval
-    character(len=*), parameter :: fmtcsvout = &
-      "(4x, 'CSV OUTPUT WILL BE SAVED TO FILE: ', a, &
-      &/4x, 'OPENED ON UNIT: ', I7)"
-    character(len=*), parameter :: fmtptcout = &
-      "(4x, 'PTC OUTPUT WILL BE SAVED TO FILE: ', a, &
-      &/4x, 'OPENED ON UNIT: ', I7)"
+    character(len=*), parameter :: fmtheader = &
+      "(1x,/1x,'IMS -- ITERATIVE MODEL SOLUTION PACKAGE, VERSION 6, 4/28/2017', &
+      &/1x,'INPUT READ FROM MEMPATH: ', a)"
     character(len=*), parameter :: fmterrasym = &
       "(a,' **',a,'** PRODUCES AN ASYMMETRIC COEFFICIENT MATRIX, BUT THE       &
       &CONJUGATE GRADIENT METHOD WAS SELECTED. USE BICGSTAB INSTEAD. ')"
     !
     ! identify package and initialize.
-    WRITE (IOUT, 1) this%iu
-00001 FORMAT(1X, /1X, 'IMS -- ITERATIVE MODEL SOLUTION PACKAGE, VERSION 6', &
-           ', 4/28/2017', /, 9X, 'INPUT READ FROM UNIT', I5)
+    write (iout, fmtheader) trim(this%input_mempath)
     !
     ! -- initialize
     i = 1
-    ifdparam = 1
+    ifdparam = COMPLEXITY_SIMPLE
     npp = 0
     mxvl = 0
     !
-    ! -- get options block
-    call this%parser%GetBlock('OPTIONS', isfound, ierr, &
-                              supportOpenClose=.true., blockRequired=.false.)
+    ! -- source options
+    call this%sln_source_options(ifdparam)
     !
-    ! -- parse options block if detected
-    if (isfound) then
-      write (iout, '(/1x,a)') 'PROCESSING IMS OPTIONS'
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(keyword)
-        select case (keyword)
-        case ('PRINT_OPTION')
-          call this%parser%GetStringCaps(keyword)
-          if (keyword .eq. 'NONE') then
-            this%iprims = 0
-          else if (keyword .eq. 'SUMMARY') then
-            this%iprims = 1
-          else if (keyword .eq. 'ALL') then
-            this%iprims = 2
-          else
-            write (errmsg, '(3a)') &
-              'Unknown IMS print option (', trim(keyword), ').'
-            call store_error(errmsg)
-          end if
-        case ('COMPLEXITY')
-          call this%parser%GetStringCaps(keyword)
-          if (keyword .eq. 'SIMPLE') then
-            ifdparam = 1
-            WRITE (IOUT, 21)
-          else if (keyword .eq. 'MODERATE') then
-            ifdparam = 2
-            WRITE (IOUT, 23)
-          else if (keyword .eq. 'COMPLEX') then
-            ifdparam = 3
-            WRITE (IOUT, 25)
-          else
-            write (errmsg, '(3a)') &
-              'Unknown IMS COMPLEXITY option (', trim(keyword), ').'
-            call store_error(errmsg)
-          end if
-        case ('CSV_OUTER_OUTPUT')
-          call this%parser%GetStringCaps(keyword)
-          if (keyword == 'FILEOUT') then
-            call this%parser%GetString(fname)
-            if (nr_procs > 1) then
-              call append_processor_id(fname, proc_id)
-            end if
-            this%icsvouterout = getunit()
-            call openfile(this%icsvouterout, iout, fname, 'CSV_OUTER_OUTPUT', &
-                          filstat_opt='REPLACE')
-            write (iout, fmtcsvout) trim(fname), this%icsvouterout
-          else
-            write (errmsg, '(a)') 'Optional CSV_OUTER_OUTPUT '// &
-              'keyword must be followed by FILEOUT'
-            call store_error(errmsg)
-          end if
-        case ('CSV_INNER_OUTPUT')
-          call this%parser%GetStringCaps(keyword)
-          if (keyword == 'FILEOUT') then
-            call this%parser%GetString(fname)
-            if (nr_procs > 1) then
-              call append_processor_id(fname, proc_id)
-            end if
-            this%icsvinnerout = getunit()
-            call openfile(this%icsvinnerout, iout, fname, 'CSV_INNER_OUTPUT', &
-                          filstat_opt='REPLACE')
-            write (iout, fmtcsvout) trim(fname), this%icsvinnerout
-          else
-            write (errmsg, '(a)') 'Optional CSV_INNER_OUTPUT '// &
-              'keyword must be followed by FILEOUT'
-            call store_error(errmsg)
-          end if
-        case ('NO_PTC')
-          call this%parser%GetStringCaps(keyword)
-          select case (keyword)
-          case ('ALL')
-            ival = 0
-            msg = 'ALL'
-          case ('FIRST')
-            ival = -1
-            msg = 'THE FIRST'
-          case default
-            ival = 0
-            msg = 'ALL'
-          end select
-          this%iallowptc = ival
-          write (IOUT, '(3x,A)') 'PSEUDO-TRANSIENT CONTINUATION DISABLED FOR'// &
-            ' '//trim(adjustl(msg))//' STRESS-PERIOD(S)'
-        case ('ATS_OUTER_MAXIMUM_FRACTION')
-          rval = this%parser%GetDouble()
-          if (rval < DZERO .or. rval > DHALF) then
-            write (errmsg, '(a,G0)') 'Value for ATS_OUTER_MAXIMUM_FRAC must be &
-              &between 0 and 0.5.  Found ', rval
-            call store_error(errmsg)
-          end if
-          this%atsfrac = rval
-          write (IOUT, '(3x,A,G0)') 'ADAPTIVE TIME STEP SETTING FOUND.  FRACTION &
-            &OF OUTER MAXIMUM USED TO INCREASE OR DECREASE TIME STEP SIZE IS ',&
-            &this%atsfrac
-          !
-          ! -- right now these are options that are only available in the
-          !    development version and are not included in the documentation.
-          !    These options are only available when IDEVELOPMODE in
-          !    constants module is set to 1
-        case ('DEV_PTC')
-          call this%parser%DevOpt()
-          this%iallowptc = 1
-          write (IOUT, '(1x,A)') 'PSEUDO-TRANSIENT CONTINUATION ENABLED'
-        case ('DEV_PTC_OUTPUT')
-          call this%parser%DevOpt()
-          this%iallowptc = 1
-          call this%parser%GetStringCaps(keyword)
-          if (keyword == 'FILEOUT') then
-            call this%parser%GetString(fname)
-            if (nr_procs > 1) then
-              call append_processor_id(fname, proc_id)
-            end if
-            this%iptcout = getunit()
-            call openfile(this%iptcout, iout, fname, 'PTC-OUT', &
-                          filstat_opt='REPLACE')
-            write (iout, fmtptcout) trim(fname), this%iptcout
-          else
-            write (errmsg, '(a)') &
-              'Optional PTC_OUTPUT keyword must be followed by FILEOUT'
-            call store_error(errmsg)
-          end if
-        case ('DEV_PTC_OPTION')
-          call this%parser%DevOpt()
-          this%iallowptc = 1
-          this%iptcopt = 1
-          write (IOUT, '(1x,A)') &
-            'PSEUDO-TRANSIENT CONTINUATION USES BNORM AND L2NORM TO '// &
-            'SET INITIAL VALUE'
-        case ('DEV_PTC_EXPONENT')
-          call this%parser%DevOpt()
-          rval = this%parser%GetDouble()
-          if (rval <= DZERO) then
-            write (errmsg, '(a)') 'PTC_EXPONENT must be > 0.'
-            call store_error(errmsg)
-          else
-            this%iallowptc = 1
-            this%ptcexp = rval
-            write (IOUT, '(1x,A,1x,g15.7)') &
-              'PSEUDO-TRANSIENT CONTINUATION EXPONENT', this%ptcexp
-          end if
-        case ('DEV_PTC_DEL0')
-          call this%parser%DevOpt()
-          rval = this%parser%GetDouble()
-          if (rval <= DZERO) then
-            write (errmsg, '(a)') 'IMS sln_ar: PTC_DEL0 must be > 0.'
-            call store_error(errmsg)
-          else
-            this%iallowptc = 1
-            this%ptcdel0 = rval
-            write (IOUT, '(1x,A,1x,g15.7)') &
-              'PSEUDO-TRANSIENT CONTINUATION INITIAL TIMESTEP', this%ptcdel0
-          end if
-        case default
-          write (errmsg, '(a,2(1x,a))') &
-            'Unknown IMS option  (', trim(keyword), ').'
-          call store_error(errmsg)
-        end select
-      end do
-      write (iout, '(1x,a)') 'END OF IMS OPTIONS'
-    else
-      write (iout, '(1x,a)') 'NO IMS OPTION BLOCK DETECTED.'
-    end if
-
-00021 FORMAT(1X, 'SIMPLE OPTION:', /, &
-           1X, 'DEFAULT SOLVER INPUT VALUES FOR FAST SOLUTIONS')
-00023 FORMAT(1X, 'MODERATE OPTION:', /, 1X, 'DEFAULT SOLVER', &
-           ' INPUT VALUES REFLECT MODERATELY NONLINEAR MODEL')
-00025 FORMAT(1X, 'COMPLEX OPTION:', /, 1X, 'DEFAULT SOLVER', &
-           ' INPUT VALUES REFLECT STRONGLY NONLINEAR MODEL')
-
-    !-------READ NONLINEAR ITERATION PARAMETERS AND LINEAR SOLVER SELECTION INDEX
-    ! -- set default nonlinear parameters
+    ! -- set default nonlinear parameters for the complexity, then source
+    !    the nonlinear input
     call this%sln_setouter(ifdparam)
-    !
-    ! -- get NONLINEAR block
-    call this%parser%GetBlock('NONLINEAR', isfound, ierr, &
-                              supportOpenClose=.true., blockRequired=.FALSE.)
-    !
-    ! -- parse NONLINEAR block if detected
-    if (isfound) then
-      write (iout, '(/1x,a)') 'PROCESSING IMS NONLINEAR'
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(keyword)
-        ! -- parse keyword
-        select case (keyword)
-        case ('OUTER_DVCLOSE')
-          this%dvclose = this%parser%GetDouble()
-        case ('OUTER_MAXIMUM')
-          this%mxiter = this%parser%GetInteger()
-        case ('UNDER_RELAXATION')
-          call this%parser%GetStringCaps(keyword)
-          ival = 0
-          if (keyword == 'NONE') then
-            ival = 0
-          else if (keyword == 'SIMPLE') then
-            ival = 1
-          else if (keyword == 'COOLEY') then
-            ival = 2
-          else if (keyword == 'DBD') then
-            ival = 3
-          else
-            write (errmsg, '(3a)') &
-              'Unknown UNDER_RELAXATION specified (', trim(keyword), ').'
-            call store_error(errmsg)
-          end if
-          this%nonmeth = ival
-        case ('LINEAR_SOLVER')
-          call this%parser%GetStringCaps(keyword)
-          ival = IMS_SOLVER
-          if (keyword .eq. 'DEFAULT' .or. &
-              keyword .eq. 'LINEAR') then
-            ival = IMS_SOLVER
-          else
-            write (errmsg, '(3a)') &
-              'Unknown LINEAR_SOLVER specified (', trim(keyword), ').'
-            call store_error(errmsg)
-          end if
-          this%linsolver = ival
-        case ('UNDER_RELAXATION_THETA')
-          this%theta = this%parser%GetDouble()
-        case ('UNDER_RELAXATION_KAPPA')
-          this%akappa = this%parser%GetDouble()
-        case ('UNDER_RELAXATION_GAMMA')
-          this%gamma = this%parser%GetDouble()
-        case ('UNDER_RELAXATION_MOMENTUM')
-          this%amomentum = this%parser%GetDouble()
-        case ('BACKTRACKING_NUMBER')
-          this%numtrack = this%parser%GetInteger()
-          IF (this%numtrack > 0) this%ibflag = 1
-        case ('BACKTRACKING_TOLERANCE')
-          this%btol = this%parser%GetDouble()
-        case ('BACKTRACKING_REDUCTION_FACTOR')
-          this%breduc = this%parser%GetDouble()
-        case ('BACKTRACKING_RESIDUAL_LIMIT')
-          this%res_lim = this%parser%GetDouble()
-        case default
-          write (errmsg, '(3a)') &
-            'Unknown IMS NONLINEAR keyword (', trim(keyword), ').'
-          call store_error(errmsg)
-        end select
-      end do
-      write (iout, '(1x,a)') 'END OF IMS NONLINEAR DATA'
-    else
-      if (IFDPARAM .EQ. 0) then
-        write (errmsg, '(a)') 'NO IMS NONLINEAR block detected.'
-        call store_error(errmsg)
-      end if
-    end if
+    call this%sln_source_nonlinear()
     !
     if (THIS%theta < DEM3) then
       this%theta = DEM3
     end if
     !
-    ! -- backtracking should only be used if this%nonmeth > 0
-    if (this%nonmeth < 1) then
+    ! -- backtracking is only used with under-relaxation
+    if (this%nonmeth == UR_NONE) then
       this%ibflag = 0
     end if
     !
@@ -846,20 +595,16 @@ contains
     END IF
     !
     ! -- write under-relaxation option
-    if (this%nonmeth > 0) then
+    if (this%nonmeth /= UR_NONE) then
       WRITE (IOUT, *) '**UNDER-RELAXATION WILL BE USED***'
       WRITE (IOUT, *)
-    elseif (this%nonmeth == 0) then
+    else
       WRITE (IOUT, *) '***UNDER-RELAXATION WILL NOT BE USED***'
       WRITE (IOUT, *)
-    else
-      WRITE (errmsg, '(a)') &
-        'Incorrect value for variable NONMETH was specified.'
-      call store_error(errmsg)
     end if
     !
     ! -- ensure gamma is > 0 for simple
-    if (this%nonmeth == 1) then
+    if (this%nonmeth == UR_SIMPLE) then
       if (this%gamma == 0) then
         WRITE (errmsg, '(a)') &
           'GAMMA must be greater than zero if SIMPLE under-relaxation is used.'
@@ -874,10 +619,10 @@ contains
     ! configure linear settings
     call this%linear_settings%init(this%memory_path)
     call this%linear_settings%preset_config(ifdparam)
-    call this%linear_settings%read_from_file(this%parser, iout)
+    call this%linear_settings%source_input(this%input_mempath, iout)
     call this%linear_settings%check_settings()
     !
-    if (this%linear_settings%ilinmeth == CG_METHOD) then
+    if (this%linear_settings%ilinmeth == LINACC_CG) then
       this%isymmetric = 1
     end if
     !
@@ -966,11 +711,11 @@ contains
            /1X, 'NONLINEAR ITERATION METHOD            (NONLINMETH) = ', I0, &
            /1X, 'LINEAR SOLUTION METHOD                   (LINMETH) = ', I0)
     !
-    if (this%nonmeth == 1) then ! simple
+    if (this%nonmeth == UR_SIMPLE) then
       write (iout, 9003) this%gamma
-    else if (this%nonmeth == 2) then ! cooley
+    else if (this%nonmeth == UR_COOLEY) then
       write (iout, 9004) this%gamma
-    else if (this%nonmeth == 3) then ! delta bar delta
+    else if (this%nonmeth == UR_DBD) then
       write (iout, 9005) this%theta, this%akappa, this%gamma, this%amomentum
     end if
     !
@@ -1002,7 +747,7 @@ contains
     ! -- write summary of solver error messages
     ierr = count_errors()
     if (ierr > 0) then
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%fname)
     end if
     !
     ! reallocate space for nonlinear arrays and initialize
@@ -1010,7 +755,7 @@ contains
     call mem_reallocate(this%lrch, 3, this%mxiter, 'LRCH', this%name)
 
     ! delta-bar-delta under-relaxation
-    if (this%nonmeth == 3) then
+    if (this%nonmeth == UR_DBD) then
       call mem_reallocate(this%wsave, this%neq, 'WSAVE', this%name)
       call mem_reallocate(this%hchold, this%neq, 'HCHOLD', this%name)
       call mem_reallocate(this%deold, this%neq, 'DEOLD', this%name)
@@ -1024,7 +769,7 @@ contains
     this%lrch = 0
 
     ! allocate space for saving solver convergence history
-    if (this%iprims == 2 .or. this%icsvinnerout > 0) then
+    if (this%iprims == PRINT_ALL .or. this%icsvinnerout > 0) then
       this%nitermax = this%linear_settings%iter1 * this%mxiter
     else
       this%nitermax = 1
@@ -1039,11 +784,8 @@ contains
     ! -- check for numerical solution errors
     ierr = count_errors()
     if (ierr > 0) then
-      call this%parser%StoreErrorUnit()
+      call store_error_filename(this%fname)
     end if
-    !
-    ! -- close ims input file
-    call this%parser%Clear()
   end subroutine sln_ar
 
   !> @brief Calculate delt
@@ -1054,7 +796,7 @@ contains
   subroutine sln_dt(this)
     ! -- modules
     use TdisModule, only: kstp, kper, delt, ats
-    use ConstantsModule, only: DTWO, DTHREE
+    use ConstantsModule, only: DTHREE
     ! -- dummy variables
     class(NumericalSolutionType) :: this !< NumericalSolutionType instance
     ! -- local variables
@@ -1155,6 +897,7 @@ contains
   subroutine sln_da(this)
     ! -- modules
     use MemoryManagerModule, only: mem_deallocate
+    use MemoryManagerExtModule, only: memorystore_remove
     ! -- dummy variables
     class(NumericalSolutionType) :: this !< NumericalSolutionType instance
     !
@@ -1263,6 +1006,9 @@ contains
     call mem_deallocate(this%atsfrac)
     call mem_deallocate(this%idv_scale)
     call mem_deallocate(this%dscale)
+    !
+    ! -- remove the solution input context
+    call memorystore_remove(this%name, 'IMS', idm_context)
   end subroutine sln_da
 
   !> @brief Solve solution
@@ -1345,7 +1091,7 @@ contains
       if (this%linsolver == IMS_SOLVER) then
         write (this%icsvinnerout, '(*(G0,:,","))', advance='NO') &
           '', 'solution_inner_alpha'
-        if (this%imslinear%ilinmeth == 2) then
+        if (this%imslinear%ilinmeth == LINACC_BICGSTAB) then
           write (this%icsvinnerout, '(*(G0,:,","))', advance='NO') &
             '', 'solution_inner_omega'
         end if
@@ -1384,7 +1130,7 @@ contains
       !
       ! -- set iallowptc
       ! -- no_ptc_option is FIRST
-      if (this%iallowptc < 0) then
+      if (this%iallowptc == PTC_FIRST_OFF) then
         if (kper > 1) then
           iallowptc = 1
         else
@@ -1518,7 +1264,7 @@ contains
     kcsv0 = max(1, this%itertot_timestep + 1)
     !
     ! -- create header for outer iteration table
-    if (this%iprims > 0) then
+    if (this%iprims /= PRINT_NONE) then
       if (.not. associated(this%outertab)) then
         !
         ! -- create outer iteration table
@@ -1616,7 +1362,7 @@ contains
     !
     ! -- check convergence of solution
     call this%sln_get_dxmax(this%hncg(kiter), this%lrch(1, kiter))
-    if (this%icnvg /= 0) then
+    if (this%icnvg /= INNER_NOT_CONVERGED) then
       this%icnvg = 0
       if (this%sln_has_converged(this%hncg(kiter))) then
         this%icnvg = 1
@@ -1637,7 +1383,7 @@ contains
     end if
     !
     ! -- write maximum dependent-variable change from linear solver to list file
-    if (this%iprims > 0) then
+    if (this%iprims /= PRINT_NONE) then
       cval = 'Model'
       call this%sln_get_loc(this%lrch(1, kiter), strh)
       !
@@ -1687,7 +1433,7 @@ contains
       this%icnvg = this%sln_package_convergence(dpak, cpakout, iend)
       !
       ! -- write maximum change in package convergence check
-      if (this%iprims > 0) then
+      if (this%iprims /= PRINT_NONE) then
         cval = 'Package'
         if (this%icnvg /= 1) then
           cmsg = ' '
@@ -1715,7 +1461,7 @@ contains
     !
     ! -- under-relaxation - only done if convergence not achieved
     if (this%icnvg /= 1) then
-      if (this%nonmeth > 0) then
+      if (this%nonmeth /= UR_NONE) then
         call this%sln_underrelax(kiter, this%hncg(kiter), this%neq, &
                                  this%active, this%x, this%xtemp)
       else
@@ -1756,7 +1502,7 @@ contains
           !
           ! -- write revised dependent-variable change data after
           !    newton under-relaxation
-          if (this%iprims > 0) then
+          if (this%iprims /= PRINT_NONE) then
             cval = 'Newton under-relaxation'
             cmsg = '*'
             call this%sln_get_loc(this%lrch(1, kiter), strh)
@@ -1861,7 +1607,7 @@ contains
 
     !
     ! -- finalize the outer iteration table
-    if (this%iprims > 0) then
+    if (this%iprims /= PRINT_NONE) then
       call this%outertab%finalize_table()
     end if
     !
@@ -1869,7 +1615,7 @@ contains
     !
     ! -- convergence was achieved
     if (this%icnvg /= 0) then
-      if (this%iprims > 0) then
+      if (this%iprims /= PRINT_NONE) then
         write (iout, fmtcnvg) kiter, kstp, kper, this%itertot_timestep
       end if
       !
@@ -1879,7 +1625,7 @@ contains
     end if
     !
     ! -- write inner iteration convergence summary
-    if (this%iprims == 2) then
+    if (this%iprims == PRINT_ALL) then
       !
       ! -- write summary for each model
       do im = 1, this%modellist%Count()
@@ -2476,7 +2222,7 @@ contains
     !
     ! -- set iallowptc
     ! -- no_ptc_option is FIRST
-    if (this%iallowptc < 0) then
+    if (this%iallowptc == PTC_FIRST_OFF) then
       if (kper > 1) then
         iallowptc = 1
       else
@@ -2610,6 +2356,266 @@ contains
   end subroutine sln_ls
 
   !
+  !> @brief Source IMS options
+  !!
+  !! Source the OPTIONS block from the input context and return the
+  !! complexity option.
+  !<
+  subroutine sln_source_options(this, ifdparam)
+    use MemoryManagerExtModule, only: mem_set_value
+    use SimModule, only: store_error
+    use InputOutputModule, only: getunit, openfile
+    use SlnImsInputModule, only: SlnImsParamFoundType
+    class(NumericalSolutionType) :: this !< NumericalSolutionType instance
+    integer(I4B), intent(inout) :: ifdparam !< complexity option (COMPLEXITY_*)
+    type(SlnImsParamFoundType) :: found
+    character(len=LINELENGTH) :: keyword, fname
+    integer(I4B), target :: ival_target
+    real(DP), target :: rval_target
+    integer(I4B), pointer :: ival
+    real(DP), pointer :: rval
+    character(len=*), parameter :: fmtcsvout = &
+      "(4x, 'CSV OUTPUT WILL BE SAVED TO FILE: ', a, &
+      &/4x, 'OPENED ON UNIT: ', I7)"
+    character(len=*), parameter :: fmtptcout = &
+      "(4x, 'PTC OUTPUT WILL BE SAVED TO FILE: ', a, &
+      &/4x, 'OPENED ON UNIT: ', I7)"
+
+    ! -- scalar input is copied through pointers
+    ival => ival_target
+    rval => rval_target
+
+    write (iout, '(/1x,a)') 'PROCESSING IMS OPTIONS'
+
+    keyword = ''
+    call mem_set_value(keyword, 'PRINT_OPTION', this%input_mempath, &
+                       found%print_option)
+    if (found%print_option) then
+      select case (keyword)
+      case ('NONE')
+        this%iprims = PRINT_NONE
+      case ('SUMMARY')
+        this%iprims = PRINT_SUMMARY
+      case ('ALL')
+        this%iprims = PRINT_ALL
+      case default
+        write (errmsg, '(3a)') &
+          'Unknown IMS print option (', trim(keyword), ').'
+        call store_error(errmsg)
+      end select
+    end if
+
+    keyword = ''
+    call mem_set_value(keyword, 'COMPLEXITY', this%input_mempath, &
+                       found%complexity)
+    if (found%complexity) then
+      select case (keyword)
+      case ('SIMPLE')
+        ifdparam = COMPLEXITY_SIMPLE
+        write (iout, '(1x,a,/,1x,a)') 'SIMPLE OPTION:', &
+          'DEFAULT SOLVER INPUT VALUES FOR FAST SOLUTIONS'
+      case ('MODERATE')
+        ifdparam = COMPLEXITY_MODERATE
+        write (iout, '(1x,a,/,1x,a)') 'MODERATE OPTION:', &
+          'DEFAULT SOLVER INPUT VALUES REFLECT MODERATELY NONLINEAR MODEL'
+      case ('COMPLEX')
+        ifdparam = COMPLEXITY_COMPLEX
+        write (iout, '(1x,a,/,1x,a)') 'COMPLEX OPTION:', &
+          'DEFAULT SOLVER INPUT VALUES REFLECT STRONGLY NONLINEAR MODEL'
+      case default
+        write (errmsg, '(3a)') &
+          'Unknown IMS COMPLEXITY option (', trim(keyword), ').'
+        call store_error(errmsg)
+      end select
+    end if
+
+    fname = ''
+    call mem_set_value(fname, 'OUTER_CSVFILE', this%input_mempath, &
+                       found%outer_csvfile)
+    if (found%outer_csvfile) then
+      if (nr_procs > 1) then
+        call append_processor_id(fname, proc_id)
+      end if
+      this%icsvouterout = getunit()
+      call openfile(this%icsvouterout, iout, fname, 'CSV_OUTER_OUTPUT', &
+                    filstat_opt='REPLACE')
+      write (iout, fmtcsvout) trim(fname), this%icsvouterout
+    end if
+
+    fname = ''
+    call mem_set_value(fname, 'INNER_CSVFILE', this%input_mempath, &
+                       found%inner_csvfile)
+    if (found%inner_csvfile) then
+      if (nr_procs > 1) then
+        call append_processor_id(fname, proc_id)
+      end if
+      this%icsvinnerout = getunit()
+      call openfile(this%icsvinnerout, iout, fname, 'CSV_INNER_OUTPUT', &
+                    filstat_opt='REPLACE')
+      write (iout, fmtcsvout) trim(fname), this%icsvinnerout
+    end if
+
+    call mem_set_value(ival, 'NO_PTC', this%input_mempath, found%no_ptc)
+    if (found%no_ptc) then
+      keyword = ''
+      call mem_set_value(keyword, 'NO_PTC_OPTION', this%input_mempath, &
+                         found%no_ptc_option)
+      ! -- FIRST disables PTC for the first period; anything else for all
+      if (keyword == 'FIRST') then
+        this%iallowptc = PTC_FIRST_OFF
+        keyword = 'THE FIRST'
+      else
+        this%iallowptc = PTC_OFF
+        keyword = 'ALL'
+      end if
+      write (iout, '(3x,a)') 'PSEUDO-TRANSIENT CONTINUATION DISABLED FOR'// &
+        ' '//trim(keyword)//' STRESS-PERIOD(S)'
+    end if
+
+    rval = DZERO
+    call mem_set_value(rval, 'ATSFRAC', &
+                       this%input_mempath, found%atsfrac)
+    if (found%atsfrac) then
+      if (rval < DZERO .or. rval > DHALF) then
+        write (errmsg, '(a,G0)') 'Value for ATS_OUTER_MAXIMUM_FRAC must be &
+          &between 0 and 0.5.  Found ', rval
+        call store_error(errmsg)
+      end if
+      this%atsfrac = rval
+      write (iout, '(3x,A,G0)') 'ADAPTIVE TIME STEP SETTING FOUND.  FRACTION &
+        &OF OUTER MAXIMUM USED TO INCREASE OR DECREASE TIME STEP SIZE IS ', &
+        this%atsfrac
+    end if
+
+    ! -- options available only in develop mode builds; the input loader
+    !    rejects them otherwise
+    call mem_set_value(ival, 'DEV_PTC', this%input_mempath, found%dev_ptc)
+    if (found%dev_ptc) then
+      this%iallowptc = PTC_ON
+      write (iout, '(1x,A)') 'PSEUDO-TRANSIENT CONTINUATION ENABLED'
+    end if
+
+    fname = ''
+    call mem_set_value(fname, 'DEV_PTCFILE', this%input_mempath, &
+                       found%dev_ptcfile)
+    if (found%dev_ptcfile) then
+      this%iallowptc = PTC_ON
+      if (nr_procs > 1) then
+        call append_processor_id(fname, proc_id)
+      end if
+      this%iptcout = getunit()
+      call openfile(this%iptcout, iout, fname, 'PTC-OUT', &
+                    filstat_opt='REPLACE')
+      write (iout, fmtptcout) trim(fname), this%iptcout
+    end if
+
+    call mem_set_value(ival, 'DEV_PTC_OPTION', this%input_mempath, &
+                       found%dev_ptc_option)
+    if (found%dev_ptc_option) then
+      this%iallowptc = PTC_ON
+      this%iptcopt = 1
+      write (iout, '(1x,A)') &
+        'PSEUDO-TRANSIENT CONTINUATION USES BNORM AND L2NORM TO '// &
+        'SET INITIAL VALUE'
+    end if
+
+    rval = DZERO
+    call mem_set_value(rval, 'DEV_PTC_EXPONENT', this%input_mempath, &
+                       found%dev_ptc_exponent)
+    if (found%dev_ptc_exponent) then
+      if (rval <= DZERO) then
+        write (errmsg, '(a)') 'PTC_EXPONENT must be > 0.'
+        call store_error(errmsg)
+      else
+        this%iallowptc = PTC_ON
+        this%ptcexp = rval
+        write (iout, '(1x,A,1x,g15.7)') &
+          'PSEUDO-TRANSIENT CONTINUATION EXPONENT', this%ptcexp
+      end if
+    end if
+
+    rval = DZERO
+    call mem_set_value(rval, 'DEV_PTC_DEL0', this%input_mempath, &
+                       found%dev_ptc_del0)
+    if (found%dev_ptc_del0) then
+      if (rval <= DZERO) then
+        write (errmsg, '(a)') 'IMS sln_ar: PTC_DEL0 must be > 0.'
+        call store_error(errmsg)
+      else
+        this%iallowptc = PTC_ON
+        this%ptcdel0 = rval
+        write (iout, '(1x,A,1x,g15.7)') &
+          'PSEUDO-TRANSIENT CONTINUATION INITIAL TIMESTEP', this%ptcdel0
+      end if
+    end if
+
+    write (iout, '(1x,a)') 'END OF IMS OPTIONS'
+  end subroutine sln_source_options
+
+  !> @brief Source IMS nonlinear input
+  !!
+  !! Source the NONLINEAR block from the input context, replacing the
+  !! complexity defaults for the values given.
+  !<
+  subroutine sln_source_nonlinear(this)
+    use MemoryManagerExtModule, only: mem_set_value
+    use SimModule, only: store_error
+    use SlnImsInputModule, only: SlnImsParamFoundType
+    class(NumericalSolutionType) :: this !< NumericalSolutionType instance
+    type(SlnImsParamFoundType) :: found
+    character(len=LINELENGTH) :: keyword
+
+    write (iout, '(/1x,a)') 'PROCESSING IMS NONLINEAR'
+
+    call mem_set_value(this%dvclose, 'OUTER_DVCLOSE', this%input_mempath, &
+                       found%outer_dvclose)
+    call mem_set_value(this%mxiter, 'OUTER_MAXIMUM', this%input_mempath, &
+                       found%outer_maximum)
+
+    keyword = ''
+    call mem_set_value(keyword, 'UNDER_RELAXATION', this%input_mempath, &
+                       found%under_relaxation)
+    if (found%under_relaxation) then
+      select case (keyword)
+      case ('NONE')
+        this%nonmeth = UR_NONE
+      case ('SIMPLE')
+        this%nonmeth = UR_SIMPLE
+      case ('COOLEY')
+        this%nonmeth = UR_COOLEY
+      case ('DBD')
+        this%nonmeth = UR_DBD
+      case default
+        this%nonmeth = UR_NONE
+        write (errmsg, '(3a)') &
+          'Unknown UNDER_RELAXATION specified (', trim(keyword), ').'
+        call store_error(errmsg)
+      end select
+    end if
+
+    call mem_set_value(this%theta, 'THETA', &
+                       this%input_mempath, found%theta)
+    call mem_set_value(this%akappa, 'AKAPPA', &
+                       this%input_mempath, found%akappa)
+    call mem_set_value(this%gamma, 'GAMMA', &
+                       this%input_mempath, found%gamma)
+    call mem_set_value(this%amomentum, 'AMOMENTUM', &
+                       this%input_mempath, found%amomentum)
+    call mem_set_value(this%numtrack, 'NUMTRACK', &
+                       this%input_mempath, found%numtrack)
+    if (found%numtrack) then
+      if (this%numtrack > 0) this%ibflag = 1
+    end if
+    call mem_set_value(this%btol, 'BTOL', &
+                       this%input_mempath, found%btol)
+    call mem_set_value(this%breduc, 'BREDUC', &
+                       this%input_mempath, found%breduc)
+    call mem_set_value(this%res_lim, 'RES_LIM', &
+                       this%input_mempath, found%res_lim)
+
+    write (iout, '(1x,a)') 'END OF IMS NONLINEAR DATA'
+  end subroutine sln_source_nonlinear
+
   !> @brief Set default Picard iteration variables
   !!
   !!  Set default Picard iteration variables based on passed complexity option.
@@ -2618,14 +2624,14 @@ contains
   subroutine sln_setouter(this, ifdparam)
     ! -- dummy variables
     class(NumericalSolutionType), intent(inout) :: this !< NumericalSolutionType instance
-    integer(I4B), intent(in) :: ifdparam !< complexity option (1) simple (2) moderate (3) complex
+    integer(I4B), intent(in) :: ifdparam !< complexity option (COMPLEXITY_*)
     !
     ! -- simple option
     select case (ifdparam)
-    case (1)
+    case (COMPLEXITY_SIMPLE)
       this%dvclose = dem3
       this%mxiter = 25
-      this%nonmeth = 0
+      this%nonmeth = UR_NONE
       this%theta = DONE
       this%akappa = DZERO
       this%gamma = DONE
@@ -2636,10 +2642,10 @@ contains
       this%res_lim = DZERO
       !
       ! -- moderate
-    case (2)
+    case (COMPLEXITY_MODERATE)
       this%dvclose = dem2
       this%mxiter = 50
-      this%nonmeth = 3
+      this%nonmeth = UR_DBD
       this%theta = 0.9d0
       this%akappa = 0.0001d0
       this%gamma = DZERO
@@ -2650,10 +2656,10 @@ contains
       this%res_lim = DZERO
       !
       ! -- complex
-    case (3)
+    case (COMPLEXITY_COMPLEX)
       this%dvclose = dem1
       this%mxiter = 100
-      this%nonmeth = 3
+      this%nonmeth = UR_DBD
       this%theta = 0.8d0
       this%akappa = 0.0001d0
       this%gamma = DZERO
@@ -2747,7 +2753,7 @@ contains
     end if
     !
     ! -- write back backtracking results
-    if (this%iprims > 0) then
+    if (this%iprims /= PRINT_NONE) then
       if (ibtcnt > 0) then
         cmsg = ' '
       else
@@ -3023,7 +3029,7 @@ contains
     real(DP) :: amom
     !
     ! -- option for using simple dampening (as done by MODFLOW-2005 PCG)
-    if (this%nonmeth == 1) then
+    if (this%nonmeth == UR_SIMPLE) then
       do n = 1, neq
         !
         ! -- skip inactive nodes
@@ -3038,7 +3044,7 @@ contains
       end do
       !
       ! -- option for using cooley underrelaxation
-    else if (this%nonmeth == 2) then
+    else if (this%nonmeth == UR_COOLEY) then
       !
       ! -- set bigch
       this%bigch = bigch
@@ -3080,7 +3086,7 @@ contains
       end if
       !
       ! -- option for using delta-bar-delta scheme to under-relax for all equations
-    else if (this%nonmeth == 3) then
+    else if (this%nonmeth == UR_DBD) then
       do n = 1, neq
         !
         ! -- skip inactive nodes

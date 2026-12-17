@@ -25,7 +25,7 @@ module MawModule
                                GetUnit, openfile, assign_iounit
   use BaseDisModule, only: DisBaseType
   use SimModule, only: count_errors, store_error, store_error_filename, &
-                       store_warning
+                       store_warning, store_note
   use SimVariablesModule, only: errmsg, warnmsg
   use MemoryManagerModule, only: mem_allocate, mem_reallocate, mem_setptr, &
                                  mem_deallocate, get_isize
@@ -43,12 +43,27 @@ module MawModule
 
   !
   character(len=LENFTYPE) :: ftype = 'MAW'
+
+  !> @brief Conductance equation of a multi-aquifer well (CONDEQN)
+  !<
+  enum, bind(C)
+    enumerator :: CONDEQN_SPECIFIED = 0 !< saturated conductance specified
+    enumerator :: CONDEQN_THIEM = 1 !< Thiem equation
+    enumerator :: CONDEQN_SKIN = 2 !< skin equation
+    enumerator :: CONDEQN_CUMULATIVE = 3 !< Thiem and skin equations combined
+    enumerator :: CONDEQN_MEAN = 4 !< mean of the aquifer and screen conductances
+  end enum
   character(len=LENPACKAGENAME) :: text = '             MAW'
 
   private
   public :: maw_create
   public :: maw_damp_weight
   public :: maw_screen_length
+  public :: maw_effective_radius
+  public :: maw_thiem_term
+  public :: maw_transmissivity_contrast
+  public :: maw_skin_term
+  public :: maw_mean_conductance
   !
   !> @brief input context data pointers for MAW.
   !!
@@ -263,6 +278,7 @@ module MawModule
     procedure, private :: maw_source_packagedata
     procedure, private :: maw_source_connectiondata
     procedure, private :: maw_source_angledata
+    procedure, private :: maw_check_unused_screens
     procedure, private :: maw_cell_extent
     procedure, private :: maw_calc_lcorr
     procedure, private :: maw_check_attributes
@@ -504,7 +520,7 @@ contains
     do n = 1, this%nmawwells
       this%status(n) = 'ACTIVE'
       this%ngwfnodes(n) = 0
-      this%ieqn(n) = 0
+      this%ieqn(n) = CONDEQN_SPECIFIED
       this%ishutoff(n) = 0
       this%ifwdischarge(n) = 0
       this%strt(n) = DEP20
@@ -826,6 +842,9 @@ contains
     ! -- read optional ANGLEDATA (non-vertical well connections)
     call this%maw_source_angledata()
     !
+    ! -- note screen elevations that the conductance equation does not use
+    call this%maw_check_unused_screens()
+    !
     ! -- alias deprecated variable names
     call this%maw_checkin_deprecated_names()
     !
@@ -975,27 +994,26 @@ contains
       keyword = condeqn(n)
       select case (trim(keyword))
       case ('SPECIFIED')
-        this%ieqn(imaw) = 0
+        this%ieqn(imaw) = CONDEQN_SPECIFIED
       case ('THIEM')
-        this%ieqn(imaw) = 1
+        this%ieqn(imaw) = CONDEQN_THIEM
       case ('THEIM') ! # codespell:ignore
-        this%ieqn(imaw) = 1
+        this%ieqn(imaw) = CONDEQN_THIEM
         write (warnmsg, '(a,a,a,a,a,a)') &
           "CONDEQN in '", trim(this%packName), "' should be ", &
           "corrected from '", trim(keyword), "' to 'THIEM'."
         call store_warning(warnmsg)
       case ('SKIN')
-        this%ieqn(imaw) = 2
+        this%ieqn(imaw) = CONDEQN_SKIN
       case ('CUMULATIVE')
-        this%ieqn(imaw) = 3
+        this%ieqn(imaw) = CONDEQN_CUMULATIVE
       case ('MEAN')
-        this%ieqn(imaw) = 4
+        this%ieqn(imaw) = CONDEQN_MEAN
       case default
         write (errmsg, '(a,1x,i0,1x,a)') &
           'CONDEQN for well', imaw, &
           "must be 'CUMULATIVE', 'THIEM', 'MEAN', or 'SKIN'."
         call store_error(errmsg)
-        this%ieqn(imaw) = 0
       end select
       !
       ! -- ngwfnodes
@@ -1145,7 +1163,7 @@ contains
       ! -- top of screen; retain user value before clipping for non-vertical SPECIFIED connections
       this%usrtopscrn(jpos) = scrn_top(n)
       rval = scrn_top(n)
-      if (this%ieqn(imaw) /= 4) then
+      if (this%ieqn(imaw) /= CONDEQN_MEAN) then
         rval = topnn
       else
         if (rval > topnn) then
@@ -1158,7 +1176,7 @@ contains
       ! -- bottom of screen; retain user value before clipping for non-vertical SPECIFIED connections
       this%usrbotscrn(jpos) = scrn_bot(n)
       rval = scrn_bot(n)
-      if (this%ieqn(imaw) /= 4) then
+      if (this%ieqn(imaw) /= CONDEQN_MEAN) then
         rval = botnn
       else
         if (rval < botnn) then
@@ -1171,7 +1189,7 @@ contains
       ! -- adjust the bottom of the well for all conductance approaches
       !    except for "mean"
       if (rval < botw) then
-        if (this%ieqn(imaw) /= 4) then
+        if (this%ieqn(imaw) /= CONDEQN_MEAN) then
           ireset_wellbot = ireset_wellbot + 1
           botw = rval
           this%bot(imaw) = rval
@@ -1186,17 +1204,19 @@ contains
       !
       ! -- hydraulic conductivity or conductance
       rval = hk_skin(n)
-      if (this%ieqn(imaw) == 0) then
+      if (this%ieqn(imaw) == CONDEQN_SPECIFIED) then
         this%satcond(jpos) = rval
-      else if (this%ieqn(imaw) == 2 .OR. this%ieqn(imaw) == 3 .OR. &
-               this%ieqn(imaw) == 4) then
+      else if (this%ieqn(imaw) == CONDEQN_SKIN .or. &
+               this%ieqn(imaw) == CONDEQN_CUMULATIVE .or. &
+               this%ieqn(imaw) == CONDEQN_MEAN) then
         this%hk(jpos) = rval
       end if
       !
       ! -- skin radius
       rval = radius_skin(n)
-      if (this%ieqn(imaw) == 2 .OR. this%ieqn(imaw) == 3 .OR. &
-          this%ieqn(imaw) == 4) then
+      if (this%ieqn(imaw) == CONDEQN_SKIN .or. &
+          this%ieqn(imaw) == CONDEQN_CUMULATIVE .or. &
+          this%ieqn(imaw) == CONDEQN_MEAN) then
         this%sradius(jpos) = rval
         if (this%sradius(jpos) <= this%radius(imaw)) then
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
@@ -1233,7 +1253,7 @@ contains
     ! -- make sure that more than one connection per cell is only specified
     !    for wells using the mean conductance type
     do n = 1, this%nmawwells
-      if (this%ieqn(n) /= 4) then
+      if (this%ieqn(n) /= CONDEQN_MEAN) then
         do j = 1, this%ngwfnodes(n)
           nn = this%get_gwfnode(n, j)
           do jj = 1, this%ngwfnodes(n)
@@ -1397,7 +1417,7 @@ contains
         !    are restored here, clamped to the cell, so the connection
         !    saturation is calculated over the correct interval. It is the
         !    user's responsibility to calculate the correct conductance.
-        if (this%ieqn(imaw) == 0) then
+        if (this%ieqn(imaw) == CONDEQN_SPECIFIED) then
           this%topscrn(jpos) = min(this%usrtopscrn(jpos), this%dis%top(node))
           this%botscrn(jpos) = max(this%usrbotscrn(jpos), this%dis%bot(node))
         end if
@@ -1430,7 +1450,7 @@ contains
         !    connection requires a connection length, because the length cannot
         !    be derived from the screen elevations, and the calculated length
         !    must be positive.
-        if (this%ieqn(imaw) /= 0) then
+        if (this%ieqn(imaw) /= CONDEQN_SPECIFIED) then
           if (cos(omega) <= coszero .and. this%connlen(jpos) <= DZERO) then
             write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
               'A connection length must be specified for the (near) '// &
@@ -1468,7 +1488,7 @@ contains
             ! -- the length correction is not applied to a SPECIFIED
             !    connection, so the conductance of one is not the program's
             !    to describe as too large
-            if (this%ieqn(imaw) == 0) then
+            if (this%ieqn(imaw) == CONDEQN_SPECIFIED) then
               cndmsg = 'The specified saturated conductance is applied to a '// &
                        'screen that is longer than the cell.'
             else
@@ -1492,7 +1512,8 @@ contains
         !    the horizontal-plane flow geometry, so a (near) horizontal
         !    connection is an approximation; recommend the MEAN equation
         if (cos(omega) <= coszero .and. &
-            this%ieqn(imaw) /= 4 .and. this%ieqn(imaw) /= 0) then
+            this%ieqn(imaw) /= CONDEQN_MEAN .and. &
+            this%ieqn(imaw) /= CONDEQN_SPECIFIED) then
           write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
             'The (near) horizontal maw well', imaw, 'connection', iconn, &
             'uses a radial conductance equation (THIEM, SKIN, or '// &
@@ -1503,7 +1524,8 @@ contains
         end if
         !
         if (cos(omega) <= coszero .and. &
-            (this%ieqn(imaw) == 4 .or. this%ieqn(imaw) == 0)) then
+            (this%ieqn(imaw) == CONDEQN_MEAN .or. &
+             this%ieqn(imaw) == CONDEQN_SPECIFIED)) then
           topexp = this%botscrn(jpos) + DTWO * this%radius(imaw)
           if (is_close(this%topscrn(jpos), topexp)) then
             this%topscrn(jpos) = topexp
@@ -1544,6 +1566,50 @@ contains
     if (count_errors() > 0) call store_error_filename(this%input_fname)
   end subroutine maw_source_angledata
 
+  !> @brief Note connections whose screen elevations are not used
+  !!
+  !! The SPECIFIED, THIEM, SKIN, and CUMULATIVE conductance equations use the
+  !! top and bottom of the connected cell in place of the screen.
+  !<
+  subroutine maw_check_unused_screens(this)
+    ! -- dummy
+    class(MawType), intent(inout) :: this
+    ! -- local
+    integer(I4B) :: n
+    integer(I4B) :: j
+    integer(I4B) :: jpos
+    integer(I4B) :: node
+    integer(I4B) :: nunused
+    real(DP) :: topusr
+    real(DP) :: botusr
+    !
+    nunused = 0
+    do n = 1, this%nmawwells
+      if (this%ieqn(n) == CONDEQN_MEAN) cycle
+      do j = 1, this%ngwfnodes(n)
+        jpos = this%get_jpos(n, j)
+        node = this%get_gwfnode(n, j)
+        !
+        ! -- the user screen, limited to the cell, is narrower than the
+        !    screen used
+        topusr = min(this%usrtopscrn(jpos), this%dis%top(node))
+        botusr = max(this%usrbotscrn(jpos), this%dis%bot(node))
+        if (topusr < this%topscrn(jpos) .or. botusr > this%botscrn(jpos)) then
+          nunused = nunused + 1
+        end if
+      end do
+    end do
+    !
+    if (nunused > 0) then
+      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
+        'The screen top and bottom of', nunused, &
+        'connections in multi-aquifer well package', trim(this%packName), &
+        'are not used. The SPECIFIED, THIEM, SKIN, and CUMULATIVE '// &
+        'conductance equations use the top and bottom of the connected cell.'
+      call store_note(warnmsg)
+    end if
+  end subroutine maw_check_unused_screens
+
   !> @brief In-cell screen length of a non-vertical well connection
   !!
   !! The length is derived from the vertical screen extent, the well radius,
@@ -1560,6 +1626,109 @@ contains
     !
     lw = (dz - DTWO * radius * sin(omega)) / cos(omega)
   end function maw_screen_length
+
+  !> @brief Effective radius of a cell for the Thiem equation
+  !!
+  !! Peaceman's anisotropic form for a square cell with the same area, or
+  !! sqrt(area / (8 pi)).
+  !<
+  pure function maw_effective_radius(k11, k22, thick, area, peaceman) &
+    result(eradius)
+    ! -- dummy
+    real(DP), intent(in) :: k11 !< hydraulic conductivity in the first direction
+    real(DP), intent(in) :: k22 !< hydraulic conductivity in the second direction
+    real(DP), intent(in) :: thick !< aquifer thickness
+    real(DP), intent(in) :: area !< cell area
+    logical(LGP), intent(in) :: peaceman !< use Peaceman's anisotropic form
+    ! -- return
+    real(DP) :: eradius
+    ! -- local
+    real(DP) :: dx
+    real(DP) :: dy
+    real(DP) :: Txx
+    real(DP) :: Tyy
+    real(DP) :: yx4
+    real(DP) :: xy4
+    !
+    if (peaceman) then
+      Txx = k11 * thick
+      Tyy = k22 * thick
+      dx = sqrt(area)
+      dy = dx
+      yx4 = (Tyy / Txx)**DQUARTER
+      xy4 = (Txx / Tyy)**DQUARTER
+      eradius = 0.28_DP * ((yx4 * dx)**DTWO + &
+                           (xy4 * dy)**DTWO)**DHALF / (yx4 + xy4)
+    else
+      eradius = sqrt(area / (DEIGHT * DPI))
+    end if
+  end function maw_effective_radius
+
+  !> @brief Thiem loss coefficient, ln(re / rw) / (2 pi T)
+  !<
+  pure function maw_thiem_term(eradius, radius, t2pi) result(lc)
+    ! -- dummy
+    real(DP), intent(in) :: eradius !< effective radius
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: t2pi !< 2 pi times the aquifer transmissivity
+    ! -- return
+    real(DP) :: lc
+    !
+    lc = log(eradius / radius) / t2pi
+  end function maw_thiem_term
+
+  !> @brief Ratio of the aquifer transmissivity to the skin transmissivity
+  !<
+  pure function maw_transmissivity_contrast(sqrtk11k22, thick, hks, thickw) &
+    result(tcontrast)
+    ! -- dummy
+    real(DP), intent(in) :: sqrtk11k22 !< geometric mean horizontal conductivity
+    real(DP), intent(in) :: thick !< aquifer thickness
+    real(DP), intent(in) :: hks !< skin hydraulic conductivity
+    real(DP), intent(in) :: thickw !< screen thickness
+    ! -- return
+    real(DP) :: tcontrast
+    !
+    tcontrast = (sqrtk11k22 * thick) / (hks * thickw)
+  end function maw_transmissivity_contrast
+
+  !> @brief Skin loss coefficient, (Tcontrast - 1) ln(rs / rw) / (2 pi T)
+  !<
+  pure function maw_skin_term(tcontrast, sradius, radius, t2pi) result(lc)
+    ! -- dummy
+    real(DP), intent(in) :: tcontrast !< transmissivity contrast
+    real(DP), intent(in) :: sradius !< skin radius
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: t2pi !< 2 pi times the aquifer transmissivity
+    ! -- return
+    real(DP) :: lc
+    ! -- local
+    real(DP) :: skin
+    !
+    skin = (tcontrast - DONE) * log(sradius / radius)
+    lc = skin / t2pi
+  end function maw_skin_term
+
+  !> @brief Conductance of the filter pack for the MEAN equation
+  !<
+  pure function maw_mean_conductance(hks, radius, sradius, thickw) result(c)
+    ! -- dummy
+    real(DP), intent(in) :: hks !< skin hydraulic conductivity
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: sradius !< skin radius
+    real(DP), intent(in) :: thickw !< screen thickness
+    ! -- return
+    real(DP) :: c
+    ! -- local
+    real(DP) :: ravg
+    real(DP) :: slen
+    real(DP) :: pavg
+    !
+    ravg = DHALF * (radius + sradius)
+    slen = sradius - radius
+    pavg = DTWOPI * ravg
+    c = hks * pavg * thickw / slen
+  end function maw_mean_conductance
 
   !> @brief Maximum horizontal extent of a cell
   !!
@@ -1665,29 +1834,14 @@ contains
     integer(I4B) :: idx
     real(DP) :: k11
     real(DP) :: k22
-    character(len=10), dimension(0:4) :: ccond
+    character(len=10), dimension(CONDEQN_SPECIFIED:CONDEQN_MEAN) :: ccond
     character(len=30) :: nodestr
     ! -- data
-    data ccond(0)/'SPECIFIED '/
-    data ccond(1)/'THIEM     '/
-    data ccond(2)/'SKIN      '/
-    data ccond(3)/'CUMULATIVE'/
-    data ccond(4)/'MEAN      '/
-    ! -- format
-    character(len=*), parameter :: fmtwelln = &
-      "(1X,//43X,'MULTI-AQUIFER WELL DATA'&
-      &/1X,109('-'),&
-      &/1X,7(A10,1X),A16)"
-    character(len=*), parameter :: fmtwelld = &
-      &"(1X,I10,1X,4(G10.3,1X),I10,1X,A10,1X,A16)"
-    character(len=*), parameter :: fmtline = &
-      &"(1X,119('-'),//)"
-    character(len=*), parameter :: fmtwellcn = &
-      "(1X,//37X,'MULTI-AQUIFER WELL CONNECTION DATA'&
-      &/1X,119('-'),&
-      &/1X,2(A10,1X),A20,7(A10,1X))"
-    character(len=*), parameter :: fmtwellcd = &
-      &"(1X,2(I10,1X),A20,1X,2(G10.3,1X),2(A10,1X),3(G10.3,1X))"
+    data ccond(CONDEQN_SPECIFIED)/'SPECIFIED '/
+    data ccond(CONDEQN_THIEM)/'THIEM     '/
+    data ccond(CONDEQN_SKIN)/'SKIN      '/
+    data ccond(CONDEQN_CUMULATIVE)/'CUMULATIVE'/
+    data ccond(CONDEQN_MEAN)/'MEAN      '/
     !
     ! -- initialize xnewpak
     do n = 1, this%nmawwells
@@ -1742,7 +1896,7 @@ contains
       ! -- calculate saturated conductance only if CONDUCTANCE was not
       !    specified for each maw-gwf connection (CONDUCTANCE keyword).
       do j = 1, this%ngwfnodes(n)
-        if (this%ieqn(n) /= 0) then
+        if (this%ieqn(n) /= CONDEQN_SPECIFIED) then
           inode = this%get_gwfnode(n, j)
           call this%maw_calculate_satcond(n, j, inode)
         end if
@@ -1838,18 +1992,18 @@ contains
           call this%inputtab%add_term(nodestr)
           call this%inputtab%add_term(this%topscrn(jpos))
           call this%inputtab%add_term(this%botscrn(jpos))
-          if (this%ieqn(n) == 2 .or. &
-              this%ieqn(n) == 3 .or. &
-              this%ieqn(n) == 4) then
+          if (this%ieqn(n) == CONDEQN_SKIN .or. &
+              this%ieqn(n) == CONDEQN_CUMULATIVE .or. &
+              this%ieqn(n) == CONDEQN_MEAN) then
             call this%inputtab%add_term(this%sradius(jpos))
             call this%inputtab%add_term(this%hk(jpos))
           else
             call this%inputtab%add_term(' ')
             call this%inputtab%add_term(' ')
           end if
-          if (this%ieqn(n) == 1 .or. &
-              this%ieqn(n) == 2 .or. &
-              this%ieqn(n) == 3) then
+          if (this%ieqn(n) == CONDEQN_THIEM .or. &
+              this%ieqn(n) == CONDEQN_SKIN .or. &
+              this%ieqn(n) == CONDEQN_CUMULATIVE) then
             k11 = this%gwfk11(nn)
             if (this%gwfik22 == 0) then
               k22 = this%gwfk11(nn)
@@ -1968,14 +2122,15 @@ contains
         end if
         !
         ! -- connection skin hydraulic conductivity
-        if (this%ieqn(n) == 2 .OR. this%ieqn(n) == 3 .OR. &
-            this%ieqn(n) == 4) then
+        if (this%ieqn(n) == CONDEQN_SKIN .or. &
+            this%ieqn(n) == CONDEQN_CUMULATIVE .or. &
+            this%ieqn(n) == CONDEQN_MEAN) then
           if (this%hk(jpos) <= DZERO) then
             call this%maw_set_attribute_error(n, 'HK_SKIN', 'skin hyraulic '// &
                                               'conductivity must be greater '// &
                                               'than zero. '//trim(cgwfnode))
           end if
-        else if (this%ieqn(n) == 0) then
+        else if (this%ieqn(n) == CONDEQN_SPECIFIED) then
           !
           ! -- saturated conductance
           if (this%satcond(jpos) < DZERO) then
@@ -4207,23 +4362,12 @@ contains
     real(DP) :: tthkw
     real(DP) :: tthka
     real(DP) :: Tcontrast
-    real(DP) :: skin
-    real(DP) :: ravg
-    real(DP) :: slen
-    real(DP) :: pavg
     real(DP) :: gwfsat
     real(DP) :: gwftop
     real(DP) :: gwfbot
     real(DP) :: lc1
     real(DP) :: lc2
-    real(DP) :: dx
-    real(DP) :: dy
-    real(DP) :: Txx
-    real(DP) :: Tyy
     real(DP) :: T2pi
-    real(DP) :: yx4
-    real(DP) :: xy4
-    ! -- formats
     !
     ! -- initialize conductance variables
     iTcontrastErr = 0
@@ -4266,39 +4410,30 @@ contains
     T2pi = DTWOPI * tthka * sqrtk11k22
     !
     ! -- calculate effective radius
-    if (this%dis%ndim == 3 .and. this%ieffradopt /= 0) then
-      Txx = k11 * tthka
-      Tyy = k22 * tthka
-      dx = sqrt(this%dis%area(node))
-      dy = dx
-      yx4 = (Tyy / Txx)**DQUARTER
-      xy4 = (Txx / Tyy)**DQUARTER
-      eradius = 0.28_DP * ((yx4 * dx)**DTWO + &
-                           (xy4 * dy)**DTWO)**DHALF / (yx4 + xy4)
-    else
-      area = this%dis%area(node)
-      eradius = sqrt(area / (DEIGHT * DPI))
-    end if
+    area = this%dis%area(node)
+    eradius = maw_effective_radius(k11, k22, tthka, area, &
+                                   this%dis%ndim == 3 .and. &
+                                   this%ieffradopt /= 0)
     !
     ! -- conductance calculations
-    ! -- Thiem equation (1) and cumulative Thiem and skin equations (3)
-    if (this%ieqn(i) == 1 .or. this%ieqn(i) == 3) then
-      lc1 = log(eradius / this%radius(i)) / T2pi
+    ! -- Thiem and cumulative Thiem and skin equations
+    if (this%ieqn(i) == CONDEQN_THIEM .or. &
+        this%ieqn(i) == CONDEQN_CUMULATIVE) then
+      lc1 = maw_thiem_term(eradius, this%radius(i), T2pi)
     end if
     !
-    ! -- skin equation (2) and cumulative Thiem and skin equations (3)
-    if (this%ieqn(i) == 2 .or. this%ieqn(i) == 3) then
+    ! -- skin and cumulative Thiem and skin equations
+    if (this%ieqn(i) == CONDEQN_SKIN .or. this%ieqn(i) == CONDEQN_CUMULATIVE) then
       hks = this%hk(jpos)
       if (tthkw * hks > DZERO) then
-        Tcontrast = (sqrtk11k22 * tthka) / (hks * tthkw)
-        skin = (Tcontrast - DONE) * log(this%sradius(jpos) / this%radius(i))
+        Tcontrast = maw_transmissivity_contrast(sqrtk11k22, tthka, hks, tthkw)
         !
-        ! -- trap invalid transmissvity contrast if using skin equation (2).
-        !    Not trapped for cumulative Thiem and skin equations (3)
+        ! -- trap invalid transmissvity contrast if using the skin equation.
+        !    Not trapped for the cumulative Thiem and skin equations
         !    because the MNW2 package allowed this condition (for
         !    backward compatibility with the MNW2 package for
         !    MODFLOW-2005, MODFLOW-NWT, and MODFLOW-USG).
-        if (Tcontrast <= 1 .and. this%ieqn(i) == 2) then
+        if (Tcontrast <= 1 .and. this%ieqn(i) == CONDEQN_SKIN) then
           iTcontrastErr = 1
           write (errmsg, '(a,g0,a,1x,i0,1x,a,1x,i0,a,4(1x,a))') &
             'Invalid calculated transmissivity contrast (', Tcontrast, &
@@ -4308,23 +4443,21 @@ contains
             'CUMULATIVE or MEAN conductance equations.'
           call store_error(errmsg)
         else
-          lc2 = skin / T2pi
+          lc2 = maw_skin_term(Tcontrast, this%sradius(jpos), &
+                              this%radius(i), T2pi)
         end if
       end if
     end if
     ! -- conductance using screen elevations, hk, well radius,
     !    and screen radius
-    if (this%ieqn(i) == 4) then
-      hks = this%hk(jpos)
-      ravg = DHALF * (this%radius(i) + this%sradius(jpos))
-      slen = this%sradius(jpos) - this%radius(i)
-      pavg = DTWOPI * ravg
-      c = hks * pavg * tthkw / slen
+    if (this%ieqn(i) == CONDEQN_MEAN) then
+      c = maw_mean_conductance(this%hk(jpos), this%radius(i), &
+                               this%sradius(jpos), tthkw)
     end if
     !
-    ! -- calculate final conductance for Thiem (1), Skin (2), and
-    ! and cumulative Thiem and skin equations (3)
-    if (this%ieqn(i) < 4) then
+    ! -- calculate final conductance for the Thiem, skin, and cumulative
+    !    Thiem and skin equations
+    if (this%ieqn(i) /= CONDEQN_MEAN) then
       if (lc1 + lc2 /= DZERO) then
         c = DONE / (lc1 + lc2)
       else

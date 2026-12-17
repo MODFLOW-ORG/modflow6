@@ -6,7 +6,8 @@ module TestMathUtil
   use MathUtilModule, only: f1d, is_close, mod_offset, &
                             zero_ch, zero_br, &
                             get_perturbation, &
-                            arange, linspace
+                            arange, linspace, &
+                            bessel_k0, bessel_k1, bessel_k0e, bessel_k1e
   implicit none
   private
   public :: collect_mathutil
@@ -28,7 +29,10 @@ contains
                 new_unittest("get_perturbation", &
                              test_get_perturbation), &
                 new_unittest("arange", test_arange), &
-                new_unittest("linspace", test_linspace) &
+                new_unittest("linspace", test_linspace), &
+                new_unittest("bessel_k", test_bessel_k), &
+                new_unittest("bessel_k_scaled", test_bessel_k_scaled), &
+                new_unittest("bessel_k_invalid", test_bessel_k_invalid) &
                 ]
   end subroutine collect_mathutil
 
@@ -324,5 +328,147 @@ contains
     end do
 
   end subroutine test_linspace
+
+  subroutine test_bessel_k(error)
+    type(error_type), allocatable, intent(out) :: error
+    ! -- reference values from mpmath at 40 digits
+    real(DP), parameter :: x(*) = [ &
+                           1e-12_DP, &
+                           1e-6_DP, &
+                           0.01_DP, &
+                           0.1_DP, &
+                           0.5_DP, &
+                           1.0_DP, &
+                           2.0_DP, &
+                           5.0_DP, &
+                           10.0_DP, &
+                           50.0_DP, &
+                           100.0_DP, &
+                           500.0_DP]
+    real(DP), parameter :: k0(*) = [ &
+                           2.7746952631586961e1_DP, &
+                           1.3931442073626419e1_DP, &
+                           4.721244730161095_DP, &
+                           2.4270690247020166_DP, &
+                           9.2441907122766586e-1_DP, &
+                           4.2102443824070833e-1_DP, &
+                           1.1389387274953344e-1_DP, &
+                           3.6910983340425943e-3_DP, &
+                           1.7780062316167652e-5_DP, &
+                           3.4101677497894955e-23_DP, &
+                           4.656628229175902e-45_DP, &
+                           3.9923216091177929e-219_DP]
+    real(DP), parameter :: k1(*) = [ &
+                           1.0e12_DP, &
+                           9.9999999999278428e5_DP, &
+                           9.9973894118296248e1_DP, &
+                           9.8538447808706061_DP, &
+                           1.6564411200033009_DP, &
+                           6.0190723019723457e-1_DP, &
+                           1.3986588181652243e-1_DP, &
+                           4.0446134454521642e-3_DP, &
+                           1.8648773453825585e-5_DP, &
+                           3.4441022267175556e-23_DP, &
+                           4.6798537356369093e-45_DP, &
+                           3.9963119385460033e-219_DP]
+    real(DP), parameter :: rtol = 1.0e-14_DP
+    integer(I4B) :: i
+
+    do i = 1, size(x)
+      call check(error, is_close(bessel_k0(x(i)), k0(i), rtol=rtol), &
+                 'K0('//to_string(x(i))//') = '//to_string(bessel_k0(x(i))))
+      if (allocated(error)) return
+      call check(error, is_close(bessel_k1(x(i)), k1(i), rtol=rtol), &
+                 'K1('//to_string(x(i))//') = '//to_string(bessel_k1(x(i))))
+      if (allocated(error)) return
+    end do
+
+  end subroutine test_bessel_k
+
+  subroutine test_bessel_k_scaled(error)
+    type(error_type), allocatable, intent(out) :: error
+    ! -- reference values from mpmath at 40 digits
+    real(DP), parameter :: x(*) = [ &
+                           1e-12_DP, &
+                           1e-6_DP, &
+                           0.01_DP, &
+                           0.1_DP, &
+                           0.5_DP, &
+                           1.0_DP, &
+                           2.0_DP, &
+                           5.0_DP, &
+                           10.0_DP, &
+                           50.0_DP, &
+                           100.0_DP, &
+                           500.0_DP, &
+                           1e4_DP, &
+                           1e6_DP]
+    real(DP), parameter :: k0e(*) = [ &
+                           2.7746952631614708e1_DP, &
+                           1.3931456005075459e1_DP, &
+                           4.7686940285444619_DP, &
+                           2.6823261022628944_DP, &
+                           1.5241093857739095_DP, &
+                           1.144463079806895_DP, &
+                           8.4156821507077142e-1_DP, &
+                           5.4780756431351899e-1_DP, &
+                           3.9163193443659867e-1_DP, &
+                           1.7680715585742934e-1_DP, &
+                           1.2517562165912658e-1_DP, &
+                           5.6035915417234515e-2_DP, &
+                           1.2532984717699285e-2_DP, &
+                           1.2533139806513212e-3_DP]
+    real(DP), parameter :: k1e(*) = [ &
+                           1.000000000001e12_DP, &
+                           1.0000009999932843e6_DP, &
+                           1.0097864845824005e2_DP, &
+                           1.0890182683049697e1_DP, &
+                           2.7310097082117857_DP, &
+                           1.6361534862632582_DP, &
+                           1.0334768470686886_DP, &
+                           6.0027385878831258e-1_DP, &
+                           4.1076657059578875e-1_DP, &
+                           1.7856655855881557e-1_DP, &
+                           1.2579995047957853e-1_DP, &
+                           5.6091923370555569e-2_DP, &
+                           1.2533611351270506e-2_DP, &
+                           1.2533146073081549e-3_DP]
+    real(DP), parameter :: rtol = 1.0e-14_DP
+    real(DP), allocatable :: v(:)
+    integer(I4B) :: i
+
+    do i = 1, size(x)
+      call check(error, is_close(bessel_k0e(x(i)), k0e(i), rtol=rtol), &
+                 'exp(x) K0('//to_string(x(i))//') = '// &
+                 to_string(bessel_k0e(x(i))))
+      if (allocated(error)) return
+      call check(error, is_close(bessel_k1e(x(i)), k1e(i), rtol=rtol), &
+                 'exp(x) K1('//to_string(x(i))//') = '// &
+                 to_string(bessel_k1e(x(i))))
+      if (allocated(error)) return
+    end do
+
+    ! -- elemental call on an array
+    v = bessel_k1e(x)
+    do i = 1, size(x)
+      call check(error, is_close(v(i), k1e(i), rtol=rtol))
+      if (allocated(error)) return
+    end do
+
+  end subroutine test_bessel_k_scaled
+
+  subroutine test_bessel_k_invalid(error)
+    type(error_type), allocatable, intent(out) :: error
+
+    call check(error, bessel_k0(DZERO) == huge(DONE))
+    if (allocated(error)) return
+    call check(error, bessel_k1(-DONE) == huge(DONE))
+    if (allocated(error)) return
+    call check(error, bessel_k0e(-DONE) == huge(DONE))
+    if (allocated(error)) return
+    call check(error, bessel_k1e(DZERO) == huge(DONE))
+    if (allocated(error)) return
+
+  end subroutine test_bessel_k_invalid
 
 end module TestMathUtil

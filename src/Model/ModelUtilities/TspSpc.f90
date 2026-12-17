@@ -88,11 +88,11 @@ contains
     logical(LGP) :: found_print_input
     !
     write (this%packName, '(a,i0)') 'SPC-', id
+    this%name_model = name_model
+    this%memoryPath = create_mem_path(this%name_model, this%packName)
     !
     call this%allocate_scalars()
     !
-    this%name_model = name_model
-    this%memoryPath = create_mem_path(this%name_model, this%packName)
     this%input_mempath = input_mempath
     this%input_fname = input_fname
     this%id = id

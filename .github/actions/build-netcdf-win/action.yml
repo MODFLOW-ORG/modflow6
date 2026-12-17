@@ -32,7 +32,7 @@ runs:
         mkdir -p netcdf/netcdf-fortran-4.6.2/build
         cd netcdf/netcdf-fortran-4.6.2
         curl https://downloads.unidata.ucar.edu/netcdf-fortran/4.6.2/netcdf-fortran-4.6.2.zip -O -J
-        unzip netcdf-fortran-4.6.2.zip
+        7z x netcdf-fortran-4.6.2.zip
         # disable system hdf5 library check
         sed -i '485s/^/#/' netcdf-fortran-4.6.2/CMakeLists.txt
 

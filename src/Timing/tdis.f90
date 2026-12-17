@@ -53,12 +53,16 @@ contains
   !<
   subroutine tdis_cr(fname, inmempath)
     ! -- modules
-    use InputOutputModule, only: getunit, openfile
-    use ConstantsModule, only: LINELENGTH, DZERO
+    use ConstantsModule, only: LINELENGTH, LENMEMPATH, DZERO
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
     ! -- dummy
     character(len=*), intent(in) :: fname
     character(len=*), intent(in) :: inmempath
     ! -- local
+    type(CharacterStringType), dimension(:), contiguous, &
+      pointer :: ats6_mempaths
+    character(len=LENMEMPATH) :: ats_mempath
     ! -- formats
     character(len=*), parameter :: fmtheader = &
      "(1X,/1X,'TDIS -- TEMPORAL DISCRETIZATION PACKAGE,',   /                  &
@@ -86,7 +90,9 @@ contains
     !
     ats => create_ats()
     if (inats > 0) then
-      call ats%ats_init(inats, nper)
+      call mem_setptr(ats6_mempaths, 'ATS6_MEMPATH', input_mempath)
+      ats_mempath = ats6_mempaths(1)
+      call ats%ats_init(ats_mempath, nper)
     end if
   end subroutine tdis_cr
 
@@ -386,7 +392,6 @@ contains
   subroutine tdis_source_options()
     ! -- modules
     use ConstantsModule, only: LINELENGTH
-    use InputOutputModule, only: GetUnit, openfile
     use SimModule, only: store_error, store_error_filename
     use MemoryManagerExtModule, only: mem_set_value
     use SourceCommonModule, only: filein_fname
@@ -423,11 +428,11 @@ contains
       end if
     end if
     !
-    ! -- enforce 0 or 1 ATS6_FILENAME entries in option block
+    ! -- enforce 0 or 1 ATS6_FILENAME entries in option block; ATS input
+    !    is loaded to its own input context
     if (filein_fname(fname, 'ATS6_FILENAME', input_mempath, &
                      input_fname)) then
-      inats = GetUnit()
-      call openfile(inats, iout, fname, 'ATS')
+      inats = 1
     end if
     !
     ! -- log values to list file
