@@ -4,11 +4,11 @@ the Seawater Intrusion (SWI) Package chapter of the MODFLOW 6 Supplemental
 Technical Information document.
 
 Each panel shows a cell n (right) and a neighboring cell m (left) of the same
-layer. Cell m holds freshwater over saltwater in panels A and C and only
+layer. Cell m has freshwater over saltwater in panels A and C and only
 freshwater in panel B.
 
-  A) Present: cell n holds saltwater; its saltwater balance governs (F = 0).
-  B) Absent: cell n holds no saltwater; the interface is held at the cell
+  A) Present: cell n has saltwater; its saltwater balance governs (F = 0).
+  B) Absent: cell n has no saltwater; the interface is held at the cell
      bottom, which sets an auxiliary saltwater head h^b. No saltwater enters
      the cell (b >= 0).
   C) Reappearing: saltwater flows from cell m into the empty cell n. Net
