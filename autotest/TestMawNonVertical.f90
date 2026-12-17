@@ -139,12 +139,16 @@ contains
   !<
   subroutine test_connlen_limit(error)
     type(error_type), allocatable, intent(out) :: error
-    ! cos(89.99) is about 1.7e-4, above the limit of 1e-6
-    call check(error, maw_connection_length(dz, radius, 89.99_DP, DZERO) > &
-               DZERO)
-    ! cos(89.9999) is about 1.7e-6, still above the limit
-    call check(error, maw_connection_length(dz, radius, 89.9999_DP, DZERO) > &
-               DZERO)
+    ! cos(89.99) is about 1.7e-4, above the limit of 1e-6:
+    ! (10 - 2 * 0.25 * sin(89.99)) / cos(89.99)
+    call check(error, &
+               is_close(maw_connection_length(dz, radius, 89.99_DP, DZERO), &
+                        54430.99085738953_DP, rtol=1.0e-8_DP))
+    ! cos(89.9999) is about 1.7e-6, still above the limit; near 90 degrees
+    ! the roundoff in the cosine is amplified, hence the tolerance
+    call check(error, &
+               is_close(maw_connection_length(dz, radius, 89.9999_DP, DZERO), &
+                        5443099.053499998_DP, rtol=1.0e-8_DP))
     ! cos(89.99999) is about 1.7e-7, below the limit
     call check(error, maw_connection_length(dz, radius, 89.99999_DP, DZERO) == &
                DZERO)
