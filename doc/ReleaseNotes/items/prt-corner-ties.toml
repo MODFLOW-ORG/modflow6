@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A PRT particle reaching a cell corner exactly could pass through either neighboring cell on its way to the diagonal cell, depending on roundoff in the computed exit times through the two faces, which can vary with the compiler and its floating point optimizations. Exit times within roundoff of each other are now treated as tied, and the tie goes to the x direction, then y, then z, as for exact ties."

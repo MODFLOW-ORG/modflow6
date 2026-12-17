@@ -133,7 +133,7 @@ Pause merging of new features to the mainline for 1-2 weeks prior to the anticip
 
 Determine whether any new developments need feature flags. To help keep the trunk prepared for a prompt release, it may be convenient to guard code and docs with feature flags by convention until the new features are ready for release.
 
-Code can be guarded with the `developmode` routine in `FeatureFlagsModule`. DFN variables may be guarded with an attribute `developmode true`. LaTeX sections may be wrapped in `\ifdevelopmode ... \fi`
+Code can be guarded with the `developmode` routine in `FeatureFlagsModule`. DFN variables may be guarded with an attribute `developmode true`. Variables whose names start with `dev_` are permanent developer options, never released, and are treated as `developmode true`. LaTeX sections may be wrapped in `\ifdevelopmode ... \fi`
 
 ### Review deprecations
 

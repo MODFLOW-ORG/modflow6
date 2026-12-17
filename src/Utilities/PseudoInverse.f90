@@ -23,7 +23,7 @@ contains
   !! where \(A = U \Sigma V^T\) is the SVD of \(A\), and \(\Sigma^+\) is the diagonal matrix
   !! with reciprocals of the nonzero singular values.
   !<
-  function pinv(A) result(B)
+  pure function pinv(A) result(B)
     ! -- dummy
     real(DP), intent(in) :: A(:, :)
     real(DP) :: B(SIZE(A, DIM=2), SIZE(A, DIM=1)) !! The pseudoinverse of A (size n x m, where A is m x n)

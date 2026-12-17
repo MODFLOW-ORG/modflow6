@@ -40,6 +40,7 @@ module ExgGwfgwtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -62,6 +63,7 @@ module ExgGwfgwtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

@@ -184,6 +184,7 @@ module GwfSwiModule
     procedure :: cq => swisto_cq
     procedure :: bd => swisto_bd
     procedure :: save_flows => swisto_save_flows
+    procedure :: stored_volume => swisto_stored_volume
   end type SwiStoFormulationType
 
 contains
@@ -2256,6 +2257,28 @@ contains
                                      nwidthp, editdesc, dinact)
     end if
   end subroutine swisto_save_flows
+
+  !> @brief SWI STO formulation: releasable stored volume (L3) in cell n
+  !!
+  !! Not available for cells that use the SWI formulation. SWI storage
+  !! depends on the freshwater and saltwater heads together, so it cannot be
+  !! calculated from the head of one model alone. Stops with an error.
+  !<
+  function swisto_stored_volume(this, n, h) result(vol)
+    class(SwiStoFormulationType), intent(in) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP) :: vol !< stored volume
+    ! local
+    character(len=LINELENGTH) :: cellstr
+    !
+    vol = DZERO
+    call this%swi%dis%noder_to_string(n, cellstr)
+    write (errmsg, '(a,a,a)') 'The stored volume of cell ', &
+      trim(adjustl(cellstr)), ' is not available because the cell uses the &
+      &SWI formulation.'
+    call store_error(errmsg, terminate=.true.)
+  end function swisto_stored_volume
 
   !> @brief SWI STO formulation: point at the STO Package's previous SS and SY
   !!

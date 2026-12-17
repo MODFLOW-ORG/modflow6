@@ -12,6 +12,7 @@ InputParamDefinitionType &
     {{ p.required | value }}, & ! required
     {{ p.developmode | value }}, & ! developmode
     {{ p.in_record | value }}, & ! multi-record
+    {{ p.tagged | value }}, & ! tagged
     {{ p.preserve_case | value }}, & ! preserve case
     {{ p.layered | value }}, & ! layered
     {{ p.timeseries | value }} & ! timeseries
@@ -35,6 +36,7 @@ InputParamDefinitionType &
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

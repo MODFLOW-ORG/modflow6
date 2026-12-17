@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "In the Lake (LAK) Package, the LAK observation for a lake-aquifer connection did not match the flow in the listing-file and budget-file lake budgets when the lake stage was below the bottom of the connection and the aquifer head was above it, as can happen for a dry or nearly dry lake. The observation used the lake stage instead of the connection bottom and overstated the flow from the aquifer to the lake, so lake budgets assembled from LAK observations did not close. The observation also ignored the density terms of the Buoyancy (BUY) Package and the linearization of the IMPLICIT option. LAK observations now report the flow used in the lake budget."

@@ -3,8 +3,10 @@ An autotest for checking that the expected behavior of RCH/ET packages
 turns on or off as a lake rises or falls.  That is, when cells are exposed
 because of a drying lake, then ET and RCH should occur.  Conversely, as
 the lake level rises and floods a cell with ET and/or RCH specified, both
-should deactivate.  Set up shown next.  Packages that are active within
-cell are listed
+should deactivate.  In the "-off" cases the lake is inactive in the
+second stress period and active again after it, so RCH and ET should occur
+beneath it in that period and stop again when the lake floods the cells.
+Set up shown next.  Packages that are active within cell are listed
 
 Plan View:
 ---------
@@ -62,7 +64,14 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["lak-rcha", "lak-rch", "lak-et"]
+cases = [
+    "lak-rcha",
+    "lak-rch",
+    "lak-et",
+    "lak-rcha-off",
+    "lak-rch-off",
+    "lak-et-off",
+]
 
 # Model units
 length_units = "meter"
@@ -294,6 +303,7 @@ def build_models(idx, test):
     # Base simulation and model name and workspace
     ws = test.workspace
     name = cases[idx]
+    kind = idx % 3
 
     print(f"Building model...{name}")
 
@@ -362,10 +372,10 @@ def build_models(idx, test):
     # Instantiate constant head boundary package
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd_spd)
 
-    if idx == 0:
+    if kind == 0:
         # Instantiate recharge as an array package
         flopy.mf6.ModflowGwfrcha(gwf, print_flows=True, recharge=rech, irch=irch)
-    elif idx == 1:
+    elif kind == 1:
         # Instantiate list-based recharge package
         flopy.mf6.ModflowGwfrch(gwf, print_flows=True, stress_period_data=rch_spd)
     else:
@@ -374,7 +384,11 @@ def build_models(idx, test):
             gwf, ievt=irch, surface=etrchsurf, rate=etvrate, depth=etvdepth
         )
 
-    # Instantiate LAK package
+    # Instantiate LAK package, inactive in the second period for "-off"
+    lak_perioddata = {0: lak_spd}
+    if name.endswith("-off"):
+        lak_perioddata[1] = [[0, "status", "inactive"]]
+        lak_perioddata[2] = [[0, "status", "active"]]
     budpth = f"{gwfname}.lak.cbc"
     tab6_filename = f"{gwfname}.laktab"
     lak = flopy.mf6.ModflowGwflak(
@@ -388,7 +402,7 @@ def build_models(idx, test):
         tables=[0, tab6_filename],
         packagedata=lak_packagedata,
         connectiondata=connectiondata,
-        perioddata=lak_spd,
+        perioddata=lak_perioddata,
         budget_filerecord=budpth,
         pname="LAK-1",
         filename=f"{gwfname}.lak",
@@ -481,44 +495,30 @@ def check_output(idx, test):
     budget_key = "VOLUME BUDGET FOR ENTIRE MODEL AT END OF TIME STEP"
     lst = flopy.utils.MfListBudget(lst_pth, budgetkey=budget_key)
 
-    if idx == 0:
-        rcha_in = lst.get_dataframes()[0]["RCHA_IN"].values.tolist()
+    kind = idx % 3
+    inactive = name.endswith("-off")
+    column, msg_on, msg_off = [
+        ("RCHA_IN", msg0, msg1),
+        ("RCH_IN", msg0, msg1),
+        ("EVTA_OUT", msg2, msg3),
+    ][kind]
+    flow = lst.get_dataframes()[0][column].values.tolist()
 
-        # recharge should only be simulated when cells overlain by a lake
-        # and with rechrate > 0 is not submerged by the lake
-        for tm in range(len(tdis_ds)):
-            if lkstg_val[tm] > botm[0]:
-                # rech cells inundated by overlying lake, ensure no rech
-                assert rcha_in[tm] == 0.0, msg0
-            elif lkstg_val[tm] < botm[0]:
-                # rech cells exposed, ok for specified recharge to enter model
-                assert rcha_in[tm] > 0.0, msg1
-
-    elif idx == 1:
-        rch_in = lst.get_dataframes()[0]["RCH_IN"].values.tolist()
-
-        # recharge should only be simulated when cells overlain by a lake
-        # and with rechrate > 0 is not submerged by the lake
-        for tm in range(len(tdis_ds)):
-            if lkstg_val[tm] > botm[0]:
-                # rech cells inundated by overlying lake, ensure no rech
-                assert rch_in[tm] == 0.0, msg0
-            elif lkstg_val[tm] < botm[0]:
-                # rech cells exposed, ok for specified recharge to enter model
-                assert rch_in[tm] > 0.0, msg1
-
-    elif idx == 2:
-        et_out = lst.get_dataframes()[0]["EVTA_OUT"].values.tolist()
-
-        # ET should only be simulated when a cell(s) with etrate > 0
-        # is not submerged by the lake
-        for tm in range(len(tdis_ds)):
-            if lkstg_val[tm] > botm[0]:
-                # rech cells inundated by overlying lake, ensure no rch
-                assert et_out[tm] == 0.0, msg2
-            elif lkstg_val[tm] < botm[0]:
-                # rech cells exposed, ok for specified recharge to enter model
-                assert et_out[tm] > 0.0, msg3
+    # RCH or ET should only be simulated when cells overlain by an active
+    # lake are not submerged by the lake
+    for tm in range(len(tdis_ds)):
+        if inactive and tm == 1:
+            # the inactive lake is not there
+            assert flow[tm] > 0.0, msg_off
+        elif lkstg_val[tm] > botm[0]:
+            # cells inundated by overlying lake, ensure no RCH or ET
+            assert flow[tm] == 0.0, msg_on
+        elif lkstg_val[tm] < botm[0]:
+            # cells exposed, ok for specified RCH or ET to enter model
+            assert flow[tm] > 0.0, msg_off
+    if inactive:
+        # the lake floods the cells again after it is made active
+        assert lkstg_val[3] > botm[0]
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))

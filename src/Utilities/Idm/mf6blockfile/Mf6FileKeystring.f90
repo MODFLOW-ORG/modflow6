@@ -29,7 +29,8 @@ module Mf6FileKeystringModule
   use AsciiInputLoadTypeModule, only: AsciiDynamicPkgLoadBaseType
   use LoadContextModule, only: LoadContextType, is_advanced, &
                                KeystringItemType, ADDR_FEATURE, ADDR_NODE, &
-                               ADDR_SUBINDEX, tslink_id
+                               ADDR_SUBINDEX, tslink_id, &
+                               check_developmode_param
   use LoadMf6FileModule, only: LoadMf6FileType
   use BlockParserModule, only: BlockParserType
 
@@ -76,6 +77,7 @@ module Mf6FileKeystringModule
     procedure :: apply_auxiliary
     procedure :: apply_subindex
     procedure :: apply_items
+    procedure :: check_developmode
     procedure :: resolve_row_addr
     procedure :: resolve_subindex_offsets
     procedure :: resolve_subindex_address
@@ -157,7 +159,8 @@ contains
     this%param_names = this%ctx%params
     this%nparam = size(this%ctx%params)
     this%nleading = this%ctx%nleading
-    call this%ctx%check_developmode(this%input_name)
+    ! settings are checked as they are read
+    call this%ctx%check_developmode(this%input_name, this%nleading)
 
     ! finalize context setup (allocates NBOUND, NODEULIST, etc.)
     call this%ctx%allocate_arrays()
@@ -243,6 +246,8 @@ contains
       this%structarray%read_from_parser_keystring(parser, this%ts_active, &
                                                   this%nleading, this%iout, &
                                                   this%input_name)
+
+    call this%check_developmode()
 
     ! before the apply routines clear the time series string locations
     call this%set_tslinkname()
@@ -607,6 +612,40 @@ contains
         this%ctx%iprpak, nbound, row_addr, trim(idt%tagname), featarr)
     end do
   end subroutine apply_subindex
+
+  !> @brief Terminate in release mode if a setting read this period is a
+  !! development-mode feature.
+  !<
+  subroutine check_developmode(this)
+    class(KeystringLoadType), intent(inout) :: this
+    type(CharacterStringType), dimension(:), pointer, contiguous :: &
+      period_setting => null()
+    character(len=LINELENGTH) :: setting
+    character(len=LENVARNAME) :: dispatch_key
+    integer(I4B) :: i, k
+
+    if (.not. allocated(this%ctx%keystring_items)) return
+    if (.not. this%ctx%has_setting_dispatch) return
+    if (this%ctx%nbound <= 0) return
+
+    call mem_setptr(period_setting, 'SETTING', this%mf6_input%mempath)
+
+    do k = 1, size(this%ctx%keystring_items)
+      if (.not. this%ctx%keystring_items(k)%idt%developmode) cycle
+      if (this%ctx%keystring_items(k)%is_body) then
+        dispatch_key = this%ctx%keystring_items(k)%head_setting_varname
+      else
+        dispatch_key = this%ctx%keystring_items(k)%idt%mf6varname
+      end if
+      do i = 1, this%ctx%nbound
+        setting = period_setting(i)
+        if (trim(setting) /= trim(dispatch_key)) cycle
+        call check_developmode_param(this%ctx%keystring_items(k)%idt, &
+                                     this%input_name)
+        exit
+      end do
+    end do
+  end subroutine check_developmode
 
   !> @brief Apply IDM-managed feature- and node-addressed settings to their
   !! permanent arrays; each row's address comes from resolve_row_addr.

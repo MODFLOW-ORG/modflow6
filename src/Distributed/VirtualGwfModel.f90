@@ -26,6 +26,11 @@ module VirtualGwfModelModule
     type(VirtualDbl1dType), pointer :: npf_angle3 => null()
     type(VirtualDbl1dType), pointer :: npf_wetdry => null()
     type(VirtualDbl1dType), pointer :: buy_dense => null()
+    type(VirtualIntType), pointer :: buy_iform => null()
+    type(VirtualDblType), pointer :: buy_denseref => null()
+    type(VirtualIntType), pointer :: buy_nrhospecies => null()
+    type(VirtualDbl1dType), pointer :: buy_drhodc => null()
+    type(VirtualDbl1dType), pointer :: buy_crhoref => null()
   contains
     ! public
     procedure :: create => vgwf_create
@@ -90,6 +95,12 @@ contains
     call this%set(this%npf_angle3%base(), 'ANGLE3', 'NPF', MAP_NODE_TYPE)
     call this%set(this%npf_wetdry%base(), 'WETDRY', 'NPF', MAP_NODE_TYPE)
     call this%set(this%buy_dense%base(), 'DENSE', 'BUY', MAP_NODE_TYPE)
+    call this%set(this%buy_iform%base(), 'IFORM', 'BUY', MAP_ALL_TYPE)
+    call this%set(this%buy_denseref%base(), 'DENSEREF', 'BUY', MAP_ALL_TYPE)
+    call this%set(this%buy_nrhospecies%base(), 'NRHOSPECIES', 'BUY', &
+                  MAP_ALL_TYPE)
+    call this%set(this%buy_drhodc%base(), 'DRHODC', 'BUY', MAP_ALL_TYPE)
+    call this%set(this%buy_crhoref%base(), 'CRHOREF', 'BUY', MAP_ALL_TYPE)
 
   end subroutine init_virtual_data
 
@@ -97,7 +108,7 @@ contains
     class(VirtualGwfModelType) :: this
     integer(I4B) :: stage
     ! local
-    integer(I4B) :: nr_nodes
+    integer(I4B) :: nr_nodes, nrhospecies
 
     ! prepare base (=numerical) model data items
     call this%VirtualModelType%prepare_stage(stage)
@@ -109,6 +120,18 @@ contains
       call this%map(this%npf_iangle3%base(), (/STG_AFT_MDL_DF/))
       call this%map(this%npf_iwetdry%base(), (/STG_AFT_MDL_DF/))
       call this%map(this%inbuy%base(), (/STG_AFT_MDL_DF/))
+
+    else if (stage == STG_AFT_CON_CR) then
+
+      if (this%inbuy%get() > 0) then
+        call this%map(this%buy_iform%base(), (/STG_AFT_CON_CR/))
+        call this%map(this%buy_denseref%base(), (/STG_AFT_CON_CR/))
+        call this%map(this%buy_nrhospecies%base(), (/STG_AFT_CON_CR/))
+      else
+        call this%map(this%buy_iform%base(), (/STG_NEVER/))
+        call this%map(this%buy_denseref%base(), (/STG_NEVER/))
+        call this%map(this%buy_nrhospecies%base(), (/STG_NEVER/))
+      end if
 
     else if (stage == STG_BFR_CON_AR) then
 
@@ -153,6 +176,16 @@ contains
         call this%map(this%buy_dense%base(), 0, (/STG_NEVER/))
       end if
 
+      nrhospecies = 0
+      if (this%inbuy%get() > 0) nrhospecies = this%buy_nrhospecies%get()
+      if (nrhospecies > 0) then
+        call this%map(this%buy_drhodc%base(), nrhospecies, (/STG_BFR_CON_AR/))
+        call this%map(this%buy_crhoref%base(), nrhospecies, (/STG_BFR_CON_AR/))
+      else
+        call this%map(this%buy_drhodc%base(), 0, (/STG_NEVER/))
+        call this%map(this%buy_crhoref%base(), 0, (/STG_NEVER/))
+      end if
+
     end if
 
   end subroutine vgwf_prepare_stage
@@ -182,6 +215,11 @@ contains
     allocate (this%npf_angle3)
     allocate (this%npf_wetdry)
     allocate (this%buy_dense)
+    allocate (this%buy_iform)
+    allocate (this%buy_denseref)
+    allocate (this%buy_nrhospecies)
+    allocate (this%buy_drhodc)
+    allocate (this%buy_crhoref)
 
   end subroutine allocate_data
 
@@ -202,6 +240,11 @@ contains
     deallocate (this%npf_angle3)
     deallocate (this%npf_wetdry)
     deallocate (this%buy_dense)
+    deallocate (this%buy_iform)
+    deallocate (this%buy_denseref)
+    deallocate (this%buy_nrhospecies)
+    deallocate (this%buy_drhodc)
+    deallocate (this%buy_crhoref)
 
   end subroutine deallocate_data
 

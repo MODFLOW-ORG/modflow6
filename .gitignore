@@ -104,6 +104,7 @@ distrib_training/HeadViewer*
 
 Thumbs.db
 
+*.bbl
 *.blg
 
 

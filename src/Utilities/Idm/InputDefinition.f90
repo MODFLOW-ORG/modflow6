@@ -27,6 +27,7 @@ module InputDefinitionModule
     logical(LGP) :: required = .false. !< is the parameter required
     logical(LGP) :: developmode = .false. !< is the parameter developmode
     logical(LGP) :: in_record = .false. !< is the parameter within an input record
+    logical(LGP) :: tagged = .true. !< is the value preceded by its tag name
     logical(LGP) :: preserve_case = .false. !< should string case be preserved
     logical(LGP) :: layered = .false. !< does the parameter support a layered read
     logical(LGP) :: timeseries = .false. !< does the parameter support timeseries

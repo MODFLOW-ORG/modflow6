@@ -11,6 +11,7 @@ module MethodCellPollockQuadModule
   use CellDefnModule, only: CellDefnType
   use SubcellRectModule, only: SubcellRectType, create_subcell_rect
   use ParticleModule, only: ParticleType
+  use GeomUtilModule, only: FrameType
   implicit none
 
   private
@@ -213,8 +214,6 @@ contains
     class(MethodCellPollockQuadType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
-    ! local
-    double precision :: xOrigin, yOrigin, zOrigin, sinrot, cosrot
 
     select type (cell => this%cell)
     type is (CellRectQuadType)
@@ -224,17 +223,11 @@ contains
       ! Transform model coordinates to local cell coordinates
       ! (translated/rotated but not scaled relative to model),
       ! track the particle over the cell, then transform back.
-      xOrigin = cell%xOrigin
-      yOrigin = cell%yOrigin
-      zOrigin = cell%zOrigin
-      sinrot = cell%sinrot
-      cosrot = cell%cosrot
-      call particle%transform(xOrigin, yOrigin, zOrigin, &
-                              sinrot, cosrot)
+      call particle%enter_frame( &
+        FrameType(cell%xOrigin, cell%yOrigin, cell%zOrigin, &
+                  cell%sinrot, cell%cosrot))
       call this%track(particle, 2, tmax)
-      call particle%transform(xOrigin, yOrigin, zOrigin, &
-                              sinrot, cosrot, invert=.true.)
-      call particle%reset_transform()
+      call particle%leave_frame()
     end select
   end subroutine apply_mcpq
 

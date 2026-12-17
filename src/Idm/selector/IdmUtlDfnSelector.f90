@@ -14,6 +14,7 @@ module IdmUtlDfnSelectorModule
   use UtlTvsInputModule
   use UtlSpcInputModule
   use UtlSpcaInputModule
+  use UtlAtsInputModule
 
   implicit none
   private
@@ -68,6 +69,8 @@ contains
       call set_param_pointer(input_definition, utl_spc_param_definitions)
     case ('SPCA')
       call set_param_pointer(input_definition, utl_spca_param_definitions)
+    case ('ATS')
+      call set_param_pointer(input_definition, utl_ats_param_definitions)
     case default
     end select
     return
@@ -96,6 +99,8 @@ contains
       call set_param_pointer(input_definition, utl_spc_aggregate_definitions)
     case ('SPCA')
       call set_param_pointer(input_definition, utl_spca_aggregate_definitions)
+    case ('ATS')
+      call set_param_pointer(input_definition, utl_ats_aggregate_definitions)
     case default
     end select
     return
@@ -124,6 +129,8 @@ contains
       call set_block_pointer(input_definition, utl_spc_block_definitions)
     case ('SPCA')
       call set_block_pointer(input_definition, utl_spca_block_definitions)
+    case ('ATS')
+      call set_block_pointer(input_definition, utl_ats_block_definitions)
     case default
     end select
     return
@@ -151,6 +158,8 @@ contains
       multi_package = utl_spc_multi_package
     case ('SPCA')
       multi_package = utl_spca_multi_package
+    case ('ATS')
+      multi_package = utl_ats_multi_package
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="UTL"'//&
@@ -181,6 +190,8 @@ contains
       is_advanced = utl_spc_is_advanced
     case ('SPCA')
       is_advanced = utl_spca_is_advanced
+    case ('ATS')
+      is_advanced = utl_ats_is_advanced
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="UTL"'//&
@@ -211,6 +222,8 @@ contains
       call set_subpkg_pointer(subpackages, utl_spc_subpackages)
     case ('SPCA')
       call set_subpkg_pointer(subpackages, utl_spca_subpackages)
+    case ('ATS')
+      call set_subpkg_pointer(subpackages, utl_ats_subpackages)
     case default
     end select
     return
@@ -238,6 +251,8 @@ contains
     case ('SPC')
       integrated = .true.
     case ('SPCA')
+      integrated = .true.
+    case ('ATS')
       integrated = .true.
     case default
     end select

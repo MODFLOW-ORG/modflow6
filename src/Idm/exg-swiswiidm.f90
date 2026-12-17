@@ -41,6 +41,7 @@ module ExgSwiswiInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -58,8 +59,9 @@ module ExgSwiswiInputModule
     '', & ! shape
     'disable cross-fluid storage Newton terms', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -77,8 +79,9 @@ module ExgSwiswiInputModule
     '', & ! shape
     'disable cross-fluid flow Newton terms', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -108,6 +111,7 @@ module ExgSwiswiInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

@@ -1,0 +1,40 @@
+\mf can write simulation results to a variety of output file types.  Options that control how various output is written and when are located in in the model name file, the Output Control (OC) package input file, and other package input files.  This section provides a summary of how these options work together.
+
+\subsection{Types of Output}
+\mf output can be grouped into four general types:
+\begin{enumerate}
+\item The simulation and model listing files contain printed tables of dependent variable values over time, and budget summaries at the end of stress periods and time steps. If requested, input read by the simulation is echoed to the listing files, useful for confirming input is as expected, including solver information.
+\item Binary dependent-variable files (e.g., head) for each model grid cell. Binary variable files may also contain values computed by the advanced packages, for example lake stage (LAK), water content (UZF), and stream stage (SFR).
+\item Binary budget files containing cell-to-cell flows, cell-to-advanced-feature flows, and specific discharge.
+\item Comma-separated values (CSV) files, which may contain budget summaries, observations, solver convergence information, particle track output, and other time series.
+\end{enumerate}
+The formats of the binary output files are described in the ``\hyperref[sec:binaryoutput]{Description of Binary Output Files}'' section.
+
+\subsection{Print and Save Options}
+In general, output is controlled at two levels:
+\begin{enumerate}
+\item Optional keywords in the OPTIONS blocks of the simulation and model name files and package input files turn output on or off.  For example, activating the PRINT\_INPUT, PRINT\_FLOWS, and SAVE\_FLOWS options control what output is written, and the FILEOUT records give the user the ability to specify the name and location of package output files.
+\item SAVE and PRINT settings in the PERIOD block of the Output Control file determine \emph{when} output is written.
+\end{enumerate}
+In general, output is written only for time steps in which both conditions are met: output has been requested and the simulation time coincides with one of the requested output times.  For example, cell-by-cell flows for the WEL Package are written to the GWF model budget file only if the SAVE\_FLOWS option is specified for the WEL Package (or in the GWF Model Name File) \emph{and} SAVE BUDGET is specified in Output Control for the time step.
+
+Output written to CSV files does not depend on the SAVE and PRINT settings in Output Control.  Once a CSV output file is specified, it is written for every time step (or, for solver and package convergence output, for every iteration).
+
+\subsection{Behavior to Note}
+The following behavior may not be apparent from the descriptions of the individual input files.
+
+\begin{itemize}
+\item The PRINT\_INPUT, PRINT\_FLOWS, and SAVE\_FLOWS options in model name files apply to all packages in the model. These options can instead be specified in the package input files for more selective output, reducing the simulation's footprint on disk. The corresponding options must be turned off (removed) in the model name files for the package input file options to take effect; the use of PRINT\_INPUT, PRINT\_FLOWS, and SAVE\_FLOWS keywords in the model name files overrides the same in the package input files. As such, output activated by the name file option cannot be deactivated by package-scoped options.
+
+\item Volumetric budget, package flows, dependent variables, advanced package budgets, and advanced package variables are written to the model listing file for the last time step of every stress period, regardless of the PRINT settings in Output Control.  These serve as diagnostic criteria and are also written for any time step that fails to converge, unless the CONTINUE option is specified in the simulation name file.
+
+\item SAVE and PRINT settings in the Output Control PERIOD block continue to apply to subsequent stress periods until another PERIOD block is read.  An empty PERIOD block turns off all SAVE and PRINT output beginning with that stress period, except the unconditional behavior described above.
+
+\item Advanced package budget files do not require the SAVE\_FLOWS option.  The SAVE\_FLOWS option for an advanced package only determines whether flows between the package and GWF model cells are written to the GWF model budget file. When the BUDGET FILEOUT <budgetfile> option appears in the OPTIONS block of an advanced package, output is written for stress period time steps indicated in the OC package.
+
+\item If an Output Control file is not specified, no binary output files are written.
+\end{itemize}
+
+\subsection{Other Models}
+GWT and GWE model output is largely analogous to GWF model output. The budget output for a PRT model follows the same approach as the other models. Particle track output, binary or CSV, may be specified in the Output Control file, in Particle Release Point files, or both. In keeping with the optional BUDGETCSV output keyword in other model types, PRT output does not depend on SAVE and PRINT settings. The TRACK\_* options in Output Control select which events are written to all track files.
+

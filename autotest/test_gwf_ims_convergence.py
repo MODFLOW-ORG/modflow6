@@ -7,11 +7,11 @@ from framework import TestFramework
 
 outers_record = "outers.csv"
 
-cases = ["ims_strict", "ims_noinnercnvg"]
-xfail = [False, True]
-outer_dvclose = [1.0e3, 1.0e-7]  # to activate IMS strict
-inner_dvclose = [1.0e-07, 1.0e-100]  # large to force non-convergence on inners
-rclose_rec = ["1e-07 strict", "1e-07"]
+cases = ["ims_strict", "ims_noinnercnvg", "ims_l2relrclose"]
+xfail = [False, True, False]
+outer_dvclose = [1.0e3, 1.0e-7, 1.0e-7]  # to activate IMS strict
+inner_dvclose = [1.0e-07, 1.0e-100, 1.0e-07]  # large to force non-convergence on inners
+rclose_rec = ["1e-07 strict", "1e-07", "1e-07 l2norm_relative_rclose"]
 outer_max = 10
 inner_max = 20
 
@@ -113,6 +113,12 @@ def check_output(idx, test):
         assert df["total_inner_iterations"].values[-1] == outer_max * inner_max, (
             "test should fail, but after trying for maximum nr. of iters"
         )
+
+    if idx == 2:  # ims_l2relrclose
+        with open(os.path.join(test.workspace, "mfsim.lst")) as f:
+            lst = f.read()
+        assert "L2 NORM W. REL." in lst, "L2NORM_RELATIVE_RCLOSE not read"
+        assert len(df) < outer_max, "should converge"
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))

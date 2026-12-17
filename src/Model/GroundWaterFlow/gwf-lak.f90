@@ -3759,8 +3759,8 @@ contains
       end do
     end do
     !
-    ! -- reset ibound for cells where lake stage is above the bottom
-    !    of the lake in the cell or the lake is inactive - only applied to
+    ! -- reset ibound for cells where the stage of an active or constant
+    !    lake is above the bottom of the lake in the cell - only applied to
     !    vertical connections
     do n = 1, this%nlakes
       !
@@ -3787,9 +3787,9 @@ contains
           cycle
         end if
         !
-        ! -- Mark ibound for wet lakes or inactive lakes; reset to 1 otherwise
+        ! -- Mark ibound for wet lakes; an inactive lake is not there
         bottom_lake = this%belev(j)
-        if (hlak > bottom_lake .or. this%iboundpak(n) == 0) then
+        if (hlak > bottom_lake .and. this%iboundpak(n) /= 0) then
           this%ibound(igwfnode) = IWETLAKE
         else
           this%ibound(igwfnode) = 1
@@ -5070,13 +5070,10 @@ contains
           case ('LAK')
             n = this%imap(jj)
             if (this%iboundpak(n) /= 0) then
-              igwfnode = this%gwfconn(jj)
-              hgwf = this%xnew(igwfnode)
-              if (this%hcof(jj) /= DZERO) then
-                v = -(this%hcof(jj) * (this%xnewpak(n) - hgwf))
-              else
-                v = -this%rhs(jj)
-              end if
+              ! -- report the flow the budget uses (positive into the
+              !    aquifer), which includes the stage clamp at the
+              !    connection bottom and any density terms
+              v = this%simvals(jj)
             end if
           case ('EVAPORATION')
             if (this%iboundpak(jj) /= 0) then

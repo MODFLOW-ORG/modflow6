@@ -91,6 +91,7 @@ def run_prt(ws, gwf_ws, mf6, ternary):
     return trk[trk.ireason == EXIT].reset_index(drop=True)
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("flow", list(RATES))
 def test_ternary_const_beta(function_tmpdir, targets, flow):
     mf6 = targets["mf6"]

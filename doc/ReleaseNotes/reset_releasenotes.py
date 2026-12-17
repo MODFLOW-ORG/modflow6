@@ -6,7 +6,8 @@ archived item files from items/ so the next development cycle starts empty.
 
 The version is read from version.txt, so run this before bumping the version.
 For a patch release (--patch) only the fix and example items are archived and
-cleared; the rest carry forward to the next minor release.
+cleared; the rest carry forward to the next minor release. Items marked
+developmode were not released, so they are never archived or cleared.
 """
 
 import argparse
@@ -52,11 +53,15 @@ def clear_items(*, patch: bool = False):
 
     For a patch release, items outside the patch sections (fixes and examples)
     are kept (they carry forward to the next minor release); otherwise every
-    item is deleted. The README.md is kept so the directory stays tracked.
+    item is deleted. Items marked developmode are always kept. The README.md is
+    kept so the directory stays tracked.
     """
     items = load_items(items_dir, *load_schema(schema_path))
     removed = [
-        path for path, item in items if not patch or item["section"] in patch_sections
+        path
+        for path, item in items
+        if not item.get("developmode", False)
+        and (not patch or item["section"] in patch_sections)
     ]
     for path in removed:
         path.unlink()
@@ -81,6 +86,7 @@ def reset_release_notes(*, patch: bool = False):
         schema_path,
         previous_dir / f"v{version}.tex",
         patch=patch,
+        releasemode=True,
         archive=True,
         version=version,
         date=header_date,

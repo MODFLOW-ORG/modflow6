@@ -19,7 +19,7 @@ module SourceLoadModule
   private
   public :: create_input_loader
   public :: open_source_file
-  public :: load_modelnam, load_simnam, load_simtdis
+  public :: load_modelnam, load_simnam
   public :: remote_model_ndim
   public :: export_cr, export_da
   public :: export_post_prepare, export_post_step
@@ -33,7 +33,7 @@ contains
   function create_input_loader(component_type, subcomponent_type, &
                                component_name, subcomponent_name, input_type, &
                                load_scope, input_fname, component_fname, &
-                               nc_vars) &
+                               nc_vars, subpkg) &
     result(loader)
     use SourceCommonModule, only: package_source_type, idm_subcomponent_name
     use InputLoadTypeModule, only: StaticPkgLoadBaseType
@@ -46,14 +46,18 @@ contains
     character(len=*), intent(in) :: input_fname
     character(len=*), intent(in) :: component_fname
     type(NCFileVarsType), pointer, optional, intent(in) :: nc_vars
+    logical(LGP), optional, intent(in) :: subpkg !< subcomponent_name is a subpackage name
     class(StaticPkgLoadBaseType), pointer :: loader
     type(ModflowInputType) :: mf6_input
     character(len=LENPACKAGENAME) :: source_type
     character(len=LENPACKAGENAME) :: sc_name
 
-    ! set subcomponent name
+    ! set subcomponent name; subpackage names are already complete
     sc_name = idm_subcomponent_name(component_type, subcomponent_type, &
                                     subcomponent_name)
+    if (present(subpkg)) then
+      if (subpkg) sc_name = subcomponent_name
+    end if
     ! create description of input
     mf6_input = getModflowInput(input_type, component_type, subcomponent_type, &
                                 component_name, sc_name, load_scope, &
@@ -180,50 +184,6 @@ contains
       end if
     end if
   end subroutine load_simnam
-
-  subroutine load_simtdis()
-    use SimVariablesModule, only: simfile, iout
-    use MemoryHelperModule, only: create_mem_path
-    use MemoryManagerModule, only: mem_setptr
-    use SimVariablesModule, only: idm_context
-    use SourceCommonModule, only: package_source_type
-    use IdmMf6FileModule, only: input_load
-    character(len=LENMEMPATH) :: input_mempath
-    type(ModflowInputType) :: mf6_input
-    character(len=LENPACKAGENAME) :: source_type
-    character(len=:), pointer :: tdis6
-    logical(LGP) :: lexist
-
-    ! set input memory path
-    input_mempath = create_mem_path('SIM', 'NAM', idm_context)
-
-    ! set pointers to input context timing params
-    call mem_setptr(tdis6, 'TDIS6', input_mempath)
-
-    ! create timing
-    if (tdis6 /= '') then
-      ! set source type
-      source_type = package_source_type(tdis6)
-      select case (source_type)
-      case ('MF6FILE')
-        inquire (file=trim(adjustl(tdis6)), exist=lexist)
-        if (lexist) then
-          ! create description of input
-          mf6_input = getModflowInput('TDIS6', 'SIM', 'TDIS', &
-                                      'SIM', 'TDIS', 'SIM', simfile)
-          ! open namfile and load to input context
-          call input_load(tdis6, mf6_input, simfile, iout)
-        else
-          write (errmsg, '(a)') &
-            'Simulation TIMING input file "'//trim(tdis6)// &
-            '" does not exist.'
-          call store_error(errmsg)
-          call store_error_filename(simfile)
-        end if
-      case default
-      end select
-    end if
-  end subroutine load_simtdis
 
   function remote_model_ndim(mtype, mfname) result(ncelldim)
     use SourceCommonModule, only: package_source_type

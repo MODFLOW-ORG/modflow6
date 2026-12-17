@@ -168,6 +168,7 @@ def check_output(idx, test):
     assert np.all(np.abs(pdiff) < 1e-3), f"mass budget does not close: {pdiff}"
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(

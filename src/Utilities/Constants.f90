@@ -128,6 +128,7 @@ module ConstantsModule
   real(DP), parameter :: DPI = DFOUR * ATAN(DONE) !< real constant \f$\pi\f$
   real(DP), parameter :: DTWOPI = DTWO * DFOUR * ATAN(DONE) !< real constant \f$2 \pi\f$
   real(DP), parameter :: DPIO180 = datan(DONE) / 4.5d1 !< real constant \f$\pi/180\f$
+  real(DP), parameter :: DEULER = 0.57721566490153286_DP !< Euler's constant \f$\gamma\f$
 
   real(DP), parameter :: DGRAVITY = 9.80665_DP !< real constant gravitational acceleration (m/(s s))
   real(DP), parameter :: DCD = 0.61_DP !< real constant weir coefficient in SI units

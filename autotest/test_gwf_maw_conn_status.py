@@ -283,6 +283,7 @@ def check_output(idx, test):
             )
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(
@@ -295,6 +296,7 @@ def test_mf6model(idx, name, function_tmpdir, targets):
     test.run()
 
 
+@pytest.mark.developmode
 def test_all_connections_inactive(function_tmpdir, targets):
     # deactivating every connection of a well is an error; the well is
     # deactivated with STATUS INACTIVE instead
@@ -356,6 +358,7 @@ bottom_errors = {
 }
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("name", list(bottom_errors))
 def test_bottom_errors(function_tmpdir, targets, name):
     perioddata, message = bottom_errors[name]
@@ -376,6 +379,7 @@ def test_bottom_errors(function_tmpdir, targets, name):
     test.run()
 
 
+@pytest.mark.developmode
 def test_head_limit_below_bottom(function_tmpdir, targets):
     # raising BOTTOM above an existing HEAD_LIMIT gives the head limit warning
     name = "maw_cs_hdlimit"
