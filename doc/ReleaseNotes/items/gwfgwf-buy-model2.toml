@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "A GWF-GWF exchange between two models where only the second model had the Buoyancy (BUY) Package ran without error and ignored density at the exchange. This now stops the simulation with an error, as it already did when only the first model had the BUY Package."

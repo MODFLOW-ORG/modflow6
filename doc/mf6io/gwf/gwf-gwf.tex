@@ -1,6 +1,8 @@
 Input to the Groundwater Flow (GWF-GWF) Exchange is read from the file that has type ``GWF6-GWF6'' in the Simulation Name File.
 
-The XT3D capability, which can be used to improve the accuracy of the flow calculation for certain types of cell connections and to represent anisotropic groundwater flow, is not implemented for the GWF-GWF Exchange.
+The XT3D capability, which can be used to improve the accuracy of the flow calculation for certain types of cell connections and to represent anisotropic groundwater flow, can be activated for the GWF-GWF Exchange with the XT3D option.
+
+If either model connected by a GWF-GWF Exchange has a BUY Package, both models must have one, and the two packages must be equivalent: the same formulation option (HHFORMULATION\_RHS), DENSEREF, and NRHOSPECIES, and for each species the same DRHODC, CRHOREF, and AUXSPECIESNAME. Each model calculates flow across the exchange using its own BUY Package for cells of both models, so the packages must agree for the two models to calculate the same exchange flow. The BUY Package cannot be used with the XT3D option of the exchange.
 
 \vspace{5mm}
 \subsubsection{Structure of Blocks}

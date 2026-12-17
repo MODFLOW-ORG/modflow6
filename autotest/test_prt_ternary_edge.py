@@ -117,6 +117,7 @@ def check_output(test):
     assert (last.istatus == TERM_NO_EXITS).all(), last
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("name", cases)
 def test_mf6model(name, function_tmpdir, targets):
     test = TestFramework(

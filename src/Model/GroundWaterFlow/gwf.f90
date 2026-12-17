@@ -15,6 +15,7 @@ module GwfModule
   use GwfVscModule, only: GwfVscType
   use GwfHfbModule, only: GwfHfbType
   use GwfStoModule, only: GwfStoType
+  use StorageProviderModule, only: StorageProviderType
   use GwfCsubModule, only: GwfCsubType
   use GwfMvrModule, only: GwfMvrType
   use GwfSwiModule, only: GwfSwiType
@@ -42,6 +43,7 @@ module GwfModule
     type(GwfBuyType), pointer :: buy => null() ! buoyancy package
     type(GwfVscType), pointer :: vsc => null() ! viscosity package
     type(GwfStoType), pointer :: sto => null() ! storage package
+    class(StorageProviderType), pointer :: storage_provider => null() ! STO volumes
     type(GwfCsubType), pointer :: csub => null() ! subsidence package
     type(GwfOcType), pointer :: oc => null() ! output control package
     type(GhostNodeType), pointer :: gnc => null() ! ghost node correction package
@@ -319,6 +321,8 @@ contains
   !!
   !<
   subroutine gwf_ar(this)
+    ! -- modules
+    use StoStorageProviderModule, only: create_sto_storage_provider
     ! -- dummy
     class(GwfModelType) :: this
     ! -- locals
@@ -333,7 +337,10 @@ contains
     if (this%inbuy > 0) call this%buy%buy_ar(this%npf, this%ibound)
     if (this%inhfb > 0) call this%hfb%hfb_ar(this%ibound, this%xt3d, this%dis, &
                                              this%invsc, this%vsc)
-    if (this%insto > 0) call this%sto%sto_ar(this%dis, this%ibound)
+    if (this%insto > 0) then
+      call this%sto%sto_ar(this%dis, this%ibound)
+      call create_sto_storage_provider(this%storage_provider, this%sto)
+    end if
     if (this%incsub > 0) call this%csub%csub_ar(this%dis, this%ibound)
     if (this%inmvr > 0) call this%mvr%mvr_ar()
     if (this%inswi > 0) call this%swi%swi_ar(this%ibound, this%npf, this%sto)
@@ -1121,6 +1128,9 @@ contains
     call this%buy%buy_da()
     call this%vsc%vsc_da()
     call this%gnc%gnc_da()
+    if (associated(this%storage_provider)) then
+      deallocate (this%storage_provider)
+    end if
     call this%sto%sto_da()
     call this%csub%csub_da()
     call this%budget%budget_da()
@@ -1511,6 +1521,7 @@ contains
     integer(I4B) :: indis = 0 ! DIS enabled flag
     character(len=LENMEMPATH) :: mempathbuy = ''
     character(len=LENMEMPATH) :: mempathcsub = ''
+    character(len=LENMEMPATH) :: mempathgnc = ''
     character(len=LENMEMPATH) :: mempathhfb = ''
     character(len=LENMEMPATH) :: mempathic = ''
     character(len=LENMEMPATH) :: mempathnpf = ''
@@ -1557,7 +1568,8 @@ contains
         this%invsc = 1
         mempathvsc = mempath
       case ('GNC6')
-        this%ingnc = inunit
+        this%ingnc = 1
+        mempathgnc = mempath
       case ('HFB6')
         this%inhfb = 1
         mempathhfb = mempath
@@ -1595,7 +1607,7 @@ contains
     call xt3d_cr(this%xt3d, this%name, this%innpf, this%iout)
     call buy_cr(this%buy, this%name, mempathbuy, this%inbuy, this%iout)
     call vsc_cr(this%vsc, this%name, mempathvsc, this%invsc, this%iout)
-    call gnc_cr(this%gnc, this%name, this%ingnc, this%iout)
+    call gnc_cr(this%gnc, this%name, mempathgnc, this%ingnc, this%iout)
     call hfb_cr(this%hfb, this%name, mempathhfb, this%inhfb, this%iout)
     call sto_cr(this%sto, this%name, mempathsto, this%insto, this%iout)
     call csub_cr(this%csub, this%name, mempathcsub, this%insto, &

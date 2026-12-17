@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "For particles using DRY\\_TRACKING\\_METHOD STAY, the PRT Model could report events at the wrong time. A particle released partway through a time step could report user tracking times preceding its release time, and a time step event could be reported outside of its proper tracking time window. Event times will now be reported correctly in both cases."

@@ -42,6 +42,7 @@ module UtlHpcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -59,8 +60,9 @@ module UtlHpcInputModule
     '', & ! shape
     'log mpi traffic', & ! longname
     .false., & ! required
-    .false., & ! developmode
+    .true., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -80,6 +82,7 @@ module UtlHpcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -99,6 +102,7 @@ module UtlHpcInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -127,6 +131,7 @@ module UtlHpcInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

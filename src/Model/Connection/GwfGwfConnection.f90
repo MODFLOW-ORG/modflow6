@@ -14,7 +14,6 @@ module GwfGwfConnectionModule
   use GwfGwfExchangeModule, only: GwfExchangeType, GetGwfExchangeFromList, &
                                   CastAsGwfExchange
   use GwfNpfModule, only: GwfNpfType
-  use GwfBuyModule, only: GwfBuyType
   use BaseDisModule, only: DisBaseType
   use ConnectionsModule, only: ConnectionsType
   use CellWithNbrsModule, only: GlobalCellType
@@ -385,14 +384,16 @@ contains
     use SimVariablesModule, only: errmsg, simulation_mode
     use SimModule, only: store_error
     use GwfNpfModule, only: GwfNpfType
+    use VirtualGwfModelModule, only: VirtualGwfModelType
     class(GwfGwfConnectionType) :: this !< this connection
     ! local
     class(GwfExchangeType), pointer :: gwfEx
     class(*), pointer :: modelPtr
     class(GwfModelType), pointer :: gwfModel1
     class(GwfModelType), pointer :: gwfModel2
-    type(GwfBuyType), pointer :: buy1, buy2
+    class(VirtualGwfModelType), pointer :: vm1, vm2
     logical(LGP) :: compatible
+    integer(I4B) :: inbuy1, inbuy2
 
     gwfEx => this%gwfExchange
 
@@ -408,60 +409,81 @@ contains
       call store_error(errmsg)
     end if
 
-    ! we cannot validate the remainder (yet) in parallel mode
-    if (.not. gwfEx%v_model1%is_local) return
-    if (.not. gwfEx%v_model2%is_local) return
-
-    modelPtr => this%gwfExchange%model1
-    gwfModel1 => CastAsGwfModel(modelPtr)
-    modelPtr => this%gwfExchange%model2
-    gwfModel2 => CastAsGwfModel(modelPtr)
-
-    if ((gwfModel1%inbuy > 0 .and. gwfModel2%inbuy == 0) .or. &
-        (gwfModel1%inbuy == 0 .and. gwfModel2%inbuy > 0)) then
+    ! BUY settings come from the virtual models, so remote models are included
+    vm1 => get_virtual_gwf_model(gwfEx%v_model1)
+    vm2 => get_virtual_gwf_model(gwfEx%v_model2)
+    inbuy1 = vm1%inbuy%get()
+    inbuy2 = vm2%inbuy%get()
+    if ((inbuy1 > 0 .and. inbuy2 == 0) .or. &
+        (inbuy1 == 0 .and. inbuy2 > 0)) then
       write (errmsg, '(2a)') 'Buoyancy package should be enabled/disabled '// &
         'simultaneously in models connected with the '// &
         'interface model for exchange ', &
         trim(gwfEx%name)
       call store_error(errmsg)
-
     end if
 
-    if (gwfModel1%inbuy > 0 .and. gwfModel2%inbuy > 0) then
-      ! does not work with XT3D
-      if (this%iXt3dOnExchange > 0) then
-        write (errmsg, '(2a)') 'Connecting models with BUY package not '// &
-          'allowed with XT3D enabled on exchange ', &
-          trim(gwfEx%name)
-        call store_error(errmsg)
+    ! BUY does not work with XT3D
+    if (inbuy1 > 0 .and. inbuy2 > 0 .and. this%iXt3dOnExchange > 0) then
+      write (errmsg, '(2a)') 'Connecting models with BUY package not '// &
+        'allowed with XT3D enabled on exchange ', &
+        trim(gwfEx%name)
+      call store_error(errmsg)
+    end if
+
+    ! BUY packages must be equivalent
+    if (inbuy1 > 0 .and. inbuy2 > 0) then
+      compatible = .true.
+      if (vm1%buy_iform%get() /= vm2%buy_iform%get()) compatible = .false.
+      if (vm1%buy_denseref%get() /= vm2%buy_denseref%get()) then
+        compatible = .false.
+      end if
+      if (vm1%buy_nrhospecies%get() /= vm2%buy_nrhospecies%get()) then
+        compatible = .false.
+      else if (vm1%buy_nrhospecies%get() > 0) then
+        if (.not. all(vm1%buy_drhodc%get_array() == &
+                      vm2%buy_drhodc%get_array())) compatible = .false.
+        if (.not. all(vm1%buy_crhoref%get_array() == &
+                      vm2%buy_crhoref%get_array())) compatible = .false.
       end if
 
-      ! check compatibility of buoyancy
-      compatible = .true.
-      buy1 => gwfModel1%buy
-      buy2 => gwfModel2%buy
-      if (buy1%iform /= buy2%iform) compatible = .false.
-      if (buy1%denseref /= buy2%denseref) compatible = .false.
-      if (buy1%nrhospecies /= buy2%nrhospecies) compatible = .false.
-      if (.not. all(buy1%drhodc == buy2%drhodc)) compatible = .false.
-      if (.not. all(buy1%crhoref == buy2%crhoref)) compatible = .false.
-      if (.not. all(buy1%cauxspeciesname == buy2%cauxspeciesname)) then
-        compatible = .false.
+      ! species names are character data, which virtual models
+      ! don't carry, so compare them only when both models are local
+      if (compatible .and. vm1%is_local .and. vm2%is_local) then
+        modelPtr => gwfEx%model1
+        gwfModel1 => CastAsGwfModel(modelPtr)
+        modelPtr => gwfEx%model2
+        gwfModel2 => CastAsGwfModel(modelPtr)
+        if (.not. all(gwfModel1%buy%cauxspeciesname == &
+                      gwfModel2%buy%cauxspeciesname)) compatible = .false.
       end if
 
       if (.not. compatible) then
         write (errmsg, '(6a)') 'Buoyancy packages in model ', &
-          trim(gwfEx%model1%name), ' and ', &
-          trim(gwfEx%model2%name), &
+          trim(vm1%name), ' and ', trim(vm2%name), &
           ' should be equivalent to construct an '// &
           ' interface model for exchange ', &
           trim(gwfEx%name)
         call store_error(errmsg)
       end if
-
     end if
 
   end subroutine validateGwfExchange
+
+  !> @brief Cast a virtual model to a virtual GWF model
+  !<
+  function get_virtual_gwf_model(v_model) result(v_gwf)
+    use VirtualModelModule, only: VirtualModelType
+    use VirtualGwfModelModule, only: VirtualGwfModelType
+    class(VirtualModelType), pointer :: v_model !< virtual model
+    class(VirtualGwfModelType), pointer :: v_gwf !< the same, as virtual GWF model
+
+    v_gwf => null()
+    select type (v_model)
+    class is (VirtualGwfModelType)
+      v_gwf => v_model
+    end select
+  end function get_virtual_gwf_model
 
   !> @brief Deallocate all resources
   !<

@@ -27,7 +27,6 @@ module ExplicitSolutionModule
   use ListModule, only: ListType
   use ListsModule, only: basesolutionlist
   use SimVariablesModule, only: iout, isim_mode
-  use BlockParserModule, only: BlockParserType
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
   use InputOutputModule, only: getunit
 
@@ -46,7 +45,6 @@ module ExplicitSolutionModule
     integer(I4B), pointer :: iu !< input file unit
     real(DP), pointer :: ttsoln !< timer - total solution time
     integer(I4B), pointer :: icnvg => null() !< convergence flag
-    type(BlockParserType) :: parser !< block parser object
   contains
     procedure :: sln_df
     procedure :: sln_ar
@@ -77,17 +75,13 @@ contains
   !!
   !! Create a new solution using the data in filename, assign this new
   !! solution an id number and store the solution in the basesolutionlist.
-  !! Also open the filename for later reading.
   !<
   subroutine create_explicit_solution(exp_sol, filename, id)
-    ! modules
-    use InputOutputModule, only: getunit, openfile
     ! dummy
     class(ExplicitSolutionType), pointer :: exp_sol !< the create solution
     character(len=*), intent(in) :: filename !< solution input file name
     integer(I4B), intent(in) :: id !< solution id
     ! local
-    integer(I4B) :: inunit
     class(BaseSolutionType), pointer :: solbase => null()
     character(len=LENSOLUTIONNAME) :: solutionname
 
@@ -102,17 +96,9 @@ contains
     call AddBaseSolutionToList(basesolutionlist, solbase)
     exp_sol%id = id
 
-    ! Open solution input file for reading later after problem size is known
-    ! Check to see if the file is already opened, which can happen when
-    ! running in single model mode
-    inquire (file=filename, number=inunit)
-    if (inunit < 0) inunit = getunit()
-    exp_sol%iu = inunit
+    ! the EMS input file is loaded with the simulation input and has no
+    ! settings to read
     write (iout, '(/a,a/)') ' Creating explicit solution (EMS): ', exp_sol%name
-    call openfile(exp_sol%iu, iout, filename, 'EMS')
-
-    ! Initialize block parser
-    call exp_sol%parser%Initialize(exp_sol%iu, iout)
   end subroutine create_explicit_solution
 
   !> @brief Allocate scalars
@@ -140,8 +126,6 @@ contains
   !> @brief Allocate and read
   subroutine sln_ar(this)
     class(ExplicitSolutionType) :: this !< ExplicitSolutionType instance
-    ! close ems input file
-    call this%parser%Clear()
   end subroutine sln_ar
 
   !> @brief Calculate time step length
@@ -168,6 +152,8 @@ contains
 
   !> @brief Deallocate
   subroutine sln_da(this)
+    use MemoryManagerExtModule, only: memorystore_remove
+    use SimVariablesModule, only: idm_context
     class(ExplicitSolutionType) :: this !< ExplicitSolutionType instance
 
     ! lists
@@ -181,6 +167,9 @@ contains
     call mem_deallocate(this%iu)
     call mem_deallocate(this%ttsoln)
     call mem_deallocate(this%icnvg)
+
+    ! remove the solution input context
+    call memorystore_remove(this%name, 'EMS', idm_context)
   end subroutine sln_da
 
   !> @brief Calculate

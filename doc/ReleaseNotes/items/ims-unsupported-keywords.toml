@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "solution"
+description = "The Iterative Model Solution (IMS) LINEAR\\_SOLVER and RED\\_BLACK\\_ORDERING keywords, which were accepted but had no effect, are now reported as unrecognized input. The error for a solution group with one solution and an MXITER greater than one now names the correct solution group."

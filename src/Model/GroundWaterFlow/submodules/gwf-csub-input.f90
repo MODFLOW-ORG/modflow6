@@ -651,6 +651,8 @@ contains
                         'DBCOMP', trim(this%memoryPath))
       call mem_allocate(this%dbtcomp, this%ndelaycells, ndelaybeds, &
                         'DBTCOMP', trim(this%memoryPath))
+      call mem_allocate(this%dbtcomp0, this%ndelaycells, ndelaybeds, &
+                        'DBTCOMP0', trim(this%memoryPath))
       !
       ! -- allocate delay bed arrays
       if (this%iupdatematprop == 0) then
@@ -694,6 +696,8 @@ contains
         if (idelay == 0) then
           cycle
         end if
+        this%dbflowtop(idelay) = DZERO
+        this%dbflowbot(idelay) = DZERO
         !
         ! -- initialize delay interbed variables
         do n = 1, this%ndelaycells
@@ -708,6 +712,7 @@ contains
           this%dbpcs(n, idelay) = this%pcs(ib)
           this%dbcomp(n, idelay) = DZERO
           this%dbtcomp(n, idelay) = DZERO
+          this%dbtcomp0(n, idelay) = DZERO
           if (this%iupdatematprop /= 0) then
             this%dbdz(n, idelay) = this%dbdzini(n, idelay)
             this%dbdz0(n, idelay) = this%dbdzini(n, idelay)

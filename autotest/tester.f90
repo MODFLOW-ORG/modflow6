@@ -12,7 +12,9 @@ program tester
   use TestGeomUtil, only: collect_geomutil
   use TestGridFileReader, only: collect_gridfilereader
   use TestGwfSfrCommon, only: collect_gwfsfrcommon
+  use TestGwfStorageUtils, only: collect_gwfstorageutils
   use TestHashTable, only: collect_hashtable
+  use TestHGeoUtil, only: collect_hgeoutil
   use TestImsLinear, only: collect_imslinear
   use TestInputOutput, only: collect_inputoutput
   use TestKeyValueList, only: collect_keyvaluelist
@@ -20,6 +22,7 @@ program tester
   use TestList, only: collect_list
   use TestListIterator, only: collect_listiterator
   use TestMathUtil, only: collect_mathutil
+  use TestMawConductance, only: collect_mawconductance
   use TestMawNonVertical, only: collect_mawnonvertical
   use TestMawNur, only: collect_mawnur
   use TestMemoryAlias, only: collect_memoryalias
@@ -31,6 +34,7 @@ program tester
   use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
   use TestSim, only: collect_sim
   use TestSmoothing, only: collect_smoothing
+  use TestStorageProvider, only: collect_storageprovider
   use TestSVD, only: collect_svd
   use TestSwfUtils, only: collect_swfutils
   use TestTimeSelect, only: collect_timeselect
@@ -57,7 +61,9 @@ program tester
                new_testsuite("GeomUtil", collect_geomutil), &
                new_testsuite("GridFileReader", collect_gridfilereader), &
                new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
+               new_testsuite("GwfStorageUtils", collect_gwfstorageutils), &
                new_testsuite("HashTable", collect_hashtable), &
+               new_testsuite("HGeoUtil", collect_hgeoutil), &
                new_testsuite("ImsLinear", collect_imslinear), &
                new_testsuite("InputOutput", collect_inputoutput), &
                new_testsuite("KeyValueList", collect_keyvaluelist), &
@@ -66,6 +72,7 @@ program tester
                new_testsuite("List", collect_list), &
                new_testsuite("ListIterator", collect_listiterator), &
                new_testsuite("MathUtil", collect_mathutil), &
+               new_testsuite("MawConductance", collect_mawconductance), &
                new_testsuite("MawNonVertical", collect_mawnonvertical), &
                new_testsuite("MawNur", collect_mawnur), &
                new_testsuite("MemoryAlias", collect_memoryalias), &
@@ -79,6 +86,7 @@ program tester
                              collect_sfrcrosssectionutils), &
                new_testsuite("Sim", collect_sim), &
                new_testsuite("Smoothing", collect_smoothing), &
+               new_testsuite("StorageProvider", collect_storageprovider), &
                new_testsuite("SVD", collect_svd), &
                new_testsuite("SwfUtils", collect_swfutils), &
                new_testsuite("TimeSelect", collect_timeselect), &

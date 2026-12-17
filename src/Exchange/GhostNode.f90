@@ -1,6 +1,6 @@
 module GhostNodeModule
 
-  use KindModule, only: DP, I4B
+  use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: LINELENGTH
   use NumericalModelModule, only: NumericalModelType
   use NumericalPackageModule, only: NumericalPackageType
@@ -16,7 +16,6 @@ module GhostNodeModule
   type, extends(NumericalPackageType) :: GhostNodeType
     logical, pointer :: smgnc => null() ! single model gnc
     logical, pointer :: implicit => null() ! lhs or rhs
-    logical, pointer :: i2kn => null() ! not used
     integer(I4B), pointer :: nexg => null() ! number of gncs
     integer(I4B), pointer :: numjs => null() ! number of connecting nodes
     class(NumericalModelType), pointer :: m1 => null() ! pointer to model 1
@@ -47,20 +46,20 @@ module GhostNodeModule
     procedure :: deltaQgnc
     procedure :: allocate_scalars
     procedure, private :: allocate_arrays
-    procedure, private :: read_options
-    procedure, private :: read_dimensions
-    procedure, private :: read_data
-    procedure, private :: nodeu_to_noder
+    procedure, private :: source_options
+    procedure, private :: source_dimensions
+    procedure, private :: source_data
   end type GhostNodeType
 
 contains
 
   !> @brief Create new GNC exchange object
   !<
-  subroutine gnc_cr(gncobj, name_parent, inunit, iout)
+  subroutine gnc_cr(gncobj, name_parent, input_mempath, inunit, iout)
     ! -- dummy
     type(GhostNodeType), pointer, intent(inout) :: gncobj
     character(len=*), intent(in) :: name_parent
+    character(len=*), intent(in) :: input_mempath
     integer(I4B), intent(in) :: inunit
     integer(I4B), intent(in) :: iout
     !
@@ -69,7 +68,7 @@ contains
     !
     ! -- create name and memory path. name_parent will either be model name or the
     !    exchange name.
-    call gncobj%set_names(1, name_parent, 'GNC', 'GNC')
+    call gncobj%set_names(1, name_parent, 'GNC', 'GNC', input_mempath)
     !
     ! -- allocate scalars
     call gncobj%allocate_scalars()
@@ -84,7 +83,7 @@ contains
   subroutine gnc_df(this, m1, m2)
     ! -- modules
     use NumericalModelModule, only: NumericalModelType
-    use SimModule, only: store_error, store_error_unit
+    use SimModule, only: store_error, store_error_filename
     use SimVariablesModule, only: errmsg
     ! -- dummy
     class(GhostNodeType) :: this
@@ -101,20 +100,17 @@ contains
       this%smgnc = .false.
     end if
     !
-    ! -- Initialize block parser
-    call this%parser%Initialize(this%inunit, this%iout)
-    !
     ! -- read gnc options
-    call this%read_options()
+    call this%source_options()
     !
     ! -- read gnc dimensions
-    call this%read_dimensions()
+    call this%source_dimensions()
     !
     ! -- allocate arrays
     call this%allocate_arrays()
     !
     ! -- Allocate and read the gnc entries
-    call this%read_data()
+    call this%source_data()
     !
     ! -- Trap for implicit gnc but models are in different solutions
     if (this%m1%idsoln /= this%m2%idsoln) then
@@ -122,7 +118,7 @@ contains
         write (errmsg, '(a)') 'GNC is implicit but models are in '// &
           'different solutions.'
         call store_error(errmsg)
-        call store_error_unit(this%inunit)
+        call store_error_filename(this%input_fname)
       end if
     end if
   end subroutine gnc_df
@@ -171,7 +167,7 @@ contains
   !<
   subroutine gnc_mc(this, matrix_sln)
     ! -- modules
-    use SimModule, only: store_error, store_error_unit, count_errors
+    use SimModule, only: store_error, store_error_filename, count_errors
     use SimVariablesModule, only: errmsg
     ! -- dummy
     class(GhostNodeType) :: this
@@ -212,7 +208,7 @@ contains
     !
     ! -- Stop if errors
     if (count_errors() > 0) then
-      call store_error_unit(this%inunit)
+      call store_error_filename(this%input_fname)
     end if
     !
     ! -- find locations of j in rows n and row m of global solution
@@ -554,14 +550,12 @@ contains
     !
     call mem_allocate(this%smgnc, 'SMGNC', this%memoryPath)
     call mem_allocate(this%implicit, 'IMPLICIT', this%memoryPath)
-    call mem_allocate(this%i2kn, 'I2KN', this%memoryPath)
     call mem_allocate(this%nexg, 'NEXG', this%memoryPath)
     call mem_allocate(this%numjs, 'NUMJS', this%memoryPath)
     !
     ! -- Initialize values
     this%smgnc = .true.
     this%implicit = .true.
-    this%i2kn = .false.
     this%nexg = 0
     this%numjs = 0
   end subroutine allocate_scalars
@@ -602,12 +596,17 @@ contains
   subroutine gnc_da(this)
     ! -- modules
     use MemoryManagerModule, only: mem_deallocate
+    use MemoryManagerExtModule, only: memorystore_remove
+    use MemoryHelperModule, only: split_mem_path
+    use SimVariablesModule, only: idm_context
+    use ConstantsModule, only: LENCOMPONENTNAME
     ! -- dummy
     class(GhostNodeType) :: this
+    ! -- local
+    character(len=LENCOMPONENTNAME) :: component, subcomponent
     !
     call mem_deallocate(this%smgnc)
     call mem_deallocate(this%implicit)
-    call mem_deallocate(this%i2kn)
     call mem_deallocate(this%nexg)
     call mem_deallocate(this%numjs)
     !
@@ -624,283 +623,264 @@ contains
       call mem_deallocate(this%idxsymglo)
       call mem_deallocate(this%jposinrown)
       call mem_deallocate(this%jposinrowm)
+      !
+      ! -- Deallocate input memory
+      call split_mem_path(this%input_mempath, component, subcomponent)
+      call memorystore_remove(component, subcomponent, idm_context)
     end if
     !
     ! -- deallocate NumericalPackageType
     call this%NumericalPackageType%da()
   end subroutine gnc_da
 
-  !> @brief Read a gnc options block
-  !!
-  !! Read options from input file
+  !> @brief Source options for gnc package
   !<
-  subroutine read_options(this)
+  subroutine source_options(this)
     ! -- modules
-    use SimModule, only: store_error
-    use SimVariablesModule, only: errmsg
+    use MemoryManagerExtModule, only: mem_set_value
+    use GwfGncInputModule, only: GwfGncParamFoundType
     ! -- dummy
     class(GhostNodeType) :: this
     ! -- local
-    character(len=LINELENGTH) :: keyword
-    integer(I4B) :: ierr
-    logical :: isfound, endOfBlock
-    !
-    ! -- get options block
-    call this%parser%GetBlock('OPTIONS', isfound, ierr, &
-                              supportOpenClose=.true., blockRequired=.false.)
-    !
-    ! -- parse options block if detected
-    if (isfound) then
-      write (this%iout, '(1x,a)') 'PROCESSING GNC OPTIONS'
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(keyword)
-        select case (keyword)
-        case ('PRINT_INPUT')
-          this%iprpak = 1
-          write (this%iout, '(4x,a)') &
-            'THE LIST OF GHOST-NODE CORRECTIONS WILL BE PRINTED.'
-        case ('PRINT_FLOWS')
-          this%iprflow = 1
-          write (this%iout, '(4x,a)') &
-            'DELTAQGNC VALUES WILL BE PRINTED TO THE LIST FILE.'
-        case ('I2KN')
-          this%i2kn = .true.
-          write (this%iout, '(4x,a)') &
-            'SECOND ORDER CORRECTION WILL BE APPLIED.'
-        case ('EXPLICIT')
-          this%implicit = .false.
-          write (this%iout, '(4x,a)') 'GHOST NODE CORRECTION IS EXPLICIT.'
-        case default
-          write (errmsg, '(a,a)') 'Unknown GNC option: ', &
-            trim(keyword)
-          call store_error(errmsg)
-          call this%parser%StoreErrorUnit()
-        end select
-      end do
-      write (this%iout, '(1x,a)') 'END OF GNC OPTIONS'
-    end if
-    !
+    type(GwfGncParamFoundType) :: found
+
+    ! -- update defaults from input context
+    call mem_set_value(this%iprpak, 'PRINT_INPUT', this%input_mempath, &
+                       found%print_input)
+    call mem_set_value(this%iprflow, 'PRINT_FLOWS', this%input_mempath, &
+                       found%print_flows)
+    ! -- EXPLICIT sets implicit to true when found; it is reset below
+    call mem_set_value(this%implicit, 'EXPLICIT', this%input_mempath, &
+                       found%explicit)
+
+    ! -- update internal state
+    if (found%explicit) this%implicit = .false.
+
     ! -- Set the iasym flag if the correction is implicit
     if (this%implicit) this%iasym = 1
-  end subroutine read_options
 
-  !> @brief Single Model GNC Read Dimensions
-  !!
-  !! Read dimensions (size of gnc list) from input file
+    ! -- log options
+    write (this%iout, '(1x,a)') 'PROCESSING GNC OPTIONS'
+    if (found%print_input) &
+      write (this%iout, '(4x,a)') &
+      'THE LIST OF GHOST-NODE CORRECTIONS WILL BE PRINTED.'
+    if (found%print_flows) &
+      write (this%iout, '(4x,a)') &
+      'DELTAQGNC VALUES WILL BE PRINTED TO THE LIST FILE.'
+    if (found%explicit) &
+      write (this%iout, '(4x,a)') 'GHOST NODE CORRECTION IS EXPLICIT.'
+    write (this%iout, '(1x,a)') 'END OF GNC OPTIONS'
+  end subroutine source_options
+
+  !> @brief Source dimensions for gnc package
   !<
-  subroutine read_dimensions(this)
+  subroutine source_dimensions(this)
     ! -- modules
-    use SimModule, only: store_error
-    use SimVariablesModule, only: errmsg
+    use MemoryManagerExtModule, only: mem_set_value
+    use GwfGncInputModule, only: GwfGncParamFoundType
     ! -- dummy
     class(GhostNodeType) :: this
     ! -- local
-    character(len=LINELENGTH) :: keyword
-    integer(I4B) :: ierr
-    logical :: isfound, endOfBlock
-    !
-    ! -- get options block
-    call this%parser%GetBlock('DIMENSIONS', isfound, ierr, &
-                              supportOpenClose=.true.)
-    !
-    ! -- parse options block if detected
-    if (isfound) then
-      write (this%iout, '(1x,a)') 'PROCESSING GNC DIMENSIONS'
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-        call this%parser%GetStringCaps(keyword)
-        select case (keyword)
-        case ('NUMGNC')
-          this%nexg = this%parser%GetInteger()
-          write (this%iout, '(4x,a,i7)') 'NUMGNC = ', this%nexg
-        case ('NUMALPHAJ')
-          this%numjs = this%parser%GetInteger()
-          write (this%iout, '(4x,a,i7)') 'NUMAPHAJ = ', this%numjs
-        case default
-          write (errmsg, '(a,a)') 'Unknown GNC dimension: ', &
-            trim(keyword)
-          call store_error(errmsg)
-          call this%parser%StoreErrorUnit()
-        end select
-      end do
-      write (this%iout, '(1x,a)') 'END OF GNC DIMENSIONS'
-    else
-      call store_error('Required DIMENSIONS block not found.', terminate=.TRUE.)
-    end if
-  end subroutine read_dimensions
+    type(GwfGncParamFoundType) :: found
 
-  !> @brief Read a GNCDATA block
-  !!
-  !! Read list of GNCs from input file
+    ! -- update defaults from input context
+    call mem_set_value(this%nexg, 'NUMGNC', this%input_mempath, &
+                       found%numgnc)
+    call mem_set_value(this%numjs, 'NUMALPHAJ', this%input_mempath, &
+                       found%numalphaj)
+
+    ! -- log dimensions
+    write (this%iout, '(/1x,a)') 'PROCESSING GNC DIMENSIONS'
+    write (this%iout, '(4x,a,i7)') 'NUMGNC = ', this%nexg
+    write (this%iout, '(4x,a,i7)') 'NUMAPHAJ = ', this%numjs
+    write (this%iout, '(1x,a)') 'END OF GNC DIMENSIONS'
+  end subroutine source_dimensions
+
+  !> @brief Source GNCDATA block
   !<
-  subroutine read_data(this)
+  subroutine source_data(this)
     ! -- modules
-    use SimModule, only: store_error, count_errors
+    use SimModule, only: store_error, count_errors, store_error_filename
+    use MemoryManagerModule, only: mem_setptr
+    use MemoryManagerExtModule, only: memorystore_release
     use SimVariablesModule, only: errmsg
-    ! -- dummy
-    class(GhostNodeType) :: this
-    ! -- local
-    character(len=LINELENGTH) :: line, nodestr, fmtgnc, cellid, &
-                                 cellidm, cellidn
-    integer(I4B) :: lloc, ierr, ival
-    integer(I4B) :: ignc, jidx, nodeun, nodeum, nerr
+    ! -- dummy variables
+    class(GhostNodeType), intent(inout) :: this
+    ! -- locals
+    integer(I4B), pointer :: nbound
+    integer(I4B), dimension(:, :), pointer, &
+      contiguous :: cellidsm, cellidsn, cellidsj
+    real(DP), dimension(:, :), pointer, contiguous :: alphasj
+    integer(I4B), dimension(:), pointer :: cellidm, cellidn, cellidj
     integer(I4B), dimension(:), allocatable :: nodesuj
-    logical :: isfound, endOfBlock
-    !
-    ! -- Construct the fmtgnc format
+    integer(I4B) :: n, m, nodeun, nodeum, nodeuj, istart, ndim
+    character(len=LINELENGTH) :: fmtgnc, nodestr
+
+    ! Construct the fmtgnc format
     write (fmtgnc, '("(2i10,",i0,"i10,",i0, "(1pg15.6))")') this%numjs, &
       this%numjs
-    !
-    ! -- Allocate the temporary nodesuj, which stores the user-based nodej
-    !    node numbers
+
+    write (this%iout, '(/1x,a)') 'PROCESSING GNC DATA'
+
+    ! allocate temporary nodeu array
     allocate (nodesuj(this%numjs))
-    !
-    ! -- get GNCDATA block
-    call this%parser%GetBlock('GNCDATA', isfound, ierr, supportOpenClose=.true.)
-    !
-    ! -- process GNC data
-    if (isfound) then
-      write (this%iout, '(1x,a)') 'PROCESSING GNCDATA'
-      endOfBlock = .false.
-      do ignc = 1, this%nexg
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) then
-          write (errmsg, '(a,i0,a,i0,a)') &
-            'GNCDATA block has ', ignc - 1, &
-            ' rows, but NUMGNC is ', this%nexg, '.'
-          call store_error(errmsg)
-          exit
+
+    ! set input context pointers
+    call mem_setptr(cellidsn, 'CELLIDN', this%input_mempath)
+    call mem_setptr(cellidsm, 'CELLIDM', this%input_mempath)
+    call mem_setptr(cellidsj, 'CELLIDSJ', this%input_mempath)
+    call mem_setptr(alphasj, 'ALPHASJ', this%input_mempath)
+    call mem_setptr(nbound, 'NBOUND', this%input_mempath)
+
+    ! check row count
+    if (nbound < this%nexg) then
+      write (errmsg, '(a,i0,a,i0,a)') &
+        'GNCDATA block has ', nbound, ' rows, but NUMGNC is ', this%nexg, '.'
+      call store_error(errmsg)
+      call store_error_filename(this%input_fname)
+    end if
+
+    ! update state
+    do n = 1, this%nexg
+
+      ! set cellid
+      cellidn => cellidsn(:, n)
+      cellidm => cellidsm(:, n)
+
+      ! set user nodes
+      nodeun = cellid_to_nodeu(this%m1, cellidn, .false.)
+      nodeum = cellid_to_nodeu(this%m2, cellidm, .false.)
+
+      ! set reduced nodes
+      this%nodem1(n) = 0
+      this%nodem2(n) = 0
+      if (nodeun > 0) this%nodem1(n) = this%m1%dis%get_nodenumber(nodeun, 0)
+      if (nodeum > 0) this%nodem2(n) = this%m2%dis%get_nodenumber(nodeum, 0)
+
+      ! set nodesj and alphajs; an all zero cellid is no contributing cell
+      cellidj => cellidsj(:, n)
+      ndim = this%m1%dis%ndim
+      do m = 1, this%numjs
+        istart = (m - 1) * ndim + 1
+        nodeuj = cellid_to_nodeu(this%m1, cellidj(istart:istart + ndim - 1), &
+                                 .true.)
+        if (nodeuj > 0) then
+          nodesuj(m) = nodeuj
+          this%nodesj(m, n) = this%m1%dis%get_nodenumber(nodeuj, 0)
+        else
+          nodesuj(m) = 0
+          this%nodesj(m, n) = 0
         end if
-        call this%parser%GetCurrentLine(line)
-        lloc = 1
-        !
-        ! -- cellidn (read as cellid and convert to user node)
-        call this%parser%GetCellid(this%m1%dis%ndim, cellidn)
-        nodeun = this%m1%dis%nodeu_from_cellid(cellidn, this%parser%iuactive, &
-                                               this%iout)
-        !
-        ! -- convert user node to reduced node number
-        call this%nodeu_to_noder(nodeun, this%nodem1(ignc), this%m1)
-        !
-        ! -- cellidm (read as cellid and convert to user node)
-        call this%parser%GetCellid(this%m2%dis%ndim, cellidm)
-        nodeum = this%m2%dis%nodeu_from_cellid(cellidm, this%parser%iuactive, &
-                                               this%iout)
-        !
-        ! -- convert user node to reduced node number
-        call this%nodeu_to_noder(nodeum, this%nodem2(ignc), this%m2)
-        !
-        ! -- cellidsj (read as cellid)
-        do jidx = 1, this%numjs
-          ! read cellidj as cellid of model 1
-          call this%parser%GetCellid(this%m1%dis%ndim, cellid)
-          ival = this%m1%dis%nodeu_from_cellid(cellid, this%parser%iuactive, &
-                                               this%iout, allow_zero=.true.)
-          nodesuj(jidx) = ival
-          if (ival > 0) then
-            call this%nodeu_to_noder(ival, this%nodesj(jidx, ignc), this%m1)
-          else
-            this%nodesj(jidx, ignc) = 0
-          end if
-        end do
-        !
-        ! -- alphaj
-        do jidx = 1, this%numjs
-          this%alphasj(jidx, ignc) = this%parser%GetDouble()
-        end do
-        !
-        ! -- Echo if requested
-        if (this%iprpak /= 0) &
-          write (this%iout, fmtgnc) nodeun, nodeum, &
-          (nodesuj(jidx), jidx=1, this%numjs), &
-          (this%alphasj(jidx, ignc), jidx=1, this%numjs)
-        !
-        ! -- Check to see if noden is outside of active domain
-        if (this%nodem1(ignc) <= 0) then
-          call this%m1%dis%nodeu_to_string(nodeun, nodestr)
+
+        ! alphaj
+        this%alphasj(m, n) = alphasj(m, n)
+      end do
+
+      if (this%iprpak /= 0) then
+        write (this%iout, fmtgnc) nodeun, nodeum, &
+          (nodesuj(m), m=1, this%numjs), &
+          (this%alphasj(m, n), m=1, this%numjs)
+      end if
+
+      ! check n and m are in the active domain
+      if (nodeun > 0 .and. this%nodem1(n) <= 0) then
+        call this%m1%dis%nodeu_to_string(nodeun, nodestr)
+        write (errmsg, *) &
+          trim(adjustl(this%m1%name))// &
+          ' Cell is outside active grid domain: '// &
+          trim(adjustl(nodestr))
+        call store_error(errmsg)
+      end if
+      if (nodeum > 0 .and. this%nodem2(n) <= 0) then
+        call this%m2%dis%nodeu_to_string(nodeum, nodestr)
+        write (errmsg, *) &
+          trim(adjustl(this%m2%name))// &
+          ' Cell is outside active grid domain: '// &
+          trim(adjustl(nodestr))
+        call store_error(errmsg)
+      end if
+
+      ! check contributing cells are not outside the active domain
+      do m = 1, this%numjs
+        if (this%nodesj(m, n) < 0) then
+          call this%m1%dis%nodeu_to_string(nodesuj(m), nodestr)
           write (errmsg, *) &
             trim(adjustl(this%m1%name))// &
             ' Cell is outside active grid domain: '// &
             trim(adjustl(nodestr))
           call store_error(errmsg)
         end if
-        !
-        ! -- Check to see if nodem is outside of active domain
-        if (this%nodem2(ignc) <= 0) then
-          call this%m2%dis%nodeu_to_string(nodeum, nodestr)
-          write (errmsg, *) &
-            trim(adjustl(this%m2%name))// &
-            ' Cell is outside active grid domain: '// &
-            trim(adjustl(nodestr))
-          call store_error(errmsg)
-        end if
-        !
-        ! -- Check to see if any nodejs are outside of active domain
-        do jidx = 1, this%numjs
-          if (this%nodesj(jidx, ignc) < 0) then
-            call this%m1%dis%nodeu_to_string(nodesuj(jidx), nodestr)
-            write (errmsg, *) &
-              trim(adjustl(this%m1%name))// &
-              ' Cell is outside active grid domain: '// &
-              trim(adjustl(nodestr))
-            call store_error(errmsg)
-          end if
-        end do
-        !
       end do
-      !
-      ! -- The block must end here, or rows past NUMGNC would be ignored
-      if (.not. endOfBlock) then
-        call this%parser%GetNextLine(endOfBlock)
-        if (.not. endOfBlock) then
-          write (errmsg, '(a,i0,a)') &
-            'GNCDATA block has more rows than NUMGNC, which is ', this%nexg, '.'
-          call store_error(errmsg)
-        end if
-      end if
-      !
-      ! -- Stop if errors
-      nerr = count_errors()
-      if (nerr > 0) then
-        call store_error('Errors encountered in GNC input file.')
-        call this%parser%StoreErrorUnit()
-      end if
-      !
-      write (this%iout, '(1x,a)') 'END OF GNCDATA'
-    else
-      write (errmsg, '(a)') 'Required GNCDATA block not found.'
-      call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
-    end if
-    !
-    ! -- deallocate nodesuj array
-    deallocate (nodesuj)
-  end subroutine read_data
+    end do
 
-  !> @brief Convert the user-based node number into a reduced number
+    write (this%iout, '(1x,a)') 'END OF GNC DATA'
+
+    ! check errors
+    if (count_errors() > 0) then
+      call store_error('Errors encountered in GNC input file.')
+      call store_error_filename(this%input_fname)
+    end if
+
+    call memorystore_release('CELLIDN', this%input_mempath)
+    call memorystore_release('CELLIDM', this%input_mempath)
+    call memorystore_release('CELLIDSJ', this%input_mempath)
+    call memorystore_release('ALPHASJ', this%input_mempath)
+
+    ! cleanup
+    deallocate (nodesuj)
+  end subroutine source_data
+
+  !> @brief Convert a cellid to a user node number
+  !!
+  !! Store an error and return -1 if the cellid is outside of the grid. If
+  !! allow_zero is true, an all zero cellid returns 0.
   !<
-  subroutine nodeu_to_noder(this, nodeu, noder, model)
+  function cellid_to_nodeu(model, cellid, allow_zero) result(nodeu)
     ! -- modules
-    use NumericalModelModule, only: NumericalModelType
     use SimModule, only: store_error
     use SimVariablesModule, only: errmsg
-    ! -- dummy
-    class(GhostNodeType) :: this
-    integer(I4B), intent(in) :: nodeu
-    integer(I4B), intent(inout) :: noder
+    use GeomUtilModule, only: get_node
+    ! -- dummy variables
     class(NumericalModelType), intent(in) :: model
-    !
-    if (nodeu < 1 .or. nodeu > model%dis%nodesuser) then
-      write (errmsg, *) &
-        trim(adjustl(model%name))// &
-        ' node number < 0 or > model nodes: ', nodeu
-      call store_error(errmsg)
-    else
-      noder = model%dis%get_nodenumber(nodeu, 0)
+    integer(I4B), dimension(:), intent(in) :: cellid
+    logical(LGP), intent(in) :: allow_zero
+    integer(I4B) :: nodeu
+    ! -- locals
+    integer(I4B) :: ndim, idim
+    character(len=LINELENGTH) :: cellstr
+
+    ndim = model%dis%ndim
+
+    ! no cell
+    if (allow_zero .and. all(cellid(1:ndim) == 0)) then
+      nodeu = 0
+      return
     end if
-  end subroutine nodeu_to_noder
+
+    ! check each index against the grid shape
+    do idim = 1, ndim
+      if (cellid(idim) < 1 .or. cellid(idim) > model%dis%mshape(idim)) then
+        write (cellstr, '(*(i0,:,","))') cellid(1:ndim)
+        write (errmsg, '(a)') trim(adjustl(model%name))// &
+          ' cellid ('//trim(cellstr)//') is outside of the grid.'
+        call store_error(errmsg)
+        nodeu = -1
+        return
+      end if
+    end do
+
+    ! set user node
+    select case (ndim)
+    case (1)
+      nodeu = cellid(1)
+    case (2)
+      nodeu = get_node(cellid(1), 1, cellid(2), &
+                       model%dis%mshape(1), 1, model%dis%mshape(2))
+    case default
+      nodeu = get_node(cellid(1), cellid(2), cellid(3), &
+                       model%dis%mshape(1), model%dis%mshape(2), &
+                       model%dis%mshape(3))
+    end select
+  end function cellid_to_nodeu
 
 end module GhostNodeModule

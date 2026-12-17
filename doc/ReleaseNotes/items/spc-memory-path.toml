@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A GWT or GWE model with more than one SPC file no longer writes duplicate variable warnings to the simulation listing file. SPC variables are now available through the API under the SPC package's own address. Simulated results are not affected."

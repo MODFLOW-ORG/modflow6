@@ -3,7 +3,8 @@ module BudgetFileReaderModule
   use KindModule
   use SimModule, only: store_error, store_error_unit
   use ConstantsModule, only: LINELENGTH, LENHUGELINE
-  use BinaryFileReaderModule, only: BinaryFileReaderType, BinaryFileHeaderType
+  use BinaryFileReaderModule, only: BinaryFileReaderType, BinaryFileHeaderType, &
+                                    I4BUNITS, DPUNITS
 
   implicit none
 
@@ -158,19 +159,26 @@ contains
         if (iostat < 0) this%endoffile = .true.
         return
       end if
-      read (this%inunit) h%imeth, h%delt, h%pertim, h%totim
-      if (h%imeth == 6) then
-        read (this%inunit) h%srcmodelname
-        read (this%inunit) h%srcpackagename
-        read (this%inunit) h%dstmodelname
-        read (this%inunit) h%dstpackagename
-        read (this%inunit) h%ndat
-        h%naux = h%ndat - 1
-        if (allocated(h%auxtxt)) deallocate (h%auxtxt)
-        allocate (h%auxtxt(h%naux))
-        read (this%inunit) h%auxtxt
-        read (this%inunit) h%nlist
-      elseif (h%imeth /= 1) then
+      read (this%inunit, iostat=iostat) h%imeth, h%delt, h%pertim, h%totim
+      if (iostat == 0 .and. h%imeth == 6) then
+        read (this%inunit, iostat=iostat) h%srcmodelname, h%srcpackagename, &
+          h%dstmodelname, h%dstpackagename, h%ndat
+        if (iostat == 0) then
+          h%naux = h%ndat - 1
+          allocate (h%auxtxt(h%naux))
+          read (this%inunit, iostat=iostat) h%auxtxt, h%nlist
+        end if
+      end if
+      if (iostat /= 0) then
+        success = .false.
+        if (iostat < 0) this%endoffile = .true.
+        return
+      end if
+      if (h%imeth == 1) then
+        h%datasize = int(h%nval, I8B) * h%idum1 * abs(h%idum2) * DPUNITS
+      elseif (h%imeth == 6) then
+        h%datasize = int(h%nlist, I8B) * (2 * I4BUNITS + (1 + h%naux) * DPUNITS)
+      else
         write (errmsg, '(a, a)') 'ERROR READING: ', trim(h%budtxt)
         call store_error(errmsg)
         write (errmsg, '(a, i0)') 'INVALID METHOD CODE DETECTED: ', h%imeth
