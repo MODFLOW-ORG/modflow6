@@ -180,6 +180,45 @@ def check_output(case, test):
         assert np.allclose(actual, [expected[k] for k in selected])
 
 
+def build_coincident(test):
+    """Release at a time step setting and at a release time on its boundary."""
+    mf6 = test.targets["mf6"]
+    gwf_ws = test.workspace / "gwf"
+    gwf_sim = build_gwf_sim(test.name, gwf_ws, mf6, periods, True)
+    prt_sim = build_prt_sim(
+        test.name, gwf_ws, test.workspace / "prt", mf6, {2: [("LAST",)]}
+    )
+    prp = prt_sim.get_model().prp
+    prp.nreleasetimes = 1
+    prp.releasetimes = [(210.0,)]
+    return gwf_sim, prt_sim
+
+
+def check_coincident(test):
+    """
+    The last time step of period 3 ends at 210.0, a release time. One
+    particle is released there, under the time step tracked first,
+    which is the first of period 4.
+    """
+    prt_name = get_model_name(test.name, "prt")
+    pls = pd.read_csv(test.workspace / "prt" / f"{prt_name}.trk.csv")
+    releases = pls[pls.ireason == REASON_RELEASE]
+    assert list(zip(releases.kper, releases.kstp)) == [(4, 2), (4, 1)]
+    assert list(releases.t) == [250.0, 210.0]
+
+
+def test_coincident(function_tmpdir, targets):
+    test = TestFramework(
+        name=f"{simname}_coin",
+        workspace=function_tmpdir,
+        build=build_coincident,
+        check=check_coincident,
+        targets=targets,
+        compare=None,
+    )
+    test.run()
+
+
 @pytest.mark.parametrize("case", cases)
 def test_mf6model(case, function_tmpdir, targets):
     test = TestFramework(
