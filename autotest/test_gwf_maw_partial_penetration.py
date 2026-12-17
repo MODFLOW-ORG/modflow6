@@ -21,8 +21,9 @@ Cases:
   - mawpp_warn   : partial screen below an active cell that is not connected
                    to the well; a warning is written.
   - mawpp_errors : SPECIFIED, SKIN, and CUMULATIVE partial screens, a slanted
-                   connection, convertible and THICKSTRT cells, and a screen
-                   that continues into a connected cell are errors (xfail).
+                   connection, convertible and THICKSTRT cells, screens that
+                   continue up or down into a connected cell, and a screen
+                   outside its cell are errors (xfail).
 """
 
 import os
@@ -83,12 +84,19 @@ errwells = [
     ("THIEM", 1, -10.0, -14.0),  # convertible cell
     ("THIEM", 1, -10.0, -14.0),  # THICKSTRT cell
 ]
+# the expected error of each partly screened connection: (well, connection,
+# cause), numbered as in the listing file
+econd = "uses a conductance equation other than THIEM or MEAN"
+econt = "continues into an adjacent cell connected to the well"
 errmsgs = [
-    "uses a conductance equation other than THIEM or MEAN",
-    "is not vertical",
-    "is in a convertible cell",
-    "is in a THICKSTRT cell",
-    "continues into an adjacent cell connected to the well",
+    (1, 1, econd),
+    (2, 1, econd),
+    (3, 1, econd),
+    (4, 1, "is not vertical"),
+    (5, 1, "is in a convertible cell"),
+    (6, 1, "is in a THICKSTRT cell"),
+    (7, 2, econt),  # continues up into a full screen
+    (8, 1, econt),  # continues down into a full screen
 ]
 
 
@@ -219,6 +227,19 @@ def build_errors(sim, gwf):
     connectiondata.append([ifno, 0, (0, 3, 3), top, warn_botm[0], hks, sradius])
     connectiondata.append([ifno, 1, (1, 3, 3), warn_botm[0], -14.0, hks, sradius])
     perioddata.append([ifno, "rate", rate])
+    # a partial screen in layer 1 that continues into a full screen in layer 2
+    ifno += 1
+    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 2])
+    connectiondata.append([ifno, 0, (0, 5, 5), -6.0, warn_botm[0], hks, sradius])
+    connectiondata.append(
+        [ifno, 1, (1, 5, 5), warn_botm[0], warn_botm[1], hks, sradius]
+    )
+    perioddata.append([ifno, "rate", rate])
+    # a screen above the top of its cell
+    ifno += 1
+    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 1])
+    connectiondata.append([ifno, 0, (1, 7, 7), -2.0, -6.0, hks, sradius])
+    perioddata.append([ifno, "rate", rate])
     flopy.mf6.ModflowGwfmaw(
         gwf,
         partial_penetration=True,
@@ -243,9 +264,18 @@ def check_output(idx, test):
     warned = re.search(r"The partial penetration correction of (\d+) connections", text)
 
     if name == "mawpp_errors":
-        assert len(re.findall("partly screened connection of maw well", text)) == 7
-        for msg in errmsgs:
-            assert msg in text, f"missing error: {msg}"
+        assert len(re.findall("partly screened connection of maw well", text)) == len(
+            errmsgs
+        )
+        for ifno, icon, cause in errmsgs:
+            pattern = (
+                rf"partly screened connection of maw well {ifno} connection "
+                rf"{icon} in cell \S+ {cause}"
+            )
+            assert re.search(pattern, text), f"missing error: well {ifno}, {cause}"
+        assert "MAW well 9 screen bottom must be less than screen top" in text, (
+            "missing error: screen outside its cell"
+        )
         return
 
     if name == "mawpp_warn":
