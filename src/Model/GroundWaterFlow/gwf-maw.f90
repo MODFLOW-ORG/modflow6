@@ -1307,7 +1307,7 @@ contains
     if (ireset_wellbot > 0) then
       write (warnmsg, '(a,1x,a,1x,a,1x,i0,1x,a)') &
         'The well bottoms in multi-aquifer well package', trim(this%packName), &
-        'were reset to the bottom of the connected cell', ireset_wellbot, &
+        'were reset to the lowest screen bottom of the well', ireset_wellbot, &
         'times.'
       call store_warning(warnmsg)
     end if
