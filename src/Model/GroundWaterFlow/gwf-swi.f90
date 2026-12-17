@@ -38,7 +38,6 @@ module GwfSwiModule
   public :: swi_cr
   public :: swi_vfactor
   public :: swi_salt_condfrac
-  public :: swi_avail_applies
 
   character(len=LENBUDTXT), dimension(1) :: budtxt = & !< text labels for budget terms
     &['         STORAGE']
@@ -109,13 +108,15 @@ module GwfSwiModule
 
     procedure :: swi_df
     procedure :: swi_ar
+    procedure :: swi_ar_bnd
     procedure :: swi_rp
     procedure :: swi_ad
     procedure :: swi_cq
+    procedure :: swi_fc
     procedure :: swi_fc_empty
     procedure, private :: set_scale
     procedure :: swi_fc_avail
-    procedure :: swi_bd_flows
+    procedure :: swi_bd
     procedure :: swi_ot_dv
     procedure :: swi_da
     procedure, private :: check_compatibility
@@ -466,6 +467,37 @@ contains
 
   end subroutine swi_ad
 
+  !> @brief Set up a stress package for SWI, called after the package is
+  !! allocated and read.
+  !!
+  !! A well that reduces its withdrawal (WEL AUTO_FLOW_REDUCE) gets the
+  !! reduction factor from SWI, so the reduction follows the fluid zone. With
+  !! the ZERO_ZONE_THICKNESS option, a package whose saltwater outflow is
+  !! limited by availability cannot use the MOVER option, because the outflow
+  !! is limited after the package calculates its flows and the mover would
+  !! receive the unlimited flow.
+  !<
+  subroutine swi_ar_bnd(this, packobj)
+    use BndModule, only: BndType
+    use WelModule, only: WelType
+    class(GwfSwiType), intent(inout) :: this
+    class(BndType), pointer, intent(inout) :: packobj
+    !
+    select type (p => packobj)
+    class is (WelType)
+      p%flowred_provider => this%flowred
+    end select
+    if (this%izerozonethk /= 0 .and. packobj%imover /= 0) then
+      if (swi_avail_applies(packobj)) then
+        call store_error('The MOVER option of package '// &
+                         trim(packobj%packName)//' cannot be used &
+                         &with the ZERO_ZONE_THICKNESS option of the &
+                         &SWI-SWI Exchange.')
+        call store_error_filename(packobj%input_fname)
+      end if
+    end if
+  end subroutine swi_ar_bnd
+
   !> @brief Availability of saltwater for a package outflow from cell n, and
   !! its derivative with respect to the interface elevation: zero when the
   !! saltwater zone is empty, rising to one over PKG_AVAIL_FRACTION of the
@@ -501,6 +533,24 @@ contains
       if (packobj%iflowred /= 0) applies = .false.
     end select
   end function swi_avail_applies
+
+  !> @brief Fill the SWI terms that are formed after the model has assembled
+  !! every row (saltwater model with the ZERO_ZONE_THICKNESS option): first
+  !! the limit on stress-package saltwater outflow, then the complementarity
+  !! rows of the saltwater cells.
+  !<
+  subroutine swi_fc(this, bndlist, matrix_sln, rhs, moffset)
+    use ListModule, only: ListType
+    class(GwfSwiType), intent(inout) :: this
+    type(ListType), intent(inout) :: bndlist
+    class(MatrixBaseType), pointer, intent(inout) :: matrix_sln
+    real(DP), dimension(:), intent(inout) :: rhs
+    integer(I4B), intent(in) :: moffset
+    !
+    if (this%izerozonethk == 0) return
+    call this%swi_fc_avail(bndlist, matrix_sln, rhs, moffset)
+    call this%swi_fc_empty(bndlist, matrix_sln, rhs, moffset)
+  end subroutine swi_fc
 
   !> @brief Limit stress-package saltwater outflow from cells whose saltwater
   !! zone is empty or thin (saltwater model tracking empty zones).
@@ -561,7 +611,7 @@ contains
   !! The small residual left in cells with no saltwater (it decreases with
   !! the solver closure) is reported in the percent discrepancy.
   !<
-  subroutine swi_bd_flows(this, bndlist, flowja)
+  subroutine swi_bd(this, bndlist, flowja)
     use ListModule, only: ListType
     use BndModule, only: BndType, GetBndFromList
     class(GwfSwiType), intent(inout) :: this
@@ -588,7 +638,7 @@ contains
         flowja(this%dis%con%ia(n)) = flowja(this%dis%con%ia(n)) + delta
       end do
     end do
-  end subroutine swi_bd_flows
+  end subroutine swi_bd
 
   !> @brief Scale c of the empty-zone condition of each cell: the summed
   !! saturated conductance, plus the interface storage coefficient

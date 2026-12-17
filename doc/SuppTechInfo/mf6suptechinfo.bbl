@@ -1,4 +1,4 @@
-\begin{thebibliography}{61}
+\begin{thebibliography}{64}
 \providecommand{\natexlab}[1]{#1}
 \expandafter\ifx\csname urlstyle\endcsname\relax
   \providecommand{\doiagency}[1]{doi:\discretionary{}{}{}#1}\else
@@ -38,6 +38,12 @@ Bedekar, V., Morway, E.D., Langevin, C.D., and Tonkin, M.J., 2016, MT3D-USGS
   expanded transport capabilities for use with MODFLOW: {U.S. Geological Survey
   Techniques and Methods, book 6, chap. A53, 69 p.},
   \url{https://doi.org/10.3133/tm6a53}, \url{http://dx.doi.org/10.3133/tm6A53}.
+
+\bibitem[{Bui and Elman(2020)}]{bui2020}
+Bui, Q.M., and Elman, H.C., 2020, Semi-smooth {N}ewton methods for nonlinear
+  complementarity formulation of compositional two-phase flow in porous media:
+  Journal of Computational Physics, v. 407, article 109163,
+  \url{https://doi.org/10.1016/j.jcp.2019.109163}.
 
 \bibitem[{Campbell and others(1994)Campbell, Jungbauer, Bidlake, and
   Hungerford}]{campbell1994}
@@ -79,6 +85,11 @@ Essaid, H.I., 1990, The computer model {SHARP}, a quasi-three-dimensional
 Fienen, M.N., Haserodt, M.J., Leaf, A.T., and Westenbroek, S.M., 2022,
   Simulation of regional groundwater flow and groundwater/lake interactions in
   the {C}entral {S}ands, {W}isconsin, U.S. Geological Survey.
+
+\bibitem[{Fischer(1992)}]{fischer1992}
+Fischer, A., 1992, A special {N}ewton-type optimization method: Optimization,
+  v.~24, nos. 3--4, p.~269--284,
+  \url{https://doi.org/10.1080/02331939208843795}.
 
 \bibitem[{Guo and Langevin(2002)}]{langevin2002seawat}
 Guo, W., and Langevin, C.D., 2002, User's Guide to SEAWAT: A Computer Program
@@ -199,6 +210,13 @@ Langevin, C.D., Provost, A.M., Panday, S., and Hughes, J.D., 2022,
   Documentation for the MODFLOW 6 Groundwater Transport (GWT) Model: {U.S.
   Geological Survey Techniques and Methods, book 6, chap. A61, 56 p.},
   \url{https://doi.org/10.3133/tm6A61}.
+
+\bibitem[{Lauser and others(2011)Lauser, Hager, Helmig, and
+  Wohlmuth}]{lauser2011}
+Lauser, A., Hager, C., Helmig, R., and Wohlmuth, B., 2011, A new approach for
+  phase transitions in miscible multi-phase flow in porous media: Advances in
+  Water Resources, v.~34, no.~8, p.~957--966,
+  \url{https://doi.org/10.1016/j.advwatres.2011.04.021}.
 
 \bibitem[{Leaf and Fienen(2022)}]{leaf2022modflowsetup}
 Leaf, A.T., and Fienen, M.N., 2022, Modflow-setup: {R}obust automation of

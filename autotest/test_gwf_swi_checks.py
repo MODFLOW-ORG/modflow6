@@ -36,6 +36,10 @@ swi2f-varcv
 swi2f-tvs
   two-fluid models whose TVS input changes SY in the saltwater model only, in
   the second stress period; the run must stop with an error then.
+swi2f-mover
+  two-fluid models with the ZERO_ZONE_THICKNESS option and a saltwater well,
+  without AUTO_FLOW_REDUCE, that uses the MOVER option; the run must stop
+  with an error.
 """
 
 import flopy
@@ -57,8 +61,23 @@ cases = [
     "swi-perched",
     "swi2f-varcv",
     "swi2f-tvs",
+    "swi2f-mover",
 ]
-xfail = [False, False, False, False, True, True, True, True, True, True, True, True]
+xfail = [
+    False,
+    False,
+    False,
+    False,
+    True,
+    True,
+    True,
+    True,
+    True,
+    True,
+    True,
+    True,
+    True,
+]
 errors = {
     "swi-xt3d": "cannot be used with XT3D",
     "swi-hfb": "cannot be used with the HFB Package",
@@ -68,6 +87,7 @@ errors = {
     "swi-perched": "cannot be used with the PERCHED",
     "swi2f-varcv": "VARIABLECV option of the NPF Package",
     "swi2f-tvs": "including any changes made by TVS",
+    "swi2f-mover": "ZERO_ZONE_THICKNESS option of the SWI-SWI Exchange",
 }
 
 alphaf = 40.0
@@ -235,10 +255,19 @@ def build_two_fluid(ws, case):
         flopy.mf6.ModflowGwfchd(
             gwf, stress_period_data=[[(0, 0, 0), 0.0], [(0, 0, 4), 0.0]]
         )
+        if case == "swi2f-mover" and is_salt:
+            flopy.mf6.ModflowGwfwel(
+                gwf, mover=True, pname="wel", stress_period_data=[[(0, 0, 2), -1.0]]
+            )
+            flopy.mf6.ModflowGwfmvr(gwf, maxmvr=1, maxpackages=1, packages=[["wel"]])
         get_oc(gwf, mname)
         models.append(gwf)
     flopy.mf6.ModflowSwiswi(
-        sim, exgtype="SWI6-SWI6", exgmnamea="freshwater", exgmnameb="saltwater"
+        sim,
+        exgtype="SWI6-SWI6",
+        exgmnamea="freshwater",
+        exgmnameb="saltwater",
+        zero_zone_thickness=(case == "swi2f-mover"),
     )
     sim.register_ims_package(ims, [m.name for m in models])
     return sim
