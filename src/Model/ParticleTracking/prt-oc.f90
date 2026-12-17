@@ -351,6 +351,7 @@ contains
     use ParticleTracksModule, only: TRACKHEADER, TRACKDTYPES
     use MemoryManagerExtModule, only: mem_set_value, memorystore_release
     use MemoryManagerModule, only: mem_setptr, get_isize
+    use TdisModule, only: clock_times
     ! dummy
     class(PrtOcType), intent(inout) :: this
     ! local
@@ -383,6 +384,10 @@ contains
       call store_error(errmsg)
       call store_error_filename(this%input_fname)
     end if
+
+    ! times on the clock, which run the other way when periods are reversed
+    this%tracktimes%times = clock_times(this%tracktimes%times)
+    call this%tracktimes%sort()
 
     call memorystore_release('TIME', this%input_mempath)
   end subroutine prt_oc_source_tracktimes
