@@ -847,6 +847,7 @@ contains
     use OpenSpecModule, only: access, form
     use InputOutputModule, only: getunit, openfile
     use PrtPrpInputModule, only: PrtPrpParamFoundType
+    use TdisModule, only: clock_time
     ! -- dummy variables
     class(PrtPrpType), intent(inout) :: this
     ! -- local variables
@@ -870,6 +871,7 @@ contains
     ! update defaults from input context
     call mem_set_value(this%stoptime, 'STOPTIME', this%input_mempath, &
                        found%stoptime)
+    if (found%stoptime) this%stoptime = clock_time(this%stoptime)
     call mem_set_value(this%stoptraveltime, 'STOPTRAVELTIME', &
                        this%input_mempath, found%stoptraveltime)
     call mem_set_value(this%istopweaksink, 'ISTOPWEAKSINK', this%input_mempath, &
@@ -1255,7 +1257,7 @@ contains
 
   !> @brief Load explicitly specified release times.
   subroutine prp_releasetimes(this)
-    use TdisModule, only: totalsimtime
+    use TdisModule, only: totalsimtime, backward, clock_times
     use MemoryManagerModule, only: mem_setptr, get_isize
     ! dummy
     class(PrtPrpType), intent(inout) :: this
@@ -1263,7 +1265,7 @@ contains
     real(DP), dimension(:), pointer, contiguous :: time
     integer(I4B) :: n, isize
     real(DP) :: t
-    real(DP), allocatable :: times(:)
+    real(DP), allocatable :: times(:), clock(:)
 
     if (this%nreleasetimes <= 0) return
 
@@ -1290,27 +1292,41 @@ contains
       end if
     end do
 
-    ! Keep only release times that will be used. Drop negative times,
-    ! and, unless EXTEND_TRACKING is on, times after the end of the
-    ! simulation. Deciding here rather than at each time step keeps
+    ! Keep only release times that will be used. Drop times before
+    ! tracking starts, and, unless EXTEND_TRACKING is on, times after it
+    ! ends. Deciding here rather than at each time step keeps
     ! the schedule to the releases that actually happen. Options are
     ! read before dimensions, so EXTEND_TRACKING is known here. A time
     ! just after the end is kept, since the end is a computed sum that
     ! can fall just short of it. The model tracks to such a release.
+    clock = clock_times(time)
     allocate (times(0))
     do n = 1, size(time)
-      t = time(n)
+      t = clock(n)
       if (t < DZERO) then
-        write (warnmsg, '(a,g0,a)') &
-          'Skipping negative release time (t=', t, ').'
+        if (backward) then
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping release time falling after the end of the &
+            &simulation (t=', time(n), ').'
+        else
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping negative release time (t=', time(n), ').'
+        end if
         call store_warning(warnmsg)
         cycle
       else if (t > totalsimtime .and. .not. this%extend .and. &
                .not. is_close(t, totalsimtime)) then
-        write (warnmsg, '(a,g0,a)') &
-          'Skipping release time falling after the end of the &
-          &simulation (t=', t, '). Enable EXTEND_TRACKING to &
-          &release particles after the simulation end time.'
+        if (backward) then
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping negative release time (t=', time(n), '). Enable &
+            &EXTEND_TRACKING to release particles before the start of &
+            &the simulation.'
+        else
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping release time falling after the end of the &
+            &simulation (t=', time(n), '). Enable EXTEND_TRACKING to &
+            &release particles after the simulation end time.'
+        end if
         call store_warning(warnmsg)
         cycle
       end if
@@ -1410,7 +1426,8 @@ contains
     ! check if a release time frequency is configured
     if (this%rtfreq <= DZERO) return
 
-    ! create array of regularly-spaced release times
+    ! create array of regularly-spaced release times, from
+    ! the time tracking starts
     times = arange( &
             start=DZERO, &
             stop=totalsimtime, &

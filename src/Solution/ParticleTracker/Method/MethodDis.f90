@@ -305,6 +305,11 @@ contains
         return
       end if
 
+      if (this%at_water_table(cell%defn, iface)) then
+        call this%leave_water(particle, cell%defn)
+        return
+      end if
+
       call this%load_particle(cell, particle)
       call this%update_flowja(cell, particle)
     end select

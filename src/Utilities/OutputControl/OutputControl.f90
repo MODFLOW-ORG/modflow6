@@ -61,7 +61,7 @@ contains
   !> @brief Read period block options and prepare the output control type.
   subroutine oc_rp(this)
     ! modules
-    use TdisModule, only: kper
+    use TdisModule, only: kper, period_number
     use SimModule, only: store_error, store_error_filename
     use MemoryManagerModule, only: mem_setptr
     use CharacterStringModule, only: CharacterStringType
@@ -93,10 +93,10 @@ contains
     call mem_setptr(iper, 'IPER', this%input_mempath)
     if (iper /= kper) then
       ! previous output control settings are still active
-      write (this%iout, fmtroc) kper
+      write (this%iout, fmtroc) period_number()
       return
     else
-      this%iperoc = iper
+      this%iperoc = period_number()
       write (this%iout, fmtboc) this%iperoc
     end if
 
@@ -144,7 +144,7 @@ contains
   !<
   subroutine oc_ot(this, ipflg, icnvg)
     ! modules
-    use TdisModule, only: kstp, endofperiod
+    use TdisModule, only: step_number, is_last_step
     use SimVariablesModule, only: isimcontinue
     ! dummy
     class(OutputControlType) :: this !< OutputControlType object
@@ -161,9 +161,10 @@ contains
     do ipos = 1, size(this%ocds)
       ocdobjptr => this%ocds(ipos)
       if (icnvg == 0 .and. isimcontinue == 0) then
-        call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout, iprint_opt=1)
+        call ocdobjptr%ocd_ot(ipflg, step_number(), is_last_step(), this%iout, &
+                              iprint_opt=1)
       else
-        call ocdobjptr%ocd_ot(ipflg, kstp, endofperiod, this%iout)
+        call ocdobjptr%ocd_ot(ipflg, step_number(), is_last_step(), this%iout)
       end if
     end do
   end subroutine oc_ot
@@ -327,7 +328,7 @@ contains
   !> @brief Determine if it is time to save.
   logical function oc_save(this, cname)
     ! modules
-    use TdisModule, only: kstp, endofperiod
+    use TdisModule, only: step_number, is_last_step
     ! dummy
     class(OutputControlType) :: this !< OutputControlType object
     character(len=*), intent(in) :: cname !< character string for data name
@@ -346,14 +347,14 @@ contains
       end if
     end do
     if (found) then
-      oc_save = ocdobjptr%psm%should_save(kstp, endofperiod)
+      oc_save = ocdobjptr%psm%should_save(step_number(), is_last_step())
     end if
   end function oc_save
 
   !> @brief Determine if it is time to print.
   logical function oc_print(this, cname)
     ! modules
-    use TdisModule, only: kstp, endofperiod
+    use TdisModule, only: step_number, is_last_step
     ! dummy
     class(OutputControlType) :: this !< OutputControlType object
     character(len=*), intent(in) :: cname !< character string for data name
@@ -372,7 +373,7 @@ contains
       end if
     end do
     if (found) then
-      oc_print = ocdobjptr%psm%should_print(kstp, endofperiod)
+      oc_print = ocdobjptr%psm%should_print(step_number(), is_last_step())
     end if
   end function oc_print
 

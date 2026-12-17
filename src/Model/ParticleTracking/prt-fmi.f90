@@ -3,10 +3,9 @@ module PrtFmiModule
   use KindModule, only: DP, I4B, LGP
   use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DZERO, LENAUXNAME, LENPACKAGENAME, LENVARNAME
-  use SimModule, only: store_error
-  use SimVariablesModule, only: errmsg, iFailedStepRetry
+  use SimModule, only: store_error, store_warning
+  use SimVariablesModule, only: errmsg, warnmsg, iFailedStepRetry
   use FlowModelInterfaceModule, only: FlowModelInterfaceType
-  use BaseDisModule, only: DisBaseType
   use BudgetObjectModule, only: BudgetObjectType
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
 
@@ -37,19 +36,25 @@ module PrtFmiModule
       BoundaryFlows => null() !< cell boundary flows array
     integer(I4B), dimension(:), pointer, contiguous, public :: &
       BoundaryFaces => null() !< bitmask of assigned boundary faces
+    integer(I4B), dimension(:), pointer, contiguous, public :: &
+      irecharged => null() !< 1 if water entered the cell from outside the model through the water table in the last step tracked, backward mode only
 
   contains
 
     procedure :: fmi_ad
-    procedure :: fmi_df => prtfmi_df
     procedure :: fmi_da => prtfmi_da
     procedure :: allocate_scalars => prtfmi_allocate_scalars
     procedure :: allocate_arrays => prtfmi_allocate_arrays
+    procedure :: source_options => prtfmi_source_options
     procedure, private :: accumulate_flows
+    procedure, private :: warn_recharge_without_face
     procedure :: mark_boundary_face
     procedure :: is_boundary_face
     procedure :: is_net_out_boundary_face
     procedure, private :: iflowface_to_icellface
+    procedure :: get_cell_above
+    procedure :: find_source_above
+    procedure, private :: mark_recharged
 
   end type PrtFmiType
 
@@ -87,6 +92,7 @@ contains
   subroutine fmi_ad(this)
     ! modules
     use ConstantsModule, only: DHDRY
+    use TdisModule, only: backward, kper, kstp
     ! dummy
     class(PrtFmiType) :: this
     ! local
@@ -101,6 +107,9 @@ contains
     ! a failed time step. A retry is for the same time step and stress
     ! period, so the records read on the first attempt still apply.
     if (iFailedStepRetry == 0) then
+      ! Remember where water entered in the step just tracked
+      if (backward .and. kper + kstp > 2) call this%mark_recharged()
+
       ! Set flag to indicated that flows are being updated.  For the case where
       ! flows may be reused (only when flows are read from a file) then set
       ! the flag to zero to indicated that flows were not updated
@@ -153,26 +162,6 @@ contains
 
   end subroutine fmi_ad
 
-  !> @brief Define the flow model interface
-  subroutine prtfmi_df(this, dis, idryinactive)
-    class(PrtFmiType) :: this
-    class(DisBaseType), pointer, intent(in) :: dis
-    integer(I4B), intent(in) :: idryinactive
-
-    call this%FlowModelInterfaceType%fmi_df(dis, idryinactive)
-
-    this%max_faces = this%dis%get_max_npolyverts() + 2
-    if (this%max_faces > 32) then
-      write (errmsg, '(a,i0,a,i0,a)') &
-        'DISV grid contains a cell with ', this%max_faces - 2, &
-        ' lateral faces. Cells may have at most 30 lateral faces.'
-      call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
-      return
-    end if
-
-  end subroutine prtfmi_df
-
   !> @brief Allocate scalars
   subroutine prtfmi_allocate_scalars(this)
     class(PrtFmiType) :: this
@@ -185,9 +174,26 @@ contains
   end subroutine prtfmi_allocate_scalars
 
   !> @brief Allocate arrays
+  !!
+  !! Sets max_faces here rather than in an fmi_df override. Calling the
+  !! parent fmi_df through the parent component would bind the procedures
+  !! it calls (source_options) to the parent versions.
+  !<
   subroutine prtfmi_allocate_arrays(this, nodes)
     class(PrtFmiType) :: this
     integer(I4B), intent(in) :: nodes
+    ! local
+    integer(I4B) :: n
+
+    this%max_faces = this%dis%get_max_npolyverts() + 2
+    if (this%max_faces > 32) then
+      write (errmsg, '(a,i0,a,i0,a)') &
+        'DISV grid contains a cell with ', this%max_faces - 2, &
+        ' lateral faces. Cells may have at most 30 lateral faces.'
+      call store_error(errmsg)
+      call this%parser%StoreErrorUnit()
+      return
+    end if
 
     ! allocate parent arrays
     call this%FlowModelInterfaceType%allocate_arrays(nodes)
@@ -202,6 +208,11 @@ contains
                       'BOUNDARYFLOWS', this%memoryPath)
     call mem_allocate(this%BoundaryFaces, nodes, &
                       'BOUNDARYFACES', this%memoryPath)
+    call mem_allocate(this%irecharged, nodes, &
+                      'IRECHARGED', this%memoryPath)
+    do n = 1, nodes
+      this%irecharged(n) = 0
+    end do
 
   end subroutine prtfmi_allocate_arrays
 
@@ -215,13 +226,39 @@ contains
     call mem_deallocate(this%SinkFlows)
     call mem_deallocate(this%BoundaryFlows)
     call mem_deallocate(this%BoundaryFaces)
+    call mem_deallocate(this%irecharged)
 
     call this%FlowModelInterfaceType%fmi_da()
 
   end subroutine prtfmi_da
 
+  !> @brief Source input options for package
+  subroutine prtfmi_source_options(this)
+    use MemoryManagerExtModule, only: mem_set_value
+    class(PrtFmiType) :: this
+    ! local
+    logical(LGP) :: found_ipakcb
+    character(len=*), parameter :: fmtisvflow = &
+      "(4x,'CELL-BY-CELL FLOW INFORMATION WILL BE SAVED TO BINARY FILE &
+      &WHENEVER ICBCFL IS NOT ZERO AND FLOW IMBALANCE CORRECTION ACTIVE.')"
+
+    call mem_set_value(this%ipakcb, 'SAVE_FLOWS', this%input_mempath, &
+                       found_ipakcb)
+
+    write (this%iout, '(1x,a)') 'PROCESSING FMI OPTIONS'
+
+    if (found_ipakcb) then
+      this%ipakcb = -1
+      write (this%iout, fmtisvflow)
+    end if
+
+    write (this%iout, '(1x,a)') 'END OF FMI OPTIONS'
+  end subroutine prtfmi_source_options
+
   !> @brief Accumulate flows
   subroutine accumulate_flows(this)
+    ! modules
+    use TdisModule, only: backward
     ! dummy
     class(PrtFmiType) :: this
     ! local
@@ -230,6 +267,7 @@ contains
     real(DP) :: qbnd
     character(len=LENAUXNAME) :: auxname
     integer(I4B) :: naux
+    logical(LGP) :: noface
 
     this%StorageFlows = DZERO
     if (this%igwfstrgss /= 0) &
@@ -243,6 +281,7 @@ contains
     this%BoundaryFaces = 0
     do ip = 1, this%nflowpack
       iauxiflowface = 0
+      noface = .false.
       naux = this%gwfpackages(ip)%naux
       if (naux > 0) then
         do j = 1, naux
@@ -257,7 +296,8 @@ contains
         i = this%gwfpackages(ip)%nodelist(ib)
         if (i <= 0) cycle
         if (this%ibound(i) <= 0) cycle
-        qbnd = this%gwfpackages(ip)%get_flow(ib)
+
+        ! get iflowface and convert to cell face numbering
         ! todo, after initial release: default iflowface values for different packages
         iflowface = 0
         icellface = 0
@@ -265,6 +305,8 @@ contains
           iflowface = NINT(this%gwfpackages(ip)%auxvar(iauxiflowface, ib))
           icellface = this%iflowface_to_icellface(iflowface)
         end if
+
+        qbnd = this%gwfpackages(ip)%get_flow(ib)
         if (icellface > 0) then
           call this%mark_boundary_face(i, icellface)
           this%BoundaryFlows(i, icellface) = &
@@ -273,11 +315,37 @@ contains
           this%SourceFlows(i) = this%SourceFlows(i) + qbnd
         else if (qbnd .lt. DZERO) then
           this%SinkFlows(i) = this%SinkFlows(i) + qbnd
+          noface = .true.
         end if
       end do
+      ! Sinks are inflows to the flow model when running backward
+      if (backward .and. noface) call this%warn_recharge_without_face(ip)
     end do
 
   end subroutine accumulate_flows
+
+  !> @brief Warn, once per package, of recharge not assigned to a cell face.
+  !!
+  !! Only for backward mode. Recharge without a face is spread through the
+  !! cell, so tracks can't end where it entered.
+  !<
+  subroutine warn_recharge_without_face(this, ip)
+    class(PrtFmiType) :: this
+    integer(I4B), intent(in) :: ip !< flow package index
+
+    select case (adjustl(this%gwfpackages(ip)%budtxt))
+    case ('RCH', 'RCHA', 'UZF-GWRCH')
+    case default
+      return
+    end select
+    write (warnmsg, '(5a)') &
+      "Package '", trim(adjustl(this%gwfpackages(ip)%name)), &
+      "' has recharge without IFLOWFACE. Particles in PRT model '", &
+      trim(this%name_model), "' will not terminate where this recharge entered. To &
+      &assign recharge to the top face, give the package an IFLOWFACE &
+      &auxiliary variable with value -1."
+    call store_warning(warnmsg, substring=trim(warnmsg))
+  end subroutine warn_recharge_without_face
 
   !> @brief Mark a face as a boundary face.
   subroutine mark_boundary_face(this, ic, icellface)
@@ -348,6 +416,102 @@ contains
     if (this%BoundaryFlows(ic, icellface) < DZERO) &
       is_net_out_boundary = .true.
   end function is_net_out_boundary_face
+
+  !> @brief Get the cell above a cell, or 0 if there is none.
+  function get_cell_above(this, ic) result(icabove)
+    class(PrtFmiType) :: this
+    integer(I4B), intent(in) :: ic !< node number (reduced)
+    integer(I4B) :: icabove
+    ! local
+    integer(I4B) :: ipos
+
+    icabove = 0
+    associate (con => this%dis%con)
+      do ipos = con%ia(ic) + 1, con%ia(ic + 1) - 1
+        if (con%ihc(con%jas(ipos)) == 0 .and. con%ja(ipos) < ic) then
+          icabove = con%ja(ipos)
+          return
+        end if
+      end do
+    end associate
+  end function get_cell_above
+
+  !> @brief Find where water entering a cell from above came from.
+  !!
+  !! Only for backward mode, where flows are negated. If the cell above
+  !! is dry, take the largest of its inflows: from outside the model,
+  !! from a wet cell beside it, or from the cell above it. In the last
+  !! case repeat for that cell.
+  !!
+  !! The source is a wet cell, or 0 if water came from outside the model.
+  !! The last cell is the one the water passed into from the source: the
+  !! given cell, or a dry cell above it.
+  !<
+  subroutine find_source_above(this, ic, icsource, iclast)
+    class(PrtFmiType) :: this
+    integer(I4B), intent(in) :: ic !< node number (reduced)
+    integer(I4B), intent(out) :: icsource !< wet cell the water came from, or 0
+    integer(I4B), intent(out) :: iclast !< cell the water entered from the source
+    ! local
+    integer(I4B) :: icabove, icn, ipos
+    real(DP) :: q, qmax
+
+    icsource = 0
+    iclast = ic
+    icabove = this%get_cell_above(ic)
+    do while (icabove > 0)
+      if (this%ibdgwfsat0(icabove) /= 0) then
+        icsource = icabove
+        return
+      end if
+
+      iclast = icabove
+      icabove = 0
+      qmax = -this%SinkFlows(iclast) - &
+             sum(min(this%BoundaryFlows(iclast, :), DZERO))
+      associate (con => this%dis%con)
+        do ipos = con%ia(iclast) + 1, con%ia(iclast + 1) - 1
+          icn = con%ja(ipos)
+          q = -this%gwfflowja(ipos)
+          if (q <= qmax) cycle
+          if (con%ihc(con%jas(ipos)) == 0) then
+            if (icn > iclast) cycle ! below
+            icabove = icn
+            icsource = 0
+          else
+            if (this%ibdgwfsat0(icn) == 0) cycle
+            icabove = 0
+            icsource = icn
+          end if
+          qmax = q
+        end do
+      end associate
+    end do
+  end subroutine find_source_above
+
+  !> @brief Mark cells where water entered from outside the model
+  !! through the water table, by the flows currently loaded. Only
+  !! for backward mode, where flows are negated.
+  subroutine mark_recharged(this)
+    class(PrtFmiType) :: this
+    ! local
+    integer(I4B) :: ic, icabove, icsource, iclast
+
+    do ic = 1, this%dis%nodes
+      this%irecharged(ic) = 0
+      if (this%ibdgwfsat0(ic) == 0) cycle
+      if (this%is_net_out_boundary_face(ic, this%max_faces)) then
+        this%irecharged(ic) = 1
+        cycle
+      end if
+      icabove = this%get_cell_above(ic)
+      if (icabove == 0) cycle
+      if (this%ibdgwfsat0(icabove) /= 0) cycle
+      if (this%gwfflowja(this%dis%con%getjaindex(ic, icabove)) >= DZERO) cycle
+      call this%find_source_above(ic, icsource, iclast)
+      if (icsource == 0) this%irecharged(ic) = 1
+    end do
+  end subroutine mark_recharged
 
   !> @brief Convert an iflowface number to a cell face number.
   !! Maps bottom (-2) -> max_faces - 1, top (-1) -> max_faces.

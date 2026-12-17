@@ -19,6 +19,14 @@ module TdisModule
   public :: tdis_delt_reset
   public :: tdis_ot
   public :: tdis_da
+  public :: period_number
+  public :: step_number
+  public :: is_last_step
+  public :: io_time
+  public :: clock_time
+  public :: clock_times
+  public :: io_pertim
+  public :: io_totim
   public :: ats
   !
   integer(I4B), public, pointer :: nper => null() !< number of stress period
@@ -26,6 +34,7 @@ module TdisModule
   integer(I4B), public, pointer :: kper => null() !< current stress period number
   integer(I4B), public, pointer :: kstp => null() !< current time step number
   integer(I4B), public, pointer :: inats => null() !< flag indicating ats active for simulation
+  logical(LGP), public, pointer :: backward => null() !< flag indicating that the simulation runs backward in time
   logical(LGP), public, pointer :: readnewdata => null() !< flag indicating time to read new data
   logical(LGP), public, pointer :: endofperiod => null() !< flag indicating end of stress period
   logical(LGP), public, pointer :: endofsimulation => null() !< flag indicating end of simulation
@@ -46,6 +55,8 @@ module TdisModule
   character(len=LINELENGTH), pointer :: input_fname => null() !< input filename for tdis
 
   class(AtsType), pointer :: ats => null()
+  real(DP), allocatable :: input_clock_times(:) !< clock times converted from input, sorted
+  real(DP), allocatable :: input_times(:) !< input times, in the order of input_clock_times
   !
 contains
 
@@ -137,9 +148,9 @@ contains
     ! -- Print stress period and time step to console
     select case (isim_mode)
     case (MVALIDATE)
-      write (line, fmtvspts) kper, kstp
+      write (line, fmtvspts) period_number(), step_number()
     case (MNORMAL)
-      write (line, fmtspts) cpref, kper, kstp, trim(cend)
+      write (line, fmtspts) cpref, period_number(), step_number(), trim(cend)
     end select
     if (isim_level >= VALL) &
       call write_message(line)
@@ -147,7 +158,7 @@ contains
     !
     ! -- Write message if first time step
     if (kstp == 1) then
-      write (iout, fmtspi) kper, perlen(kper)
+      write (iout, fmtspi) period_number(), perlen(kper)
       if (ats%isAdaptivePeriod(kper)) then
         call ats%ats_period_message(kper)
       else
@@ -249,6 +260,134 @@ contains
     endofsimulation = endofperiod .and. kper == nper
   end subroutine tdis_set_end_flags
 
+  !> @brief Return the current stress period's number in input and output
+  !!
+  !! Periods have the same numbers when they run in reverse.
+  !<
+  function period_number() result(n)
+    integer(I4B) :: n
+    !
+    n = kper
+    if (backward) n = nper - kper + 1
+  end function period_number
+
+  !> @brief Return the current time step's number in input and output
+  !!
+  !! Time steps have the same numbers when they run in reverse.
+  !<
+  function step_number() result(n)
+    integer(I4B) :: n
+    !
+    n = kstp
+    if (backward) n = nstp(kper) - kstp + 1
+  end function step_number
+
+  !> @brief Return the time in input and output for a time on the clock
+  !!
+  !! When periods run in reverse, the clock counts the time elapsed since
+  !! the end of the simulation, and input and output use the simulation
+  !! time it corresponds to. A time converted from input is given back as
+  !! it was in the input.
+  !<
+  elemental function io_time(time) result(t)
+    real(DP), intent(in) :: time !< time on the clock
+    real(DP) :: t
+    ! -- local
+    integer(I4B) :: lo, hi, mid
+    !
+    t = time
+    if (.not. backward) return
+    t = totalsimtime - time
+    if (.not. allocated(input_clock_times)) return
+    lo = 1
+    hi = size(input_clock_times)
+    do while (lo <= hi)
+      mid = (lo + hi) / 2
+      if (input_clock_times(mid) == time) then
+        t = input_times(mid)
+        return
+      else if (input_clock_times(mid) < time) then
+        lo = mid + 1
+      else
+        hi = mid - 1
+      end if
+    end do
+  end function io_time
+
+  !> @brief Return the time on the clock for a time in input
+  !<
+  function clock_time(t) result(time)
+    real(DP), intent(in) :: t !< time in input
+    real(DP) :: time
+    ! -- local
+    real(DP) :: times(1)
+    !
+    times = clock_times([t])
+    time = times(1)
+  end function clock_time
+
+  !> @brief Return the times on the clock for times in input
+  !!
+  !! When periods run in reverse, the times are kept, so that output at the
+  !! returned clock times gives them back unchanged.
+  !<
+  function clock_times(t) result(times)
+    ! -- modules
+    use SortModule, only: qsort
+    ! -- dummy
+    real(DP), intent(in) :: t(:) !< times in input
+    real(DP) :: times(size(t))
+    ! -- local
+    integer(I4B), allocatable :: indx(:)
+    integer(I4B) :: i
+    !
+    times = t
+    if (.not. backward) return
+    times = totalsimtime - t
+    if (.not. allocated(input_clock_times)) then
+      allocate (input_clock_times(0), input_times(0))
+    end if
+    input_clock_times = [input_clock_times, times]
+    input_times = [input_times, t]
+    indx = [(i, i=1, size(input_clock_times))]
+    call qsort(indx, input_clock_times)
+    input_times = input_times(indx)
+  end function clock_times
+
+  !> @brief Return the time at the end of the time step, in output
+  !!
+  !! When periods run in reverse it is the simulation time at which the time
+  !! step ended in the simulation, so output for a time step has the same
+  !! time in either direction.
+  !<
+  function io_totim() result(t)
+    real(DP) :: t
+    !
+    t = totim
+    if (backward) t = io_time(totimc)
+  end function io_totim
+
+  !> @brief Return the time since the start of the stress period at the end
+  !! of the time step, in output. When periods run in reverse it is the time
+  !! at which the time step ended in the simulation.
+  !<
+  function io_pertim() result(t)
+    real(DP) :: t
+    !
+    t = pertim
+    if (backward) t = perlen(kper) - (pertim - delt)
+  end function io_pertim
+
+  !> @brief Return whether the current time step has the last number in its
+  !! stress period. When periods run in reverse it is the first to run.
+  !<
+  function is_last_step() result(last)
+    logical(LGP) :: last
+    !
+    last = endofperiod
+    if (backward) last = kstp == 1
+  end function is_last_step
+
   !> @brief Set time step length
   !<
   subroutine tdis_set_delt()
@@ -303,7 +442,7 @@ contains
       &"(1X, '        TOTAL TIME', 1P, 5G12.5,/)"
     !
     ! -- Write header message for the information that follows
-    write (iout, fmttmsmry) kstp, kper
+    write (iout, fmttmsmry) step_number(), period_number()
     !
     ! -- Use time unit indicator to get factor to convert to seconds
     cnv = DZERO
@@ -316,12 +455,12 @@ contains
     ! -- If FACTOR=0 then time units are non-standard
     if (cnv == DZERO) then
       ! -- Print times in non-standard time units
-      write (iout, fmttmstpmsg) delt, pertim, totim
+      write (iout, fmttmstpmsg) delt, io_pertim(), io_totim()
     else
       ! -- Calculate length of time step & elapsed time in seconds
       delsec = cnv * delt
-      totsec = cnv * totim
-      persec = cnv * pertim
+      totsec = cnv * io_totim()
+      persec = cnv * io_pertim()
       !
       ! -- Calculate times in minutes, hours, days, and years
       delmn = delsec / DSIXTY
@@ -363,6 +502,7 @@ contains
     call mem_deallocate(kper)
     call mem_deallocate(kstp)
     call mem_deallocate(inats)
+    call mem_deallocate(backward)
     call mem_deallocate(readnewdata)
     call mem_deallocate(endofperiod)
     call mem_deallocate(endofsimulation)
@@ -385,6 +525,8 @@ contains
     call mem_deallocate(perlen)
     call mem_deallocate(nstp)
     call mem_deallocate(tsmult)
+    if (allocated(input_clock_times)) deallocate (input_clock_times)
+    if (allocated(input_times)) deallocate (input_times)
   end subroutine tdis_da
 
   !> @brief Source the timing discretization options
@@ -416,6 +558,7 @@ contains
                        found%time_units)
     call mem_set_value(datetime0, 'START_DATE_TIME', input_mempath, &
                        found%start_date_time)
+    call mem_set_value(backward, 'BACKWARD', input_mempath, found%backward)
     !
     if (found%time_units) then
       if (itmuni == 0) then
@@ -433,6 +576,12 @@ contains
     if (filein_fname(fname, 'ATS6_FILENAME', input_mempath, &
                      input_fname)) then
       inats = 1
+    end if
+    !
+    ! -- adaptive time steps can't be run in reverse
+    if (backward .and. inats > 0) then
+      call store_error('BACKWARD cannot be used with adaptive time steps (ATS).')
+      call store_error_filename(input_fname)
     end if
     !
     ! -- log values to list file
@@ -462,6 +611,10 @@ contains
       write (iout, fmtdatetime0) datetime0
     end if
     !
+    if (backward) then
+      write (iout, '(4x,a)') 'SIMULATION WILL RUN BACKWARD IN TIME'
+    end if
+    !
     write (iout, '(1x,a)') 'END OF TDIS OPTIONS'
   end subroutine tdis_source_options
 
@@ -478,6 +631,7 @@ contains
     call mem_allocate(kper, 'KPER', 'TDIS')
     call mem_allocate(kstp, 'KSTP', 'TDIS')
     call mem_allocate(inats, 'INATS', 'TDIS')
+    call mem_allocate(backward, 'BACKWARD', 'TDIS')
     call mem_allocate(readnewdata, 'READNEWDATA', 'TDIS')
     call mem_allocate(endofperiod, 'ENDOFPERIOD', 'TDIS')
     call mem_allocate(endofsimulation, 'ENDOFSIMULATION', 'TDIS')
@@ -502,6 +656,7 @@ contains
     kper = 0
     kstp = 0
     inats = 0
+    backward = .false.
     readnewdata = .true.
     endofperiod = .true.
     endofsimulation = .false.
@@ -597,7 +752,23 @@ contains
     end do
     !
     write (iout, '(1x,a)') 'END OF TDIS PERIODDATA'
+    !
+    if (backward) call reverse_timing()
   end subroutine tdis_source_timing
+
+  !> @brief Reverse the order of the stress periods and their time steps
+  !!
+  !! The reciprocal of a period's time step multiplier gives the same time
+  !! steps in reverse order.
+  !<
+  subroutine reverse_timing()
+    ! -- modules
+    use ConstantsModule, only: DONE
+    !
+    perlen = perlen(nper:1:-1)
+    nstp = nstp(nper:1:-1)
+    tsmult = DONE / tsmult(nper:1:-1)
+  end subroutine reverse_timing
 
   !> @brief Check the tdis timing information
   !!
