@@ -834,7 +834,7 @@ contains
   !> @brief Print budget summary
   subroutine prt_ot_bdsummary(this, ibudfl, ipflag)
     ! modules
-    use TdisModule, only: period_number, step_number, totim, delt, io_time
+    use TdisModule, only: period_number, step_number, delt, io_totim
     ! dummy
     class(PrtModelType) :: this
     integer(I4B), intent(in) :: ibudfl
@@ -859,7 +859,7 @@ contains
     end if
 
     ! Write to budget csv
-    call this%budget%writecsv(io_time(totim))
+    call this%budget%writecsv(io_totim())
   end subroutine prt_ot_bdsummary
 
   !> @brief Deallocate

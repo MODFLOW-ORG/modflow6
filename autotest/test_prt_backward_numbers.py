@@ -158,16 +158,26 @@ def check_output(case, test):
     assert list(zip(releases.kper, releases.kstp)) == selected
     assert np.allclose(releases.t, [steps[k][1] for k in selected])
 
-    # the budget is saved where tracking leaves the selected steps
+    # the budget is saved for the selected steps, with the times
+    # at which the flow model saved its budget for those steps
     bud = flopy.utils.CellBudgetFile(prt_ws / f"{prt_name}.bud", precision="double")
     saved = [(int(p) + 1, int(s) + 1) for s, p in bud.get_kstpkper()]
     assert saved == selected
-    assert np.allclose(bud.get_times(), [steps[k][0] for k in selected])
-    starts = np.cumsum([0.0] + [perlen for perlen, _, _ in periods])
-    pertim = [
-        h["pertim"] for h in bud.recordarray if h["text"].strip() == b"FLOW-JA-FACE"
-    ]
-    assert np.allclose(pertim, [steps[k][0] - starts[k[0] - 1] for k in selected])
+    assert np.allclose(bud.get_times(), [steps[k][1] for k in selected])
+    gwf_name = get_model_name(test.name, "gwf")
+    gwf_bud = flopy.utils.CellBudgetFile(
+        test.workspace / "gwf" / f"{gwf_name}.bud", precision="double"
+    )
+    for record in ("totim", "pertim"):
+        expected = {
+            (int(h["kper"]), int(h["kstp"])): h[record]
+            for h in gwf_bud.recordarray
+            if h["text"].strip() == b"FLOW-JA-FACE"
+        }
+        actual = [
+            h[record] for h in bud.recordarray if h["text"].strip() == b"FLOW-JA-FACE"
+        ]
+        assert np.allclose(actual, [expected[k] for k in selected])
 
 
 @pytest.mark.parametrize("case", cases)
