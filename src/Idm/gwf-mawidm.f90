@@ -32,6 +32,7 @@ module GwfMawInputModule
     logical :: no_well_storage = .false.
     logical :: flow_correction = .false.
     logical :: inonvert = .false.
+    logical :: ipartpen = .false.
     logical :: flowing_wells = .false.
     logical :: shutdown_theta = .false.
     logical :: shutdown_kappa = .false.
@@ -478,6 +479,26 @@ module GwfMawInputModule
     'activate non-vertical well connections', & ! longname
     .false., & ! required
     .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfmaw_ipartpen = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'OPTIONS', & ! block
+    'PARTIAL_PENETRATION', & ! tag name
+    'IPARTPEN', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'correct THIEM conductance for partial penetration', & ! longname
+    .false., & ! required
+    .true., & ! developmode
     .false., & ! multi-record
     .true., & ! tagged
     .false., & ! preserve case
@@ -1747,6 +1768,7 @@ module GwfMawInputModule
     gwfmaw_no_well_storage, &
     gwfmaw_flow_correction, &
     gwfmaw_inonvert, &
+    gwfmaw_ipartpen, &
     gwfmaw_flowing_wells, &
     gwfmaw_shutdown_theta, &
     gwfmaw_shutdown_kappa, &
