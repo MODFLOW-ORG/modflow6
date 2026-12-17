@@ -1578,7 +1578,7 @@ contains
   !> @brief Load regularly spaced release times if configured.
   subroutine prp_load_releasetimefrequency(this)
     ! modules
-    use TdisModule, only: totalsimtime, clock_times
+    use TdisModule, only: totalsimtime
     ! dummy
     class(PrtPrpType), intent(inout) :: this
     ! local
@@ -1587,11 +1587,12 @@ contains
     ! check if a release time frequency is configured
     if (this%rtfreq <= DZERO) return
 
-    ! create array of regularly-spaced release times
-    times = clock_times(arange( &
-                        start=DZERO, &
-                        stop=totalsimtime, &
-                        step=this%rtfreq))
+    ! create array of regularly-spaced release times, from
+    ! the time tracking starts
+    times = arange( &
+            start=DZERO, &
+            stop=totalsimtime, &
+            step=this%rtfreq)
 
     ! register times with release schedule
     call this%schedule%time_select%extend(times)

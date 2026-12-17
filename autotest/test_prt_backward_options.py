@@ -53,10 +53,10 @@ cases = {
         [0.0] * 3,
         TERM_TIMEOUT,
     ),
-    # from t = 0, so the first release is where tracking ends
+    # from the end of the simulation, where tracking starts
     "freq": (
         {"release_time_frequency": 60.0, "nreleasetimes": None, "releasetimes": None},
-        [0.0, 60.0, 120.0, 180.0, 240.0],
+        [10.0, 70.0, 130.0, 190.0, total],
         [0.0] * 5,
         TERM_TIMEOUT,
     ),
