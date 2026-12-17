@@ -839,7 +839,7 @@ contains
   !> @brief Print budget summary
   subroutine prt_ot_bdsummary(this, ibudfl, ipflag)
     ! modules
-    use TdisModule, only: period_number, step_number, totim, delt
+    use TdisModule, only: period_number, step_number, totim, delt, io_time
     ! dummy
     class(PrtModelType) :: this
     integer(I4B), intent(in) :: ibudfl
@@ -864,7 +864,7 @@ contains
     end if
 
     ! Write to budget csv
-    call this%budget%writecsv(totim)
+    call this%budget%writecsv(io_time(totim))
   end subroutine prt_ot_bdsummary
 
   !> @brief Deallocate
@@ -1063,7 +1063,7 @@ contains
 
   !> @brief Solve the model
   subroutine prt_solve(this, isuppress_output)
-    use TdisModule, only: totimc, delt, endofsimulation
+    use TdisModule, only: totimc, delt, endofsimulation, backward, io_time
     use PrtPrpModule, only: PrtPrpType
     use ParticleModule, only: ACTIVE, TERM_UNRELEASED, TERM_TIMEOUT
     use ParticleEventModule, only: RELEASE, TERMINATE
@@ -1122,9 +1122,10 @@ contains
                 ! Terminate it permanently unreleased and show a warning.
                 write (warnmsg, '(a,g0,a,g0,a,g0,a)') &
                   'Particle release point ', particle%irpt, ' has &
-                  &release time ', particle%trelease, ' after package &
-                  &stop time ', particle%tstop, '; particle will not &
-                  &be released.'
+                  &release time ', io_time(particle%trelease), ' '// &
+                  trim(merge('before', 'after ', backward))//' package &
+                  &stop time ', io_time(particle%tstop), '; particle will &
+                  &not be released.'
                 call store_warning(warnmsg)
                 call this%method%terminate(particle, status=TERM_UNRELEASED)
               else
@@ -1241,6 +1242,7 @@ contains
   subroutine warn_late_tracktimes(this, prp, tend)
     use PrtPrpModule, only: PrtPrpType
     use SimVariablesModule, only: warnmsg
+    use TdisModule, only: backward, io_time
     ! dummy
     class(PrtModelType) :: this
     class(PrtPrpType), intent(in) :: prp
@@ -1254,12 +1256,21 @@ contains
       if (this%oc%tracktimes%times(i) > tend) n = n + 1
     end do
     if (n == 0) return
-    write (warnmsg, '(a,i0,a,g0,a)') &
-      'PRT model '//trim(this%name)//' package '//trim(prp%packName)// &
-      ': ', n, ' tracking time(s) &
-      &after the end of the simulation (t=', tend, ') will not be &
-      &reported. Enable EXTEND_TRACKING to track particles past the &
-      &simulation end time.'
+    if (backward) then
+      write (warnmsg, '(a,i0,a,g0,a)') &
+        'PRT model '//trim(this%name)//' package '//trim(prp%packName)// &
+        ': ', n, ' tracking time(s) &
+        &before the start of the simulation (t=', io_time(tend), ') will &
+        &not be reported. Enable EXTEND_TRACKING to track particles past &
+        &the simulation start time.'
+    else
+      write (warnmsg, '(a,i0,a,g0,a)') &
+        'PRT model '//trim(this%name)//' package '//trim(prp%packName)// &
+        ': ', n, ' tracking time(s) &
+        &after the end of the simulation (t=', tend, ') will not be &
+        &reported. Enable EXTEND_TRACKING to track particles past the &
+        &simulation end time.'
+    end if
     call store_warning(warnmsg, substring=trim(warnmsg))
   end subroutine warn_late_tracktimes
 

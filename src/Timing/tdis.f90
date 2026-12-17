@@ -288,7 +288,7 @@ contains
   !! time it corresponds to. A time converted from input is given back as
   !! it was in the input.
   !<
-  pure function io_time(time) result(t)
+  elemental function io_time(time) result(t)
     real(DP), intent(in) :: time !< time on the clock
     real(DP) :: t
     ! -- local
@@ -441,12 +441,12 @@ contains
     ! -- If FACTOR=0 then time units are non-standard
     if (cnv == DZERO) then
       ! -- Print times in non-standard time units
-      write (iout, fmttmstpmsg) delt, pertim, totim
+      write (iout, fmttmstpmsg) delt, io_pertim(), io_time(totim)
     else
       ! -- Calculate length of time step & elapsed time in seconds
       delsec = cnv * delt
-      totsec = cnv * totim
-      persec = cnv * pertim
+      totsec = cnv * io_time(totim)
+      persec = cnv * io_pertim()
       !
       ! -- Calculate times in minutes, hours, days, and years
       delmn = delsec / DSIXTY
