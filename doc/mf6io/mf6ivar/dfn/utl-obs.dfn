@@ -98,7 +98,8 @@ description a string of characters used to identify the observation type.
 block continuous
 name id
 type string
-shape linelength
+shape
+mf6dimension linelength
 tagged false
 in_record true
 reader urword
