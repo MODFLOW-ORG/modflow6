@@ -1319,7 +1319,7 @@ contains
   !> @brief Source ANGLEDATA block from input context for non-vertical MAW connections
   !<
   subroutine maw_source_angledata(this)
-    use ConstantsModule, only: DZERO, DEM6, DTWO, DPIO180, DNODATA
+    use ConstantsModule, only: DZERO, DTWO, DPIO180, DNODATA
     use MathUtilModule, only: is_close
     use MemoryManagerExtModule, only: memorystore_release
     ! -- dummy
