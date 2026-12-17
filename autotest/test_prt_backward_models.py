@@ -75,7 +75,7 @@ def add_prt_model(sim, prt_name, packagedata):
         nreleasepts=1,
         packagedata=[[0, (0, 0, int(x0 // delr)), x0, 0.5, 0.5]],
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(perlen,)],
         exit_solve_tolerance=1e-5,
     )
     flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=[f"{prt_name}.trk.csv"])
@@ -136,7 +136,7 @@ def check_output(case, test):
 
     for prt_name in get_prt_names(case, test):
         end = pd.read_csv(prt_ws / f"{prt_name}.trk.csv").iloc[-1]
-        assert np.allclose([end.t, end.x], [perlen, x0 - velocity * perlen])
+        assert np.allclose([end.t, end.x], [0.0, x0 - velocity * perlen])
 
 
 @pytest.mark.parametrize("case", cases)

@@ -98,7 +98,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, backward, stop):
             for i, col in enumerate([left, right])
         ],
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(perlen if backward else 0.0,)],
         exit_solve_tolerance=1e-5,
         stop_at_weak_sink=stop,
     )

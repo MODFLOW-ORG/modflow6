@@ -191,7 +191,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
         nreleasepts=len(rpts),
         packagedata=rpts,
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(sum(perlen for perlen, *_ in periods(name)),)],
         exit_solve_tolerance=1e-8,
         dev_forceternary=is_disv(name),
     )
@@ -224,10 +224,11 @@ def check_output(idx, test):
     ).get_alldata()
     heads = heads.reshape(len(heads), nlay, ncol)
     pls = pd.read_csv(test.workspace / "prt" / f"{get_model_name(name, 'prt')}.trk.csv")
+    pls["travel"] = pls.trelease - pls.t
     ends = pls[pls.ireason == 3].set_index("irpt").sort_index()
     drops = pls[pls.ireason == DROPPED]
 
-    # time and place of reaching the layer 2 water table, steady flow
+    # travel time and place of reaching the layer 2 water table, steady flow
     t_wt = porosity * b / N * np.log(b / z0)
     x_wt = x0 * z0 / b
 
@@ -236,7 +237,7 @@ def check_output(idx, test):
         end = ends.loc[1]
         assert end.istatus == BOUNDARY
         assert end.ilay == 2
-        assert np.allclose([end.t, end.x, end.z], [t_wt, x_wt, b], rtol=1e-3)
+        assert np.allclose([end.travel, end.x, end.z], [t_wt, x_wt, b], rtol=1e-3)
         assert len(drops) == 1
     elif name.endswith("wet"):
         b_perched = heads[-1, 0, 5] - botm[0]
@@ -247,9 +248,9 @@ def check_output(idx, test):
         # flow in layer 1 is straight down
         t_end = t_wt + porosity * b_perched / N
         z_end = botm[0] + b_perched
-        assert np.allclose([end.t, end.x, end.z], [t_end, x_wt, z_end], rtol=1e-3)
+        assert np.allclose([end.travel, end.x, end.z], [t_end, x_wt, z_end], rtol=1e-3)
         assert len(drops) == 1
-        assert np.isclose(drops.iloc[0].t, t_wt, rtol=1e-3)
+        assert np.isclose(drops.iloc[0].travel, t_wt, rtol=1e-3)
     elif name.endswith("rch"):
         assert np.allclose(heads[-1, 1], b1, atol=1e-3)
         # z * b is constant along a track, so a particle meets the water
@@ -260,7 +261,7 @@ def check_output(idx, test):
         assert 0 < entered.sum() < len(entered)
         dt = rise_time / nstp
         assert (ends.istatus[entered] == BOUNDARY).all()
-        assert np.allclose(ends.t[entered], t_end[entered], atol=2 * dt)
+        assert np.allclose(ends.travel[entered], t_end[entered], atol=2 * dt)
         assert (ends.istatus[~entered] != BOUNDARY).all()
     elif name.endswith("gap"):
         assert np.allclose(heads[-1, 1], b1, atol=1e-3)
@@ -273,7 +274,7 @@ def check_output(idx, test):
         assert 0 < gap.sum() < entered.sum() < len(entered)
         assert (ends.istatus[entered] == BOUNDARY).all()
         t_end = np.minimum(t_end, rise_time)
-        assert np.allclose(ends.t[entered], t_end[entered], rtol=1e-3)
+        assert np.allclose(ends.travel[entered], t_end[entered], rtol=1e-3)
         assert (ends.istatus[~entered] != BOUNDARY).all()
         assert len(drops[drops.irpt.isin(ends.index[gap])]) == 0
     else:

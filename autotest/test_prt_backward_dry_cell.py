@@ -213,7 +213,8 @@ def check_output(idx, test):
 
     # forward from the first origin
     origin = backs[0].iloc[-1]
-    (again,) = track(test, "again", [(1, origin.x, origin.y, origin.z)], origin.t)
+    travel = origin.trelease - origin.t
+    (again,) = track(test, "again", [(1, origin.x, origin.y, origin.z)], travel)
     cols = ["x", "y", "z"]
     assert np.allclose(
         again.iloc[-1][cols].astype(float), end[cols].astype(float), atol=1e-3

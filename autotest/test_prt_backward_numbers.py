@@ -3,8 +3,8 @@ Test period and step numbers in backward tracking.
 
 Stress periods and time steps have the flow model's numbers in all input
 and output, though they run in reverse. Period block settings apply
-until the next block, in the flow model's order. Times count back from
-the end of the flow simulation. Flow is uniform along one row, at a
+until the next block, in the flow model's order. Times are the flow
+model's simulation time. Flow is uniform along one row, at a
 different rate in each stress period.
 """
 
@@ -46,8 +46,8 @@ cases = {
 
 def get_steps():
     """
-    Get the start and end of each time step in tracking time, by the
-    flow model's period and step numbers, in the order of tracking.
+    Get the start and end of each time step, by the flow model's period
+    and step numbers, in the order of tracking.
     """
     steps, t = {}, 0.0
     for kper, (perlen, nstp, mult) in enumerate(periods, 1):
@@ -55,7 +55,7 @@ def get_steps():
         for kstp, delt in enumerate(perlen * weights / weights.sum(), 1):
             steps[kper, kstp] = (t, t + delt)
             t += delt
-    return {k: (t - steps[k][1], t - steps[k][0]) for k in reversed(steps)}
+    return {k: steps[k] for k in reversed(steps)}
 
 
 def is_selected(kstp, nstp, keyword, *values):
@@ -156,13 +156,18 @@ def check_output(case, test):
     # particles are released where tracking enters the selected steps
     releases = pls[pls.ireason == REASON_RELEASE]
     assert list(zip(releases.kper, releases.kstp)) == selected
-    assert np.allclose(releases.t, [steps[k][0] for k in selected])
+    assert np.allclose(releases.t, [steps[k][1] for k in selected])
 
     # the budget is saved where tracking leaves the selected steps
     bud = flopy.utils.CellBudgetFile(prt_ws / f"{prt_name}.bud", precision="double")
     saved = [(int(p) + 1, int(s) + 1) for s, p in bud.get_kstpkper()]
     assert saved == selected
-    assert np.allclose(bud.get_times(), [steps[k][1] for k in selected])
+    assert np.allclose(bud.get_times(), [steps[k][0] for k in selected])
+    starts = np.cumsum([0.0] + [perlen for perlen, _, _ in periods])
+    pertim = [
+        h["pertim"] for h in bud.recordarray if h["text"].strip() == b"FLOW-JA-FACE"
+    ]
+    assert np.allclose(pertim, [steps[k][0] - starts[k[0] - 1] for k in selected])
 
 
 @pytest.mark.parametrize("case", cases)

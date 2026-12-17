@@ -129,7 +129,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, backward):
         nreleasepts=1,
         packagedata=[[0, (0, 0, int(x0 // delr)), x0, 0.5, z0]],
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(perlen if backward else 0.0,)],
         exit_solve_tolerance=1e-5,
         extend_tracking=True,
     )
@@ -163,7 +163,8 @@ def check_output(case, test):
         end = pls.iloc[-1]
         assert end.istatus == BOUNDARY
         t_top = porosity * top / N * np.log(top / z0)
-        assert np.allclose([end.t, end.x, end.z], [t_top, x0 * z0 / top, top])
+        travel = end.trelease - end.t
+        assert np.allclose([travel, end.x, end.z], [t_top, x0 * z0 / top, top])
 
 
 @pytest.mark.parametrize("case", cases)

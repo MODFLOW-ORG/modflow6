@@ -131,7 +131,7 @@ def check_output(idx, test):
     ends = pls.groupby("irpt").last()
     assert (ends.istatus == 10).all(), ends
     assert list(ends.ilay) == [2, 3]
-    assert np.allclose(ends.t, perlen)
+    assert np.allclose(ends.t, 0.0)
     assert np.allclose(ends.x, x0 - velocity * perlen, atol=1e-4), ends
     assert np.allclose(ends.z, [pt[-1] for pt in releasepts], atol=1e-4), ends
 

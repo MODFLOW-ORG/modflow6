@@ -158,7 +158,7 @@ type double precision
 reader urword
 optional true
 longname stop time
-description real value defining the maximum simulation time to which particles in the package can be tracked.  Particles that have not terminated earlier due to another termination condition will terminate when simulation time STOPTIME is reached.  Particles are not tracked past the end of the simulation unless the EXTEND\_TRACKING option is enabled, in which case the simulation ending time does not limit tracking, but STOPTIME and STOPTRAVELTIME continue to apply.  If STOPTIME and STOPTRAVELTIME are both provided, particles will be stopped if either is reached.
+description real value defining the maximum simulation time to which particles in the package can be tracked.  Particles that have not terminated earlier due to another termination condition will terminate when simulation time STOPTIME is reached.  Particles are not tracked past the end of the simulation unless the EXTEND\_TRACKING option is enabled, in which case the simulation ending time does not limit tracking, but STOPTIME and STOPTRAVELTIME continue to apply.  If STOPTIME and STOPTRAVELTIME are both provided, particles will be stopped if either is reached.  When tracking backward, STOPTIME is the earliest time to which particles are tracked.
 
 block options
 name stoptraveltime
@@ -300,7 +300,7 @@ reader urword
 optional true
 mf6internal rtfreq
 longname release time frequency
-description real number indicating the time frequency at which to release particles. This option can be used to schedule releases at a regular interval for the duration of the simulation, starting at the simulation start time. The release schedule is the union of this option, the RELEASETIMES block, and PERIOD block RELEASESETTING selections. If none of these are provided, a single release time of 0 is configured.
+description real number indicating the time frequency at which to release particles. This option can be used to schedule releases at a regular interval for the duration of the simulation, starting at the simulation start time. The release schedule is the union of this option, the RELEASETIMES block, and PERIOD block RELEASESETTING selections. If none of these are provided, a single release time is configured at time 0, or at the end of the simulation when tracking backward.
 
 block options
 name coordinate_check_method
@@ -431,7 +431,7 @@ tagged false
 in_record true
 reader urword
 longname release time
-description real value that defines the release time with respect to the simulation start time. Negative times, and times after the end of the simulation unless EXTEND\_TRACKING is set, are skipped with a warning.
+description real value that defines the release time with respect to the simulation start time. Negative times, and times after the end of the simulation unless EXTEND\_TRACKING is set, are skipped with a warning.  When tracking backward, times after the end of the simulation, and negative times unless EXTEND\_TRACKING is set, are skipped.
 
 # --------------------- prt prp period ---------------------
 
@@ -464,7 +464,7 @@ tagged false
 in_record true
 reader urword
 longname
-description specifies time steps at which to release a particle. A particle is released at the beginning of each specified time step. For fine control over release timing, specify times explicitly using the RELEASETIMES block. If the beginning of a specified time step coincides with a release time specified in the RELEASETIMES block or configured via RELEASE\_TIME\_FREQUENCY, only one particle is released at that time. Coincidence is evaluated up to the tolerance specified in RELEASE\_TIME\_TOLERANCE, or $\epsilon \times 10^{11}$ by default, where $\epsilon$ is machine precision. When such a coincidence occurs, the release is reported under the earlier of the two time steps, i.e. whichever time step the coincident release time falls in per the usual convention that a time exactly on a time step boundary belongs to the earlier time step, not the later one. If no release times are configured via this setting, the RELEASETIMES block, or the RELEASE\_TIME\_FREQUENCY option, a single release time of 0 is configured.
+description specifies time steps at which to release a particle. A particle is released at the beginning of each specified time step. For fine control over release timing, specify times explicitly using the RELEASETIMES block. If the beginning of a specified time step coincides with a release time specified in the RELEASETIMES block or configured via RELEASE\_TIME\_FREQUENCY, only one particle is released at that time. Coincidence is evaluated up to the tolerance specified in RELEASE\_TIME\_TOLERANCE, or $\epsilon \times 10^{11}$ by default, where $\epsilon$ is machine precision. When such a coincidence occurs, the release is reported under the earlier of the two time steps, i.e. whichever time step the coincident release time falls in per the usual convention that a time exactly on a time step boundary belongs to the earlier time step, not the later one. If no release times are configured via this setting, the RELEASETIMES block, or the RELEASE\_TIME\_FREQUENCY option, a single release time is configured at time 0, or at the end of the simulation when tracking backward.
 
 block period
 name all

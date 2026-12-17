@@ -132,7 +132,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
                 [j, (0, 0, int(x0 // delr)), x0, y0, z] for j, z in enumerate(heights)
             ],
             nreleasetimes=1,
-            releasetimes=[(0.0,)],
+            releasetimes=[(perlen,)],
             exit_solve_tolerance=1e-10,
             stop_at_weak_sink=stop,
         )
@@ -153,7 +153,7 @@ def build_models(case, test):
 
 
 def expected_end(q, z0, face, stop):
-    """Status, t, x and z where a track ends, if inflow q enters partway."""
+    """Status, travel time, x and z where a track ends, if inflow q enters partway."""
     storage = porosity * delc * top  # water per unit length
     total = inflow + q
     xsrc = jsrc * delr
@@ -189,7 +189,8 @@ def check_output(case, test):
     for (iprp, irpt), end in ends.iterrows():
         istatus, *expected = expected_end(q, heights[irpt - 1], face, iprp == 2)
         assert end.istatus == istatus
-        assert np.allclose([end.t, end.x, end.z], expected, rtol=0, atol=1e-5)
+        travel = end.trelease - end.t
+        assert np.allclose([travel, end.x, end.z], expected, rtol=0, atol=1e-5)
 
 
 @pytest.mark.parametrize("case", cases)

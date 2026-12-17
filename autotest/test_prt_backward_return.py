@@ -137,7 +137,7 @@ def track(case, test, points, times=None):
         grid,
         transient,
         points,
-        total,
+        0.0 if times is None else total,
         backward=times is None,
     )
     prt = sim.get_model()
@@ -177,7 +177,7 @@ def check_output(case, test):
         (int(p.ilay) - 1, int(p.icell - 1) % ncpl, p.x, p.y, p.z)
         for p in bwd.itertuples()
     ]
-    times = np.maximum(total - bwd.t.to_numpy(), 0.0)
+    times = np.maximum(bwd.t.to_numpy(), 0.0)
     fwd = track(case, test, ends, times).groupby("iprp").last()
     assert len(fwd) == npoints
 

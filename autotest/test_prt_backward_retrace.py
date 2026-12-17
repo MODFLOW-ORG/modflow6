@@ -241,7 +241,7 @@ def build_prt_sim(
             for n, (k, i, x, y, z) in enumerate(points)
         ],
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(sum(perlen for perlen, *_ in periods) if backward else 0.0,)],
         exit_solve_tolerance=1e-10,
         extend_tracking=True,
         stoptime=stoptime,
@@ -300,6 +300,8 @@ def check_output(case, test):
     assert well in fwd.icell.to_numpy()
 
     gwf_ws = test.workspace / ("gwf" if fwd_periods == bwd_periods else "gwf_bwd")
+    # the backward run's flow model ends when the forward one does
+    offset = total - sum(perlen for perlen, *_ in bwd_periods)
     points = [
         (int(p.ilay) - 1, int(p.icell - 1) % len(centers), p.x, p.y, p.z)
         for p in ends.itertuples()
@@ -312,7 +314,7 @@ def check_output(case, test):
         grid,
         bwd_periods,
         points,
-        total,
+        -offset,
         backward=True,
     )
     sim.write_simulation(silent=True)
@@ -321,7 +323,7 @@ def check_output(case, test):
 
     # compare positions at the start, and at the ends of the time steps
     bwd = load_tracks(test.workspace / "bwd", test.name)
-    bwd["t"] = total - bwd.t
+    bwd["t"] = bwd.t + offset
     fwd, bwd = (
         df[df.ireason.isin([REASON_RELEASE, REASON_TIMESTEP, REASON_TERMINATE])]
         .drop_duplicates(["irpt", "t"])
