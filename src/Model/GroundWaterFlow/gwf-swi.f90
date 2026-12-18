@@ -1651,10 +1651,14 @@ contains
                                               npf%satomega)
       end if
     else
-      derv = sQuadraticSaturationDerivative(topup, botup, hnew(iups), &
-                                            npf%satomega) - &
-             dz * &
+      ! -- the water-table term S'(h) applies only to a convertible upstream
+      !    cell; a confined cell's water column is its full thickness (S^w = 1)
+      derv = -dz * &
              sQuadraticSaturationDerivative(topup, botup, zetaup, npf%satomega)
+      if (npf%icelltype(iups) /= 0) then
+        derv = derv + sQuadraticSaturationDerivative(topup, botup, &
+                                                     hnew(iups), npf%satomega)
+      end if
     end if
     idiagm = npf%dis%con%ia(m)
     if (iups == n) then
