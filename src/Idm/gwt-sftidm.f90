@@ -10,6 +10,7 @@ module GwtSftInputModule
   public GwtSftParamFoundType
   public gwt_sft_multi_package
   public gwt_sft_is_advanced
+  public gwt_sft_developmode
   public gwt_sft_subpackages
 
   type GwtSftParamFoundType
@@ -58,6 +59,7 @@ module GwtSftInputModule
 
   logical :: gwt_sft_multi_package = .true.
   logical :: gwt_sft_is_advanced = .true.
+  logical :: gwt_sft_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_sft_subpackages(*) = &

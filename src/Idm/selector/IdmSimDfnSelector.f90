@@ -15,6 +15,7 @@ module IdmSimDfnSelectorModule
   public :: sim_block_definitions
   public :: sim_idm_multi_package
   public :: sim_idm_is_advanced
+  public :: sim_idm_developmode
   public :: sim_idm_subpackages
   public :: sim_idm_integrated
 
@@ -111,6 +112,22 @@ contains
     end select
     return
   end function sim_idm_is_advanced
+
+  function sim_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('NAM')
+      developmode = sim_nam_developmode
+    case ('TDIS')
+      developmode = sim_tdis_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="SIM"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function sim_idm_developmode
 
   function sim_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

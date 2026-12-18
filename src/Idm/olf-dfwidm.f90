@@ -10,6 +10,7 @@ module OlfDfwInputModule
   public OlfDfwParamFoundType
   public olf_dfw_multi_package
   public olf_dfw_is_advanced
+  public olf_dfw_developmode
   public olf_dfw_subpackages
 
   type OlfDfwParamFoundType
@@ -31,6 +32,7 @@ module OlfDfwInputModule
 
   logical :: olf_dfw_multi_package = .false.
   logical :: olf_dfw_is_advanced = .false.
+  logical :: olf_dfw_developmode = .false.
 
   character(len=16), parameter :: &
     olf_dfw_subpackages(*) = &

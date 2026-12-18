@@ -10,6 +10,7 @@ module UtlSfrtabInputModule
   public UtlSfrtabParamFoundType
   public utl_sfrtab_multi_package
   public utl_sfrtab_is_advanced
+  public utl_sfrtab_developmode
   public utl_sfrtab_subpackages
 
   type UtlSfrtabParamFoundType
@@ -22,6 +23,7 @@ module UtlSfrtabInputModule
 
   logical :: utl_sfrtab_multi_package = .true.
   logical :: utl_sfrtab_is_advanced = .false.
+  logical :: utl_sfrtab_developmode = .false.
 
   character(len=16), parameter :: &
     utl_sfrtab_subpackages(*) = &

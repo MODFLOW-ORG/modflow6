@@ -10,6 +10,7 @@ module GwtDisInputModule
   public GwtDisParamFoundType
   public gwt_dis_multi_package
   public gwt_dis_is_advanced
+  public gwt_dis_developmode
   public gwt_dis_subpackages
 
   type GwtDisParamFoundType
@@ -41,6 +42,7 @@ module GwtDisInputModule
 
   logical :: gwt_dis_multi_package = .false.
   logical :: gwt_dis_is_advanced = .false.
+  logical :: gwt_dis_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_dis_subpackages(*) = &

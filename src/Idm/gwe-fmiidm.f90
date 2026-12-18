@@ -10,6 +10,7 @@ module GweFmiInputModule
   public GweFmiParamFoundType
   public gwe_fmi_multi_package
   public gwe_fmi_is_advanced
+  public gwe_fmi_developmode
   public gwe_fmi_subpackages
 
   type GweFmiParamFoundType
@@ -22,6 +23,7 @@ module GweFmiInputModule
 
   logical :: gwe_fmi_multi_package = .false.
   logical :: gwe_fmi_is_advanced = .false.
+  logical :: gwe_fmi_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_fmi_subpackages(*) = &

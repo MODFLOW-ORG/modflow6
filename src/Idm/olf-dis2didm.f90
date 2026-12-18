@@ -10,6 +10,7 @@ module OlfDis2dInputModule
   public OlfDis2dParamFoundType
   public olf_dis2d_multi_package
   public olf_dis2d_is_advanced
+  public olf_dis2d_developmode
   public olf_dis2d_subpackages
 
   type OlfDis2dParamFoundType
@@ -34,6 +35,7 @@ module OlfDis2dInputModule
 
   logical :: olf_dis2d_multi_package = .false.
   logical :: olf_dis2d_is_advanced = .false.
+  logical :: olf_dis2d_developmode = .false.
 
   character(len=16), parameter :: &
     olf_dis2d_subpackages(*) = &

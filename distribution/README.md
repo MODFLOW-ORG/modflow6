@@ -123,7 +123,7 @@ It is typical to undergo several iterations of 5-6 as candidate distributions ar
 
 - Have input/output samples been substituted into the appropriate sections? Is the content correct?
 - Are all expected packages mentioned and described in the relevant tables? Some tables are auto-generated, some aren't. Make sure manually managed tables have been modified if necessary.
-- Are all expected package parameters present? Parameters may have been guarded with `developmode true` in DFN files during development, make sure this attribute has been removed if parameters are to be released.
+- Are all expected package parameters present? Parameters may have been guarded with `developmode true`, and packages or models with a `# mf6 developmode` line, in DFN files during development, make sure these have been removed if they are to be released.
 
 ### Freeze development
 
@@ -133,7 +133,7 @@ Pause merging of new features to the mainline for 1-2 weeks prior to the anticip
 
 Determine whether any new developments need feature flags. To help keep the trunk prepared for a prompt release, it may be convenient to guard code and docs with feature flags by convention until the new features are ready for release.
 
-Code can be guarded with the `developmode` routine in `FeatureFlagsModule`. DFN variables may be guarded with an attribute `developmode true`. Variables whose names start with `dev_` are permanent developer options, never released, and are treated as `developmode true`. LaTeX sections may be wrapped in `\ifdevelopmode ... \fi`
+Code can be guarded with the `developmode` routine in `FeatureFlagsModule`. DFN variables may be guarded with an attribute `developmode true`. Variables whose names start with `dev_` are permanent developer options, never released, and are treated as `developmode true`. A whole package, or a model via its name file, may be guarded with a `# mf6 developmode` line at the top of its DFN file. LaTeX sections may be wrapped in `\ifdevelopmode ... \fi`
 
 ### Review deprecations
 

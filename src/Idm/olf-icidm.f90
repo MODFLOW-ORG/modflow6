@@ -10,6 +10,7 @@ module OlfIcInputModule
   public OlfIcParamFoundType
   public olf_ic_multi_package
   public olf_ic_is_advanced
+  public olf_ic_developmode
   public olf_ic_subpackages
 
   type OlfIcParamFoundType
@@ -19,6 +20,7 @@ module OlfIcInputModule
 
   logical :: olf_ic_multi_package = .false.
   logical :: olf_ic_is_advanced = .false.
+  logical :: olf_ic_developmode = .false.
 
   character(len=16), parameter :: &
     olf_ic_subpackages(*) = &

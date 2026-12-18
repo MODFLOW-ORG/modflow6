@@ -10,6 +10,7 @@ module GwtLktInputModule
   public GwtLktParamFoundType
   public gwt_lkt_multi_package
   public gwt_lkt_is_advanced
+  public gwt_lkt_developmode
   public gwt_lkt_subpackages
 
   type GwtLktParamFoundType
@@ -58,6 +59,7 @@ module GwtLktInputModule
 
   logical :: gwt_lkt_multi_package = .true.
   logical :: gwt_lkt_is_advanced = .true.
+  logical :: gwt_lkt_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_lkt_subpackages(*) = &

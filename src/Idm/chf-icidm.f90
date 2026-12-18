@@ -10,6 +10,7 @@ module ChfIcInputModule
   public ChfIcParamFoundType
   public chf_ic_multi_package
   public chf_ic_is_advanced
+  public chf_ic_developmode
   public chf_ic_subpackages
 
   type ChfIcParamFoundType
@@ -19,6 +20,7 @@ module ChfIcInputModule
 
   logical :: chf_ic_multi_package = .false.
   logical :: chf_ic_is_advanced = .false.
+  logical :: chf_ic_developmode = .false.
 
   character(len=16), parameter :: &
     chf_ic_subpackages(*) = &

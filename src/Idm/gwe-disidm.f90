@@ -10,6 +10,7 @@ module GweDisInputModule
   public GweDisParamFoundType
   public gwe_dis_multi_package
   public gwe_dis_is_advanced
+  public gwe_dis_developmode
   public gwe_dis_subpackages
 
   type GweDisParamFoundType
@@ -41,6 +42,7 @@ module GweDisInputModule
 
   logical :: gwe_dis_multi_package = .false.
   logical :: gwe_dis_is_advanced = .false.
+  logical :: gwe_dis_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_dis_subpackages(*) = &

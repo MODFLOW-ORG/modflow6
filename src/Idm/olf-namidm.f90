@@ -10,6 +10,7 @@ module OlfNamInputModule
   public OlfNamParamFoundType
   public olf_nam_multi_package
   public olf_nam_is_advanced
+  public olf_nam_developmode
   public olf_nam_subpackages
 
   type OlfNamParamFoundType
@@ -27,6 +28,7 @@ module OlfNamInputModule
 
   logical :: olf_nam_multi_package = .false.
   logical :: olf_nam_is_advanced = .false.
+  logical :: olf_nam_developmode = .true.
 
   character(len=16), parameter :: &
     olf_nam_subpackages(*) = &

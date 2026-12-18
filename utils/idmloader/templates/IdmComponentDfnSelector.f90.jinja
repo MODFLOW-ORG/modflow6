@@ -16,6 +16,7 @@ module Idm{{ component.capitalize() }}DfnSelectorModule
   public :: {{ component.lower() }}_block_definitions
   public :: {{ component.lower() }}_idm_multi_package
   public :: {{ component.lower() }}_idm_is_advanced
+  public :: {{ component.lower() }}_idm_developmode
   public :: {{ component.lower() }}_idm_subpackages
   public :: {{ component.lower() }}_idm_integrated
 
@@ -112,6 +113,22 @@ contains
     end select
     return
   end function {{ component.lower() }}_idm_is_advanced
+
+  function {{ component.lower() }}_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    {% for pkg in packages %}
+    case ('{{ pkg.subcomponent.upper() }}')
+      developmode = {{ pkg.component.lower() }}_{{ pkg.subcomponent.lower() }}_developmode
+    {% endfor %}
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="{{ component.upper() }}"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function {{ component.lower() }}_idm_developmode
 
   function {{ component.lower() }}_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

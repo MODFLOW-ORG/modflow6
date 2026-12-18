@@ -10,6 +10,7 @@ module ChfOcInputModule
   public ChfOcParamFoundType
   public chf_oc_multi_package
   public chf_oc_is_advanced
+  public chf_oc_developmode
   public chf_oc_subpackages
 
   type ChfOcParamFoundType
@@ -47,6 +48,7 @@ module ChfOcInputModule
 
   logical :: chf_oc_multi_package = .false.
   logical :: chf_oc_is_advanced = .false.
+  logical :: chf_oc_developmode = .false.
 
   character(len=16), parameter :: &
     chf_oc_subpackages(*) = &

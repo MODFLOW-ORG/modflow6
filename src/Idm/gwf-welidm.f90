@@ -10,6 +10,7 @@ module GwfWelInputModule
   public GwfWelParamFoundType
   public gwf_wel_multi_package
   public gwf_wel_is_advanced
+  public gwf_wel_developmode
   public gwf_wel_subpackages
 
   type GwfWelParamFoundType
@@ -43,6 +44,7 @@ module GwfWelInputModule
 
   logical :: gwf_wel_multi_package = .true.
   logical :: gwf_wel_is_advanced = .false.
+  logical :: gwf_wel_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_wel_subpackages(*) = &
