@@ -1738,10 +1738,10 @@ contains
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,3a)') &
             'The partly screened connection of maw well', n, 'connection', &
             j, 'in cell ', trim(adjustl(nodestr)), ' '//trim(cmsg)//'. '// &
-            'The PARTIAL_PENETRATION option requires THIEM or CUMULATIVE, '// &
-            'a vertical '// &
-            'connection, a confined cell, and no screen through the top or '// &
-            'bottom of the cell. Split the layer so that the screen fills '// &
+            'The PARTIAL_PENETRATION option requires the THIEM or '// &
+            'CUMULATIVE conductance equation, a vertical connection, a '// &
+            'confined cell, and no screen through the top or bottom of the '// &
+            'cell. Split the layer so that the screen fills '// &
             'the cell instead.'
           call store_error(errmsg)
         end if
