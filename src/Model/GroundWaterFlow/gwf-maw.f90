@@ -1746,8 +1746,10 @@ contains
           call store_error(errmsg)
         end if
         !
-        ! -- the skin over the screen of a partly screened CUMULATIVE connection
-        if (this%ieqn(n) == CONDEQN_CUMULATIVE) then
+        ! -- the skin over the screen of a partly screened CUMULATIVE
+        !    connection, checked only when no other reason was found
+        if (len_trim(cmsg) == 0 .and. &
+            this%ieqn(n) == CONDEQN_CUMULATIVE) then
           call this%maw_connection_conductivity(n, jpos, node, k1, k2, kz)
           kh = sqrt(k1 * k2)
           if (this%hk(jpos) > kh) then
@@ -1775,14 +1777,15 @@ contains
     end do
     !
     if (nskin > 0) then
-      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
+      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a,i0,a,i0,a,f0.1,a)') &
         'The skin of', nskin, &
         'partly screened connections in multi-aquifer well package', &
         trim(this%packName), &
         'is outside the range in which the skin over the screen applies: '// &
-        'at least 20 percent of the cell open and, when the length units '// &
-        'are given, a skin radius of no more than 20 ft (6.1 m). The skin '// &
-        'loss of those connections is approximate.'
+        'at least ', nint(DHUNDRED * SKINOPENMIN), ' percent of the cell '// &
+        'open and, when the length units are given, a skin radius of no '// &
+        'more than ', nint(SKINRADIUSMAXFT), ' ft (', SKINRADIUSMAXFT * FT2M, &
+        ' m). The skin loss of those connections is approximate.'
       call store_warning(warnmsg)
     end if
     !
