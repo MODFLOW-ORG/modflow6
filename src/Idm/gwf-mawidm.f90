@@ -496,7 +496,8 @@ module GwfMawInputModule
     'IPARTPEN', & ! fortran variable
     'KEYWORD', & ! type
     '', & ! shape
-    'correct THIEM conductance for partial penetration', & ! longname
+    'correct THIEM and CUMULATIVE conductance for partial '// &
+    'penetration', & ! longname
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record

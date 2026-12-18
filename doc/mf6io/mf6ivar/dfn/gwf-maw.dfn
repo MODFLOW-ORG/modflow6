@@ -199,8 +199,8 @@ reader urword
 optional true
 mf6internal ipartpen
 developmode true
-longname correct THIEM conductance for partial penetration
-description keyword that keeps the screen top and bottom of connections that use the THIEM conductance equation and adds the steady partial penetration loss of Yildiz and Cinar (1997) for a connection whose screen covers only part of the connected cell.  A partly screened connection must be in a confined (ICELLTYPE = 0) cell, must be vertical, and must not continue into a vertically adjacent cell connected to the same well.  The SPECIFIED, SKIN, and CUMULATIVE conductance equations cannot be used for a partly screened connection.  Connections that use the MEAN conductance equation are not affected.
+longname correct THIEM and CUMULATIVE conductance for partial penetration
+description keyword that keeps the screen top and bottom of connections that use the THIEM or CUMULATIVE conductance equation and adds the steady partial penetration loss of Yildiz and Cinar (1997) for a connection whose screen covers only part of the connected cell.  A partly screened connection must be in a confined (ICELLTYPE = 0) cell, must be vertical, and must not continue into a vertically adjacent cell connected to the same well.  With CUMULATIVE, the skin loss of a partly screened connection is calculated over the screen, and a skin hydraulic conductivity greater than the horizontal hydraulic conductivity of the cell is an error.  The SPECIFIED and SKIN conductance equations cannot be used for a partly screened connection.  Connections that use the MEAN conductance equation are not affected.
 
 block options
 name flowing_wells
