@@ -105,8 +105,8 @@ def check_output(idx, test):
         # message is searched for
         text = " ".join(f.read().split())
     pattern = (
-        r"(\d+) CONN_LENGTH value\(s\) in the ANGLEDATA block of maw package "
-        r"MAW-1 are less than zero and are treated as not specified\."
+        r"(\d+) CONN_LENGTH value\(s\) in the ANGLEDATA block of multi-aquifer "
+        r"well package MAW-1 are less than zero and are treated as not specified\."
     )
     found = re.findall(pattern, text)
     assert len(found) == 1, f"expected one warning, found {len(found)}"

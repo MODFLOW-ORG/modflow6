@@ -1561,9 +1561,9 @@ contains
       ! -- a negative connection length is treated as not specified
       if (nneglen > 0) then
         write (warnmsg, '(i0,1x,a,1x,a,1x,a)') &
-          nneglen, 'CONN_LENGTH value(s) in the ANGLEDATA block of maw package', &
-          trim(this%packName), 'are less than zero and are treated as not '// &
-          'specified.'
+          nneglen, 'CONN_LENGTH value(s) in the ANGLEDATA block of '// &
+          'multi-aquifer well package', trim(this%packName), &
+          'are less than zero and are treated as not specified.'
         call store_warning(warnmsg)
       end if
       !
