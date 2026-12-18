@@ -208,6 +208,37 @@ def parse_dfn(dfnfspec: Path, common: dict | None = None) -> DfnFile:
                 m.upper() for m in t.split()[1:]
             )
 
+    # A string with mf6dimension linelength is the last column the loader
+    # reads; it holds the rest of the line, including the text of any members
+    # after it, which get no column of their own. Those members must be
+    # optional.
+    by_name = {
+        (vd.get("block", "").upper(), vd["name"].upper()): vd
+        for vd in flat.values(multi=True)
+    }
+    for vd in flat.values(multi=True):
+        block_upper = vd.get("block", "").upper()
+        words = _drop_removed_members(vd.get("type", ""), block_upper).split()
+        if not words or words[0].lower() not in ("recarray", "keystring"):
+            continue
+        members = [by_name.get((block_upper, m.upper()), {}) for m in words[1:]]
+        for i, mvd in enumerate(members):
+            if mvd.get("mf6dimension", "").lower() != "linelength":
+                continue
+            if not mvd.get("type", "").lower().startswith("string"):
+                raise ValueError(
+                    f"{component}-{subcomponent} {mvd['name'].upper()}: "
+                    "'mf6dimension linelength' requires type string"
+                )
+            for nvd in members[i + 1 :]:
+                if nvd.get("optional", "").lower() != "true":
+                    raise ValueError(
+                        f"{component}-{subcomponent} {vd['name'].upper()}: "
+                        f"member {nvd.get('name', '?').upper()} follows "
+                        f"linelength string {mvd['name'].upper()} and is "
+                        "not optional; it gets no column of its own"
+                    )
+
     # Track blocks in DFN order
     block_names_ordered = []
     block_data = {}  # blockname -> tracking dict

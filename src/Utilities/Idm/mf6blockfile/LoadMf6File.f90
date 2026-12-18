@@ -903,7 +903,8 @@ contains
   !!
   !! The values after the block name on the BEGIN line are defined by the
   !! block variable param, a single value or a record. Each value is
-  !! appended to a 1d array with one entry per block instance.
+  !! appended to a 1d array with one entry per block instance. As in the
+  !! legacy readers, text after the values is ignored.
   !<
   subroutine parse_block_header(this, iblk)
     use DefinitionSelectModule, only: idt_parse_rectype
@@ -912,10 +913,7 @@ contains
     type(InputParamDefinitionType), pointer :: idt, member_idt
     character(len=LINELENGTH), dimension(:), allocatable :: members
     integer(I4B) :: nmember, n
-    logical(LGP) :: ended
-    character(len=LINELENGTH) :: str
 
-    ended = .false.
     idt => &
       get_param_definition_type(this%mf6_input%param_dfns, &
                                 this%mf6_input%component_type, &
@@ -933,35 +931,23 @@ contains
                                     this%mf6_input%subcomponent_type, &
                                     this%mf6_input%block_dfns(iblk)%blockname, &
                                     members(n), this%filename)
-        call this%load_header_value(member_idt, ended)
+        call this%load_header_value(member_idt)
       end do
     else
-      call this%load_header_value(idt, ended)
-    end if
-
-    ! only a comment may follow the header values
-    call this%parser%GetString(str)
-    call header_comment(str, ended)
-    if (str /= '') then
-      write (errmsg, '(3a)') 'Unexpected text "', trim(str), &
-        '" in block header.'
-      call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
+      call this%load_header_value(idt)
     end if
   end subroutine parse_block_header
 
   !> @brief read one block header value and append it to its array
   !!
   !! A required keyword must be present and is not stored; an optional
-  !! keyword is stored as 1 if present and 0 if not. A comment ends the
-  !! header, and values after it are absent.
+  !! keyword is stored as 1 if present and 0 otherwise.
   !<
-  subroutine load_header_value(this, idt, ended)
+  subroutine load_header_value(this, idt)
     use MemoryManagerModule, only: mem_reallocate
     use CharacterStringModule, only: CharacterStringType
     class(LoadMf6FileType) :: this
     type(InputParamDefinitionType), pointer, intent(in) :: idt
-    logical(LGP), intent(inout) :: ended !< a comment ended the header
     integer(I4B), dimension(:), pointer, contiguous :: int1d
     real(DP), dimension(:), pointer, contiguous :: dbl1d
     type(CharacterStringType), dimension(:), pointer, contiguous :: charstr1d
@@ -972,11 +958,10 @@ contains
     select case (idt%datatype)
     case ('KEYWORD')
       call this%parser%GetStringCaps(str)
-      call header_comment(str, ended)
       ival = 0
       if (str == idt%tagname) then
         ival = 1
-      else if (idt%required .or. str /= '') then
+      else if (idt%required) then
         write (errmsg, '(5a)') 'Expected "', trim(idt%tagname), &
           '" in block header, found "', trim(str), '".'
         call store_error(errmsg)
@@ -986,7 +971,6 @@ contains
       if (idt%required) return
     case ('STRING')
       call this%parser%GetString(str, (.not. idt%preserve_case))
-      call header_comment(str, ended)
       if (str == '' .and. idt%required) then
         write (errmsg, '(3a)') 'Expected "', trim(idt%tagname), &
           '" in block header.'
@@ -1036,16 +1020,6 @@ contains
       charstr1d(size(charstr1d)) = str
     end select
   end subroutine load_header_value
-
-  !> @brief blank a block header token that is or follows a comment
-  !<
-  subroutine header_comment(str, ended)
-    character(len=*), intent(inout) :: str
-    logical(LGP), intent(inout) :: ended
-    if (str(1:1) == '#' .or. str(1:1) == '!' .or. str(1:2) == '//') &
-      ended = .true.
-    if (ended) str = ''
-  end subroutine header_comment
 
   function block_index_dfn(this, iblk) result(idt)
     class(LoadMf6FileType) :: this

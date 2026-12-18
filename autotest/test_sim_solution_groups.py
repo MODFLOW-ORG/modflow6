@@ -5,8 +5,8 @@ Test IMS input for two solution groups, one solution each.
   NO_PTC records with an optional untagged value
 - MXITER greater than one for a group with a single solution is an error
   that names that group
-- a comment may follow the group number in a block header; other text is
-  an error
+- text after the group number in a block header, a comment or not, is
+  ignored
 """
 
 import flopy
@@ -38,7 +38,7 @@ cases = {
         "",
         "MXITER is set to 2 but there is only one solution in SOLUTION GROUP 2.",
     ),
-    "header-text": (1, " junk", 'Unexpected text "junk" in block header.'),
+    "header-text": (1, " junk", None),
 }
 
 
