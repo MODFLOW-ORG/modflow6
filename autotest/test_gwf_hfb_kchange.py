@@ -16,6 +16,8 @@ Case 3 (hfb-vsc03): VSC with a uniform temperature (one viscosity ratio
     Newton-Raphson formulation. The heads must match the model without
     VSC.
 Case 4 (hfb-vsc04): As case 3, without the Newton-Raphson formulation.
+Case 5 (hfb-tvk05): As case 1, with K from a time series that changes at
+    the second time step of period 2.
 """
 
 import flopy
@@ -23,9 +25,10 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["hfb-tvk01", "hfb-tvk02", "hfb-vsc03", "hfb-vsc04"]
-newton = [False, True, True, False]
-tvk_case = [True, True, False, False]
+cases = ["hfb-tvk01", "hfb-tvk02", "hfb-vsc03", "hfb-vsc04", "hfb-tvk05"]
+newton = [False, True, True, False, False]
+tvk_case = [True, True, False, False, True]
+timeseries = [False, False, False, False, True]
 
 nlay, nrow, ncol = 1, 1, 10
 k0, k1 = 10.0, 20.0
@@ -34,7 +37,7 @@ cell_n, cell_m = (0, 0, 4), (0, 0, 5)
 temperature = 35.0
 perioddata = [(1.0, 1, 1.0), (1.0, 2, 1.0), (1.0, 1, 1.0)]
 # periods (zero based) with an HFB PERIOD block
-hfb_periods = [(0, 2), (0, 1), (0,), (0,)]
+hfb_periods = [(0, 2), (0, 1), (0,), (0,), (0, 2)]
 
 
 def build_sim(ws, name, exe, tvk=False, vsc=False):
@@ -62,7 +65,17 @@ def build_sim(ws, name, exe, tvk=False, vsc=False):
         # reference: the period 2 K given in NPF
         k[cell_n] = k1
     npf = flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=k)
-    if tvk:
+    if tvk and timeseries[idx]:
+        tvkpkg = flopy.mf6.ModflowUtltvk(
+            npf, perioddata={1: [(cell_n, "K", "kts")]}, filename=f"{gwfname}.tvk"
+        )
+        tvkpkg.ts.initialize(
+            filename=f"{gwfname}.tvk.ts",
+            timeseries=[(0.0, k0), (1.5, k1), (3.0, k1)],
+            time_series_namerecord="kts",
+            interpolation_methodrecord="stepwise",
+        )
+    elif tvk:
         npf.tvk.initialize(
             filename=f"{gwfname}.tvk", perioddata={1: [(cell_n, "K", k1)]}
         )
@@ -151,8 +164,13 @@ def check_output(idx, test):
     # the barrier holds most of the head drop
     drop = href[-1].flat[cell_n[2]] - href[-1].flat[cell_m[2]]
     assert drop > 0.5, f"reference barrier head drop too small: {drop}"
-    # time steps compared: from period 2 (TVK cases) or all (VSC cases)
-    steps = range(1, len(h)) if tvk_case[idx] else range(len(h))
+    # time steps compared: from the K change (TVK cases) or all (VSC cases)
+    if timeseries[idx]:
+        steps = range(2, len(h))
+    elif tvk_case[idx]:
+        steps = range(1, len(h))
+    else:
+        steps = range(len(h))
     for i in steps:
         assert np.allclose(h[i], href[i], atol=1e-8), (
             f"time step {i + 1} heads differ from reference: "
