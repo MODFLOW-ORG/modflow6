@@ -575,9 +575,8 @@ contains
     character(len=LENVARNAME) :: varname
     logical(LGP) :: overwrite
 
-    overwrite = .true.
-    if (this%struct_vectors(icol)%idt%blockname == 'SOLUTIONGROUP') &
-      overwrite = .false.
+    ! rows of a repeated block are appended to those already read
+    overwrite = (this%blocknum == 0)
 
     ! set varname
     varname = this%struct_vectors(icol)%idt%mf6varname

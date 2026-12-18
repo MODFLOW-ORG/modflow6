@@ -25,6 +25,7 @@ module IdmGwfDfnSelectorModule
   use GwfIcInputModule
   use GwfLakInputModule
   use GwfMawInputModule
+  use GwfMvrInputModule
   use GwfNpfInputModule
   use GwfOcInputModule
   use GwfRchInputModule
@@ -113,6 +114,8 @@ contains
       call set_param_pointer(input_definition, gwf_lak_param_definitions)
     case ('MAW')
       call set_param_pointer(input_definition, gwf_maw_param_definitions)
+    case ('MVR')
+      call set_param_pointer(input_definition, gwf_mvr_param_definitions)
     case ('NPF')
       call set_param_pointer(input_definition, gwf_npf_param_definitions)
     case ('OC')
@@ -187,6 +190,8 @@ contains
       call set_param_pointer(input_definition, gwf_lak_aggregate_definitions)
     case ('MAW')
       call set_param_pointer(input_definition, gwf_maw_aggregate_definitions)
+    case ('MVR')
+      call set_param_pointer(input_definition, gwf_mvr_aggregate_definitions)
     case ('NPF')
       call set_param_pointer(input_definition, gwf_npf_aggregate_definitions)
     case ('OC')
@@ -261,6 +266,8 @@ contains
       call set_block_pointer(input_definition, gwf_lak_block_definitions)
     case ('MAW')
       call set_block_pointer(input_definition, gwf_maw_block_definitions)
+    case ('MVR')
+      call set_block_pointer(input_definition, gwf_mvr_block_definitions)
     case ('NPF')
       call set_block_pointer(input_definition, gwf_npf_block_definitions)
     case ('OC')
@@ -334,6 +341,8 @@ contains
       multi_package = gwf_lak_multi_package
     case ('MAW')
       multi_package = gwf_maw_multi_package
+    case ('MVR')
+      multi_package = gwf_mvr_multi_package
     case ('NPF')
       multi_package = gwf_npf_multi_package
     case ('OC')
@@ -410,6 +419,8 @@ contains
       is_advanced = gwf_lak_is_advanced
     case ('MAW')
       is_advanced = gwf_maw_is_advanced
+    case ('MVR')
+      is_advanced = gwf_mvr_is_advanced
     case ('NPF')
       is_advanced = gwf_npf_is_advanced
     case ('OC')
@@ -486,6 +497,8 @@ contains
       call set_subpkg_pointer(subpackages, gwf_lak_subpackages)
     case ('MAW')
       call set_subpkg_pointer(subpackages, gwf_maw_subpackages)
+    case ('MVR')
+      call set_subpkg_pointer(subpackages, gwf_mvr_subpackages)
     case ('NPF')
       call set_subpkg_pointer(subpackages, gwf_npf_subpackages)
     case ('OC')
@@ -559,6 +572,8 @@ contains
     case ('LAK')
       integrated = .true.
     case ('MAW')
+      integrated = .true.
+    case ('MVR')
       integrated = .true.
     case ('NPF')
       integrated = .true.

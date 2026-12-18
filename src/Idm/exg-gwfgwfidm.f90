@@ -52,7 +52,9 @@ module ExgGwfgwfInputModule
   character(len=16), parameter :: &
     exg_gwfgwf_subpackages(*) = &
     [ &
-    'GWF-GNC         ' &
+    'GWF-GNC         ', &
+    'GWF-MVR         ', &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &

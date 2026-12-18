@@ -47,6 +47,7 @@ description keyword to specify that an output filename is expected next.
 block continuous
 name obs_output_file_name
 type string
+mf6internal obs_output_fname
 preserve_case true
 in_record true
 shape
@@ -70,7 +71,7 @@ name continuous
 type recarray obsname obstype id id2
 shape
 reader urword
-optional false
+optional true
 longname
 description
 
@@ -98,6 +99,7 @@ block continuous
 name id
 type string
 shape
+mf6dimension linelength
 tagged false
 in_record true
 reader urword
