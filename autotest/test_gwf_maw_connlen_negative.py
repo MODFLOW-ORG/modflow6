@@ -118,6 +118,7 @@ def check_output(idx, test):
         os.path.join(ws, f"{name}.maw.obs.bin"), isBinary=True
     ).get_data()
     cond = [obs[f"C{i + 1}"][-1] for i in range(len(wells))]
+    assert cond[2] > 0.0, f"conductance without CONN_LENGTH is {cond[2]}"
     for i in range(4):
         assert np.isclose(cond[i], cond[2], rtol=1e-12), (
             f"well {i + 1} conductance {cond[i]} differs from the conductance "
