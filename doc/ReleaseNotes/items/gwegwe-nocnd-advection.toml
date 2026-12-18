@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "A GWE-GWE exchange between models without the CND package carried almost no heat by advection. Temperatures near the exchange were wrong: the upstream model's cells at the exchange kept heating and the downstream model received almost no heat. The exchange now advects heat using the water density and heat capacity from the EST package."
