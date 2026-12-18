@@ -1,20 +1,19 @@
 """
-An input file block that the package does not define, or a defined block
-out of its place, must never be skipped silently. It is an error if a
-defined block follows it, whose input would otherwise be lost. Unknown
-blocks after every defined block give a warning.
+A block not defined for the input file, or a defined block out of place, is
+never skipped silently. A defined block left unread is an error, since its
+input would be lost; otherwise the first unknown block gives a warning.
+Only BEGIN and END lines of the remaining blocks are read (OPEN/CLOSE files
+are not opened), and a block without a name or a matching END is an error. A
+misspelled last block (DSP GRIDDATA) is only a warning, and its input is
+lost.
 
-Each case edits one input file of a small GWF-GWT simulation and runs it.
-If the run succeeds, its results must match the unedited run, so no input
-was lost, unless the case expects lost input; an error must name the block.
+Each case edits one input file of a small GWF-GWT simulation and runs it. A
+successful run must match the unedited run unless the case expects lost
+input; an error must name the block.
 
-A misspelled last block (DSP GRIDDATA) is only a warning, and its input is
-lost: the reader cannot tell it from an unknown block.
-
-Not an error: comments and blank lines after the last block, repeated
-SOLUTIONGROUP blocks, a block in a file that has no blocks to read (the
-GWF-GWT exchange file), and DISU VERTICES and CELL2D blocks without NVERT,
-which are not read.
+Not an error: trailing comments, blank lines and a stray END, repeated
+SOLUTIONGROUP blocks, a block in a file with no blocks to read (GWF-GWT
+exchange), and DISU VERTICES and CELL2D blocks without NVERT.
 """
 
 import re
@@ -110,13 +109,15 @@ def repeat_empty_first(name):
 
 def split_solution_group(text):
     """Put the transport solution in a second SOLUTIONGROUP block."""
-    return re.sub(
+    new = re.sub(
         r"^(\s*ims6\s+trans\.ims\s+trans\s*\n)",
         r"END solutiongroup 1\nBEGIN solutiongroup 2\n\1",
         text,
         count=1,
         flags=re.I | re.M,
     ).replace("END solutiongroup  1", "END solutiongroup 2")
+    assert new != text, "transport solution not found in mfsim.nam"
+    return new
 
 
 def append(new):
@@ -126,9 +127,9 @@ def append(new):
     return edit
 
 
-# input file, edit, and the expected result: text the error must give,
-# None if the run succeeds, or ("WARNING", text) if it succeeds with a
-# warning ("LOST", text if it also loses the input of the edited block)
+# input file, edit, and expected result: the error text, None for a
+# successful run, or ("WARNING", text) for a run with a warning ("LOST"
+# if the edited block's input is also lost)
 CASES = {
     "ims_unknown": ("flow.ims", insert_before("nonlinear", UNKNOWN), '"FOOBLOCK"'),
     "ims_misspelled": ("flow.ims", rename("nonlinear", "nonlinea"), '"NONLINEA"'),
@@ -145,6 +146,39 @@ CASES = {
         "trans.dsp",
         append(UNKNOWN),
         ("WARNING", '"FOOBLOCK" IN FILE "TRANS.DSP" IS NOT READ'),
+    ),
+    "dsp_two_trailing": (
+        "trans.dsp",
+        append(UNKNOWN + UNKNOWN.replace("foo", "bar")),
+        (
+            "WARNING",
+            '"FOOBLOCK" AND 1 MORE BLOCK AFTER IT IN FILE "TRANS.DSP" ARE NOT READ',
+        ),
+    ),
+    "dsp_trailing_open_close": (
+        "trans.dsp",
+        append("BEGIN fooblock\n  OPEN/CLOSE nofile.txt\nEND fooblock\n"),
+        ("WARNING", '"FOOBLOCK" IN FILE "TRANS.DSP" IS NOT READ'),
+    ),
+    "dsp_trailing_no_end": (
+        "trans.dsp",
+        append("BEGIN fooblock\n  x 1\n"),
+        '"FOOBLOCK" IS NOT CLOSED BY "END FOOBLOCK"',
+    ),
+    "dsp_trailing_wrong_end": (
+        "trans.dsp",
+        append("BEGIN fooblock\nEND barblock\n"),
+        '"FOOBLOCK" IS NOT CLOSED BY "END FOOBLOCK"',
+    ),
+    "dsp_trailing_end_only": (
+        "trans.dsp",
+        append("END fooblock\n"),
+        None,
+    ),
+    "dsp_trailing_no_name": (
+        "trans.dsp",
+        append("BEGIN\n  x 1\nEND\n"),
+        "BLOCK NAME MISSING IN FILE",
     ),
     "ims_trailing": (
         "flow.ims",
@@ -213,8 +247,10 @@ def test_unknown_blocks(function_tmpdir, targets, case):
         assert success, out
         assert "WARNING" in out.upper(), out
         assert text in out.upper(), out
+        assert out.upper().count("NOT READ") == 1, out
     elif error is None:
         assert success, out
+        assert "NOT READ" not in out.upper(), out
     else:
         assert not success, f"no error for {error} in {fname}"
         assert error in out.upper(), out
@@ -223,8 +259,8 @@ def test_unknown_blocks(function_tmpdir, targets, case):
 
 @pytest.mark.parametrize("stray", [False, True])
 def test_disu_vertices_without_nvert(function_tmpdir, targets, stray):
-    """DISU VERTICES and CELL2D blocks are not read without NVERT; an unknown
-    block after them still gives a warning."""
+    """DISU VERTICES and CELL2D are not read without NVERT; an unknown block
+    after them still gives a warning."""
     from flopy.utils.gridutil import get_disu_kwargs
 
     ws = function_tmpdir

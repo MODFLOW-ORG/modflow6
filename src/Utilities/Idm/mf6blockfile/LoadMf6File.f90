@@ -73,7 +73,7 @@ module LoadMf6FileModule
     procedure :: load
     procedure :: init
     procedure :: load_block
-    procedure :: check_unread_block
+    procedure, private :: check_unread_block
     procedure :: finalize
     procedure :: parse_block
     procedure :: block_post_process
@@ -127,8 +127,7 @@ contains
       call this%load_block(iblk)
     end do
 
-    ! a block not read above is unknown or out of place. the dynamic
-    ! loader reports one before a PERIOD block.
+    ! check unread blocks; the period reader checks files with PERIOD blocks
     if (iperblock == 0) call this%check_unread_block()
     deallocate (this%skipped_blocks)
 
@@ -136,80 +135,108 @@ contains
     call this%finalize()
   end subroutine load
 
-  !> @brief check for blocks after the last block read
+  !> @brief check the blocks after the last block read
   !!
-  !! Blocks are read in definition order, so reading stops at a block that
-  !! is not defined, out of order or repeated. It is an error if a defined
-  !! block is not read, because its input would be lost. Unknown blocks
-  !! after every defined block only give a warning. A block that is not
-  !! read by design, such as DISU VERTICES without NVERT, is passed over.
-  !! A definition with no named blocks reads nothing from its file.
+  !! Reading stops at a block that is unknown, out of order or repeated. A
+  !! defined block left unread is an error, since its input would be lost.
+  !! Otherwise the first unknown block, such as an obsolete XMD block at
+  !! the end of an IMS file, gives a warning. As in the parser, only BEGIN
+  !! lines are read outside a block. A block without a name or a matching
+  !! END is an error. Blocks skipped by design (DISU VERTICES without
+  !! NVERT) are not counted, and definitions without named blocks are not
+  !! checked.
   !<
   subroutine check_unread_block(this)
-    use ArrayHandlersModule, only: expandarray
     use SimModule, only: store_warning
     class(LoadMf6FileType) :: this
-    character(len=LINELENGTH), dimension(:), allocatable :: unknown
-    character(len=LINELENGTH) :: blockname, first, blocks
-    logical(LGP) :: isfound, defined, lost, endOfBlock
-    integer(I4B) :: ierr, iblk, n
+    character(len=:), allocatable :: line
+    character(len=LINELENGTH) :: key, name, blockname, first, blocks
+    character(len=6) :: more
+    logical(LGP) :: defined, lost
+    integer(I4B) :: ierr, iblk, iu, lloc, istart, istop, ival, nextra
+    real(DP) :: rval
 
     if (all(this%mf6_input%block_dfns(:)%blockname == '')) return
 
-    ! read the names of the remaining blocks
-    allocate (unknown(0))
+    ! read only the BEGIN and END lines of the remaining blocks
+    iu = this%parser%GetUnit()
+    blockname = ''
     first = ''
     lost = .false.
+    nextra = 0
     do
-      call this%parser%GetBlock('*', isfound, ierr, blockNameFound=blockname)
-      if (.not. isfound) exit
-      if (.not. any(this%skipped_blocks == blockname)) then
-        if (first == '') first = blockname
-        if (any(this%mf6_input%block_dfns(:)%blockname == blockname)) then
-          lost = .true.
-        else
-          call expandarray(unknown)
-          unknown(size(unknown)) = blockname
+      call this%parser%line_reader%rdcom(iu, this%iout, line, ierr)
+      if (ierr < 0) exit
+      lloc = 1
+      call urword(line, lloc, istart, istop, 1, ival, rval, this%iout, iu)
+      key = line(istart:istop)
+      if (key /= 'BEGIN' .and. key /= 'END') cycle
+      call urword(line, lloc, istart, istop, 1, ival, rval, this%iout, iu)
+      name = line(istart:istop)
+      if (key == 'BEGIN' .and. blockname == '') then
+        if (name == '') then
+          call store_error('Block name missing in file.')
+          call this%parser%StoreErrorUnit()
         end if
+        blockname = name
+        if (any(this%skipped_blocks == name)) cycle
+        if (first == '') first = name
+        nextra = nextra + 1
+        if (any(this%mf6_input%block_dfns(:)%blockname == name)) lost = .true.
+      else if (key == 'END' .and. blockname == '') then
+        cycle
+      else if (key == 'END' .and. name == blockname) then
+        blockname = ''
+      else
+        exit
       end if
-      do
-        call this%parser%GetNextLine(endOfBlock)
-        if (endOfBlock) exit
-      end do
     end do
 
-    if (first /= '') then
-      defined = .false.
-      blocks = ''
-      do iblk = 1, size(this%mf6_input%block_dfns)
-        associate (name => this%mf6_input%block_dfns(iblk)%blockname)
-          if (first == name) defined = .true.
-          if (iblk > 1) blocks = trim(blocks)//','
-          blocks = trim(blocks)//' '//trim(name)
-        end associate
-      end do
-
-      if (lost) then
-        if (defined) then
-          write (errmsg, '(5a)') 'Block "', trim(first), &
-            '" is out of order, repeated, or not expected here. Blocks are &
-            &read in the order:', trim(blocks), '.'
-        else
-          write (errmsg, '(5a)') 'Unknown block "', trim(first), &
-            '". Blocks for this input file, in order:', trim(blocks), '.'
-        end if
-        call store_error(errmsg)
-        call this%parser%StoreErrorUnit()
-      else
-        do n = 1, size(unknown)
-          write (warnmsg, '(7a)') 'Unknown block "', trim(unknown(n)), &
-            '" in file "', trim(this%filename), '" is not read. Blocks for &
-            &this input file, in order:', trim(blocks), '.'
-          call store_warning(warnmsg)
-        end do
-      end if
+    if (blockname /= '') then
+      write (errmsg, '(5a)') 'Block "', trim(blockname), &
+        '" is not closed by "END ', trim(blockname), '".'
+      call store_error(errmsg)
+      call this%parser%StoreErrorUnit()
     end if
-    deallocate (unknown)
+    if (first == '') return
+
+    ! list the blocks of this input file
+    defined = .false.
+    blocks = ''
+    do iblk = 1, size(this%mf6_input%block_dfns)
+      associate (dfn_name => this%mf6_input%block_dfns(iblk)%blockname)
+        if (first == dfn_name) defined = .true.
+        if (iblk > 1) blocks = trim(blocks)//','
+        blocks = trim(blocks)//' '//trim(dfn_name)
+      end associate
+    end do
+
+    if (lost) then
+      if (defined) then
+        write (errmsg, '(5a)') 'Block "', trim(first), &
+          '" is out of order, repeated, or not expected here. Blocks are &
+          &read in the order:', trim(blocks), '.'
+      else
+        write (errmsg, '(5a)') 'Unknown block "', trim(first), &
+          '". Blocks for this input file, in order:', trim(blocks), '.'
+      end if
+      call store_error(errmsg)
+      call this%parser%StoreErrorUnit()
+    else
+      if (nextra == 1) then
+        write (warnmsg, '(7a)') 'Unknown block "', trim(first), &
+          '" in file "', trim(this%filename), '" is not read. Blocks for &
+          &this input file, in order:', trim(blocks), '.'
+      else
+        more = 'blocks'
+        if (nextra == 2) more = 'block'
+        write (warnmsg, '(3a,i0,7a)') 'Unknown block "', trim(first), &
+          '" and ', nextra - 1, ' more ', trim(more), ' after it in file "', &
+          trim(this%filename), '" are not read. Blocks for this input &
+          &file, in order:', trim(blocks), '.'
+      end if
+      call store_warning(warnmsg)
+    end if
   end subroutine check_unread_block
 
   !> @brief init
