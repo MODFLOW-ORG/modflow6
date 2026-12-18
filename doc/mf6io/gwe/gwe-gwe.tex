@@ -2,7 +2,7 @@ Input to the Groundwater Energy Transport (GWE-GWE) Exchange is read from the fi
 
 The list of exchanges entered into the EXCHANGEDATA block must be identical to the list of exchanges entered for the GWF-GWF input file.  One way to ensure that this information is identical is to put this list into an external file and refer to this same list using the OPEN/CLOSE functionality in both this EXCHANGEDATA input block and the EXCHANGEDATA input block in the GWF-GWF input file.
 
-Each GWE Model in a GWE-GWE Exchange must get its flows from a GWF Model in the same simulation, through a GWF-GWE Exchange.  The GWE-GWE Exchange cannot be used with flows read from files by the FMI Package.
+Each GWE Model in a GWE-GWE Exchange currently must get its flows from a GWF Model in the same simulation, through a GWF-GWE Exchange.  The GWE-GWE Exchange is not yet supported with flows read from files by the FMI Package.
 
 \vspace{5mm}
 \subsubsection{Structure of Blocks}
