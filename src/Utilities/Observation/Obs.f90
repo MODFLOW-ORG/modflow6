@@ -560,7 +560,7 @@ contains
     call mem_set_value(this%inputFilename, 'INPUT_FNAME', this%input_mempath, &
                        found)
     this%inUnitObs = GetUnit()
-    call openfile(this%inUnitObs, iout, this%inputFilename, 'OBS')
+    call openfile(this%inUnitObs, 0, this%inputFilename, 'OBS')
   end subroutine obs_set_input_mempath
 
   !> @brief Release OBS6 input that is not read

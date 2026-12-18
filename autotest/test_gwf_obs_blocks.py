@@ -3,9 +3,11 @@ Test OBS input forms read by the input data model.
 
 A three cell model with constant heads of 1 and 0 at its ends has a head
 of 0.5 in the middle cell and a flow of 0.5 between cells. The model OBS
-file has an empty CONTINUOUS block, BINARY blocks, and comments (#, !
-and //) after block headers. The CHD OBS file has only an OPTIONS block. The "name" case
-names the model OBS file the same as the NPF package.
+file has an empty CONTINUOUS block, BINARY blocks, and text after block
+header values, which is ignored as in the legacy reader. A file name may
+start with a comment character. The CHD OBS file has only an OPTIONS
+block. The "name" case names the model OBS file the same as the NPF
+package.
 """
 
 import flopy
@@ -27,6 +29,10 @@ END continuous
 
 BEGIN continuous FILEOUT flow.bsv BINARY ! flow between cells
   q12 FLOW-JA-FACE 1 1 1 1 1 2
+END continuous
+
+BEGIN continuous FILEOUT #head.csv not a keyword
+  h2 HEAD 1 1 2
 END continuous
 """
 
@@ -66,6 +72,7 @@ def test_obs_blocks(function_tmpdir, targets, case):
     assert success, "\n".join(buff)
 
     assert (ws / "empty.csv").is_file()
+    assert (ws / "#head.csv").is_file()
     head = flopy.utils.Mf6Obs(ws / "head.bsv", isBinary=True).get_data()
     flow = flopy.utils.Mf6Obs(ws / "flow.bsv", isBinary=True).get_data()
     assert np.allclose(head["H2"], 0.5)
@@ -75,14 +82,6 @@ def test_obs_blocks(function_tmpdir, targets, case):
 # model OBS file text and the expected error, or None if the run should
 # succeed with a warning
 ERROR_CASES = {
-    "text_after_fname": (
-        "BEGIN continuous FILEOUT h.csv junk\n  h2 HEAD 1 1 2\nEND continuous\n",
-        'Expected "BINARY" in block header, found "JUNK".',
-    ),
-    "text_after_binary": (
-        "BEGIN continuous FILEOUT h.bsv BINARY junk\n  h2 HEAD 1 1 2\nEND continuous\n",
-        'Unexpected text "junk" in block header.',
-    ),
     "no_fileout": (
         "BEGIN continuous h.csv\n  h2 HEAD 1 1 2\nEND continuous\n",
         'Expected "FILEOUT" in block header, found "H.CSV".',
@@ -99,6 +98,23 @@ ERROR_CASES = {
         "BEGIN options\n  DIGITS 5\n  DIGITS 12\nEND options\n"
         "BEGIN continuous FILEOUT h.csv\n  h2 HEAD 1 1 2\nEND continuous\n",
         None,
+    ),
+    "unknown_block": (
+        "BEGIN unknown\n  junk\nEND unknown\n"
+        "BEGIN continuous FILEOUT h.csv\n  h2 HEAD 1 1 2\nEND continuous\n",
+        'Unknown block "UNKNOWN".',
+    ),
+    "options_after_continuous": (
+        "BEGIN continuous FILEOUT h.csv\n  h2 HEAD 1 1 2\nEND continuous\n"
+        "BEGIN options\n  DIGITS 5\nEND options\n",
+        'Block "OPTIONS" is out of order, repeated, or not expected here.',
+    ),
+    "unknown_between_continuous": (
+        "BEGIN continuous FILEOUT h.csv\n  h2 HEAD 1 1 2\nEND continuous\n"
+        "BEGIN unknown\nEND unknown\n"
+        "BEGIN continuous FILEOUT q.csv\n  q12 FLOW-JA-FACE 1 1 1 1 1 2\n"
+        "END continuous\n",
+        'Unknown block "UNKNOWN".',
     ),
 }
 
