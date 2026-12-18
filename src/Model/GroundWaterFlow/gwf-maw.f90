@@ -59,6 +59,14 @@ module MawModule
   !    (near) horizontal, about 89.99994 degrees from vertical
   real(DP), parameter :: COSHORIZONTAL = DEM6
 
+  ! -- the range in which the skin over the screen of a partly screened
+  !    connection applies (Yildiz, 2006, p. 3): the smallest open fraction of
+  !    the cell and the largest skin radius, in feet
+  real(DP), parameter :: SKINOPENMIN = 0.2_DP
+  real(DP), parameter :: SKINRADIUSMAXFT = 20.0_DP
+  real(DP), parameter :: FT2M = 0.3048_DP
+  real(DP), parameter :: FT2CM = 30.48_DP
+
   private
   public :: maw_create
   public :: maw_damp_weight
@@ -70,6 +78,7 @@ module MawModule
   public :: maw_skin_term
   public :: maw_mean_conductance
   public :: maw_partial_penetration_term
+  public :: maw_skin_radius_limit
   !
   !> @brief input context data pointers for MAW.
   !!
@@ -1652,6 +1661,13 @@ contains
     integer(I4B) :: m
     integer(I4B) :: ipos
     integer(I4B) :: nwarn
+    integer(I4B) :: nskin
+    real(DP) :: k1
+    real(DP) :: k2
+    real(DP) :: kz
+    real(DP) :: kh
+    real(DP) :: fopen
+    real(DP) :: rlim
     logical(LGP) :: openface
     logical(LGP) :: warn
     character(len=LINELENGTH) :: cmsg
@@ -1661,6 +1677,8 @@ contains
                     create_mem_path(this%name_model, 'NPF'))
     !
     nwarn = 0
+    nskin = 0
+    rlim = maw_skin_radius_limit(this%dis%lenuni)
     do n = 1, this%nmawwells
       do j = 1, this%ngwfnodes(n)
         jpos = this%get_jpos(n, j)
@@ -1671,8 +1689,10 @@ contains
         !
         ! -- conditions the correction does not support
         cmsg = ''
-        if (this%ieqn(n) /= CONDEQN_THIEM) then
-          cmsg = 'uses a conductance equation other than THIEM or MEAN'
+        if (this%ieqn(n) /= CONDEQN_THIEM .and. &
+            this%ieqn(n) /= CONDEQN_CUMULATIVE) then
+          cmsg = 'uses a conductance equation other than THIEM, CUMULATIVE, '// &
+                 'or MEAN'
         else if (this%angle(jpos) > DZERO .or. this%connlen(jpos) > DZERO) then
           cmsg = 'is not vertical'
         else if (this%icelltype(node) /= 0) then
@@ -1718,14 +1738,52 @@ contains
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,3a)') &
             'The partly screened connection of maw well', n, 'connection', &
             j, 'in cell ', trim(adjustl(nodestr)), ' '//trim(cmsg)//'. '// &
-            'The PARTIAL_PENETRATION option requires THIEM, a vertical '// &
+            'The PARTIAL_PENETRATION option requires THIEM or CUMULATIVE, '// &
+            'a vertical '// &
             'connection, a confined cell, and no screen through the top or '// &
             'bottom of the cell. Split the layer so that the screen fills '// &
             'the cell instead.'
           call store_error(errmsg)
         end if
+        !
+        ! -- the skin over the screen of a partly screened CUMULATIVE connection
+        if (this%ieqn(n) == CONDEQN_CUMULATIVE) then
+          call this%maw_connection_conductivity(n, jpos, node, k1, k2, kz)
+          kh = sqrt(k1 * k2)
+          if (this%hk(jpos) > kh) then
+            call this%dis%noder_to_string(node, nodestr)
+            write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,3a,g0,a,g0,a)') &
+              'The skin hydraulic conductivity of maw well', n, &
+              'connection', j, 'in cell ', trim(adjustl(nodestr)), ' (', &
+              this%hk(jpos), ') is greater than the horizontal hydraulic '// &
+              'conductivity of the cell (', kh, '). The PARTIAL_PENETRATION '// &
+              'option does not support a negative skin on a partly screened '// &
+              'connection.'
+            call store_error(errmsg)
+          else if (this%hk(jpos) < kh .and. &
+                   this%sradius(jpos) > this%radius(n)) then
+            fopen = (this%topscrn(jpos) - this%botscrn(jpos)) / &
+                    (this%dis%top(node) - this%dis%bot(node))
+            if (fopen < SKINOPENMIN) then
+              nskin = nskin + 1
+            else if (rlim > DZERO .and. this%sradius(jpos) > rlim) then
+              nskin = nskin + 1
+            end if
+          end if
+        end if
       end do
     end do
+    !
+    if (nskin > 0) then
+      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
+        'The skin of', nskin, &
+        'partly screened connections in multi-aquifer well package', &
+        trim(this%packName), &
+        'is outside the range in which the skin over the screen applies: '// &
+        'more than 20 percent of the cell open and a skin radius less than '// &
+        '20 ft (6.1 m). The skin loss of those connections is approximate.'
+      call store_warning(warnmsg)
+    end if
     !
     if (nwarn > 0) then
       write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
@@ -1889,6 +1947,29 @@ contains
     pavg = DTWOPI * ravg
     c = hks * pavg * thickw / slen
   end function maw_mean_conductance
+
+  !> @brief Largest skin radius for the skin over the screen, in model units
+  !!
+  !! 20 ft (Yildiz, 2006, p. 3) converted to the length units; zero when the
+  !! length units are not defined.
+  !<
+  pure function maw_skin_radius_limit(lenuni) result(rlim)
+    ! -- dummy
+    integer(I4B), intent(in) :: lenuni !< length units (1 ft, 2 m, 3 cm)
+    ! -- return
+    real(DP) :: rlim
+    !
+    select case (lenuni)
+    case (1)
+      rlim = SKINRADIUSMAXFT
+    case (2)
+      rlim = SKINRADIUSMAXFT * FT2M
+    case (3)
+      rlim = SKINRADIUSMAXFT * FT2CM
+    case default
+      rlim = DZERO
+    end select
+  end function maw_skin_radius_limit
 
   !> @brief Partial penetration loss of a screen in a confined cell
   !!
@@ -4598,8 +4679,11 @@ contains
       lc1 = maw_thiem_term(eradius, this%radius(i), T2pi)
     end if
     !
-    ! -- partial penetration loss for a partly screened THIEM connection
-    if (this%ipartpen /= 0 .and. this%ieqn(i) == CONDEQN_THIEM) then
+    ! -- partial penetration loss for a partly screened THIEM or CUMULATIVE
+    !    connection
+    if (this%ipartpen /= 0 .and. &
+        (this%ieqn(i) == CONDEQN_THIEM .or. &
+         this%ieqn(i) == CONDEQN_CUMULATIVE)) then
       lc3 = maw_partial_penetration_term(gwftop, gwfbot, topw, botw, &
                                          this%radius(i), sqrtk11k22, &
                                          kz, T2pi)
@@ -4608,7 +4692,16 @@ contains
     ! -- skin and cumulative Thiem and skin equations
     if (this%ieqn(i) == CONDEQN_SKIN .or. this%ieqn(i) == CONDEQN_CUMULATIVE) then
       hks = this%hk(jpos)
-      if (tthkw * hks > DZERO) then
+      if (tthkw * hks > DZERO .and. this%ipartpen /= 0 .and. &
+          this%ieqn(i) == CONDEQN_CUMULATIVE .and. &
+          (topw < gwftop .or. botw > gwfbot)) then
+        !
+        ! -- skin over the screen of a partly screened connection,
+        !    (K / Ks - 1) ln(rs / rw) / (2 pi K bw)
+        Tcontrast = maw_transmissivity_contrast(sqrtk11k22, tthkw, hks, tthkw)
+        lc2 = maw_skin_term(Tcontrast, this%sradius(jpos), this%radius(i), &
+                            DTWOPI * tthkw * sqrtk11k22)
+      else if (tthkw * hks > DZERO) then
         Tcontrast = maw_transmissivity_contrast(sqrtk11k22, tthka, hks, tthkw)
         !
         ! -- trap invalid transmissvity contrast if using the skin equation.
