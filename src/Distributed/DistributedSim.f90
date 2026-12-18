@@ -434,7 +434,7 @@ contains
       pointer :: emnames_b !< model b names
     type(CharacterStringType), dimension(:), contiguous, &
       pointer :: hpc_names !< helper array to get hpc filename
-    integer(I4B) :: im, ie
+    integer(I4B) :: ie
     integer(I4B) :: idx_a, idx_b
     integer(I4B) :: rank_a, rank_b
     integer(I4B) :: nr_exchanges
@@ -453,16 +453,6 @@ contains
 
     ! FILEIN options give an array, so take the first:
     hpc_filename = hpc_names(1)
-
-    ! particle tracking is not supported in parallel
-    do im = 1, size(mtypes)
-      if (mtypes(im) == 'PRT6') then
-        write (errmsg, '(a)') &
-          'Model type PRT6 not supported in parallel mode.'
-        call store_error(errmsg)
-        exit
-      end if
-    end do
 
     nr_exchanges = size(etypes)
 
