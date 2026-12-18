@@ -1780,8 +1780,9 @@ contains
         'partly screened connections in multi-aquifer well package', &
         trim(this%packName), &
         'is outside the range in which the skin over the screen applies: '// &
-        'more than 20 percent of the cell open and a skin radius less than '// &
-        '20 ft (6.1 m). The skin loss of those connections is approximate.'
+        'at least 20 percent of the cell open and, when the length units '// &
+        'are given, a skin radius of no more than 20 ft (6.1 m). The skin '// &
+        'loss of those connections is approximate.'
       call store_warning(warnmsg)
     end if
     !
