@@ -229,6 +229,7 @@ module MawModule
     real(DP), dimension(:), pointer, contiguous :: gwfk22 => NULL()
     integer(I4B), pointer :: gwfik22 => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfk33 => NULL()
+    integer(I4B), pointer :: gwfik33 => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfsat => NULL()
     integer(I4B), pointer :: kchangeper => null() !< npf last stress period with K changes
     integer(I4B), pointer :: kchangestp => null() !< npf last time step with K changes
@@ -2048,6 +2049,7 @@ contains
                       create_mem_path(this%name_model, 'NPF'))
     end if
     call mem_setptr(this%gwfik22, 'IK22', create_mem_path(this%name_model, 'NPF'))
+    call mem_setptr(this%gwfik33, 'IK33', create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%gwfsat, 'SAT', create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%kchangeper, 'KCHANGEPER', &
                     create_mem_path(this%name_model, 'NPF'))
@@ -3860,7 +3862,8 @@ contains
     ! -- local
     !
     ! -- npf pointers
-    nullify (this%gwfk11, this%gwfk22, this%gwfik22, this%gwfk33, this%gwfsat)
+    nullify (this%gwfk11, this%gwfk22, this%gwfik22, this%gwfk33, this%gwfik33)
+    nullify (this%gwfsat)
     nullify (this%kchangeper, this%kchangestp, this%nodekchange)
     !
     ! -- budobj
@@ -4525,7 +4528,12 @@ contains
     else
       k2 = this%gwfk22(node)
     end if
-    kz = this%gwfk33(node)
+    ! -- K33 is a copy of K at load if not given, so TVK may change only K
+    if (this%gwfik33 == 0) then
+      kz = this%gwfk11(node)
+    else
+      kz = this%gwfk33(node)
+    end if
   end subroutine maw_connection_conductivity
 
   !> @brief Calculate the appropriate saturated conductance to use based on

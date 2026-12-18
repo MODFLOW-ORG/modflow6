@@ -13,9 +13,13 @@ Case 2 (kc-maws): MAW, SKIN conductance equation; K changes at the start
     of period 2.
 Case 3 (kc-mawts): MAW, THIEM conductance equation; K from a time series
     that changes at the second time step of period 2.
-Case 4 (kc-lak): LAK, horizontal connection without a lakebed; K changes
+Case 4 (kc-mawpp): MAW, THIEM conductance equation with PARTIAL_PENETRATION
+    and a screen in part of the cell, no K33 in NPF; K changes at the start
+    of period 2, so the vertical K used for the partial penetration term
+    must change with it.
+Case 5 (kc-lak): LAK, horizontal connection without a lakebed; K changes
     at the start of period 2.
-Case 5 (kc-lakv): LAK above the cell, vertical connection with a lakebed
+Case 6 (kc-lakv): LAK above the cell, vertical connection with a lakebed
     leakance; K changes at the start of period 2.
 """
 
@@ -24,8 +28,8 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["kc-maw", "kc-maws", "kc-mawts", "kc-lak", "kc-lakv"]
-timeseries = [False, False, True, False, False]
+cases = ["kc-maw", "kc-maws", "kc-mawts", "kc-mawpp", "kc-lak", "kc-lakv"]
+timeseries = [False, False, True, False, False, False]
 
 nlay, nrow, ncol = 1, 1, 10
 delr, delc = 10.0, 10.0
@@ -75,11 +79,13 @@ def build_sim(ws, name, exe, tvk):
 
     if name.startswith("kc-maw"):
         condeqn = "SKIN" if name == "kc-maws" else "THIEM"
+        # a screen in part of the cell for the partial penetration case
+        scrn = (4.0, 0.5) if name == "kc-mawpp" else (top, botm)
         flopy.mf6.ModflowGwfmaw(
             gwf,
             save_flows=True,
             packagedata=[(0, 0.1, botm, 2.0, condeqn, 1)],
-            connectiondata=[(0, 0, cell, top, botm, 1.0, 0.2)],
+            connectiondata=[(0, 0, cell, *scrn, 1.0, 0.2)],
             perioddata={0: [(0, "status", "constant"), (0, "well_head", 2.0)]},
         )
     elif name == "kc-lak":
@@ -109,6 +115,15 @@ def build_sim(ws, name, exe, tvk):
         saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
     sim.write_simulation(silent=True)
+    if name == "kc-mawpp":
+        # PARTIAL_PENETRATION is newer than the FloPy classes
+        f = ws / f"{gwfname}.maw"
+        text = f.read_text()
+        new = text.replace(
+            "BEGIN options\n", "BEGIN options\n  PARTIAL_PENETRATION\n", 1
+        )
+        assert new != text, "no MAW OPTIONS block"
+        f.write_text(new)
     return sim
 
 
@@ -161,5 +176,7 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
         targets=targets,
+        # build_sim writes the input, with edits FloPy cannot make
+        overwrite=False,
     )
     test.run()
