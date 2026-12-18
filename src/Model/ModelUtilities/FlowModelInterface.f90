@@ -22,15 +22,12 @@ module FlowModelInterfaceModule
 
   !> @brief Flows between the flow model and a neighboring flow model
   !!
-  !! A record of the flow model budget file, with one entry for each
-  !! connection of the exchange that joins the models.
+  !! A record of the flow model budget file for the exchange that joins
+  !! the models.
   !<
   type :: InterfaceFlowsType
     character(len=LENPACKAGENAME) :: name_neighbor = '' !< name of the neighboring flow model
     character(len=LENPACKAGENAME) :: name_exchange = '' !< name of the exchange
-    integer(I4B), dimension(:), allocatable :: nodes !< user node numbers in the flow model
-    integer(I4B), dimension(:), allocatable :: nodes_neighbor !< user node numbers in the neighboring flow model
-    real(DP), dimension(:), allocatable :: flows !< flows, positive into the flow model
   end type InterfaceFlowsType
 
   type, extends(NumericalPackageType) :: FlowModelInterfaceType
@@ -910,9 +907,6 @@ contains
               associate (iface => this%interfaceflows(iflows))
                 iface%name_neighbor = h%dstmodelname
                 iface%name_exchange = h%dstpackagename
-                iface%nodes = this%bfr%nodesrc
-                iface%nodes_neighbor = this%bfr%nodedst
-                iface%flows = this%bfr%flow
               end associate
             end if
           case ('DATA-SPDIS')
