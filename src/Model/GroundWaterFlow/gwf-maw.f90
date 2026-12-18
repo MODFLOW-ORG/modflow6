@@ -223,7 +223,7 @@ module MawModule
     ! -- table objects
     type(TableType), pointer :: headtab => null()
     !
-    ! -- pointer to gwf iss, k11, k22.
+    ! -- pointers to gwf iss and npf k11, k22, ik22, k33, and sat
     integer(I4B), pointer :: gwfiss => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfk11 => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfk22 => NULL()
