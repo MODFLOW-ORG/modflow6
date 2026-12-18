@@ -2,6 +2,7 @@
 # flopy multi-package
 # package-type advanced-stress-package
 # mf6 subpackage utl-laktab
+# mf6 subpackage utl-obs
 
 block options
 name auxiliary

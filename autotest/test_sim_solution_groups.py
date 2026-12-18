@@ -5,6 +5,8 @@ Test IMS input for two solution groups, one solution each.
   NO_PTC records with an optional untagged value
 - MXITER greater than one for a group with a single solution is an error
   that names that group
+- text after the group number in a block header, a comment or not, is
+  ignored
 """
 
 import flopy
@@ -28,12 +30,15 @@ BEGIN linear
 END linear
 """
 
+# MXITER and the text after the number in the second group's header
 cases = {
-    "two-groups": (1, None),
+    "two-groups": (1, "  # second group", None),
     "mxiter": (
         2,
+        "",
         "MXITER is set to 2 but there is only one solution in SOLUTION GROUP 2.",
     ),
+    "header-text": (1, " junk", None),
 }
 
 
@@ -53,7 +58,7 @@ def build_model(sim, name, hleft):
 
 @pytest.mark.parametrize("case", cases)
 def test_solution_groups(function_tmpdir, targets, case):
-    mxiter, errmsg = cases[case]
+    mxiter, header2, errmsg = cases[case]
     ws = function_tmpdir
     sim = flopy.mf6.MFSimulation(sim_ws=str(ws), exe_name=targets["mf6"])
     flopy.mf6.ModflowTdis(sim)
@@ -73,8 +78,9 @@ def test_solution_groups(function_tmpdir, targets, case):
     start = text.index("BEGIN solutiongroup")
     text = (
         text[:start]
-        + "BEGIN solutiongroup 1\n  IMS6 m1.ims m1\nEND solutiongroup 1\n\n"
-        + f"BEGIN solutiongroup 2\n  MXITER {mxiter}\n  IMS6 m2.ims m2\n"
+        + "BEGIN solutiongroup 1 ! first group\n  IMS6 m1.ims m1\n"
+        + "END solutiongroup 1\n\n"
+        + f"BEGIN solutiongroup 2{header2}\n  MXITER {mxiter}\n  IMS6 m2.ims m2\n"
         + "END solutiongroup 2\n"
     )
     nam.write_text(text)
@@ -82,8 +88,9 @@ def test_solution_groups(function_tmpdir, targets, case):
 
     success, buff = sim.run_simulation(silent=True, report=True)
     if errmsg is not None:
+        out = " ".join(" ".join(buff).split())
         assert not success
-        assert errmsg in " ".join(" ".join(buff).split())
+        assert errmsg in out, out
         return
     assert success, "\n".join(buff)
 
