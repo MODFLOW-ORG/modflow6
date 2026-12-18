@@ -1103,6 +1103,11 @@ contains
       case ('STO-SY')
         found_stosy = .true.
         this%igwfstrgsy = 1
+      case ('DATA-TAC')
+        write (errmsg, '(a)') 'The GWF budget file was written by a model &
+          &with a TAC package, which cannot yet be used with transport or &
+          &particle tracking.'
+        call store_error(errmsg, terminate=.true.)
       case default
         nflowpack = nflowpack + 1
         imap(i) = 1

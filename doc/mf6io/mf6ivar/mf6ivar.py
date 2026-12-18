@@ -187,7 +187,7 @@ COMMON_DFN_PATH = parse_mf6var_file(DFNS_DIR_PATH / "common.dfn")
 COMMON_DIR_PATH = MF6IVAR_DIR_PATH.parent.parent / "Common"
 DEFAULT_MODELS = ["gwf", "gwt", "gwe", "prt"]
 DEVELOP_MODELS = ["chf", "olf"]
-DEVELOP_PKGS = ["gwf-chdg", "gwf-drng", "gwf-ghbg", "gwf-rivg", "gwf-welg"]
+DEVELOP_PKGS = ["gwf-chdg", "gwf-drng", "gwf-ghbg", "gwf-rivg", "gwf-welg", "gwf-tac"]
 VALID_TYPES = list(get_args(FieldType))
 
 MD_DIR_PATH.mkdir(exist_ok=True)

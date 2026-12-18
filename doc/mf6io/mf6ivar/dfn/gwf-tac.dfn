@@ -1,0 +1,202 @@
+# --------------------- gwf tac options ---------------------
+
+block options
+name print_input
+type keyword
+reader urword
+optional true
+longname print input to listing file
+description keyword to indicate that each PERIOD entry will be written to the model listing file.
+
+block options
+name ts_filerecord
+type record ts6 filein ts6_filename
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+
+block options
+name ts6
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname head keyword
+description keyword to specify that record corresponds to a time-series file.
+
+block options
+name filein
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname file keyword
+description keyword to specify that an input filename is expected next.
+
+block options
+name ts6_filename
+type string
+preserve_case true
+in_record true
+reader urword
+optional false
+tagged false
+longname file name of time series information
+description REPLACE timeseriesfile {}
+
+block options
+name cellstatus_filerecord
+mf6internal cellstatfilerec
+type record cellstatus fileout cellstatusfile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+
+block options
+name cellstatus
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname cell status keyword
+description keyword to specify that record corresponds to the status of each cell.
+
+block options
+name fileout
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname file keyword
+description keyword to specify that an output filename is expected next.
+
+block options
+name cellstatusfile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file name of cell status output
+description name of the binary output file to write the status of each cell (1 active, 0 inactive) as CELLSTATUS, in the format of a head file, at the end of the first time step and of each time step in which a status changes.
+
+# --------------------- gwf tac griddata ---------------------
+
+block griddata
+name istatus
+type integer
+shape (nodes)
+valid
+reader readarray
+layered true
+netcdf true
+optional true
+longname starting cell status
+description is the status of each cell at the start of the simulation. 1 indicates the cell is active and 0 indicates the cell is inactive until a PERIOD block reactivates it. If ISTATUS is not specified, every cell starts active.
+default_value 1
+
+# --------------------- gwf tac period ---------------------
+
+block period
+name iper
+type integer
+block_variable true
+in_record true
+tagged false
+shape
+valid
+reader urword
+optional false
+longname stress period number
+description REPLACE iper {}
+
+block period
+name perioddata
+type recarray cellid tacsetting
+shape
+reader urword
+longname
+description
+
+block period
+name cellid
+type integer
+shape (ncelldim)
+tagged false
+in_record true
+reader urword
+longname cell identifier
+description REPLACE cellid {}
+
+block period
+name tacsetting
+type keystring inactive head headprevious headneighbor headnbr_weighted
+shape
+tagged false
+in_record true
+reader urword
+longname
+description changes the status of a cell from the start of the stress period. The status holds until a later PERIOD block changes it.
+
+block period
+name inactive
+type keyword
+shape
+in_record true
+reader urword
+longname deactivate the cell
+description keyword to make an active cell inactive. The head at the end of the previous time step is saved for HEADPREVIOUS.
+
+block period
+name head
+type double precision
+shape
+tagged true
+in_record true
+reader urword
+time_series true
+longname reactivation head (L)
+description is the head assigned when an inactive cell is made active. If the OPTIONS block includes a TS6 entry (see the ``Time-Variable Input'' section), values can be obtained from a time series by entering the time-series name in place of a numeric value.
+
+block period
+name headprevious
+type keyword
+shape
+in_record true
+reader urword
+longname reactivate with the previous head
+description keyword to make an inactive cell active with the head it had when it was last made inactive. A cell made inactive by ISTATUS has no previous head.
+
+block period
+name headneighbor
+type keyword
+shape
+in_record true
+reader urword
+longname reactivate with the mean head of neighbors
+description keyword to make an inactive cell active with the mean head of its wet active neighbors. Cells reactivated together are filled from the edge of the group inward.
+
+block period
+name headnbr_weighted
+type keyword
+shape
+in_record true
+reader urword
+longname reactivate with the conductance-weighted mean head of neighbors
+description keyword to make an inactive cell active as with HEADNEIGHBOR, with neighbor heads weighted by the saturated conductance of each connection. It cannot be used with XT3D.
