@@ -1,12 +1,7 @@
 """
-Particles tracked with the ternary method on a grid of regular hexagons,
-in uniform flow along y, from each cell's center toward its top vertex.
-
-Every cell is a CHD with head linear in y, so cells in a row have the same
-head and no flow crosses the vertical faces between them. Subcells on those
-faces compute a velocity normal to the face that is zero up to roundoff,
-with either sign. Particles start at cell centers and on the edges from
-centers to vertices, and each should end in the top row.
+Where flow is parallel to a subcell face, roundoff can give the velocity
+normal to the face a small nonzero value of either sign. Ternary particles
+should still be tracked through such subcells.
 """
 
 from pathlib import Path
