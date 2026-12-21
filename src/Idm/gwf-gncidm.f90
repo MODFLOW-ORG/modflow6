@@ -10,6 +10,7 @@ module GwfGncInputModule
   public GwfGncParamFoundType
   public gwf_gnc_multi_package
   public gwf_gnc_is_advanced
+  public gwf_gnc_developmode
   public gwf_gnc_subpackages
 
   type GwfGncParamFoundType
@@ -26,6 +27,7 @@ module GwfGncInputModule
 
   logical :: gwf_gnc_multi_package = .false.
   logical :: gwf_gnc_is_advanced = .false.
+  logical :: gwf_gnc_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_gnc_subpackages(*) = &

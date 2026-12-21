@@ -10,6 +10,7 @@ module GweEslInputModule
   public GweEslParamFoundType
   public gwe_esl_multi_package
   public gwe_esl_is_advanced
+  public gwe_esl_developmode
   public gwe_esl_subpackages
 
   type GweEslParamFoundType
@@ -35,6 +36,7 @@ module GweEslInputModule
 
   logical :: gwe_esl_multi_package = .true.
   logical :: gwe_esl_is_advanced = .false.
+  logical :: gwe_esl_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_esl_subpackages(*) = &

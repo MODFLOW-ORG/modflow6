@@ -5,7 +5,7 @@ module TestMawNonVertical
   use MathUtilModule, only: is_close
   use testdrive, only: check, error_type, new_unittest, unittest_type
   use GeomUtilModule, only: polygon_extent
-  use MawModule, only: maw_screen_length
+  use MawModule, only: maw_screen_length, maw_connection_length
 
   implicit none
   private
@@ -27,6 +27,14 @@ contains
                 new_unittest("screen_length_tilted", test_screen_tilted), &
                 new_unittest("screen_length_grows_near_horizontal", &
                              test_screen_near_horizontal), &
+                new_unittest("connection_length_specified", &
+                             test_connlen_specified), &
+                new_unittest("connection_length_vertical", &
+                             test_connlen_vertical), &
+                new_unittest("connection_length_tilted", test_connlen_tilted), &
+                new_unittest("connection_length_limit", test_connlen_limit), &
+                new_unittest("connection_length_horizontal", &
+                             test_connlen_horizontal), &
                 new_unittest("extent_dis_cell", test_extent_dis), &
                 new_unittest("extent_disv_cell", test_extent_disv), &
                 new_unittest("extent_disu_cell", test_extent_disu), &
@@ -97,6 +105,62 @@ contains
     lw = maw_screen_length(dz, radius, 8.5e1_DP * DPIO180)
     call check(error, is_close(lw, 109.02210630531792_DP))
   end subroutine test_screen_near_horizontal
+
+  !> @brief A specified connection length is used at any angle.
+  !<
+  subroutine test_connlen_specified(error)
+    type(error_type), allocatable, intent(out) :: error
+    call check(error, maw_connection_length(dz, radius, DZERO, 12.0_DP) == &
+               12.0_DP)
+    call check(error, maw_connection_length(dz, radius, 9.0e1_DP, 12.0_DP) == &
+               12.0_DP)
+  end subroutine test_connlen_specified
+
+  !> @brief A vertical connection is exactly as long as the screen is thick.
+  !<
+  subroutine test_connlen_vertical(error)
+    type(error_type), allocatable, intent(out) :: error
+    call check(error, maw_connection_length(dz, radius, DZERO, DZERO) == dz)
+  end subroutine test_connlen_vertical
+
+  !> @brief A tilted connection without a specified length uses the screen
+  !! length.
+  !<
+  subroutine test_connlen_tilted(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP) :: lw
+    ! (10 - 2 * 0.25 * sin(60)) / cos(60)
+    lw = maw_connection_length(dz, radius, 6.0e1_DP, DZERO)
+    call check(error, is_close(lw, 19.13397459621556_DP))
+  end subroutine test_connlen_tilted
+
+  !> @brief The length is calculated just short of the near-horizontal limit
+  !! and is zero beyond it.
+  !<
+  subroutine test_connlen_limit(error)
+    type(error_type), allocatable, intent(out) :: error
+    ! cos(89.99) is about 1.7e-4, above the limit of 1e-6:
+    ! (10 - 2 * 0.25 * sin(89.99)) / cos(89.99)
+    call check(error, &
+               is_close(maw_connection_length(dz, radius, 89.99_DP, DZERO), &
+                        54430.99085738953_DP, rtol=1.0e-8_DP))
+    ! cos(89.9999) is about 1.7e-6, still above the limit; near 90 degrees
+    ! the roundoff in the cosine is amplified, hence the tolerance
+    call check(error, &
+               is_close(maw_connection_length(dz, radius, 89.9999_DP, DZERO), &
+                        5443099.053499998_DP, rtol=1.0e-8_DP))
+    ! cos(89.99999) is about 1.7e-7, below the limit
+    call check(error, maw_connection_length(dz, radius, 89.99999_DP, DZERO) == &
+               DZERO)
+  end subroutine test_connlen_limit
+
+  !> @brief A horizontal connection without a specified length has none.
+  !<
+  subroutine test_connlen_horizontal(error)
+    type(error_type), allocatable, intent(out) :: error
+    call check(error, maw_connection_length(dz, radius, 9.0e1_DP, DZERO) == &
+               DZERO)
+  end subroutine test_connlen_horizontal
 
   !> @brief The extent of a dis cell is the diagonal of the rectangle.
   !<

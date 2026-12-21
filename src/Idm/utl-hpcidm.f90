@@ -10,6 +10,7 @@ module UtlHpcInputModule
   public UtlHpcParamFoundType
   public utl_hpc_multi_package
   public utl_hpc_is_advanced
+  public utl_hpc_developmode
   public utl_hpc_subpackages
 
   type UtlHpcParamFoundType
@@ -21,6 +22,7 @@ module UtlHpcInputModule
 
   logical :: utl_hpc_multi_package = .false.
   logical :: utl_hpc_is_advanced = .false.
+  logical :: utl_hpc_developmode = .false.
 
   character(len=16), parameter :: &
     utl_hpc_subpackages(*) = &

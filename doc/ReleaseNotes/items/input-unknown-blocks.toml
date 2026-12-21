@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "basic"
+description = "In input files without PERIOD blocks, an unrecognized, misspelled, out-of-order or repeated block was skipped without a message, together with the blocks after it, so the simulation could run with default values in place of the skipped input. Such a block is now an error, unless it is an unrecognized or misspelled block after all blocks that are read, such as an obsolete XMD block at the end of an IMS file, which gives a warning. A block after the last block read with no name or no matching END is also an error."

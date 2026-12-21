@@ -10,6 +10,7 @@ module SlnEmsInputModule
   public SlnEmsParamFoundType
   public sln_ems_multi_package
   public sln_ems_is_advanced
+  public sln_ems_developmode
   public sln_ems_subpackages
 
   type SlnEmsParamFoundType
@@ -17,6 +18,7 @@ module SlnEmsInputModule
 
   logical :: sln_ems_multi_package = .false.
   logical :: sln_ems_is_advanced = .false.
+  logical :: sln_ems_developmode = .false.
 
   character(len=16), parameter :: &
     sln_ems_subpackages(*) = &

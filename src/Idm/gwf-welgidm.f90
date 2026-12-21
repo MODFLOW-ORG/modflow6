@@ -10,6 +10,7 @@ module GwfWelgInputModule
   public GwfWelgParamFoundType
   public gwf_welg_multi_package
   public gwf_welg_is_advanced
+  public gwf_welg_developmode
   public gwf_welg_subpackages
 
   type GwfWelgParamFoundType
@@ -38,6 +39,7 @@ module GwfWelgInputModule
 
   logical :: gwf_welg_multi_package = .true.
   logical :: gwf_welg_is_advanced = .false.
+  logical :: gwf_welg_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_welg_subpackages(*) = &

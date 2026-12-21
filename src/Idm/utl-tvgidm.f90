@@ -10,6 +10,7 @@ module UtlTvgInputModule
   public UtlTvgParamFoundType
   public utl_tvg_multi_package
   public utl_tvg_is_advanced
+  public utl_tvg_developmode
   public utl_tvg_subpackages
 
   type UtlTvgParamFoundType
@@ -22,6 +23,7 @@ module UtlTvgInputModule
 
   logical :: utl_tvg_multi_package = .true.
   logical :: utl_tvg_is_advanced = .false.
+  logical :: utl_tvg_developmode = .false.
 
   character(len=16), parameter :: &
     utl_tvg_subpackages(*) = &

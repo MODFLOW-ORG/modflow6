@@ -6,7 +6,8 @@ module TestMawConductance
   use MathUtilModule, only: is_close
   use MawModule, only: maw_effective_radius, maw_thiem_term, &
                        maw_transmissivity_contrast, maw_skin_term, &
-                       maw_mean_conductance
+                       maw_mean_conductance, maw_partial_penetration_term
+  use HGeoUtilModule, only: pseudo_skin
   implicit none
   private
   public :: collect_mawconductance
@@ -31,7 +32,8 @@ contains
                 new_unittest("effective_radius", test_effective_radius), &
                 new_unittest("thiem_term", test_thiem_term), &
                 new_unittest("skin_term", test_skin_term), &
-                new_unittest("mean_conductance", test_mean_conductance) &
+                new_unittest("mean_conductance", test_mean_conductance), &
+                new_unittest("partial_penetration", test_partial_penetration) &
                 ]
   end subroutine collect_mawconductance
 
@@ -100,5 +102,39 @@ contains
     c = maw_mean_conductance(hks, radius, sradius, thickw)
     call check(error, is_close(c, 4.0_DP * DPI, rtol=rtol), to_string(c))
   end subroutine test_mean_conductance
+
+  !> @brief Pseudo-skin over 2 pi T for a partial screen, zero for a full one
+  !<
+  subroutine test_partial_penetration(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: top = 10.0_DP
+    real(DP), parameter :: bot = 0.0_DP
+    real(DP), parameter :: kz = 0.5_DP
+    real(DP) :: kh, t2pi, lc, lcb, sp
+    real(DP), dimension(1) :: qd
+    !
+    kh = sqrt(k11 * k22)
+    t2pi = DTWOPI * thick * kh
+    !
+    ! -- full screen
+    lc = maw_partial_penetration_term(top, bot, top, bot, radius, kh, kz, t2pi)
+    call check(error, lc == 0.0_DP, 'full '//to_string(lc))
+    if (allocated(error)) return
+    !
+    ! -- screen over the top 4 of the cell
+    lc = maw_partial_penetration_term(top, bot, top, 6.0_DP, radius, kh, kz, &
+                                      t2pi)
+    call pseudo_skin((thick / radius) * sqrt(kh / kz), [0.6_DP], [0.4_DP], &
+                     [0.0_DP], sp, qd)
+    call check(error, lc > 0.0_DP .and. is_close(lc, sp / t2pi, rtol=rtol), &
+               'top '//to_string(lc))
+    if (allocated(error)) return
+    !
+    ! -- the same screen at the bottom of the cell
+    lcb = maw_partial_penetration_term(top, bot, 4.0_DP, bot, radius, kh, kz, &
+                                       t2pi)
+    call check(error, is_close(lcb, lc, rtol=1.0e-12_DP), &
+               'bottom '//to_string(lcb))
+  end subroutine test_partial_penetration
 
 end module TestMawConductance

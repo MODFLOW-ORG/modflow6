@@ -26,6 +26,7 @@ module IdmChfDfnSelectorModule
   public :: chf_block_definitions
   public :: chf_idm_multi_package
   public :: chf_idm_is_advanced
+  public :: chf_idm_developmode
   public :: chf_idm_subpackages
   public :: chf_idm_integrated
 
@@ -232,6 +233,44 @@ contains
     end select
     return
   end function chf_idm_is_advanced
+
+  function chf_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('NAM')
+      developmode = chf_nam_developmode
+    case ('DISV1D')
+      developmode = chf_disv1d_developmode
+    case ('CXS')
+      developmode = chf_cxs_developmode
+    case ('DFW')
+      developmode = chf_dfw_developmode
+    case ('IC')
+      developmode = chf_ic_developmode
+    case ('OC')
+      developmode = chf_oc_developmode
+    case ('CDB')
+      developmode = chf_cdb_developmode
+    case ('CHD')
+      developmode = chf_chd_developmode
+    case ('FLW')
+      developmode = chf_flw_developmode
+    case ('PCP')
+      developmode = chf_pcp_developmode
+    case ('EVP')
+      developmode = chf_evp_developmode
+    case ('STO')
+      developmode = chf_sto_developmode
+    case ('ZDG')
+      developmode = chf_zdg_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="CHF"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function chf_idm_developmode
 
   function chf_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

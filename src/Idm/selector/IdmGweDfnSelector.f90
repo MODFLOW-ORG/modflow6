@@ -30,6 +30,7 @@ module IdmGweDfnSelectorModule
   public :: gwe_block_definitions
   public :: gwe_idm_multi_package
   public :: gwe_idm_is_advanced
+  public :: gwe_idm_developmode
   public :: gwe_idm_subpackages
   public :: gwe_idm_integrated
 
@@ -276,6 +277,52 @@ contains
     end select
     return
   end function gwe_idm_is_advanced
+
+  function gwe_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('NAM')
+      developmode = gwe_nam_developmode
+    case ('ADV')
+      developmode = gwe_adv_developmode
+    case ('CTP')
+      developmode = gwe_ctp_developmode
+    case ('CND')
+      developmode = gwe_cnd_developmode
+    case ('DISV')
+      developmode = gwe_disv_developmode
+    case ('DISU')
+      developmode = gwe_disu_developmode
+    case ('DIS')
+      developmode = gwe_dis_developmode
+    case ('ESL')
+      developmode = gwe_esl_developmode
+    case ('EST')
+      developmode = gwe_est_developmode
+    case ('FMI')
+      developmode = gwe_fmi_developmode
+    case ('IC')
+      developmode = gwe_ic_developmode
+    case ('LKE')
+      developmode = gwe_lke_developmode
+    case ('MWE')
+      developmode = gwe_mwe_developmode
+    case ('OC')
+      developmode = gwe_oc_developmode
+    case ('SFE')
+      developmode = gwe_sfe_developmode
+    case ('SSM')
+      developmode = gwe_ssm_developmode
+    case ('UZE')
+      developmode = gwe_uze_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="GWE"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function gwe_idm_developmode
 
   function gwe_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

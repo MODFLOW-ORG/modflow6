@@ -10,6 +10,7 @@ module PrtMipInputModule
   public PrtMipParamFoundType
   public prt_mip_multi_package
   public prt_mip_is_advanced
+  public prt_mip_developmode
   public prt_mip_subpackages
 
   type PrtMipParamFoundType
@@ -21,6 +22,7 @@ module PrtMipInputModule
 
   logical :: prt_mip_multi_package = .false.
   logical :: prt_mip_is_advanced = .false.
+  logical :: prt_mip_developmode = .false.
 
   character(len=16), parameter :: &
     prt_mip_subpackages(*) = &

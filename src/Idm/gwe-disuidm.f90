@@ -10,6 +10,7 @@ module GweDisuInputModule
   public GweDisuParamFoundType
   public gwe_disu_multi_package
   public gwe_disu_is_advanced
+  public gwe_disu_developmode
   public gwe_disu_subpackages
 
   type GweDisuParamFoundType
@@ -50,6 +51,7 @@ module GweDisuInputModule
 
   logical :: gwe_disu_multi_package = .false.
   logical :: gwe_disu_is_advanced = .false.
+  logical :: gwe_disu_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_disu_subpackages(*) = &
