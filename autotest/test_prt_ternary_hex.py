@@ -141,6 +141,7 @@ def check_output(test):
     assert ((last.icell - 1) // ncol == nrow - 1).all(), last
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("name", cases)
 def test_mf6model(name, function_tmpdir, targets):
     test = TestFramework(
