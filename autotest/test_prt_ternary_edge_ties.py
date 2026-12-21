@@ -19,7 +19,7 @@ from prt_test_utils import get_model_name
 
 simname = "prtedget"
 # relative change in speed along the flow is about 2c per cell
-cs = [2.239e-11, 1.778e-9, 4.467e-7]
+cs = [5e-12, 2.239e-11, 1.778e-9, 4.467e-7]
 cases = [f"{simname}{i}" for i in range(len(cs))]
 nrow = ncol = 10
 top, botm = 1.0, [0.0]
