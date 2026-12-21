@@ -196,6 +196,8 @@ contains
     select case (component)
     case ('SIM')
       developmode = sim_idm_developmode(subcomponent)
+    case ('SLN')
+      developmode = sln_idm_developmode(subcomponent)
     case ('GWF')
       developmode = gwf_idm_developmode(subcomponent)
     case ('GWT')

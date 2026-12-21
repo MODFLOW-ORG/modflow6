@@ -210,6 +210,8 @@ contains
       developmode = utl_spc_developmode
     case ('SPCA')
       developmode = utl_spca_developmode
+    case ('ATS')
+      developmode = utl_ats_developmode
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="UTL"'//&

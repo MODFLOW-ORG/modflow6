@@ -477,6 +477,8 @@ contains
       developmode = gwf_ghb_developmode
     case ('GHBG')
       developmode = gwf_ghbg_developmode
+    case ('GNC')
+      developmode = gwf_gnc_developmode
     case ('HFB')
       developmode = gwf_hfb_developmode
     case ('IC')
