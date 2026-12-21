@@ -35,11 +35,11 @@ This chapter describes the governing equations of the SWI Package, their finite-
 \begin{figure*}[!ht]
 	\centering
 	\includegraphics[width=0.95\textwidth]{./Figures/SWIConceptual.pdf}
-	\caption[Sharp freshwater--saltwater interface in a coastal aquifer]{Sharp freshwater--saltwater interface in a coastal aquifer. Freshwater flows toward the sea over saltwater, and the two fluids are separated by an interface at elevation $\zeta$. At the point marked by the circle, the freshwater head $h^{f}$ is at the water table, and the saltwater head $h^{s}$ is the level in a piezometer filled with saltwater and open at the interface. $Z_{T}$ and $Z_{B}$ are the top and bottom of the aquifer, or of a model cell, and $b^{f}$ and $b^{s}$ are the thicknesses of the freshwater and saltwater zones. All elevations are measured from the datum. The geometry is schematic; the interface depth is not drawn to scale}
+	\caption[Sharp freshwater--saltwater interface in a coastal aquifer]{Sharp freshwater--saltwater interface in a coastal aquifer. Freshwater flows toward the sea over saltwater, and the two fluids are separated by an interface at elevation $\zeta$. Two piezometers are open at the interface at the point marked by the circle, one filled with saltwater and one filled with freshwater. Water rises in them to the saltwater head $h^{s}$ and the freshwater head $h^{f}$, which is at the water table. Where saltwater flows, $h^{s}$ varies along the interface. $Z_{T}$ and $Z_{B}$ are the top and bottom of the aquifer, or of a model cell, and $b^{f}$ and $b^{s}$ are the thicknesses of the freshwater and saltwater zones. All elevations are measured from the datum. The geometry is schematic; the interface depth is not drawn to scale}
 	\label{fig:swi-conceptual}
 \end{figure*}
 
-Let $\zeta$ denote the elevation of the sharp freshwater--saltwater interface ($L$), $h^{f}$ and $h^{s}$ the freshwater and saltwater heads ($L$), and $Z_{T}$ and $Z_{B}$ the top and bottom elevations of a cell ($L$) (fig.~\ref{fig:swi-conceptual}). All elevations are measured from a common datum. At the interface, the pressure of the freshwater column equals the pressure of the saltwater column,
+Let $\zeta$ denote the elevation of the sharp freshwater--saltwater interface ($L$), $h^{f}$ and $h^{s}$ the freshwater and saltwater heads ($L$), which at pressure $p$ and elevation $z$ are $h^{f}=z+p/(\rho_{f}g)$ and $h^{s}=z+p/(\rho_{s}g)$, and $Z_{T}$ and $Z_{B}$ the top and bottom elevations of a cell ($L$) (fig.~\ref{fig:swi-conceptual}). All elevations are measured from a common datum. At the interface, the pressure of the freshwater column equals the pressure of the saltwater column,
 
 \begin{equation}
 \label{eqn:swi-pequil}
@@ -62,11 +62,11 @@ Let $\zeta$ denote the elevation of the sharp freshwater--saltwater interface ($
 \alpha_{s}=\frac{\rho_{s}}{\rho_{s}-\rho_{f}}=\alpha_{f}+1,
 \end{equation}
 
-\noindent Equation~\ref{eqn:swi-gh} is a generalized form of the Ghyben--Herzberg relation; the classical relation, $\zeta=-\alpha_{f}h^{f}$, is the special case in which the saltwater head is equal to a sea level of zero. Because the interface depends on both heads, it moves when either fluid flows. For $\rho_{f}=1000$ and $\rho_{s}=1025$~\si{\kilogram\per\cubic\meter}, $\alpha_{f}=40$ and $\alpha_{s}=41$.
+\noindent Equation~\ref{eqn:swi-gh} is a generalized form of the Ghyben--Herzberg relation; the classical relation, $\zeta=-\alpha_{f}h^{f}$, is the special case in which the saltwater head is equal to a sea level of zero. Because the interface depends on both heads, it moves when either fluid flows.
 
-Because $\alpha_{s}=\alpha_{f}+1$, the only density information required is the relative density difference, $\delta=(\rho_{s}-\rho_{f})/\rho_{f}=1/\alpha_{f}$. This value is specified with the RELATIVE\_DENSITY\_DIFFERENCE option of the SWI Package; it must be greater than zero, and the default value of 0.025 corresponds to the densities above. In a two-fluid simulation, the freshwater and saltwater models must specify the same value, and the SWI--SWI Exchange stops with an error if they differ. The interface elevation is recalculated from the current heads whenever it is needed, so it is not lagged within an outer iteration.
+Because $\alpha_{s}=\alpha_{f}+1$, the only density information required is the relative density difference, $\delta=(\rho_{s}-\rho_{f})/\rho_{f}=1/\alpha_{f}$. This value is specified with the RELATIVE\_DENSITY\_DIFFERENCE option of the SWI Package; it must be greater than zero, and the default value of 0.025 corresponds to $\rho_{f}=1000$ and $\rho_{s}=1025$~\si{\kilogram\per\cubic\meter}, for which $\alpha_{f}=40$ and $\alpha_{s}=41$. In a two-fluid simulation, the freshwater and saltwater models must specify the same value, and the SWI--SWI Exchange stops with an error if they differ. The interface elevation is recalculated from the current heads whenever it is needed, so it is not lagged within an outer iteration.
 
-The interface calculated with equation~\ref{eqn:swi-gh} is not limited to the cell. It can lie above the top of the saturated part of the cell, in which case the cell has no freshwater, or below the cell bottom, in which case the cell has no saltwater. The thicknesses of the two fluid zones are therefore calculated from a bounded geometry. The top of the saturated column is
+The interface calculated with equation~\ref{eqn:swi-gh} is not limited to the cell. It can lie above the top of the saturated part of the cell, in which case the cell has no freshwater, or below the cell bottom, in which case the cell has no saltwater. The thicknesses of the two fluid zones are therefore calculated with the interface limited to the saturated part of the cell. The top of the saturated column is
 
 \begin{equation}
 \label{eqn:swi-zw}
@@ -93,7 +93,7 @@ b^{f}=z_{w}-z_{i},\qquad b^{s}=z_{i}-Z_{B}.
 
 \noindent Both thicknesses are nonnegative, and $b^{f}+b^{s}=z_{w}-Z_{B}$. In a convertible cell that has freshwater, $h^{f}\ge h^{s}$, so equation~\ref{eqn:swi-gh} gives $\zeta\le h^{s}\le h^{f}$, and the water table is at the freshwater head. If $h^{s}>h^{f}$, equation~\ref{eqn:swi-gh} gives $\zeta>h^{s}$; the cell has no freshwater, and its saturated column is saltwater with a water table at the saltwater head.
 
-In the remainder of this chapter, $\zeta$ denotes the calculated interface and $z_{i}$ the bounded interface. The interface written to the ZETA output file is $\zeta$ limited to the range from the cell bottom to the top of the water column of the freshwater model, which for a convertible cell is the freshwater head. In a convertible cell that has no freshwater, this top is below the saltwater water table, so the reported interface marks the bottom of the empty freshwater zone rather than the top of the saltwater.
+In the remainder of this chapter, $\zeta$ denotes the calculated interface and $z_{i}$ the interface limited by equation~\ref{eqn:swi-zi}. The interface written to the ZETA output file is $\zeta$ limited to the range from the cell bottom to the top of the water column of the freshwater model, which for a convertible cell is the freshwater head. In a convertible cell that has no freshwater, this top is below the saltwater water table, so the reported interface marks the bottom of the empty freshwater zone rather than the top of the saltwater.
 
 Flow within each fluid zone is vertically integrated using the Dupuit assumption. Thus, flow within a zone is assumed to be predominantly horizontal, pressure is hydrostatic over the zone thickness, and head is uniform over that thickness \citep{bear1979}. The vertically integrated volumetric balances are
 
@@ -137,7 +137,7 @@ S^{w}=\frac{b^{f}+b^{s}}{b^{\mathrm{T}}}=S^{f}+S^{s}.
 
 \noindent The total-water saturated cell fraction $S^{w}$ is the saturated cell fraction used by the default \mf formulation. The freshwater and saltwater fractions, $S^{f}$ and $S^{s}$, partition the saturated thickness at the interface $\zeta$. For confined conditions $S^{w}=1$; for unconfined conditions $0\le S^{w}\le 1$.
 
-In the default \mf formulation, NPF calculates intercell flow using the upstream total-water saturated cell fraction $S^{w}$, and STO calculates storage from $S^{w}$ and its change. SWI instead uses the saturated cell fraction of the fluid represented by the model: $S^{f}$ for freshwater and $S^{s}$ for saltwater. The saltwater model also uses the hydraulic conductivity of equation~\ref{eqn:swi-Ks}. The same formulation is used in the freshwater and saltwater models.
+In the default \mf formulation, NPF calculates intercell flow using the upstream total-water saturated cell fraction $S^{w}$, and STO calculates storage from $S^{w}$ and its change. SWI instead uses the saturated cell fraction of the fluid represented by the model: $S^{f}$ for freshwater and $S^{s}$ for saltwater. The saltwater model uses the hydraulic conductivity specified for it, which should be consistent with equation~\ref{eqn:swi-Ks}. The same formulation is used in the freshwater and saltwater models.
 
 Flow and storage require different treatment because the standard \mf storage formulation is referenced to the cell bottom (figure~\ref{fig:swi-satbars}). Horizontal conductance is proportional to zone thickness and does not depend on the vertical position of the zone. Consequently, $S^{f}$ can be supplied directly to the conductance calculation because $S^{f}C_{nm}=(S^{w}-S^{s})C_{nm}$, where $C_{nm}$ is the saturated conductance between cells $n$ and $m$. The standard STO storage calculation, however, cannot use $S^{f}$ directly because the freshwater zone is bounded below by the moving interface rather than by $Z_{B}$. This is discussed in the section on storage.
 
@@ -369,7 +369,7 @@ Q_{n}^{s,\mathrm{sto}}=\frac{V_{n}S_{s}S_{n}^{s|s}\big(h_{n}^{s}-h_{n}^{s,t-1}\b
 +\frac{V_{n}S_{y}}{\Delta t}\big(S_{n}^{s|s}-S_{n}^{s|s,t-1}\big).
 \end{equation}
 
-\noindent In both models, the saltwater fraction is evaluated from $\zeta^{*}$ (equation~\ref{eqn:swi-zstar}). STO assembles the water-column terms $Q_{n}^{w,\mathrm{ss}}$ and $V_{n}S_{y}(S_{n}^{w}-S_{n}^{w,t-1})/\Delta t$; SWI assembles the remaining terms. Each term depends on elevation only through differences among heads, the interface, and the cell bottom, so the results do not depend on the vertical datum. A fluid zone that is empty at the beginning and end of a time step has zero saturated cell fractions at both times and releases no water from storage.
+\noindent In both models, the saltwater fraction is evaluated from $\zeta^{*}$ (equation~\ref{eqn:swi-zstar}). STO assembles the water-column terms $Q_{n}^{w,\mathrm{ss}}$ and $V_{n}S_{y}(S_{n}^{w}-S_{n}^{w,t-1})/\Delta t$; SWI assembles the remaining terms. In the budget of the freshwater model, the STO storage terms report the water-column terms, with the compressible term reduced to the freshwater share $\gamma_{n}^{f}Q_{n}^{w,\mathrm{ss}}$, and the storage term of the SWI Package reports the salt-column drainable term, which is the storage change caused by movement of the interface. In the saltwater model, both terms of equation~\ref{eqn:swi-stos} are reported by the storage term of the SWI Package, and the STO storage terms are zero. Each term depends on elevation only through differences among heads, the interface, and the cell bottom, so the results do not depend on the vertical datum. A fluid zone that is empty at the beginning and end of a time step has zero saturated cell fractions at both times and releases no water from storage.
 
 The interface derivative of the salt-column drainable-storage term is assembled only with the Newton-Raphson formulation. Without it, the term is linearized with a chord slope, which keeps the derivative amplified by $\alpha_{f}$ off the diagonal of the matrix. With the Newton-Raphson formulation, the smoothed derivative $\partial F_{n}^{f}/\partial h_{n}^{f}=\big(V_{n}S_{y}/\Delta t\big)\partial S^{s|f}/\partial h^{f}$, which is $-\big(V_{n}S_{y}/\Delta t\big)\alpha_{f}\mathcal{S}'(\zeta)$ where the interface is not limited, is added to the diagonal together with the corresponding right-hand-side term, so that it does not change the converged solution. The saltwater storage terms are assembled in the same way with the saltwater derivatives.
 
@@ -378,7 +378,7 @@ In the saltwater model, compressible storage is the first term of equation~\ref{
 \subsubsection{Cross-Connection Terms and the SWI--SWI Exchange}
 \label{sec:swi-cross}
 
-In two-fluid mode, freshwater and saltwater models use coincident grids, and each freshwater cell is connected to the corresponding saltwater cell through an SWI--SWI Exchange. The two models must also specify the same specific yield, because the cross-storage terms use one value for both fluids. The exchange checks specific yield at the start of the simulation and again at every time step, so a change made with the Time-Varying Storage (TVS) input must be made in both models. NPF and STO assemble terms involving the primary head of each model. Cross derivatives, $\partial F^{f}/\partial h^{s}$ and $\partial F^{s}/\partial h^{f}$, are added at the exchange connection. These are Jacobian terms: each off-diagonal coefficient is accompanied by the corresponding current-head term on the right-hand side so that the contribution vanishes from the residual at convergence.
+In two-fluid mode, freshwater and saltwater models use coincident grids, and each freshwater cell is connected to the corresponding saltwater cell through an SWI--SWI Exchange. No water moves between the two models through the exchange; it adds only the cross-model terms described below to the matrix, and it has no budget term. The two models must also specify the same specific yield, because the cross-storage terms use one value for both fluids. The exchange checks specific yield at the start of the simulation and again at every time step, so a change made with the Time-Varying Storage (TVS) input must be made in both models. NPF and STO assemble terms involving the primary head of each model. Cross derivatives, $\partial F^{f}/\partial h^{s}$ and $\partial F^{s}/\partial h^{f}$, are added at the exchange connection. These are Jacobian terms: each off-diagonal coefficient is accompanied by the corresponding current-head term on the right-hand side so that the contribution vanishes from the residual at convergence.
 
 The largest cross-model contributions generally come from drainable storage. With the residual of equation~\ref{eqn:swi-resid}, the coefficient of the freshwater equation of cell $n$ at the coincident freshwater--saltwater connection is
 
@@ -403,7 +403,7 @@ The drainable-storage terms are differences of saturated cell fractions that are
 \subsection{Saltwater Head and Boundary Conditions}
 \label{sec:swi-bc}
 
-The SWI formulation uses freshwater head $h^{f}$ and saltwater head $h^{s}$, each referenced to a column of the corresponding fluid. At pressure $p$ and elevation $z$, $h^{f}=z+p/(\rho_{f}g)$ and $h^{s}=z+p/(\rho_{s}g)$, where $g$ is gravitational acceleration. Heads specified or simulated in the freshwater model are freshwater heads. In a two-fluid simulation, heads in the saltwater model are saltwater heads.
+The SWI formulation uses freshwater head $h^{f}$ and saltwater head $h^{s}$, each referenced to a column of the corresponding fluid, as defined in the section on governing equations. Heads specified or simulated in the freshwater model are freshwater heads. In a two-fluid simulation, heads in the saltwater model are saltwater heads.
 
 In single-fluid mode, $h^{s}$ is prescribed because the saltwater is static. A saltwater head that varies in space or time represents an imposed saltwater pressure field rather than strict hydrostatic equilibrium throughout the model. The default value is zero. A constant value can be specified with the SALTWATER\_HEAD option, or a SALTWATER\_HEAD array can be varied by stress period using the Time-Varying Grid (TVG) Utility. For a coastal application, $h^{s}$ normally represents sea level. In two-fluid mode, $h^{s}$ is simulated by the saltwater model and these inputs are not used.
 
@@ -519,10 +519,10 @@ a_{n}\geq0,\qquad b_{n}\geq0,\qquad a_{n}b_{n}=0.
 
 \begin{equation}
 \label{eqn:swi-fb}
-\phi(a_{n},b_{n})=a_{n}+b_{n}-\sqrt{a_{n}^{2}+b_{n}^{2}+2\mu_{n}^{2}}=0,
+\phi(a_{n},b_{n})=a_{n}+b_{n}-\sqrt{a_{n}^{2}+b_{n}^{2}+2\eta_{n}^{2}}=0,
 \end{equation}
 
-\noindent where $\mu_{n}=c_{n}\epsilon_{h}$ is a small smoothing parameter ($L^3/T$) and $\epsilon_{h}=10^{-12}$ ($L$). Newton-Raphson linearization of equation~\ref{eqn:swi-fb} gives the row that replaces the saltwater row of cell $n$,
+\noindent where $\eta_{n}=c_{n}\epsilon_{h}$ is a small smoothing parameter ($L^3/T$) and $\epsilon_{h}=10^{-12}$ ($L$). Newton-Raphson linearization of equation~\ref{eqn:swi-fb} gives the row that replaces the saltwater row of cell $n$,
 
 \begin{equation}
 \label{eqn:swi-fb-row}
@@ -533,7 +533,7 @@ w_{b}\sum_{j}M_{nj}x_{j}^{k}-w_{a}c_{n}\Big(h_{n}^{s,k}-\frac{\alpha_{f}}{\alpha
 \end{split}
 \end{equation}
 
-\noindent where $M_{nj}$ and $R_{n}$ are the coefficients and right-hand side of the saltwater row as assembled by the model, including the Newton-Raphson terms and the cross-model coefficients of the SWI--SWI Exchange, $x_{j}$ are the corresponding heads, $k$ is the outer iteration number, and $w_{a}=1-a_{n}/r_{n}$ and $w_{b}=1-b_{n}/r_{n}$, with $r_{n}=\sqrt{a_{n}^{2}+b_{n}^{2}+2\mu_{n}^{2}}$, are the derivatives of $\phi$ with respect to $a_{n}$ and $b_{n}$. The quantities $\phi$, $a_{n}$, $w_{a}$, and $w_{b}$ are evaluated at iteration $k-1$. With these definitions, $b_{n}=R_{n}-\sum_{j}M_{nj}x_{j}$. Because $R_{n}$ does not change during the linearization, it cancels from the change in $b_{n}$ between iterations and appears in equation~\ref{eqn:swi-fb-row} only through $\phi^{k-1}$. Where saltwater is clearly present, $w_{a}\approx0$ and $w_{b}\approx1$, and the row is the saltwater balance. Where saltwater is clearly absent, $w_{a}\approx1$ and $w_{b}\approx0$, and the row becomes $h_{n}^{s}=h_{n}^{b}$. Between these limits the row is a blend of the two.
+\noindent where $M_{nj}$ and $R_{n}$ are the coefficients and right-hand side of the saltwater row as assembled by the model, including the Newton-Raphson terms and the cross-model coefficients of the SWI--SWI Exchange, $x_{j}$ are the corresponding heads, $k$ is the outer iteration number, and $w_{a}=1-a_{n}/r_{n}$ and $w_{b}=1-b_{n}/r_{n}$, with $r_{n}=\sqrt{a_{n}^{2}+b_{n}^{2}+2\eta_{n}^{2}}$, are the derivatives of $\phi$ with respect to $a_{n}$ and $b_{n}$. The quantities $\phi$, $a_{n}$, $w_{a}$, and $w_{b}$ are evaluated at iteration $k-1$. With these definitions, $b_{n}=R_{n}-\sum_{j}M_{nj}x_{j}$. Because $R_{n}$ does not change during the linearization, it cancels from the change in $b_{n}$ between iterations and appears in equation~\ref{eqn:swi-fb-row} only through $\phi^{k-1}$. Where saltwater is clearly present, $w_{a}\approx0$ and $w_{b}\approx1$, and the row is the saltwater balance. Where saltwater is clearly absent, $w_{a}\approx1$ and $w_{b}\approx0$, and the row becomes $h_{n}^{s}=h_{n}^{b}$. Between these limits the row is a blend of the two.
 
 The complementarity row is formed after all flow, storage, and stress-package terms have been assembled, so a cell can change state during the outer iterations without a change in the structure of the matrix. In a cell that has saltwater but no conductance, storage, head-dependent boundary, or inflow, the blended row has no diagonal. The saltwater head of such a cell is kept at its current value, and the number of these cells is reported in the listing file.
 
@@ -665,7 +665,7 @@ SWI replaces the default NPF and STO formulation and, in two-fluid mode, adds a 
 
 \item \textbf{Horizontal Flow Barrier (HFB) Package.} HFB modifies intercell conductance to represent a low-permeability barrier. Its interaction with the fluid-specific conductance scaling used by SWI has not been formulated.
 
-\item \textbf{Buoyancy (BUY) and Viscosity (VSC) Packages.} Density and viscosity effects are already included in SWI through $\alpha_{f}$, $\alpha_{s}$, and the saltwater conductance scaling in equation~\ref{eqn:swi-Ks}.
+\item \textbf{Buoyancy (BUY) and Viscosity (VSC) Packages.} Density and viscosity effects are already included in SWI through $\alpha_{f}$, $\alpha_{s}$, and the hydraulic conductivity specified for the saltwater model, which should be consistent with equation~\ref{eqn:swi-Ks}.
 
 \item \textbf{Vertical-conductance options of the NPF Package.} SWI calculates the conductance of vertical connections itself, so the PERCHED option cannot be used. In two-fluid mode, the vertical conductance is the saturated conductance multiplied by the buoyancy restriction, so the VARIABLECV option (with or without DEWATERED) cannot be used. In single-fluid mode, VARIABLECV and DEWATERED are applied as in the standard formulation. These options apply only without the Newton formulation.
 
@@ -679,7 +679,7 @@ SWI replaces the default NPF and STO formulation and, in two-fluid mode, adds a 
 
 \item \textbf{Staggered and partially overlapping connections.} Staggered horizontal connections, in which laterally adjacent cells are vertically offset, are treated with the horizontal fluid-zone conductance, which has not been formulated for a partially overlapping face. Vertical connections are assumed to share a horizontal face at a single elevation, taken as the bottom of the upper cell.
 
-\item \textbf{GWF--GWF coupling and local grid refinement (LGR).} Two-fluid mode uses an SWI--SWI Exchange between coincident freshwater and saltwater grids. Other GWF--GWF exchanges involving an SWI model, including LGR, are not formulated.
+\item \textbf{GWF--GWF Exchanges and local grid refinement (LGR).} A GWF--GWF Exchange, including one used for LGR, calculates its conductance from the saturated thickness of the water column, as in the standard GWF Model, and does not use the fluid-zone conductance or the vertical restriction of SWI. A GWF--GWF Exchange can therefore connect an SWI model to another model only where the cells on both sides of the exchange contain no saltwater, for example where an inland GWF model joins a coastal SWI model landward of the toe of the interface. In two-fluid mode, the saltwater model is not connected across such an exchange, so the boundary of the saltwater model there is a no-flow boundary. The package does not check whether the exchange cells contain saltwater.
 
 \item \textbf{Parallel simulation.} SWI flow and storage extensions and the SWI--SWI Exchange are not implemented for distributed-memory parallel simulations.
 
