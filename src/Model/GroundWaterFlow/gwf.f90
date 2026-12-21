@@ -15,7 +15,7 @@ module GwfModule
   use GwfVscModule, only: GwfVscType
   use GwfHfbModule, only: GwfHfbType
   use GwfStoModule, only: GwfStoType
-  use StorageProviderModule, only: StorageProviderType
+  use GwfCellPropertiesModule, only: GwfCellPropertiesType
   use GwfCsubModule, only: GwfCsubType
   use GwfMvrModule, only: GwfMvrType
   use BudgetModule, only: BudgetType
@@ -42,7 +42,7 @@ module GwfModule
     type(GwfBuyType), pointer :: buy => null() ! buoyancy package
     type(GwfVscType), pointer :: vsc => null() ! viscosity package
     type(GwfStoType), pointer :: sto => null() ! storage package
-    class(StorageProviderType), pointer :: storage_provider => null() ! STO volumes
+    type(GwfCellPropertiesType), pointer :: cellprops => null() ! cell properties offered to packages
     type(GwfCsubType), pointer :: csub => null() ! subsidence package
     type(GwfOcType), pointer :: oc => null() ! output control package
     type(GhostNodeType), pointer :: gnc => null() ! ghost node correction package
@@ -208,6 +208,9 @@ contains
     !
     ! -- create model packages
     call this%create_packages()
+    !
+    ! -- cell properties, filled in gwf_ar
+    allocate (this%cellprops)
   end subroutine gwf_cr
 
   !> @brief Define packages of the model
@@ -317,8 +320,6 @@ contains
   !!
   !<
   subroutine gwf_ar(this)
-    ! -- modules
-    use StoStorageProviderModule, only: create_sto_storage_provider
     ! -- dummy
     class(GwfModelType) :: this
     ! -- locals
@@ -333,10 +334,7 @@ contains
     if (this%inbuy > 0) call this%buy%buy_ar(this%npf, this%ibound)
     if (this%inhfb > 0) call this%hfb%hfb_ar(this%ibound, this%xt3d, this%dis, &
                                              this%invsc, this%vsc)
-    if (this%insto > 0) then
-      call this%sto%sto_ar(this%dis, this%ibound)
-      call create_sto_storage_provider(this%storage_provider, this%sto)
-    end if
+    if (this%insto > 0) call this%sto%sto_ar(this%dis, this%ibound)
     if (this%incsub > 0) call this%csub%csub_ar(this%dis, this%ibound)
     if (this%inmvr > 0) call this%mvr%mvr_ar()
     if (this%inobs > 0) call this%obs%gwf_obs_ar(this%ic, this%x, this%flowja)
@@ -348,11 +346,15 @@ contains
     call this%oc%oc_ar(this%x, this%dis, this%npf%hnoflo)
     call this%budget%set_ibudcsv(this%oc%ibudcsv)
     !
+    ! -- NPF and STO are ready, so fill the cell properties
+    call this%cellprops%build(this%npf, this%sto, this%insto)
+    !
     ! -- Package input files now open, so allocate and read
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       call packobj%set_pointers(this%dis%nodes, this%ibound, this%x, &
                                 this%xold, this%flowja)
+      call packobj%set_cellprops(this%cellprops)
       ! -- Read and allocate package
       call packobj%bnd_ar()
       if (this%inbuy > 0) call this%buy%buy_ar_bnd(packobj, this%x)
@@ -1104,8 +1106,9 @@ contains
     call this%buy%buy_da()
     call this%vsc%vsc_da()
     call this%gnc%gnc_da()
-    if (associated(this%storage_provider)) then
-      deallocate (this%storage_provider)
+    if (associated(this%cellprops)) then
+      call this%cellprops%destroy()
+      deallocate (this%cellprops)
     end if
     call this%sto%sto_da()
     call this%csub%csub_da()

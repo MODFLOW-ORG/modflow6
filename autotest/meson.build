@@ -23,6 +23,7 @@ if test_drive.found()
     'BinaryFileReader',
     'Budget',
     'CompactionUtil',
+    'ConductivityProvider',
     'FeatureFlags',
     'GeomUtil',
     'GridFileReader',

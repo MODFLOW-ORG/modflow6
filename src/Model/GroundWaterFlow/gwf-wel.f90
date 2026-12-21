@@ -30,6 +30,7 @@ module WelModule
   use InputOutputModule, only: GetUnit, openfile
   use MatrixBaseModule
   use FlowReductionInterfaceModule, only: FlowReductionType
+  use ModelCellPropertiesModule, only: ModelCellPropertiesType
   !
   implicit none
   !
@@ -59,6 +60,7 @@ module WelModule
     procedure :: bnd_fc => wel_fc
     procedure :: bnd_fn => wel_fn
     procedure :: bnd_da => wel_da
+    procedure :: set_cellprops => wel_set_cellprops
     procedure :: define_listlabel
     procedure :: bound_value => wel_bound_value
     procedure :: q_mult
@@ -137,6 +139,23 @@ contains
     call mem_deallocate(this%q, 'Q', this%memoryPath)
     nullify (this%flowred_provider)
   end subroutine wel_da
+
+  !> @brief Take the flow-reduction factor from the cell properties
+  !!
+  !! The slot stays null unless a flow formulation supplies the factor, and
+  !! then AUTO_FLOW_REDUCE works as before.
+  !<
+  subroutine wel_set_cellprops(this, cellprops)
+    use GwfCellPropertiesModule, only: GwfCellPropertiesType, gwf_cellprops
+    class(WelType) :: this !< WelType object
+    class(ModelCellPropertiesType), target, intent(in) :: cellprops !< cell properties of the model
+    ! -- local
+    type(GwfCellPropertiesType), pointer :: cp
+    !
+    call this%BndExtType%set_cellprops(cellprops)
+    cp => gwf_cellprops(this%cellprops)
+    this%flowred_provider => cp%flow_reduction
+  end subroutine wel_set_cellprops
 
   !> @brief Allocate scalars
     !!

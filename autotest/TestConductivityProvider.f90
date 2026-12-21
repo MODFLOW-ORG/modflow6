@@ -1,0 +1,400 @@
+module TestConductivityProvider
+  use KindModule, only: I4B, DP
+  use ConstantsModule, only: DZERO, DHALF, DONE, DPI, C3D_HORIZONTAL, &
+                             C3D_VERTICAL
+  use testdrive, only: check, error_type, new_unittest, to_string, &
+                       unittest_type
+  use MathUtilModule, only: is_close
+  use MatrixBaseModule, only: MatrixBaseType
+  use BaseDisModule, only: DisBaseType
+  use ConnectionsModule, only: ConnectionsType
+  use SmoothingModule, only: sQuadraticSaturation, &
+                             sQuadraticSaturationDerivative
+  use GwfNpfFormulationModule, only: GwfNpfFormulationType, DEFAULT_FLOW, &
+                                     SWI_FLOW
+  use GwfNpfModule, only: GwfNpfType, DefaultFlowFormulationType
+  use ConductivityProviderModule, only: ConductivityProviderType
+  use NpfConductivityProviderModule, only: create_npf_conductivity_provider
+  use ModelCellPropertiesModule, only: ModelCellPropertiesType
+  use GwfCellPropertiesModule, only: GwfCellPropertiesType, gwf_cellprops
+  implicit none
+  private
+  public :: collect_conductivityprovider
+
+  real(DP), parameter :: TOP = 10.0_DP
+  real(DP), parameter :: BOT = 2.0_DP
+
+  !> @brief Provider with constant K, krel = h / 10 and linear saturation
+  !<
+  type, extends(ConductivityProviderType) :: MockProviderType
+    real(DP) :: kh = 5.0_DP
+    real(DP) :: kv = DHALF
+  contains
+    procedure :: conductivity => mock_conductivity
+    procedure :: k_eff => mock_k_eff
+    procedure :: krel => mock_krel
+    procedure :: saturation => mock_saturation
+  end type MockProviderType
+
+  !> @brief NPF formulation that returns its scale as krel and saturation
+  !<
+  type, extends(GwfNpfFormulationType) :: MockFlowFormType
+    real(DP) :: scale = DZERO
+  contains
+    procedure :: fc => mock_form_fc
+    procedure :: cell_krel => mock_form_krel
+    procedure :: cell_saturation => mock_form_saturation
+  end type MockFlowFormType
+
+contains
+
+  subroutine collect_conductivityprovider(testsuite)
+    type(unittest_type), allocatable, intent(out) :: testsuite(:)
+    testsuite = [ &
+                new_unittest("hcond_half", test_hcond_half), &
+                new_unittest("vcond_half", test_vcond_half), &
+                new_unittest("npf_dispatch", test_npf_dispatch), &
+                new_unittest("npf_default_saturation", &
+                             test_npf_default_saturation), &
+                new_unittest("npf_conductivity", test_npf_conductivity), &
+                new_unittest("gwf_cellprops", test_gwf_cellprops) &
+                ]
+  end subroutine collect_conductivityprovider
+
+  ! -- mock provider
+
+  function mock_conductivity(this, n) result(k)
+    class(MockProviderType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP), dimension(3, 3) :: k
+    k = DZERO
+    k(1, 1) = this%kh
+    k(2, 2) = this%kh
+    k(3, 3) = this%kv
+  end function mock_conductivity
+
+  function mock_k_eff(this, n, ihc, nrm) result(k)
+    class(MockProviderType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    integer(I4B), intent(in) :: ihc
+    real(DP), dimension(3), intent(in) :: nrm
+    real(DP) :: k
+    k = this%kh
+    if (ihc == C3D_VERTICAL) k = this%kv
+  end function mock_k_eff
+
+  subroutine mock_krel(this, n, h, kr, dkrdh)
+    class(MockProviderType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP), intent(in) :: h
+    real(DP), intent(out) :: kr
+    real(DP), intent(out) :: dkrdh
+    kr = h / 10.0_DP
+    dkrdh = DONE / 10.0_DP
+  end subroutine mock_krel
+
+  subroutine mock_saturation(this, n, h, s, dsdh)
+    class(MockProviderType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP), intent(in) :: h
+    real(DP), intent(out) :: s
+    real(DP), intent(out) :: dsdh
+    s = (h - this%dis%bot(n)) / (this%dis%top(n) - this%dis%bot(n))
+    dsdh = DONE / (this%dis%top(n) - this%dis%bot(n))
+  end subroutine mock_saturation
+
+  ! -- mock NPF formulation
+
+  subroutine mock_form_fc(this, kiter, matrix_sln, idxglo, rhs, hnew)
+    class(MockFlowFormType), intent(inout) :: this
+    integer(I4B), intent(in) :: kiter
+    class(MatrixBaseType), pointer, intent(inout) :: matrix_sln
+    integer(I4B), dimension(:), intent(in) :: idxglo
+    real(DP), dimension(:), intent(inout) :: rhs
+    real(DP), dimension(:), intent(inout) :: hnew
+  end subroutine mock_form_fc
+
+  subroutine mock_form_krel(this, n, h, kr, dkrdh)
+    class(MockFlowFormType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP), intent(in) :: h
+    real(DP), intent(out) :: kr
+    real(DP), intent(out) :: dkrdh
+    kr = this%scale
+    dkrdh = -this%scale
+  end subroutine mock_form_krel
+
+  subroutine mock_form_saturation(this, n, h, s, dsdh)
+    class(MockFlowFormType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP), intent(in) :: h
+    real(DP), intent(out) :: s
+    real(DP), intent(out) :: dsdh
+    s = this%scale
+    dsdh = DONE + this%scale
+  end subroutine mock_form_saturation
+
+  ! -- setup
+
+  !> @brief A discretization of ncell unconnected cells from BOT to TOP
+  !<
+  subroutine make_dis(dis, ncell)
+    type(DisBaseType), pointer, intent(out) :: dis
+    integer(I4B), intent(in) :: ncell
+    integer(I4B) :: n
+
+    allocate (dis)
+    allocate (dis%top(ncell))
+    allocate (dis%bot(ncell))
+    dis%top = TOP
+    dis%bot = BOT
+    allocate (dis%con)
+    allocate (dis%con%ia(ncell + 1))
+    do n = 1, ncell + 1
+      dis%con%ia(n) = n
+    end do
+  end subroutine make_dis
+
+  subroutine free_dis(dis)
+    type(DisBaseType), pointer, intent(inout) :: dis
+    deallocate (dis%con%ia)
+    deallocate (dis%con)
+    deallocate (dis%top)
+    deallocate (dis%bot)
+    deallocate (dis)
+  end subroutine free_dis
+
+  !> @brief An NPF with the arrays the provider reads, all cells default
+  !<
+  subroutine make_npf(npf, dis, ncell)
+    type(GwfNpfType), pointer, intent(out) :: npf
+    type(DisBaseType), pointer, intent(in) :: dis
+    integer(I4B), intent(in) :: ncell
+
+    allocate (npf)
+    npf%dis => dis
+    allocate (npf%inewton, npf%satomega, npf%iavgkeff, npf%ik22)
+    allocate (npf%iangle1, npf%iangle2, npf%iangle3)
+    npf%inewton = 0
+    npf%satomega = DZERO
+    npf%iavgkeff = 0
+    npf%ik22 = 0
+    npf%iangle1 = 0
+    npf%iangle2 = 0
+    npf%iangle3 = 0
+    allocate (npf%iformulation(ncell), npf%icelltype(ncell), npf%sat(ncell))
+    allocate (npf%k11(ncell), npf%k22(ncell), npf%k33(ncell))
+    allocate (npf%angle1(ncell), npf%angle2(ncell), npf%angle3(ncell))
+    npf%iformulation = DEFAULT_FLOW
+    npf%icelltype = 1
+    npf%sat = DONE
+    npf%k11 = DONE
+    npf%k22 = DONE
+    npf%k33 = DONE
+    npf%angle1 = DZERO
+    npf%angle2 = DZERO
+    npf%angle3 = DZERO
+  end subroutine make_npf
+
+  ! -- tests
+
+  !> @brief C = K kr width b / dist and its derivative, with the mock giving
+  !! C = h (h - 2) at K = 5, width = 4, dist = 2
+  !<
+  subroutine test_hcond_half(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(DisBaseType), pointer :: dis
+    type(MockProviderType), target :: mock
+    class(ConductivityProviderType), pointer :: provider
+    real(DP), parameter :: H = 6.0_DP
+    real(DP), parameter :: EPS = 1.0e-6_DP
+    real(DP), dimension(3), parameter :: NRM = [DONE, DZERO, DZERO]
+    real(DP) :: c, dcdh, cp, cm, dum
+
+    call make_dis(dis, 1)
+    mock%dis => dis
+    provider => mock
+    call provider%hcond_half(1, H, NRM, 4.0_DP, 2.0_DP, c, dcdh)
+    call check(error, is_close(c, 24.0_DP), 'c: '//to_string(c))
+    if (allocated(error)) return
+    call check(error, is_close(dcdh, 10.0_DP), 'dcdh: '//to_string(dcdh))
+    if (allocated(error)) return
+    ! -- the derivative matches a central difference
+    call provider%hcond_half(1, H + EPS, NRM, 4.0_DP, 2.0_DP, cp, dum)
+    call provider%hcond_half(1, H - EPS, NRM, 4.0_DP, 2.0_DP, cm, dum)
+    call check(error, is_close(dcdh, (cp - cm) / (2 * EPS), rtol=1.0e-6_DP), &
+               'difference: '//to_string((cp - cm) / (2 * EPS)))
+    call free_dis(dis)
+  end subroutine test_hcond_half
+
+  !> @brief C = K kr area / dist with the vertical K, and no saturation
+  !<
+  subroutine test_vcond_half(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(DisBaseType), pointer :: dis
+    type(MockProviderType), target :: mock
+    class(ConductivityProviderType), pointer :: provider
+    real(DP) :: c, dcdh
+
+    call make_dis(dis, 1)
+    mock%dis => dis
+    provider => mock
+    call provider%vcond_half(1, 6.0_DP, 100.0_DP, 4.0_DP, c, dcdh)
+    call check(error, is_close(c, 7.5_DP), 'c: '//to_string(c))
+    if (allocated(error)) return
+    call check(error, is_close(dcdh, 1.25_DP), 'dcdh: '//to_string(dcdh))
+    call free_dis(dis)
+  end subroutine test_vcond_half
+
+  !> @brief krel and saturation come from the formulation that handles the
+  !! cell, through NPF and through the provider
+  !<
+  subroutine test_npf_dispatch(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(DisBaseType), pointer :: dis
+    type(GwfNpfType), pointer :: npf
+    type(MockFlowFormType), pointer :: default_form, swi_form
+    class(GwfNpfFormulationType), pointer :: form
+    class(ConductivityProviderType), pointer :: provider
+    real(DP), dimension(2), parameter :: SCALES = [0.25_DP, 0.75_DP]
+    real(DP) :: kr, dkrdh, s, dsdh
+    integer(I4B) :: n
+
+    call make_dis(dis, 2)
+    call make_npf(npf, dis, 2)
+    npf%iformulation(2) = SWI_FLOW
+    allocate (default_form)
+    default_form%scale = SCALES(1)
+    npf%default_form => default_form
+    allocate (swi_form)
+    swi_form%scale = SCALES(2)
+    form => swi_form
+    call npf%add_flow_formulation(form, SWI_FLOW)
+    call create_npf_conductivity_provider(provider, npf)
+
+    do n = 1, 2
+      call provider%krel(n, 5.0_DP, kr, dkrdh)
+      call check(error, is_close(kr, SCALES(n)) .and. &
+                 is_close(dkrdh, -SCALES(n)), &
+                 'krel, cell '//to_string(n)//': '//to_string(kr))
+      if (allocated(error)) exit
+      call provider%saturation(n, 5.0_DP, s, dsdh)
+      call check(error, is_close(s, SCALES(n)) .and. &
+                 is_close(dsdh, DONE + SCALES(n)), &
+                 'saturation, cell '//to_string(n)//': '//to_string(s))
+      if (allocated(error)) exit
+    end do
+
+    deallocate (provider, swi_form, default_form)
+  end subroutine test_npf_dispatch
+
+  !> @brief The default formulation gives NPF's saturation: fixed for a
+  !! confined cell, from the head for a convertible one, zero below bottom
+  !<
+  subroutine test_npf_default_saturation(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(DisBaseType), pointer :: dis
+    type(GwfNpfType), pointer :: npf
+    type(DefaultFlowFormulationType), pointer :: default_form
+    class(ConductivityProviderType), pointer :: provider
+    real(DP), parameter :: OMEGA = 1.0e-6_DP
+    real(DP), dimension(3), parameter :: H = [6.0_DP, 1.0_DP, 12.0_DP]
+    real(DP), dimension(3), parameter :: S_STD = [DHALF, DZERO, DONE]
+    real(DP), dimension(3), parameter :: DSDH_STD = [0.125_DP, DZERO, DZERO]
+    real(DP) :: s, dsdh, s_exp, dsdh_exp
+    integer(I4B) :: i
+
+    call make_dis(dis, 2)
+    call make_npf(npf, dis, 2)
+    npf%icelltype(1) = 0
+    npf%sat(1) = 0.7_DP
+    allocate (default_form)
+    default_form%npf => npf
+    npf%default_form => default_form
+    call create_npf_conductivity_provider(provider, npf)
+
+    ! -- confined: the stored saturation, whatever the head
+    call provider%saturation(1, 1.0_DP, s, dsdh)
+    call check(error, is_close(s, 0.7_DP) .and. dsdh == DZERO, &
+               'confined: '//to_string(s))
+    if (allocated(error)) return
+
+    ! -- convertible, standard formulation
+    do i = 1, 3
+      call provider%saturation(2, H(i), s, dsdh)
+      call check(error, is_close(s, S_STD(i)) .and. &
+                 is_close(dsdh, DSDH_STD(i)), &
+                 'standard, h = '//to_string(H(i))//': '//to_string(s)// &
+                 ', '//to_string(dsdh))
+      if (allocated(error)) return
+    end do
+
+    ! -- convertible, Newton-Raphson formulation
+    npf%inewton = 1
+    npf%satomega = OMEGA
+    do i = 1, 3
+      call provider%saturation(2, H(i), s, dsdh)
+      s_exp = sQuadraticSaturation(TOP, BOT, H(i), OMEGA)
+      dsdh_exp = sQuadraticSaturationDerivative(TOP, BOT, H(i), OMEGA)
+      call check(error, is_close(s, s_exp) .and. is_close(dsdh, dsdh_exp), &
+                 'newton, h = '//to_string(H(i))//': '//to_string(s))
+      if (allocated(error)) return
+    end do
+
+    deallocate (provider, default_form)
+  end subroutine test_npf_default_saturation
+
+  !> @brief A 90 degree rotation in the xy plane swaps k11 and k22 in the
+  !! tensor, and the effective K along x agrees with the tensor
+  !<
+  subroutine test_npf_conductivity(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(DisBaseType), pointer :: dis
+    type(GwfNpfType), pointer :: npf
+    class(ConductivityProviderType), pointer :: provider
+    real(DP), dimension(3, 3) :: k
+    real(DP) :: keff
+
+    call make_dis(dis, 1)
+    call make_npf(npf, dis, 1)
+    npf%k11 = 10.0_DP
+    npf%k22 = 2.0_DP
+    npf%k33 = DONE
+    npf%ik22 = 1
+    npf%iangle1 = 1
+    npf%angle1 = DHALF * DPI
+    call create_npf_conductivity_provider(provider, npf)
+
+    k = provider%conductivity(1)
+    call check(error, is_close(k(1, 1), 2.0_DP) .and. &
+               is_close(k(2, 2), 10.0_DP) .and. is_close(k(3, 3), DONE), &
+               'diagonal: '//to_string(k(1, 1))//', '//to_string(k(2, 2)))
+    if (allocated(error)) return
+    call check(error, abs(k(1, 2)) < 1.0e-12_DP .and. &
+               abs(k(1, 2) - k(2, 1)) < 1.0e-12_DP, &
+               'off-diagonal: '//to_string(k(1, 2)))
+    if (allocated(error)) return
+    keff = provider%k_eff(1, C3D_HORIZONTAL, [DONE, DZERO, DZERO])
+    call check(error, is_close(keff, k(1, 1)), 'k_eff: '//to_string(keff))
+
+    deallocate (provider)
+  end subroutine test_npf_conductivity
+
+  !> @brief A package gets the GWF cell properties back from its pointer
+  !<
+  subroutine test_gwf_cellprops(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(GwfCellPropertiesType), pointer :: cellprops, found
+    class(ModelCellPropertiesType), pointer :: base
+
+    allocate (cellprops)
+    base => cellprops
+    found => gwf_cellprops(base)
+    call check(error, associated(found, cellprops))
+    if (allocated(error)) return
+    call check(error,.not. associated(found%storage))
+    call cellprops%destroy()
+    deallocate (cellprops)
+  end subroutine test_gwf_cellprops
+
+end module TestConductivityProvider
