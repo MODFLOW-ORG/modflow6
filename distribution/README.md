@@ -297,7 +297,7 @@ pixi run build-docs
 python build_docs.py # or from the distribution/ folder
 ```
 
-The script is lazy &mdash; files are regenerated only if they do not already exist or the `--force` flag is provided. Likewise for installing example models and running benchmarks.
+MF6IO LaTeX files are always regenerated from DFN files. Otherwise the script is lazy &mdash; files are regenerated only if they do not already exist or the `--force` flag is provided. Likewise for installing example models and running benchmarks.
 
 ### Building distributions
 
