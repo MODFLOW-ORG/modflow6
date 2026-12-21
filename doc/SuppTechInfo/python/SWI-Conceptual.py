@@ -103,37 +103,47 @@ def make_figure():
         ax.text(2.6, 2.4, "saltwater", ha="center", va="center", color=C_SALT_DK)
         ax.text(8.3, 7.3, "water table", ha="center", va="top", fontsize=7.5)
         ax.text(8.5, 8.3, "land surface", ha="right", va="bottom", fontsize=7.5)
-        ax.text(7.2, 2.3, "interface", ha="left", va="center", fontsize=7.5)
+        ax.text(7.55, 2.3, "interface", ha="left", va="center", fontsize=7.5)
         ax.annotate(
             "",
-            xy=(6.75, float(interface(6.75))),
-            xytext=(7.15, 2.3),
+            xy=(7.05, float(interface(7.05))),
+            xytext=(7.5, 2.3),
             arrowprops=dict(arrowstyle="-", color=C_LINE, lw=0.6),
         )
         ax.text(9.9, ZB + 0.08, "aquifer bottom", ha="right", va="bottom", fontsize=7.5)
         ax.text(9.9, DATUM + 0.08, "datum", ha="right", va="bottom", fontsize=7.5)
-
-        # saltwater piezometer, open at the interface
-        xp = 4.7
-        hs = SEA + 0.12
-        zp = float(interface(xp))
-        ax.plot([xp - 0.04, xp - 0.04], [zp, hs], color=C_LINE, lw=0.8, zorder=7)
-        ax.plot([xp + 0.04, xp + 0.04], [zp, hs], color=C_LINE, lw=0.8, zorder=7)
-        ax.fill_between(
-            [xp - 0.04, xp + 0.04], zp, hs, color=C_SALT, alpha=0.6, lw=0, zorder=6
-        )
 
         # variables at a point x0, measured from the datum
         x0 = 5.6
         hf0 = float(water_table(x0))
         z0 = float(interface(x0))
         zt0 = float(land(x0))
-        xa = {"hs": 4.95, "zb": 5.35, "zeta": 6.1, "hf": 6.55, "zt": 7.0}
+        xa = {"hs": 4.95, "zb": 5.35, "zeta": 6.35, "hf": 6.8, "zt": 7.25}
+        xb = x0 + 0.36  # zone-thickness arrows, beside the piezometers
 
-        dashed(ax, xp + 0.04, xa["hs"] + 0.1, hs)
+        # two piezometers open at the interface at the point x0 and carried
+        # above land surface: one filled with saltwater, which stands at h^s,
+        # and one filled with freshwater, which stands at h^f
+        hs = SEA + 0.12
+        w = 0.055  # half width of a tube
+        xps = x0 - 0.08  # saltwater piezometer
+        xpf = x0 + 0.08  # freshwater piezometer
+        ztube = zt0 + 0.35
+        for xp, level, color in ((xps, hs, C_SALT), (xpf, hf0, C_FRESH)):
+            zb = z0  # both tubes open at the elevation of the circled point
+            ax.fill_between(
+                [xp - w, xp + w], zb, level, color=color, alpha=0.85, lw=0, zorder=6
+            )
+            ax.fill_between(
+                [xp - w, xp + w], level, ztube, color="white", lw=0, zorder=6
+            )
+            for xe in (xp - w, xp + w):
+                ax.plot([xe, xe], [zb, ztube], color=C_LINE, lw=0.8, zorder=7)
+
+        dashed(ax, xa["hs"] - 0.1, xps - w, hs)
         dashed(ax, x0, xa["zeta"] + 0.1, z0)
-        dashed(ax, x0, xa["hf"] + 0.1, hf0)
-        dashed(ax, x0, xa["zt"] + 0.1, zt0)
+        dashed(ax, xpf + w, xa["hf"] + 0.1, hf0)
+        dashed(ax, xpf + w, xa["zt"] + 0.1, zt0)
         ax.plot(x0, z0, "o", ms=5, mfc="white", mec=C_SALT_DK, mew=1.2, zorder=9)
 
         varrow(ax, xa["hs"], DATUM, hs)
@@ -141,8 +151,8 @@ def make_figure():
         varrow(ax, xa["zeta"], DATUM, z0)
         varrow(ax, xa["hf"], DATUM, hf0)
         varrow(ax, xa["zt"], DATUM, zt0)
-        varrow(ax, x0, ZB, z0, color=C_SALT_DK)
-        varrow(ax, x0, z0, hf0, color=C_FRESH_DK)
+        varrow(ax, xb, ZB, z0, color=C_SALT_DK)
+        varrow(ax, xb, z0, hf0, color=C_FRESH_DK)
 
         lab = dict(ha="left", va="center", fontsize=9)
         ax.text(xa["hs"] + 0.05, 0.75, r"$h^{s}$", **lab)
@@ -150,8 +160,8 @@ def make_figure():
         ax.text(xa["zeta"] + 0.05, 0.75, r"$\zeta$", **lab)
         ax.text(xa["hf"] + 0.05, 0.75, r"$h^{f}$", **lab)
         ax.text(xa["zt"] + 0.05, 0.75, r"$Z_{T}$", **lab)
-        ax.text(x0 + 0.05, 0.5 * (ZB + z0), r"$b^{s}$", color=C_SALT_DK, **lab)
-        ax.text(x0 + 0.05, 0.5 * (z0 + hf0), r"$b^{f}$", color=C_FRESH_DK, **lab)
+        ax.text(xb + 0.05, ZB + 0.25 * (z0 - ZB), r"$b^{s}$", color=C_SALT_DK, **lab)
+        ax.text(xb + 0.05, 0.5 * (z0 + hf0), r"$b^{f}$", color=C_FRESH_DK, **lab)
 
         # axes indicator
         ax.annotate(
