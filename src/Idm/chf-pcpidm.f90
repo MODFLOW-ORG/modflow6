@@ -36,7 +36,7 @@ module ChfPcpInputModule
 
   logical :: chf_pcp_multi_package = .true.
   logical :: chf_pcp_is_advanced = .false.
-  logical :: chf_pcp_developmode = .false.
+  logical :: chf_pcp_developmode = .true.
 
   character(len=16), parameter :: &
     chf_pcp_subpackages(*) = &

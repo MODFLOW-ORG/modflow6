@@ -36,7 +36,7 @@ module OlfPcpInputModule
 
   logical :: olf_pcp_multi_package = .true.
   logical :: olf_pcp_is_advanced = .false.
-  logical :: olf_pcp_developmode = .false.
+  logical :: olf_pcp_developmode = .true.
 
   character(len=16), parameter :: &
     olf_pcp_subpackages(*) = &

@@ -36,7 +36,7 @@ module ChfFlwInputModule
 
   logical :: chf_flw_multi_package = .true.
   logical :: chf_flw_is_advanced = .false.
-  logical :: chf_flw_developmode = .false.
+  logical :: chf_flw_developmode = .true.
 
   character(len=16), parameter :: &
     chf_flw_subpackages(*) = &

@@ -30,7 +30,7 @@ module ExgOlfgwfInputModule
 
   logical :: exg_olfgwf_multi_package = .true.
   logical :: exg_olfgwf_is_advanced = .false.
-  logical :: exg_olfgwf_developmode = .false.
+  logical :: exg_olfgwf_developmode = .true.
 
   character(len=16), parameter :: &
     exg_olfgwf_subpackages(*) = &

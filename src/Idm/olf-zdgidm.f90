@@ -38,7 +38,7 @@ module OlfZdgInputModule
 
   logical :: olf_zdg_multi_package = .true.
   logical :: olf_zdg_is_advanced = .false.
-  logical :: olf_zdg_developmode = .false.
+  logical :: olf_zdg_developmode = .true.
 
   character(len=16), parameter :: &
     olf_zdg_subpackages(*) = &

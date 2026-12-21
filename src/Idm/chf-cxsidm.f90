@@ -27,7 +27,7 @@ module ChfCxsInputModule
 
   logical :: chf_cxs_multi_package = .false.
   logical :: chf_cxs_is_advanced = .false.
-  logical :: chf_cxs_developmode = .false.
+  logical :: chf_cxs_developmode = .true.
 
   character(len=16), parameter :: &
     chf_cxs_subpackages(*) = &

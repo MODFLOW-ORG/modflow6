@@ -48,7 +48,7 @@ module OlfOcInputModule
 
   logical :: olf_oc_multi_package = .false.
   logical :: olf_oc_is_advanced = .false.
-  logical :: olf_oc_developmode = .false.
+  logical :: olf_oc_developmode = .true.
 
   character(len=16), parameter :: &
     olf_oc_subpackages(*) = &

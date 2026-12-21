@@ -79,7 +79,7 @@ A MODFLOW 6 input variable is described by a set of attributes. Some attributes 
 | developmode    | Indicates that the parameter should be omitted from releases.               | No       | False   | Should be set to true to indicate that a parameter is not ready for inclusion in releases. The parameter will be omitted from the generated IO guide. Parameters whose names start with `dev_` are always treated as `developmode true`. |
 | other_names   | Other names MODFLOW 6 accepts for a keyword.                           | No       | None    | One or more space-separated names. Only valid for `keyword` parameters.                                                                                       |
 
-A whole package can be held back from releases with a `# mf6 developmode` line at the top of its definition file. Release builds stop with an error when reading its input, and the generated IO guide omits it. On a model's name file definition, this holds back the model, its packages and its exchanges.
+A whole package can be held back from releases with a `# mf6 developmode` line at the top of its definition file. Release builds stop with an error when reading its input, and the generated IO guide omits it. To hold back a model, mark its name file definition and those of its packages and exchanges.
 
 ### Reader Attribute
 

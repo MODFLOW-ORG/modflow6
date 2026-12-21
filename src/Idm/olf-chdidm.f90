@@ -36,7 +36,7 @@ module OlfChdInputModule
 
   logical :: olf_chd_multi_package = .true.
   logical :: olf_chd_is_advanced = .false.
-  logical :: olf_chd_developmode = .false.
+  logical :: olf_chd_developmode = .true.
 
   character(len=16), parameter :: &
     olf_chd_subpackages(*) = &

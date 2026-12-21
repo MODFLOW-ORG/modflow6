@@ -35,7 +35,7 @@ module OlfDis2dInputModule
 
   logical :: olf_dis2d_multi_package = .false.
   logical :: olf_dis2d_is_advanced = .false.
-  logical :: olf_dis2d_developmode = .false.
+  logical :: olf_dis2d_developmode = .true.
 
   character(len=16), parameter :: &
     olf_dis2d_subpackages(*) = &
