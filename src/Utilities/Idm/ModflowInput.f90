@@ -21,7 +21,7 @@ module ModflowInputModule
 
   implicit none
   private
-  public :: ModflowInputType, getModflowInput
+  public :: ModflowInputType, getModflowInput, period_block_index
 
   !> @brief derived type for storing input definition for a file
   !!
@@ -154,5 +154,21 @@ contains
 
     call parser%clear()
   end function readarray
+
+  !> @brief index of the PERIOD block definition, or 0 if there is none
+  !<
+  function period_block_index(mf6_input) result(iblk)
+    type(ModflowInputType), intent(in) :: mf6_input
+    integer(I4B) :: iblk
+    integer(I4B) :: n
+
+    iblk = 0
+    do n = 1, size(mf6_input%block_dfns)
+      if (mf6_input%block_dfns(n)%blockname == 'PERIOD') then
+        iblk = n
+        exit
+      end if
+    end do
+  end function period_block_index
 
 end module ModflowInputModule

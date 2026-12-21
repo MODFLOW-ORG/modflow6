@@ -26,7 +26,7 @@ module LoadMf6FileModule
   use InputDefinitionModule, only: InputParamDefinitionType
   use DefinitionSelectModule, only: get_param_definition_type, &
                                     get_aggregate_definition_type
-  use ModflowInputModule, only: ModflowInputType
+  use ModflowInputModule, only: ModflowInputType, period_block_index
   use MemoryManagerModule, only: mem_allocate, mem_setptr, get_isize, get_mem_rank
   use StructArrayModule, only: StructArrayType
   use StructVectorModule, only: StructVectorType
@@ -61,6 +61,7 @@ module LoadMf6FileModule
     character(len=LINELENGTH) :: filename !< name of ascii input file
     character(len=LINELENGTH), dimension(:), allocatable :: block_tags !< read block tags
     integer(I4B) :: itag0 = 0 !< block_tags size when the current block was found
+    character(len=LINELENGTH), dimension(:), allocatable :: skipped_blocks !< not read
     logical(LGP) :: ts_active !< is timeseries active
     logical(LGP) :: export !< is array export active
     logical(LGP) :: readasarrays
@@ -72,6 +73,7 @@ module LoadMf6FileModule
     procedure :: load
     procedure :: init
     procedure :: load_block
+    procedure, private :: check_unread_block
     procedure :: finalize
     procedure :: parse_block
     procedure :: block_post_process
@@ -107,7 +109,7 @@ contains
     type(NCPackageVarsType), pointer, intent(in) :: nc_vars
     character(len=*), intent(in) :: filename
     integer(I4B), intent(in) :: iout
-    integer(I4B) :: iblk
+    integer(I4B) :: iblk, iperblock
 
     ! initialize static load
     call this%init(parser, mf6_input, filename, iout)
@@ -116,16 +118,126 @@ contains
     this%nc_vars => nc_vars
 
     ! process blocks
+    allocate (this%skipped_blocks(0))
+    iperblock = period_block_index(this%mf6_input)
     do iblk = 1, size(this%mf6_input%block_dfns)
       ! don't load dynamic input data
-      if (this%mf6_input%block_dfns(iblk)%blockname == 'PERIOD') exit
+      if (iblk == iperblock) exit
       ! load the block
       call this%load_block(iblk)
     end do
 
+    ! check unread blocks; the period reader checks files with PERIOD blocks
+    if (iperblock == 0) call this%check_unread_block()
+    deallocate (this%skipped_blocks)
+
     ! finalize static load
     call this%finalize()
   end subroutine load
+
+  !> @brief check the blocks after the last block read
+  !!
+  !! Reading stops at a block that is unknown, out of order or repeated. A
+  !! defined block left unread is an error, since its input would be lost.
+  !! Otherwise the first unknown block, such as an obsolete XMD block at
+  !! the end of an IMS file, gives a warning. As in the parser, only BEGIN
+  !! lines are read outside a block. A block without a name or a matching
+  !! END is an error. Blocks skipped by design (DISU VERTICES without
+  !! NVERT) are not counted, and definitions without named blocks are not
+  !! checked.
+  !<
+  subroutine check_unread_block(this)
+    use SimModule, only: store_warning
+    class(LoadMf6FileType) :: this
+    character(len=:), allocatable :: line
+    character(len=LINELENGTH) :: key, name, blockname, first, blocks
+    character(len=6) :: more
+    logical(LGP) :: defined, lost
+    integer(I4B) :: ierr, iblk, iu, lloc, istart, istop, ival, nextra
+    real(DP) :: rval
+
+    if (all(this%mf6_input%block_dfns(:)%blockname == '')) return
+
+    ! read only the BEGIN and END lines of the remaining blocks
+    iu = this%parser%GetUnit()
+    blockname = ''
+    first = ''
+    lost = .false.
+    nextra = 0
+    do
+      call this%parser%line_reader%rdcom(iu, this%iout, line, ierr)
+      if (ierr < 0) exit
+      lloc = 1
+      call urword(line, lloc, istart, istop, 1, ival, rval, this%iout, iu)
+      key = line(istart:istop)
+      if (key /= 'BEGIN' .and. key /= 'END') cycle
+      call urword(line, lloc, istart, istop, 1, ival, rval, this%iout, iu)
+      name = line(istart:istop)
+      if (key == 'BEGIN' .and. blockname == '') then
+        if (name == '') then
+          call store_error('Block name missing in file.')
+          call this%parser%StoreErrorUnit()
+        end if
+        blockname = name
+        if (any(this%skipped_blocks == name)) cycle
+        if (first == '') first = name
+        nextra = nextra + 1
+        if (any(this%mf6_input%block_dfns(:)%blockname == name)) lost = .true.
+      else if (key == 'END' .and. blockname == '') then
+        cycle
+      else if (key == 'END' .and. name == blockname) then
+        blockname = ''
+      else
+        exit
+      end if
+    end do
+
+    if (blockname /= '') then
+      write (errmsg, '(5a)') 'Block "', trim(blockname), &
+        '" is not closed by "END ', trim(blockname), '".'
+      call store_error(errmsg)
+      call this%parser%StoreErrorUnit()
+    end if
+    if (first == '') return
+
+    ! list the blocks of this input file
+    defined = .false.
+    blocks = ''
+    do iblk = 1, size(this%mf6_input%block_dfns)
+      associate (dfn_name => this%mf6_input%block_dfns(iblk)%blockname)
+        if (first == dfn_name) defined = .true.
+        if (iblk > 1) blocks = trim(blocks)//','
+        blocks = trim(blocks)//' '//trim(dfn_name)
+      end associate
+    end do
+
+    if (lost) then
+      if (defined) then
+        write (errmsg, '(5a)') 'Block "', trim(first), &
+          '" is out of order, repeated, or not expected here. Blocks are &
+          &read in the order:', trim(blocks), '.'
+      else
+        write (errmsg, '(5a)') 'Unknown block "', trim(first), &
+          '". Blocks for this input file, in order:', trim(blocks), '.'
+      end if
+      call store_error(errmsg)
+      call this%parser%StoreErrorUnit()
+    else
+      if (nextra == 1) then
+        write (warnmsg, '(7a)') 'Unknown block "', trim(first), &
+          '" in file "', trim(this%filename), '" is not read. Blocks for &
+          &this input file, in order:', trim(blocks), '.'
+      else
+        more = 'blocks'
+        if (nextra == 2) more = 'block'
+        write (warnmsg, '(3a,i0,7a)') 'Unknown block "', trim(first), &
+          '" and ', nextra - 1, ' more ', trim(more), ' after it in file "', &
+          trim(this%filename), '" are not read. Blocks for this input &
+          &file, in order:', trim(blocks), '.'
+      end if
+      call store_warning(warnmsg)
+    end if
+  end subroutine check_unread_block
 
   !> @brief init
   !!
@@ -272,6 +384,7 @@ contains
   !!
   !<
   recursive subroutine parse_block(this, iblk, recursive_call)
+    use ArrayHandlersModule, only: expandarray
     use MemoryTypeModule, only: MemoryType
     use MemoryManagerModule, only: get_from_memorystore
     class(LoadMf6FileType) :: this
@@ -294,8 +407,13 @@ contains
           this%mf6_input%block_dfns(iblk)%blockname == 'CELL2D') then
         call get_from_memorystore('NVERT', this%mf6_input%mempath, mt, found, &
                                   .false.)
-        if (.not. found) return
-        if (mt%intsclr == 0) return
+        if (found) found = (mt%intsclr /= 0)
+        if (.not. found) then
+          call expandarray(this%skipped_blocks)
+          this%skipped_blocks(size(this%skipped_blocks)) = &
+            this%mf6_input%block_dfns(iblk)%blockname
+          return
+        end if
       end if
     end if
 

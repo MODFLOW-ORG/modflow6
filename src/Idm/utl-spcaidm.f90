@@ -10,6 +10,7 @@ module UtlSpcaInputModule
   public UtlSpcaParamFoundType
   public utl_spca_multi_package
   public utl_spca_is_advanced
+  public utl_spca_developmode
   public utl_spca_subpackages
 
   type UtlSpcaParamFoundType
@@ -25,6 +26,7 @@ module UtlSpcaInputModule
 
   logical :: utl_spca_multi_package = .true.
   logical :: utl_spca_is_advanced = .false.
+  logical :: utl_spca_developmode = .false.
 
   character(len=16), parameter :: &
     utl_spca_subpackages(*) = &

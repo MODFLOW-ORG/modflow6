@@ -10,6 +10,7 @@ module GweIcInputModule
   public GweIcParamFoundType
   public gwe_ic_multi_package
   public gwe_ic_is_advanced
+  public gwe_ic_developmode
   public gwe_ic_subpackages
 
   type GweIcParamFoundType
@@ -20,6 +21,7 @@ module GweIcInputModule
 
   logical :: gwe_ic_multi_package = .false.
   logical :: gwe_ic_is_advanced = .false.
+  logical :: gwe_ic_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_ic_subpackages(*) = &

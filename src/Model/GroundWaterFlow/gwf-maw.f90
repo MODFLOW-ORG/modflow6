@@ -55,15 +55,21 @@ module MawModule
   end enum
   character(len=LENPACKAGENAME) :: text = '             MAW'
 
+  ! -- the cosine of the tilt angle at or below which a connection is treated as
+  !    (near) horizontal, about 89.99994 degrees from vertical
+  real(DP), parameter :: COSHORIZONTAL = DEM6
+
   private
   public :: maw_create
   public :: maw_damp_weight
   public :: maw_screen_length
+  public :: maw_connection_length
   public :: maw_effective_radius
   public :: maw_thiem_term
   public :: maw_transmissivity_contrast
   public :: maw_skin_term
   public :: maw_mean_conductance
+  public :: maw_partial_penetration_term
   !
   !> @brief input context data pointers for MAW.
   !!
@@ -130,6 +136,7 @@ module MawModule
     integer(I4B), pointer :: ishutoffcnt => NULL()
     integer(I4B), pointer :: ieffradopt => NULL()
     integer(I4B), pointer :: inonvert => NULL() !< flag indicating that non-vertical (slanted) well connections are simulated
+    integer(I4B), pointer :: ipartpen => NULL() !< flag for the partial penetration correction
     integer(I4B), pointer :: ioutredflowcsv => NULL() !< unit number for CSV output file containing MAWs with reduced extraction/injection rates
     real(DP), pointer :: satomega => null()
     !
@@ -216,11 +223,12 @@ module MawModule
     ! -- table objects
     type(TableType), pointer :: headtab => null()
     !
-    ! -- pointer to gwf iss, k11, k22.
+    ! -- pointers to gwf iss and npf k11, k22, ik22, k33, and sat
     integer(I4B), pointer :: gwfiss => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfk11 => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfk22 => NULL()
     integer(I4B), pointer :: gwfik22 => NULL()
+    real(DP), dimension(:), pointer, contiguous :: gwfk33 => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfsat => NULL()
     !
     ! -- arrays for handling the rows added to the solution matrix
@@ -279,12 +287,13 @@ module MawModule
     procedure, private :: maw_source_connectiondata
     procedure, private :: maw_source_angledata
     procedure, private :: maw_check_unused_screens
+    procedure, private :: maw_check_partial_penetration
     procedure, private :: maw_cell_extent
-    procedure, private :: maw_calc_lcorr
     procedure, private :: maw_check_attributes
     procedure, private :: maw_set_attribute_error
     procedure, private :: maw_set_period_value
     procedure, private :: maw_calculate_saturation
+    procedure, private :: maw_connection_conductivity
     procedure, private :: maw_calculate_satcond
     procedure, private :: maw_calculate_conn_terms
     procedure, private :: maw_calculate_wellq
@@ -375,6 +384,7 @@ contains
     call mem_allocate(this%ishutoffcnt, 'ISHUTOFFCNT', this%memoryPath)
     call mem_allocate(this%ieffradopt, 'IEFFRADOPT', this%memoryPath)
     call mem_allocate(this%inonvert, 'INONVERT', this%memoryPath)
+    call mem_allocate(this%ipartpen, 'IPARTPEN', this%memoryPath)
     call mem_allocate(this%ioutredflowcsv, 'IOUTREDFLOWCSV', this%memoryPath) !for writing reduced MAW flows to csv file
     call mem_allocate(this%satomega, 'SATOMEGA', this%memoryPath)
     call mem_allocate(this%bditems, 'BDITEMS', this%memoryPath)
@@ -395,6 +405,7 @@ contains
     this%imawissopt = 0
     this%ieffradopt = 0
     this%inonvert = 0
+    this%ipartpen = 0
     this%ioutredflowcsv = 0
     this%satomega = DZERO
     this%bditems = 8
@@ -795,6 +806,14 @@ contains
         'NON-VERTICAL (SLANTED) WELL CONNECTIONS ENABLED'
     end if
     !
+    ! -- PARTIAL_PENETRATION
+    call get_isize('IPARTPEN', this%input_mempath, isize)
+    if (isize > 0) then
+      this%ipartpen = 1
+      write (this%iout, '(4x,a)') &
+        'PARTIAL PENETRATION CORRECTION FOR THIEM CONNECTIONS ENABLED'
+    end if
+    !
     write (this%iout, '(1x,a)') 'END OF '//trim(adjustl(this%text))//' OPTIONS'
   end subroutine maw_source_options
 
@@ -1163,7 +1182,7 @@ contains
       ! -- top of screen; retain user value before clipping for non-vertical SPECIFIED connections
       this%usrtopscrn(jpos) = scrn_top(n)
       rval = scrn_top(n)
-      if (this%ieqn(imaw) /= CONDEQN_MEAN) then
+      if (this%ieqn(imaw) /= CONDEQN_MEAN .and. this%ipartpen == 0) then
         rval = topnn
       else
         if (rval > topnn) then
@@ -1176,7 +1195,7 @@ contains
       ! -- bottom of screen; retain user value before clipping for non-vertical SPECIFIED connections
       this%usrbotscrn(jpos) = scrn_bot(n)
       rval = scrn_bot(n)
-      if (this%ieqn(imaw) /= CONDEQN_MEAN) then
+      if (this%ieqn(imaw) /= CONDEQN_MEAN .and. this%ipartpen == 0) then
         rval = botnn
       else
         if (rval < botnn) then
@@ -1293,7 +1312,7 @@ contains
     if (ireset_wellbot > 0) then
       write (warnmsg, '(a,1x,a,1x,a,1x,i0,1x,a)') &
         'The well bottoms in multi-aquifer well package', trim(this%packName), &
-        'were reset to the bottom of the connected cell', ireset_wellbot, &
+        'were reset to the lowest screen bottom of the well', ireset_wellbot, &
         'times.'
       call store_warning(warnmsg)
     end if
@@ -1315,13 +1334,14 @@ contains
   !> @brief Source ANGLEDATA block from input context for non-vertical MAW connections
   !<
   subroutine maw_source_angledata(this)
-    use ConstantsModule, only: DZERO, DEM6, DTWO, DPIO180, DNODATA
+    use ConstantsModule, only: DZERO, DTWO, DPIO180, DNODATA
     use MathUtilModule, only: is_close
     use MemoryManagerExtModule, only: memorystore_release
     ! -- dummy
     class(MawType), intent(inout) :: this
     ! -- local
     integer(I4B) :: n, imaw, iconn, jpos, ichk, nangle, node
+    integer(I4B) :: nneglen
     real(DP) :: angle, dz, omega, lw, topexp
     real(DP) :: hlen
     real(DP) :: extent
@@ -1334,7 +1354,6 @@ contains
     real(DP), dimension(:), pointer, contiguous :: connlen_arr => null()
     integer(I4B), allocatable :: iachk(:)
     integer(I4B), allocatable :: nboundchk(:)
-    real(DP), parameter :: coszero = DEM6
     real(DP), parameter :: dninety = 9.0d1
     !
     call get_isize('ANGLEDATA_IFNO', this%input_mempath, nangle)
@@ -1360,6 +1379,7 @@ contains
       end do
       allocate (nboundchk(this%maxbound))
       nboundchk = 0
+      nneglen = 0
       !
       write (this%iout, '(/1x,a)') 'PROCESSING '//trim(adjustl(this%text))// &
         ' ANGLEDATA'
@@ -1397,6 +1417,7 @@ contains
         angle = angle_arr(n)
         this%angle(jpos) = angle
         if (connlen_arr(n) /= DNODATA) then
+          if (connlen_arr(n) < DZERO) nneglen = nneglen + 1
           this%connlen(jpos) = max(connlen_arr(n), DZERO)
         end if
         !
@@ -1432,17 +1453,8 @@ contains
         end if
         !
         omega = angle * DPIO180
-        !
-        ! -- the in-cell screen length is specified directly or derived from
-        !    the screen elevations, well radius, and tilt angle; it cannot be
-        !    derived for a (near) horizontal connection
-        if (this%connlen(jpos) > DZERO) then
-          lw = this%connlen(jpos)
-        else if (cos(omega) > coszero) then
-          lw = maw_screen_length(dz, this%radius(imaw), omega)
-        else
-          lw = DZERO
-        end if
+        lw = maw_connection_length(dz, this%radius(imaw), angle, &
+                                   this%connlen(jpos))
         !
         ! -- the in-cell screen length is used only by the conductance
         !    equations calculated by the program (it is not used by the
@@ -1451,7 +1463,7 @@ contains
         !    be derived from the screen elevations, and the calculated length
         !    must be positive.
         if (this%ieqn(imaw) /= CONDEQN_SPECIFIED) then
-          if (cos(omega) <= coszero .and. this%connlen(jpos) <= DZERO) then
+          if (cos(omega) <= COSHORIZONTAL .and. this%connlen(jpos) <= DZERO) then
             write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
               'A connection length must be specified for the (near) '// &
               'horizontal maw well', imaw, 'connection', iconn, &
@@ -1511,7 +1523,7 @@ contains
         ! -- the radial (THIEM, SKIN, and CUMULATIVE) conductance equations use
         !    the horizontal-plane flow geometry, so a (near) horizontal
         !    connection is an approximation; recommend the MEAN equation
-        if (cos(omega) <= coszero .and. &
+        if (cos(omega) <= COSHORIZONTAL .and. &
             this%ieqn(imaw) /= CONDEQN_MEAN .and. &
             this%ieqn(imaw) /= CONDEQN_SPECIFIED) then
           write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
@@ -1523,7 +1535,7 @@ contains
           call store_warning(warnmsg)
         end if
         !
-        if (cos(omega) <= coszero .and. &
+        if (cos(omega) <= COSHORIZONTAL .and. &
             (this%ieqn(imaw) == CONDEQN_MEAN .or. &
              this%ieqn(imaw) == CONDEQN_SPECIFIED)) then
           topexp = this%botscrn(jpos) + DTWO * this%radius(imaw)
@@ -1545,6 +1557,15 @@ contains
       !
       write (this%iout, '(1x,a)') &
         'END OF '//trim(adjustl(this%text))//' ANGLEDATA'
+      !
+      ! -- a negative connection length is treated as not specified
+      if (nneglen > 0) then
+        write (warnmsg, '(i0,1x,a,1x,a,1x,a)') &
+          nneglen, 'CONN_LENGTH value(s) in the ANGLEDATA block of '// &
+          'multi-aquifer well package', trim(this%packName), &
+          'are less than zero and are treated as not specified.'
+        call store_warning(warnmsg)
+      end if
       !
       deallocate (iachk)
       deallocate (nboundchk)
@@ -1610,6 +1631,117 @@ contains
     end if
   end subroutine maw_check_unused_screens
 
+  !> @brief Check connections for the partial penetration correction
+  !!
+  !! A partly screened connection must use THIEM, be vertical, be in a
+  !! confined cell, and not continue into an adjacent connected cell. Warn
+  !! when an active cell above or below can pass water through the face the
+  !! correction treats as no flow.
+  !<
+  subroutine maw_check_partial_penetration(this)
+    ! -- dummy
+    class(MawType), intent(inout) :: this
+    ! -- local
+    integer(I4B), dimension(:), pointer, contiguous :: ithickstart
+    integer(I4B) :: n
+    integer(I4B) :: j
+    integer(I4B) :: jj
+    integer(I4B) :: jpos
+    integer(I4B) :: jjpos
+    integer(I4B) :: node
+    integer(I4B) :: m
+    integer(I4B) :: ipos
+    integer(I4B) :: nwarn
+    logical(LGP) :: openface
+    logical(LGP) :: warn
+    character(len=LINELENGTH) :: cmsg
+    character(len=30) :: nodestr
+    !
+    call mem_setptr(ithickstart, 'ITHICKSTARTFLAG', &
+                    create_mem_path(this%name_model, 'NPF'))
+    !
+    nwarn = 0
+    do n = 1, this%nmawwells
+      do j = 1, this%ngwfnodes(n)
+        jpos = this%get_jpos(n, j)
+        node = this%get_gwfnode(n, j)
+        if (this%ieqn(n) == CONDEQN_MEAN) cycle
+        if (this%topscrn(jpos) >= this%dis%top(node) .and. &
+            this%botscrn(jpos) <= this%dis%bot(node)) cycle
+        !
+        ! -- conditions the correction does not support
+        cmsg = ''
+        if (this%ieqn(n) /= CONDEQN_THIEM) then
+          cmsg = 'uses a conductance equation other than THIEM or MEAN'
+        else if (this%angle(jpos) > DZERO .or. this%connlen(jpos) > DZERO) then
+          cmsg = 'is not vertical'
+        else if (this%icelltype(node) /= 0) then
+          cmsg = 'is in a convertible cell'
+        else if (ithickstart(node) /= 0) then
+          cmsg = 'is in a THICKSTRT cell'
+        end if
+        !
+        ! -- faces shared with cells above and below
+        warn = .false.
+        do ipos = this%dis%con%ia(node) + 1, this%dis%con%ia(node + 1) - 1
+          if (this%dis%con%ihc(this%dis%con%jas(ipos)) /= 0) cycle
+          m = this%dis%con%ja(ipos)
+          if (this%ibound(m) == 0) cycle
+          !
+          ! -- the screen reaches the shared face and so does the screen of a
+          !    connection of the same well in the adjacent cell
+          openface = .false.
+          do jj = 1, this%ngwfnodes(n)
+            if (this%get_gwfnode(n, jj) /= m) cycle
+            jjpos = this%get_jpos(n, jj)
+            if (this%dis%top(m) > this%dis%top(node)) then
+              openface = this%topscrn(jpos) >= this%dis%top(node) .and. &
+                         this%botscrn(jjpos) <= this%dis%bot(m)
+            else
+              openface = this%botscrn(jpos) <= this%dis%bot(node) .and. &
+                         this%topscrn(jjpos) >= this%dis%top(m)
+            end if
+          end do
+          if (openface) then
+            ! -- keep a reason found above
+            if (len_trim(cmsg) == 0) then
+              cmsg = 'continues into an adjacent cell connected to the well'
+            end if
+          else
+            warn = .true.
+          end if
+        end do
+        if (warn) nwarn = nwarn + 1
+        !
+        if (len_trim(cmsg) > 0) then
+          call this%dis%noder_to_string(node, nodestr)
+          write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,3a)') &
+            'The partly screened connection of maw well', n, 'connection', &
+            j, 'in cell ', trim(adjustl(nodestr)), ' '//trim(cmsg)//'. '// &
+            'The PARTIAL_PENETRATION option requires THIEM, a vertical '// &
+            'connection, a confined cell, and no screen through the top or '// &
+            'bottom of the cell. Split the layer so that the screen fills '// &
+            'the cell instead.'
+          call store_error(errmsg)
+        end if
+      end do
+    end do
+    !
+    if (nwarn > 0) then
+      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
+        'The partial penetration correction of', nwarn, &
+        'connections in multi-aquifer well package', trim(this%packName), &
+        'assumes no flow through the top and bottom of the connected cell, '// &
+        'but an active cell above or below can pass water through them. '// &
+        'The correction is accurate only when those cells are much less '// &
+        'permeable. Otherwise split the layer so that the screen fills '// &
+        'the cell.'
+      call store_warning(warnmsg)
+    end if
+    !
+    if (count_errors() > 0) call store_error_filename(this%input_fname)
+  end subroutine maw_check_partial_penetration
+
   !> @brief In-cell screen length of a non-vertical well connection
   !!
   !! The length is derived from the vertical screen extent, the well radius,
@@ -1626,6 +1758,34 @@ contains
     !
     lw = (dz - DTWO * radius * sin(omega)) / cos(omega)
   end function maw_screen_length
+
+  !> @brief In-cell screen length of a well connection
+  !!
+  !! The specified connection length if it is positive; otherwise the length
+  !! from the screen extent and tilt angle, or zero for a (near) horizontal
+  !! connection.
+  !<
+  pure function maw_connection_length(dz, radius, angle, connlen) result(lw)
+    use ConstantsModule, only: DPIO180
+    ! -- dummy
+    real(DP), intent(in) :: dz !< vertical screen extent
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: angle !< tilt angle from vertical, in degrees
+    real(DP), intent(in) :: connlen !< specified connection length (<= 0 if none)
+    ! -- return
+    real(DP) :: lw
+    ! -- local
+    real(DP) :: omega
+    !
+    omega = angle * DPIO180
+    if (connlen > DZERO) then
+      lw = connlen
+    else if (cos(omega) > COSHORIZONTAL) then
+      lw = maw_screen_length(dz, radius, omega)
+    else
+      lw = DZERO
+    end if
+  end function maw_connection_length
 
   !> @brief Effective radius of a cell for the Thiem equation
   !!
@@ -1730,6 +1890,46 @@ contains
     c = hks * pavg * thickw / slen
   end function maw_mean_conductance
 
+  !> @brief Partial penetration loss of a screen in a confined cell
+  !!
+  !! The pseudo-skin of Yildiz and Cinar (1997) divided by 2 pi Kh b; zero
+  !! when the screen fills the cell.
+  !<
+  pure function maw_partial_penetration_term(top, bot, topw, botw, radius, &
+                                             kh, kz, t2pi) result(lc)
+    use HGeoUtilModule, only: pseudo_skin
+    ! -- dummy
+    real(DP), intent(in) :: top !< cell top
+    real(DP), intent(in) :: bot !< cell bottom
+    real(DP), intent(in) :: topw !< screen top, within the cell
+    real(DP), intent(in) :: botw !< screen bottom, within the cell
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: kh !< geometric mean horizontal conductivity
+    real(DP), intent(in) :: kz !< vertical conductivity
+    real(DP), intent(in) :: t2pi !< 2 pi times the transmissivity
+    ! -- return
+    real(DP) :: lc
+    ! -- local
+    real(DP) :: thick
+    real(DP) :: hwd
+    real(DP) :: sp
+    real(DP), dimension(1) :: hbd
+    real(DP), dimension(1) :: hpd
+    real(DP), dimension(1) :: sd
+    real(DP), dimension(1) :: qd
+    !
+    lc = DZERO
+    if (topw < top .or. botw > bot) then
+      thick = top - bot
+      hwd = (thick / radius) * sqrt(kh / kz)
+      hbd(1) = (botw - bot) / thick
+      hpd(1) = (topw - botw) / thick
+      sd(1) = DZERO
+      call pseudo_skin(hwd, hbd, hpd, sd, sp, qd)
+      lc = sp / t2pi
+    end if
+  end function maw_partial_penetration_term
+
   !> @brief Maximum horizontal extent of a cell
   !!
   !! The extent is the largest distance between two cell vertices where they
@@ -1767,53 +1967,6 @@ contains
     end if
   end function maw_cell_extent
 
-  !> @brief Calculate the length correction factor for a multi-aquifer well
-  !! connection
-  !!
-  !! The saturated conductance of a non-vertical (slanted) connection is scaled
-  !! by the ratio of the in-cell screen length to the vertical screen thickness.
-  !! The factor is 1.0 for vertical connections (angle = 0 and no connection
-  !! length specified). The in-cell screen length is either specified directly
-  !! (CONNLEN > 0) or derived from the screen elevations and the tilt angle,
-  !! accounting for the vertical band occupied by the finite-radius borehole.
-  !<
-  function maw_calc_lcorr(this, i, jpos) result(lcorr)
-    use ConstantsModule, only: DZERO, DONE, DTWO, DPIO180
-    ! -- dummy
-    class(MawType), intent(inout) :: this
-    integer(I4B), intent(in) :: i !< well number
-    integer(I4B), intent(in) :: jpos !< connection position
-    ! -- return
-    real(DP) :: lcorr
-    ! -- local
-    real(DP) :: dz
-    real(DP) :: omega
-    real(DP) :: lw
-    !
-    ! -- default to no correction (vertical connection)
-    lcorr = DONE
-    if (this%angle(jpos) == DZERO .and. this%connlen(jpos) <= DZERO) then
-      return
-    end if
-    !
-    ! -- vertical screen thickness
-    dz = this%topscrn(jpos) - this%botscrn(jpos)
-    if (dz <= DZERO) then
-      return
-    end if
-    !
-    ! -- in-cell screen length: specified directly or derived from the screen
-    !    elevations and the tilt angle
-    if (this%connlen(jpos) > DZERO) then
-      lw = this%connlen(jpos)
-    else
-      omega = this%angle(jpos) * DPIO180
-      lw = maw_screen_length(dz, this%radius(i), omega)
-    end if
-    !
-    lcorr = lw / dz
-  end function maw_calc_lcorr
-
   !> @brief Read the initial parameters for this package
   !<
   subroutine maw_read_initial_attr(this)
@@ -1834,6 +1987,7 @@ contains
     integer(I4B) :: idx
     real(DP) :: k11
     real(DP) :: k22
+    real(DP) :: kz
     character(len=10), dimension(CONDEQN_SPECIFIED:CONDEQN_MEAN) :: ccond
     character(len=30) :: nodestr
     ! -- data
@@ -1885,10 +2039,14 @@ contains
     call mem_setptr(this%gwfk11, 'K11', create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%gwfk22, 'K22', create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%gwfik22, 'IK22', create_mem_path(this%name_model, 'NPF'))
+    call mem_setptr(this%gwfk33, 'K33', create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%gwfsat, 'SAT', create_mem_path(this%name_model, 'NPF'))
     !
     ! -- qa data
     call this%maw_check_attributes()
+    if (this%ipartpen /= 0) then
+      call this%maw_check_partial_penetration()
+    end if
     !
     ! -- Calculate the saturated conductance
     do n = 1, this%nmawwells
@@ -2004,12 +2162,7 @@ contains
           if (this%ieqn(n) == CONDEQN_THIEM .or. &
               this%ieqn(n) == CONDEQN_SKIN .or. &
               this%ieqn(n) == CONDEQN_CUMULATIVE) then
-            k11 = this%gwfk11(nn)
-            if (this%gwfik22 == 0) then
-              k22 = this%gwfk11(nn)
-            else
-              k22 = this%gwfk22(nn)
-            end if
+            call this%maw_connection_conductivity(n, jpos, nn, k11, k22, kz)
             call this%inputtab%add_term(k11)
             call this%inputtab%add_term(k22)
           else
@@ -2028,6 +2181,7 @@ contains
     this%gwfk11 => null()
     this%gwfk22 => null()
     this%gwfik22 => null()
+    this%gwfk33 => null()
     this%gwfsat => null()
     !
     ! -- check for any error conditions
@@ -3796,6 +3950,7 @@ contains
     call mem_deallocate(this%ishutoffcnt)
     call mem_deallocate(this%ieffradopt)
     call mem_deallocate(this%inonvert)
+    call mem_deallocate(this%ipartpen)
     call mem_deallocate(this%ioutredflowcsv)
     call mem_deallocate(this%satomega)
     call mem_deallocate(this%bditems)
@@ -4338,6 +4493,27 @@ contains
     end do
   end subroutine maw_redflow_csv_write
 
+  !> @brief Return the horizontal and vertical conductivity of a connection
+  !<
+  subroutine maw_connection_conductivity(this, i, jpos, node, k1, k2, kz)
+    ! -- dummy
+    class(MawType), intent(in) :: this
+    integer(I4B), intent(in) :: i !< well number
+    integer(I4B), intent(in) :: jpos !< connection position
+    integer(I4B), intent(in) :: node !< reduced cell number
+    real(DP), intent(out) :: k1 !< first horizontal conductivity
+    real(DP), intent(out) :: k2 !< second horizontal conductivity
+    real(DP), intent(out) :: kz !< vertical conductivity
+    !
+    k1 = this%gwfk11(node)
+    if (this%gwfik22 == 0) then
+      k2 = this%gwfk11(node)
+    else
+      k2 = this%gwfk22(node)
+    end if
+    kz = this%gwfk33(node)
+  end subroutine maw_connection_conductivity
+
   !> @brief Calculate the appropriate saturated conductance to use based on
   !! aquifer and multi-aquifer well characteristics
   !<
@@ -4353,6 +4529,7 @@ contains
     real(DP) :: c
     real(DP) :: k11
     real(DP) :: k22
+    real(DP) :: kz
     real(DP) :: sqrtk11k22
     real(DP) :: hks
     real(DP) :: area
@@ -4367,23 +4544,22 @@ contains
     real(DP) :: gwfbot
     real(DP) :: lc1
     real(DP) :: lc2
+    real(DP) :: lc3
     real(DP) :: T2pi
+    real(DP) :: dzw
+    real(DP) :: lw
     !
     ! -- initialize conductance variables
     iTcontrastErr = 0
     lc1 = DZERO
     lc2 = DZERO
+    lc3 = DZERO
     !
     ! -- calculate connection position
     jpos = this%get_jpos(i, j)
     !
-    ! -- set K11 and K22
-    k11 = this%gwfk11(node)
-    if (this%gwfik22 == 0) then
-      k22 = this%gwfk11(node)
-    else
-      k22 = this%gwfk22(node)
-    end if
+    ! -- set the hydraulic conductivity of the connection
+    call this%maw_connection_conductivity(i, jpos, node, k11, k22, kz)
     sqrtk11k22 = sqrt(k11 * k22)
     !
     ! -- set gwftop, gwfbot, and gwfsat
@@ -4422,6 +4598,13 @@ contains
       lc1 = maw_thiem_term(eradius, this%radius(i), T2pi)
     end if
     !
+    ! -- partial penetration loss for a partly screened THIEM connection
+    if (this%ipartpen /= 0 .and. this%ieqn(i) == CONDEQN_THIEM) then
+      lc3 = maw_partial_penetration_term(gwftop, gwfbot, topw, botw, &
+                                         this%radius(i), sqrtk11k22, &
+                                         kz, T2pi)
+    end if
+    !
     ! -- skin and cumulative Thiem and skin equations
     if (this%ieqn(i) == CONDEQN_SKIN .or. this%ieqn(i) == CONDEQN_CUMULATIVE) then
       hks = this%hk(jpos)
@@ -4458,8 +4641,8 @@ contains
     ! -- calculate final conductance for the Thiem, skin, and cumulative
     !    Thiem and skin equations
     if (this%ieqn(i) /= CONDEQN_MEAN) then
-      if (lc1 + lc2 /= DZERO) then
-        c = DONE / (lc1 + lc2)
+      if (lc1 + lc2 + lc3 /= DZERO) then
+        c = DONE / (lc1 + lc2 + lc3)
       else
         c = -DNODATA
       end if
@@ -4477,11 +4660,14 @@ contains
       call store_error(errmsg)
     end if
     !
-    ! -- scale the saturated conductance by the length correction factor for
-    !    non-vertical (slanted) connections. The factor is 1.0 for vertical
-    !    connections, so this has no effect unless an ANGLEDATA block was read.
-    if (this%inonvert /= 0) then
-      c = c * this%maw_calc_lcorr(i, jpos)
+    ! -- scale the saturated conductance of a non-vertical (slanted)
+    !    connection by the ratio of the in-cell screen length to the vertical
+    !    screen extent; the ratio is one for a vertical connection
+    dzw = topw - botw
+    if (this%inonvert /= 0 .and. dzw > DZERO) then
+      lw = maw_connection_length(dzw, this%radius(i), this%angle(jpos), &
+                                 this%connlen(jpos))
+      c = c * (lw / dzw)
     end if
     !
     ! -- set saturated conductance

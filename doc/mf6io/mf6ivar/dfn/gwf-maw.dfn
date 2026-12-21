@@ -193,6 +193,16 @@ longname activate non-vertical well connections
 description keyword that activates support for non-vertical (slanted) multi-aquifer well connections.  When this option is specified, an ANGLEDATA block can be used to assign a tilt angle (deviation from vertical) to individual multi-aquifer well connections.  The saturated conductance for a connection listed in the ANGLEDATA block is scaled by the in-cell screen length, which is calculated from the screen top, screen bottom, and tilt angle (or specified directly), instead of the vertical screen thickness.  By default, all multi-aquifer well connections are assumed to be vertical.  The tilt angle and connection length scale the conductance for a single connection only and do not route flow through intervening cells; a well that passes through more than one cell (a slanted well or a horizontal lateral) must have a separate connection to each cell that it penetrates.  For a connection that uses the SPECIFIED conductance equation, the saturated conductance is used unchanged (the length correction is not applied because the conductance is provided by the user), but the screen top and bottom are honored so that the connection saturation is calculated over the correct interval rather than over the full cell.
 
 block options
+name partial_penetration
+type keyword
+reader urword
+optional true
+mf6internal ipartpen
+developmode true
+longname correct THIEM conductance for partial penetration
+description keyword that keeps the screen top and bottom of connections that use the THIEM conductance equation and adds the steady partial penetration loss of Yildiz and Cinar (1997) for a connection whose screen covers only part of the connected cell.  A partly screened connection must be in a confined (ICELLTYPE = 0) cell, must be vertical, and must not continue into a vertically adjacent cell connected to the same well.  The SPECIFIED, SKIN, and CUMULATIVE conductance equations cannot be used for a partly screened connection.  Connections that use the MEAN conductance equation are not affected.
+
+block options
 name flowing_wells
 type keyword
 reader urword
@@ -591,7 +601,7 @@ reader urword
 optional true
 mf6internal connlen
 longname in-cell screen length
-description optional value that defines the length of the multi-aquifer well screen within the connected GWF cell.  If CONN\_LENGTH is specified (and greater than zero), it is used directly as the in-cell screen length; otherwise, the in-cell screen length is calculated from the screen top, screen bottom, well radius, and ANGLE.  CONN\_LENGTH must be specified for horizontal connections (ANGLE equal to 90.0 degrees) because the in-cell screen length cannot be derived from the screen elevations for a horizontal connection.  A warning is issued if the horizontal distance spanned by the connection is greater than the maximum horizontal extent of the connected cell.  The MEAN conductance equation is recommended for horizontal connections.  For a horizontal connection using the MEAN conductance equation, SCRN\_TOP and SCRN\_BOT do not affect the magnitude of the saturated conductance but do determine the elevation range over which the connection saturates and dewaters; SCRN\_TOP and SCRN\_BOT should be set to the top and bottom of the horizontal borehole so that the vertical screen extent (SCRN\_TOP $-$ SCRN\_BOT) equals the well diameter (2 times RADIUS).  The program snaps SCRN\_TOP to SCRN\_BOT plus the well diameter when the specified extent is essentially equal to the well diameter, and otherwise issues a warning.
+description optional value that defines the length of the multi-aquifer well screen within the connected GWF cell.  If CONN\_LENGTH is specified (and greater than zero), it is used directly as the in-cell screen length; otherwise, the in-cell screen length is calculated from the screen top, screen bottom, well radius, and ANGLE.  A negative CONN\_LENGTH is treated as not specified, and a warning is issued.  CONN\_LENGTH must be specified for horizontal connections (ANGLE equal to 90.0 degrees) because the in-cell screen length cannot be derived from the screen elevations for a horizontal connection.  A warning is issued if the horizontal distance spanned by the connection is greater than the maximum horizontal extent of the connected cell.  The MEAN conductance equation is recommended for horizontal connections.  For a horizontal connection using the MEAN conductance equation, SCRN\_TOP and SCRN\_BOT do not affect the magnitude of the saturated conductance but do determine the elevation range over which the connection saturates and dewaters; SCRN\_TOP and SCRN\_BOT should be set to the top and bottom of the horizontal borehole so that the vertical screen extent (SCRN\_TOP $-$ SCRN\_BOT) equals the well diameter (2 times RADIUS).  The program snaps SCRN\_TOP to SCRN\_BOT plus the well diameter when the specified extent is essentially equal to the well diameter, and otherwise issues a warning.
 
 
 # --------------------- gwf maw period ---------------------

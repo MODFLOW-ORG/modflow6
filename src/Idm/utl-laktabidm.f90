@@ -10,6 +10,7 @@ module UtlLaktabInputModule
   public UtlLaktabParamFoundType
   public utl_laktab_multi_package
   public utl_laktab_is_advanced
+  public utl_laktab_developmode
   public utl_laktab_subpackages
 
   type UtlLaktabParamFoundType
@@ -23,6 +24,7 @@ module UtlLaktabInputModule
 
   logical :: utl_laktab_multi_package = .true.
   logical :: utl_laktab_is_advanced = .false.
+  logical :: utl_laktab_developmode = .false.
 
   character(len=16), parameter :: &
     utl_laktab_subpackages(*) = &

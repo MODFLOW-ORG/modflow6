@@ -14,7 +14,7 @@ module LoadContextModule
                              LENVARNAME, LENBOUNDNAME, DNODATA
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error
-  use ModflowInputModule, only: ModflowInputType
+  use ModflowInputModule, only: ModflowInputType, period_block_index
   use InputDefinitionModule, only: InputParamDefinitionType
   use CharacterStringModule, only: CharacterStringType
   use IdmDfnSelectorModule, only: idm_is_advanced
@@ -1033,18 +1033,12 @@ contains
     use DefinitionSelectModule, only: get_aggregate_definition_type, &
                                       idt_parse_rectype
     type(ModflowInputType), intent(in) :: mf6_input
-    logical(LGP) :: res, has_period
+    logical(LGP) :: res
     type(InputParamDefinitionType), pointer :: aidt, ks_aidt
     character(len=LINELENGTH), allocatable :: cols(:)
-    integer(I4B) :: n, ncol
+    integer(I4B) :: ncol
     res = .false.
-    has_period = .false.
-    do n = 1, size(mf6_input%block_dfns)
-      if (mf6_input%block_dfns(n)%blockname == 'PERIOD') then
-        has_period = .true.
-      end if
-    end do
-    if (.not. has_period) return
+    if (period_block_index(mf6_input) == 0) return
     aidt => get_aggregate_definition_type(mf6_input%aggregate_dfns, &
                                           mf6_input%component_type, &
                                           mf6_input%subcomponent_type, &

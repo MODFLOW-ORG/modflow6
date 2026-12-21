@@ -10,6 +10,7 @@ module ExgSwiswiInputModule
   public ExgSwiswiParamFoundType
   public exg_swiswi_multi_package
   public exg_swiswi_is_advanced
+  public exg_swiswi_developmode
   public exg_swiswi_subpackages
 
   type ExgSwiswiParamFoundType
@@ -20,6 +21,7 @@ module ExgSwiswiInputModule
 
   logical :: exg_swiswi_multi_package = .true.
   logical :: exg_swiswi_is_advanced = .false.
+  logical :: exg_swiswi_developmode = .false.
 
   character(len=16), parameter :: &
     exg_swiswi_subpackages(*) = &

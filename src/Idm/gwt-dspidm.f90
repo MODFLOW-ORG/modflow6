@@ -10,6 +10,7 @@ module GwtDspInputModule
   public GwtDspParamFoundType
   public gwt_dsp_multi_package
   public gwt_dsp_is_advanced
+  public gwt_dsp_developmode
   public gwt_dsp_subpackages
 
   type GwtDspParamFoundType
@@ -27,6 +28,7 @@ module GwtDspInputModule
 
   logical :: gwt_dsp_multi_package = .false.
   logical :: gwt_dsp_is_advanced = .false.
+  logical :: gwt_dsp_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_dsp_subpackages(*) = &

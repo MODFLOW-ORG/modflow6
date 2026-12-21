@@ -32,6 +32,7 @@ module IdmGwtDfnSelectorModule
   public :: gwt_block_definitions
   public :: gwt_idm_multi_package
   public :: gwt_idm_is_advanced
+  public :: gwt_idm_developmode
   public :: gwt_idm_subpackages
   public :: gwt_idm_integrated
 
@@ -298,6 +299,56 @@ contains
     end select
     return
   end function gwt_idm_is_advanced
+
+  function gwt_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('NAM')
+      developmode = gwt_nam_developmode
+    case ('ADV')
+      developmode = gwt_adv_developmode
+    case ('API')
+      developmode = gwt_api_developmode
+    case ('DIS')
+      developmode = gwt_dis_developmode
+    case ('DISU')
+      developmode = gwt_disu_developmode
+    case ('DISV')
+      developmode = gwt_disv_developmode
+    case ('DSP')
+      developmode = gwt_dsp_developmode
+    case ('CNC')
+      developmode = gwt_cnc_developmode
+    case ('FMI')
+      developmode = gwt_fmi_developmode
+    case ('IC')
+      developmode = gwt_ic_developmode
+    case ('IST')
+      developmode = gwt_ist_developmode
+    case ('LKT')
+      developmode = gwt_lkt_developmode
+    case ('MST')
+      developmode = gwt_mst_developmode
+    case ('MWT')
+      developmode = gwt_mwt_developmode
+    case ('OC')
+      developmode = gwt_oc_developmode
+    case ('SFT')
+      developmode = gwt_sft_developmode
+    case ('SRC')
+      developmode = gwt_src_developmode
+    case ('SSM')
+      developmode = gwt_ssm_developmode
+    case ('UZT')
+      developmode = gwt_uzt_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="GWT"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function gwt_idm_developmode
 
   function gwt_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

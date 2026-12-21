@@ -10,6 +10,7 @@ module GwfChdInputModule
   public GwfChdParamFoundType
   public gwf_chd_multi_package
   public gwf_chd_is_advanced
+  public gwf_chd_developmode
   public gwf_chd_subpackages
 
   type GwfChdParamFoundType
@@ -36,6 +37,7 @@ module GwfChdInputModule
 
   logical :: gwf_chd_multi_package = .true.
   logical :: gwf_chd_is_advanced = .false.
+  logical :: gwf_chd_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_chd_subpackages(*) = &

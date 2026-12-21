@@ -10,6 +10,7 @@ module SlnImsInputModule
   public SlnImsParamFoundType
   public sln_ims_multi_package
   public sln_ims_is_advanced
+  public sln_ims_developmode
   public sln_ims_subpackages
 
   type SlnImsParamFoundType
@@ -60,6 +61,7 @@ module SlnImsInputModule
 
   logical :: sln_ims_multi_package = .false.
   logical :: sln_ims_is_advanced = .false.
+  logical :: sln_ims_developmode = .false.
 
   character(len=16), parameter :: &
     sln_ims_subpackages(*) = &

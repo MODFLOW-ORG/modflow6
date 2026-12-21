@@ -10,6 +10,7 @@ module UtlSpcInputModule
   public UtlSpcParamFoundType
   public utl_spc_multi_package
   public utl_spc_is_advanced
+  public utl_spc_developmode
   public utl_spc_subpackages
 
   type UtlSpcParamFoundType
@@ -26,6 +27,7 @@ module UtlSpcInputModule
 
   logical :: utl_spc_multi_package = .true.
   logical :: utl_spc_is_advanced = .false.
+  logical :: utl_spc_developmode = .false.
 
   character(len=16), parameter :: &
     utl_spc_subpackages(*) = &

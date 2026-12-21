@@ -10,6 +10,7 @@ module UtlAtsInputModule
   public UtlAtsParamFoundType
   public utl_ats_multi_package
   public utl_ats_is_advanced
+  public utl_ats_developmode
   public utl_ats_subpackages
 
   type UtlAtsParamFoundType
@@ -24,6 +25,7 @@ module UtlAtsInputModule
 
   logical :: utl_ats_multi_package = .false.
   logical :: utl_ats_is_advanced = .false.
+  logical :: utl_ats_developmode = .false.
 
   character(len=16), parameter :: &
     utl_ats_subpackages(*) = &

@@ -10,6 +10,7 @@ module GwfSwiInputModule
   public GwfSwiParamFoundType
   public gwf_swi_multi_package
   public gwf_swi_is_advanced
+  public gwf_swi_developmode
   public gwf_swi_subpackages
 
   type GwfSwiParamFoundType
@@ -28,6 +29,7 @@ module GwfSwiInputModule
 
   logical :: gwf_swi_multi_package = .false.
   logical :: gwf_swi_is_advanced = .false.
+  logical :: gwf_swi_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_swi_subpackages(*) = &
