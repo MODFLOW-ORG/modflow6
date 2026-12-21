@@ -10,6 +10,7 @@ module GweSfeInputModule
   public GweSfeParamFoundType
   public gwe_sfe_multi_package
   public gwe_sfe_is_advanced
+  public gwe_sfe_developmode
   public gwe_sfe_subpackages
 
   type GweSfeParamFoundType
@@ -60,6 +61,7 @@ module GweSfeInputModule
 
   logical :: gwe_sfe_multi_package = .true.
   logical :: gwe_sfe_is_advanced = .true.
+  logical :: gwe_sfe_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_sfe_subpackages(*) = &

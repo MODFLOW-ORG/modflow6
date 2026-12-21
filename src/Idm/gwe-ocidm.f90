@@ -10,6 +10,7 @@ module GweOcInputModule
   public GweOcParamFoundType
   public gwe_oc_multi_package
   public gwe_oc_is_advanced
+  public gwe_oc_developmode
   public gwe_oc_subpackages
 
   type GweOcParamFoundType
@@ -44,6 +45,7 @@ module GweOcInputModule
 
   logical :: gwe_oc_multi_package = .false.
   logical :: gwe_oc_is_advanced = .false.
+  logical :: gwe_oc_developmode = .false.
 
   character(len=16), parameter :: &
     gwe_oc_subpackages(*) = &

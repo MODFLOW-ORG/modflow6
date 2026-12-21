@@ -10,6 +10,7 @@ module UtlTvsInputModule
   public UtlTvsParamFoundType
   public utl_tvs_multi_package
   public utl_tvs_is_advanced
+  public utl_tvs_developmode
   public utl_tvs_subpackages
 
   type UtlTvsParamFoundType
@@ -26,6 +27,7 @@ module UtlTvsInputModule
 
   logical :: utl_tvs_multi_package = .false.
   logical :: utl_tvs_is_advanced = .false.
+  logical :: utl_tvs_developmode = .false.
 
   character(len=16), parameter :: &
     utl_tvs_subpackages(*) = &

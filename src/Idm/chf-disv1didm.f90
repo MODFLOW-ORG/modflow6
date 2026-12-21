@@ -10,6 +10,7 @@ module ChfDisv1dInputModule
   public ChfDisv1dParamFoundType
   public chf_disv1d_multi_package
   public chf_disv1d_is_advanced
+  public chf_disv1d_developmode
   public chf_disv1d_subpackages
 
   type ChfDisv1dParamFoundType
@@ -40,6 +41,7 @@ module ChfDisv1dInputModule
 
   logical :: chf_disv1d_multi_package = .false.
   logical :: chf_disv1d_is_advanced = .false.
+  logical :: chf_disv1d_developmode = .false.
 
   character(len=16), parameter :: &
     chf_disv1d_subpackages(*) = &

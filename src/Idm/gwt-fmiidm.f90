@@ -10,6 +10,7 @@ module GwtFmiInputModule
   public GwtFmiParamFoundType
   public gwt_fmi_multi_package
   public gwt_fmi_is_advanced
+  public gwt_fmi_developmode
   public gwt_fmi_subpackages
 
   type GwtFmiParamFoundType
@@ -22,6 +23,7 @@ module GwtFmiInputModule
 
   logical :: gwt_fmi_multi_package = .false.
   logical :: gwt_fmi_is_advanced = .false.
+  logical :: gwt_fmi_developmode = .false.
 
   character(len=16), parameter :: &
     gwt_fmi_subpackages(*) = &

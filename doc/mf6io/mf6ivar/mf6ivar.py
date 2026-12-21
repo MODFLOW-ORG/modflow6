@@ -185,9 +185,6 @@ TEX_DIR_PATH = MF6IVAR_DIR_PATH / "tex"
 RTD_DOC_DIR_PATH = Path(__file__).parents[3] / ".build_rtd_docs" / "_mf6io"
 COMMON_DFN_PATH = parse_mf6var_file(DFNS_DIR_PATH / "common.dfn")
 COMMON_DIR_PATH = MF6IVAR_DIR_PATH.parent.parent / "Common"
-DEFAULT_MODELS = ["gwf", "gwt", "gwe", "prt"]
-DEVELOP_MODELS = ["chf", "olf"]
-DEVELOP_PKGS = ["gwf-chdg", "gwf-drng", "gwf-ghbg", "gwf-rivg", "gwf-welg"]
 VALID_TYPES = list(get_args(FieldType))
 
 MD_DIR_PATH.mkdir(exist_ok=True)
@@ -650,7 +647,7 @@ def write_md(f, vardict, component, package):
         f.write(s)
 
 
-def write_appendix(blocks, developmode=True):
+def write_appendix(blocks):
     with open(Path(TEX_DIR_PATH) / "appendixA.tex", "w") as f:
         f.write("\\small\n\\begin{longtable}{p{1.5cm} p{1.5cm} p{3cm} c}\n")
         f.write(
@@ -684,8 +681,6 @@ def write_appendix(blocks, developmode=True):
         for b in blocks:
             l = b.strip().split("-")
             component, ftype, blockname = l
-            if not developmode and f"{component}-{ftype}".lower() in DEVELOP_PKGS:
-                continue
             if lastftype != ftype:
                 f.write("\\hline\n")
             oc = "yes"
@@ -704,6 +699,14 @@ def write_appendix(blocks, developmode=True):
             lastftype = ftype
 
         f.write("\n\n\\hline\n\\end{longtable}\n\\label{table:blocks}\n\\normalsize\n")
+
+
+def is_developmode_dfn(path):
+    """Whether a definition file is marked as under development."""
+    return any(
+        line.strip() == "# mf6 developmode"
+        for line in path.read_text(encoding="utf-8").splitlines()
+    )
 
 
 def get_dfn_files(models):
@@ -937,13 +940,17 @@ if __name__ == "__main__":
         shutil.rmtree(RTD_DOC_DIR_PATH)
     RTD_DOC_DIR_PATH.mkdir(parents=True)
 
-    models = DEFAULT_MODELS
-    if developmode:
-        models.extend(DEVELOP_MODELS)
-
-    dfns = get_dfn_files(models)
+    # a model under development is left out with all its packages
+    models = [
+        p.stem.split("-")[0]
+        for p in sorted(DFNS_DIR_PATH.glob("*-nam.dfn"))
+        if p.stem != "sim-nam" and (developmode or not is_developmode_dfn(p))
+    ]
+    dfns = [
+        f for f in get_dfn_files(models) if developmode or not is_developmode_dfn(f)
+    ]
     blocks = write_variables(developmode=developmode)
-    write_appendix(blocks, developmode=developmode)
+    write_appendix(blocks)
 
     if verbose:
         for block in blocks:

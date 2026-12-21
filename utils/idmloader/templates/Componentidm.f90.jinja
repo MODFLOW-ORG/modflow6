@@ -11,6 +11,7 @@ module {{ dfn.component.capitalize() }}{{ dfn.subcomponent.capitalize() }}InputM
   public {{ dfn.component.capitalize() }}{{ dfn.subcomponent.capitalize() }}ParamFoundType
   public {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_multi_package
   public {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_is_advanced
+  public {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_developmode
   public {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_subpackages
 
   type {{ dfn.component.capitalize() }}{{ dfn.subcomponent.capitalize() }}ParamFoundType
@@ -21,6 +22,7 @@ module {{ dfn.component.capitalize() }}{{ dfn.subcomponent.capitalize() }}InputM
 
   logical :: {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_multi_package = {{ dfn.multi_package | value }}
   logical :: {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_is_advanced = {{ dfn.is_advanced | value }}
+  logical :: {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_developmode = {{ dfn.developmode | value }}
 
   character(len=16), parameter :: &
     {{ dfn.component.lower() }}_{{ dfn.subcomponent.lower() }}_subpackages(*) = &

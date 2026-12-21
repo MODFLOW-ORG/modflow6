@@ -10,6 +10,7 @@ module GwfNpfInputModule
   public GwfNpfParamFoundType
   public gwf_npf_multi_package
   public gwf_npf_is_advanced
+  public gwf_npf_developmode
   public gwf_npf_subpackages
 
   type GwfNpfParamFoundType
@@ -54,6 +55,7 @@ module GwfNpfInputModule
 
   logical :: gwf_npf_multi_package = .false.
   logical :: gwf_npf_is_advanced = .false.
+  logical :: gwf_npf_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_npf_subpackages(*) = &

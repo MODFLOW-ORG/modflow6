@@ -20,7 +20,7 @@ from modflow_devtools.download import (
 from modflow_devtools.markers import no_parallel, requires_exe
 from modflow_devtools.misc import run_cmd, run_py_script, set_dir
 
-from utils import assert_match, convert_line_endings, get_project_root_path, glob, match
+from utils import convert_line_endings, get_project_root_path
 
 # paths
 PROJ_ROOT_PATH = get_project_root_path()
@@ -45,10 +45,6 @@ TEX_PATHS = {
         DOCS_PATH / "SuppTechInfo" / "mf6suptechinfo.tex",
     ],
 }
-
-# models to include in the docs
-DEFAULT_MODELS = ["gwf", "gwt", "gwe", "prt"]
-DEVELOP_MODELS = ["chf", "olf", "swf"]
 
 # OS-specific extensions
 SYSTEM = platform.system()
@@ -173,50 +169,25 @@ def test_build_notes_tex():
     build_notes_tex(force=True)
 
 
-def build_mf6io_tex(force: bool = False, developmode: bool = True):
+def build_mf6io_tex(developmode: bool = True):
     """Build LaTeX files for the MF6IO guide from DFN files."""
 
-    models = DEFAULT_MODELS
-    if developmode:
-        models.extend(DEVELOP_MODELS)
-
-    included = models + ["sim", "utl", "exg", "sln"]
-    excluded = ["appendix", "common"] + list(set(DEFAULT_MODELS) - set(models))
-
     with set_dir(MF6IVAR_PATH):
-        cwd = Path.cwd()
+        # remove md and tex output dirs
+        shutil.rmtree("md", ignore_errors=True)
+        shutil.rmtree("tex", ignore_errors=True)
 
-        def _glob(pattern):
-            return list(glob(cwd, pattern, included, excluded))
-
-        def _stems(paths):
-            return [p.stem.replace("-desc", "") for p in paths]
-
-        tex_files, dfn_files = _glob("*.tex"), _glob("*.dfn")
-        tex_stems, dfn_stems = _stems(tex_files), _stems(dfn_files)
-        if match(tex_stems, dfn_stems) and not force:
-            print("DFN files already exist.")
-        else:
-            # remove md and tex output dirs
-            shutil.rmtree("md", ignore_errors=True)
-            shutil.rmtree("tex", ignore_errors=True)
-
-            # run mf6ivar script
-            args = [sys.executable, "mf6ivar.py"]
-            if not developmode:
-                args.append("--releasemode")
-            out, err, ret = run_cmd(*args, verbose=True)
-            assert not ret, out + err
-
-            # check that a tex file was generated for each dfn
-            tex_files, dfn_files = _glob("*.tex"), _glob("*.dfn")
-            tex_stems, dfn_stems = _stems(tex_files), _stems(dfn_files)
-            assert_match(tex_stems, dfn_stems, "tex", "dfn")
+        # run mf6ivar script
+        args = [sys.executable, "mf6ivar.py"]
+        if not developmode:
+            args.append("--releasemode")
+        out, err, ret = run_cmd(*args, verbose=True)
+        assert not ret, out + err
 
 
 @no_parallel
 def test_build_mf6io_tex():
-    build_mf6io_tex(force=True)
+    build_mf6io_tex()
 
 
 def build_usage_tex(
@@ -430,7 +401,7 @@ def build_documentation(
     out_path.mkdir(parents=True, exist_ok=True)
 
     with TemporaryDirectory() as temp:
-        build_mf6io_tex(force=force, developmode=developmode)
+        build_mf6io_tex(developmode=developmode)
         build_usage_tex(
             bin_path=bin_path,
             workspace_path=Path(temp),

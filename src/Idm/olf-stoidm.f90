@@ -10,6 +10,7 @@ module OlfStoInputModule
   public OlfStoParamFoundType
   public olf_sto_multi_package
   public olf_sto_is_advanced
+  public olf_sto_developmode
   public olf_sto_subpackages
 
   type OlfStoParamFoundType
@@ -21,6 +22,7 @@ module OlfStoInputModule
 
   logical :: olf_sto_multi_package = .false.
   logical :: olf_sto_is_advanced = .false.
+  logical :: olf_sto_developmode = .false.
 
   character(len=16), parameter :: &
     olf_sto_subpackages(*) = &

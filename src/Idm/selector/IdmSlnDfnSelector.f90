@@ -15,6 +15,7 @@ module IdmSlnDfnSelectorModule
   public :: sln_block_definitions
   public :: sln_idm_multi_package
   public :: sln_idm_is_advanced
+  public :: sln_idm_developmode
   public :: sln_idm_subpackages
   public :: sln_idm_integrated
 
@@ -111,6 +112,22 @@ contains
     end select
     return
   end function sln_idm_is_advanced
+
+  function sln_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('IMS')
+      developmode = sln_ims_developmode
+    case ('EMS')
+      developmode = sln_ems_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="SLN"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function sln_idm_developmode
 
   function sln_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

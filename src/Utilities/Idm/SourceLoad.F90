@@ -62,6 +62,7 @@ contains
     mf6_input = getModflowInput(input_type, component_type, subcomponent_type, &
                                 component_name, sc_name, load_scope, &
                                 input_fname)
+    call check_developmode_input(mf6_input, input_fname)
     ! set package source
     source_type = package_source_type(input_fname)
 
@@ -78,6 +79,25 @@ contains
       call loader%nc_vars%init(component_name)
     end if
   end function create_input_loader
+
+  !> @brief Terminate in release mode if an input type is a development-mode
+  !! feature.
+  !<
+  subroutine check_developmode_input(mf6_input, input_fname)
+    use FeatureFlagsModule, only: developmode
+    use IdmDfnSelectorModule, only: idm_developmode
+    type(ModflowInputType), intent(in) :: mf6_input
+    character(len=*), intent(in) :: input_fname
+
+    if (idm_developmode(mf6_input%component_type, &
+                        mf6_input%subcomponent_type)) then
+      errmsg = 'Input type "'//trim(mf6_input%pkgtype)// &
+               '" read from file "'//trim(input_fname)// &
+               &'" is still under development. Install the &
+               &nightly build or compile from source with IDEVELOPMODE = 1.'
+      call developmode(errmsg)
+    end if
+  end subroutine check_developmode_input
 
   !> @brief allocate source model package static loader
   !<
@@ -145,6 +165,7 @@ contains
     ! create description of input
     mf6_input = getModflowInput(mtype, idm_component_type(mtype), 'NAM', &
                                 mname, 'NAM', 'SIM', mfname)
+    call check_developmode_input(mf6_input, mfname)
     select case (source_type)
     case ('MF6FILE')
       call input_load(mfname, mf6_input, simfile, iout)

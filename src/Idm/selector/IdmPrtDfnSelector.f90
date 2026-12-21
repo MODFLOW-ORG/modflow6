@@ -20,6 +20,7 @@ module IdmPrtDfnSelectorModule
   public :: prt_block_definitions
   public :: prt_idm_multi_package
   public :: prt_idm_is_advanced
+  public :: prt_idm_developmode
   public :: prt_idm_subpackages
   public :: prt_idm_integrated
 
@@ -166,6 +167,32 @@ contains
     end select
     return
   end function prt_idm_is_advanced
+
+  function prt_idm_developmode(subcomponent) result(developmode)
+    character(len=*), intent(in) :: subcomponent
+    logical :: developmode
+    select case (subcomponent)
+    case ('NAM')
+      developmode = prt_nam_developmode
+    case ('DIS')
+      developmode = prt_dis_developmode
+    case ('DISV')
+      developmode = prt_disv_developmode
+    case ('FMI')
+      developmode = prt_fmi_developmode
+    case ('MIP')
+      developmode = prt_mip_developmode
+    case ('OC')
+      developmode = prt_oc_developmode
+    case ('PRP')
+      developmode = prt_prp_developmode
+    case default
+      call store_error('Idm selector subcomponent not found; '//&
+                       &'component="PRT"'//&
+                       &', subcomponent="'//trim(subcomponent)//'".', .true.)
+    end select
+    return
+  end function prt_idm_developmode
 
   function prt_idm_subpackages(subcomponent) result(subpackages)
     character(len=*), intent(in) :: subcomponent

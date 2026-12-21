@@ -1,10 +1,8 @@
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from pprint import pformat
 
 _project_root_path = Path(__file__).resolve().parent.parent
 
@@ -15,27 +13,6 @@ def get_project_root_path():
 
 def get_modified_time(path: Path) -> float:
     return path.stat().st_mtime if path.is_file() else datetime.today().timestamp()
-
-
-def glob(
-    path: Path,
-    pattern: str,
-    included: list[str] | None,
-    excluded: list[str] | None,
-) -> Iterator[Path]:
-    def is_included(p):
-        if included is None:
-            return True
-        return any(i in p.name for i in included)
-
-    def is_excluded(p):
-        if excluded is None:
-            return True
-        return any(e in p.name for e in excluded)
-
-    for p in path.glob(pattern):
-        if p.is_file() and is_included(p) and not is_excluded(p):
-            yield p
 
 
 def convert_line_endings(folder, windows=True):
@@ -64,23 +41,3 @@ def convert_line_endings(folder, windows=True):
 def split_nonnumeric(s):
     match = re.compile("[^0-9]").search(s)
     return [s[: match.start()], s[match.start() :]] if match else s
-
-
-def match(l, r):
-    l = set(l)
-    r = set(r)
-    diff = l ^ r
-    return not any(diff)
-
-
-def assert_match(l, r, lname=None, rname=None):
-    l = set(l)
-    r = set(r)
-    diff = l ^ r
-    lname = lname or "l"
-    rname = rname or "r"
-    assert not any(diff), (
-        f"=> symmetric difference:\n{pformat(diff)}\n"
-        f"=> {lname} - {rname}:\n{pformat(l - r)}\n"
-        f"=> {rname} - {lname}:\n{pformat(r - l)}\n"
-    )
