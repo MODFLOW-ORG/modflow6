@@ -36,7 +36,7 @@ module OlfEvpInputModule
 
   logical :: olf_evp_multi_package = .true.
   logical :: olf_evp_is_advanced = .false.
-  logical :: olf_evp_developmode = .false.
+  logical :: olf_evp_developmode = .true.
 
   character(len=16), parameter :: &
     olf_evp_subpackages(*) = &

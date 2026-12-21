@@ -22,7 +22,7 @@ module OlfStoInputModule
 
   logical :: olf_sto_multi_package = .false.
   logical :: olf_sto_is_advanced = .false.
-  logical :: olf_sto_developmode = .false.
+  logical :: olf_sto_developmode = .true.
 
   character(len=16), parameter :: &
     olf_sto_subpackages(*) = &

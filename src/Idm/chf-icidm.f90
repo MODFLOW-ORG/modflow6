@@ -20,7 +20,7 @@ module ChfIcInputModule
 
   logical :: chf_ic_multi_package = .false.
   logical :: chf_ic_is_advanced = .false.
-  logical :: chf_ic_developmode = .false.
+  logical :: chf_ic_developmode = .true.
 
   character(len=16), parameter :: &
     chf_ic_subpackages(*) = &

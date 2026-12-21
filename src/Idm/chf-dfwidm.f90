@@ -32,7 +32,7 @@ module ChfDfwInputModule
 
   logical :: chf_dfw_multi_package = .false.
   logical :: chf_dfw_is_advanced = .false.
-  logical :: chf_dfw_developmode = .false.
+  logical :: chf_dfw_developmode = .true.
 
   character(len=16), parameter :: &
     chf_dfw_subpackages(*) = &

@@ -30,7 +30,7 @@ module ExgChfgwfInputModule
 
   logical :: exg_chfgwf_multi_package = .true.
   logical :: exg_chfgwf_is_advanced = .false.
-  logical :: exg_chfgwf_developmode = .false.
+  logical :: exg_chfgwf_developmode = .true.
 
   character(len=16), parameter :: &
     exg_chfgwf_subpackages(*) = &

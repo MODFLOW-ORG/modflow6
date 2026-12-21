@@ -32,7 +32,7 @@ module OlfDfwInputModule
 
   logical :: olf_dfw_multi_package = .false.
   logical :: olf_dfw_is_advanced = .false.
-  logical :: olf_dfw_developmode = .false.
+  logical :: olf_dfw_developmode = .true.
 
   character(len=16), parameter :: &
     olf_dfw_subpackages(*) = &

@@ -36,7 +36,7 @@ module ChfChdInputModule
 
   logical :: chf_chd_multi_package = .true.
   logical :: chf_chd_is_advanced = .false.
-  logical :: chf_chd_developmode = .false.
+  logical :: chf_chd_developmode = .true.
 
   character(len=16), parameter :: &
     chf_chd_subpackages(*) = &

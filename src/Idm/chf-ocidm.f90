@@ -48,7 +48,7 @@ module ChfOcInputModule
 
   logical :: chf_oc_multi_package = .false.
   logical :: chf_oc_is_advanced = .false.
-  logical :: chf_oc_developmode = .false.
+  logical :: chf_oc_developmode = .true.
 
   character(len=16), parameter :: &
     chf_oc_subpackages(*) = &

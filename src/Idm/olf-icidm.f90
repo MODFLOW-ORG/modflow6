@@ -20,7 +20,7 @@ module OlfIcInputModule
 
   logical :: olf_ic_multi_package = .false.
   logical :: olf_ic_is_advanced = .false.
-  logical :: olf_ic_developmode = .false.
+  logical :: olf_ic_developmode = .true.
 
   character(len=16), parameter :: &
     olf_ic_subpackages(*) = &

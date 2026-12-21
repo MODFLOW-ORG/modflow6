@@ -38,7 +38,7 @@ module ChfZdgInputModule
 
   logical :: chf_zdg_multi_package = .true.
   logical :: chf_zdg_is_advanced = .false.
-  logical :: chf_zdg_developmode = .false.
+  logical :: chf_zdg_developmode = .true.
 
   character(len=16), parameter :: &
     chf_zdg_subpackages(*) = &

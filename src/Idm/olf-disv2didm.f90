@@ -41,7 +41,7 @@ module OlfDisv2dInputModule
 
   logical :: olf_disv2d_multi_package = .false.
   logical :: olf_disv2d_is_advanced = .false.
-  logical :: olf_disv2d_developmode = .false.
+  logical :: olf_disv2d_developmode = .true.
 
   character(len=16), parameter :: &
     olf_disv2d_subpackages(*) = &

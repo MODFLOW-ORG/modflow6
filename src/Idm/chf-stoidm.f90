@@ -22,7 +22,7 @@ module ChfStoInputModule
 
   logical :: chf_sto_multi_package = .false.
   logical :: chf_sto_is_advanced = .false.
-  logical :: chf_sto_developmode = .false.
+  logical :: chf_sto_developmode = .true.
 
   character(len=16), parameter :: &
     chf_sto_subpackages(*) = &
