@@ -1,11 +1,13 @@
 module TestMawNonVertical
 
   use KindModule, only: I4B, DP
-  use ConstantsModule, only: DZERO, DTWO, DPIO180
+  use ConstantsModule, only: DZERO, DONE, DTWO, DTWOPI, DPIO180
   use MathUtilModule, only: is_close
   use testdrive, only: check, error_type, new_unittest, unittest_type
   use GeomUtilModule, only: polygon_extent
-  use MawModule, only: maw_screen_length, maw_connection_length
+  use HGeoUtilModule, only: slant_skin
+  use MawModule, only: maw_screen_length, maw_connection_length, &
+                       maw_slant_skin_term
 
   implicit none
   private
@@ -39,7 +41,8 @@ contains
                 new_unittest("extent_disv_cell", test_extent_disv), &
                 new_unittest("extent_disu_cell", test_extent_disu), &
                 new_unittest("connection_within_cell", test_within_cell), &
-                new_unittest("connection_beyond_cell", test_beyond_cell) &
+                new_unittest("connection_beyond_cell", test_beyond_cell), &
+                new_unittest("slant_skin_term", test_slant_skin_term) &
                 ]
   end subroutine collect_mawnonvertical
 
@@ -216,5 +219,31 @@ contains
     ! the connection spans more than three cell diagonals
     call check(error, hlen > 3.0_DP * polygon_extent(xv, yv))
   end subroutine test_beyond_cell
+
+  !> @brief Slant skin loss from the angle and from the equivalent connection
+  !! length, and none for a vertical connection
+  !<
+  subroutine test_slant_skin_term(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: angle = 60.0_DP
+    real(DP), parameter :: kh = 10.0_DP
+    real(DP), parameter :: kz = DONE
+    real(DP) :: t2pi
+    real(DP) :: expected
+    real(DP) :: lc
+    t2pi = DTWOPI * dz * kh
+    expected = slant_skin(dz, dz / cos(angle * DPIO180), radius, kh, kz) / t2pi
+    call check(error, expected < DZERO, 'slant skin is not negative')
+    if (allocated(error)) return
+    lc = maw_slant_skin_term(dz, angle, DZERO, radius, kh, kz, t2pi)
+    call check(error, is_close(lc, expected), 'from the angle')
+    if (allocated(error)) return
+    lc = maw_slant_skin_term(dz, DZERO, dz / cos(angle * DPIO180), radius, &
+                             kh, kz, t2pi)
+    call check(error, is_close(lc, expected), 'from the connection length')
+    if (allocated(error)) return
+    lc = maw_slant_skin_term(dz, DZERO, DZERO, radius, kh, kz, t2pi)
+    call check(error, abs(lc) < 1.0e-15_DP, 'vertical connection')
+  end subroutine test_slant_skin_term
 
 end module TestMawNonVertical

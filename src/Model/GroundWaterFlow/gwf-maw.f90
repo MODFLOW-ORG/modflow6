@@ -78,6 +78,7 @@ module MawModule
   public :: maw_skin_term
   public :: maw_mean_conductance
   public :: maw_partial_penetration_term
+  public :: maw_slant_skin_term
   public :: maw_skin_radius_limit
   !
   !> @brief input context data pointers for MAW.
@@ -146,6 +147,7 @@ module MawModule
     integer(I4B), pointer :: ieffradopt => NULL()
     integer(I4B), pointer :: inonvert => NULL() !< flag indicating that non-vertical (slanted) well connections are simulated
     integer(I4B), pointer :: ipartpen => NULL() !< flag for the partial penetration correction
+    integer(I4B), pointer :: islantskin => NULL() !< flag for the slant skin of non-vertical connections
     integer(I4B), pointer :: ioutredflowcsv => NULL() !< unit number for CSV output file containing MAWs with reduced extraction/injection rates
     real(DP), pointer :: satomega => null()
     !
@@ -297,6 +299,7 @@ module MawModule
     procedure, private :: maw_source_angledata
     procedure, private :: maw_check_unused_screens
     procedure, private :: maw_check_partial_penetration
+    procedure, private :: maw_check_slant_skin
     procedure, private :: maw_cell_extent
     procedure, private :: maw_check_attributes
     procedure, private :: maw_set_attribute_error
@@ -394,6 +397,7 @@ contains
     call mem_allocate(this%ieffradopt, 'IEFFRADOPT', this%memoryPath)
     call mem_allocate(this%inonvert, 'INONVERT', this%memoryPath)
     call mem_allocate(this%ipartpen, 'IPARTPEN', this%memoryPath)
+    call mem_allocate(this%islantskin, 'ISLANTSKIN', this%memoryPath)
     call mem_allocate(this%ioutredflowcsv, 'IOUTREDFLOWCSV', this%memoryPath) !for writing reduced MAW flows to csv file
     call mem_allocate(this%satomega, 'SATOMEGA', this%memoryPath)
     call mem_allocate(this%bditems, 'BDITEMS', this%memoryPath)
@@ -415,6 +419,7 @@ contains
     this%ieffradopt = 0
     this%inonvert = 0
     this%ipartpen = 0
+    this%islantskin = 0
     this%ioutredflowcsv = 0
     this%satomega = DZERO
     this%bditems = 8
@@ -821,6 +826,19 @@ contains
       this%ipartpen = 1
       write (this%iout, '(4x,a)') &
         'PARTIAL PENETRATION CORRECTION FOR THIEM CONNECTIONS ENABLED'
+    end if
+    !
+    ! -- SLANT_SKIN
+    call get_isize('ISLANTSKIN', this%input_mempath, isize)
+    if (isize > 0) then
+      if (this%inonvert == 0) then
+        call store_error('The SLANT_SKIN option requires the '// &
+                         'NON_VERTICAL_WELLS option.')
+        call store_error_filename(this%input_fname)
+      end if
+      this%islantskin = 1
+      write (this%iout, '(4x,a)') &
+        'SLANT SKIN FOR NON-VERTICAL THIEM AND CUMULATIVE CONNECTIONS ENABLED'
     end if
     !
     write (this%iout, '(1x,a)') 'END OF '//trim(adjustl(this%text))//' OPTIONS'
@@ -1809,6 +1827,80 @@ contains
     if (count_errors() > 0) call store_error_filename(this%input_fname)
   end subroutine maw_check_partial_penetration
 
+  !> @brief Check non-vertical connections for the slant skin
+  !!
+  !! A specified connection length must not be less than the vertical screen
+  !! extent. Warn when the cell is not horizontally isotropic, because the
+  !! slant skin ignores the direction of the slant.
+  !<
+  subroutine maw_check_slant_skin(this)
+    ! -- dummy
+    class(MawType), intent(inout) :: this
+    ! -- local
+    integer(I4B), pointer :: iangle2
+    integer(I4B), pointer :: iangle3
+    real(DP), dimension(:), pointer, contiguous :: angle2
+    real(DP), dimension(:), pointer, contiguous :: angle3
+    integer(I4B) :: n
+    integer(I4B) :: j
+    integer(I4B) :: jpos
+    integer(I4B) :: node
+    integer(I4B) :: nanisowarn
+    real(DP) :: k11
+    real(DP) :: k22
+    real(DP) :: kz
+    real(DP) :: dz
+    logical(LGP) :: tilted
+    !
+    call mem_setptr(iangle2, 'IANGLE2', create_mem_path(this%name_model, 'NPF'))
+    call mem_setptr(iangle3, 'IANGLE3', create_mem_path(this%name_model, 'NPF'))
+    call mem_setptr(angle2, 'ANGLE2', create_mem_path(this%name_model, 'NPF'))
+    call mem_setptr(angle3, 'ANGLE3', create_mem_path(this%name_model, 'NPF'))
+    !
+    nanisowarn = 0
+    do n = 1, this%nmawwells
+      if (this%ieqn(n) /= CONDEQN_THIEM .and. &
+          this%ieqn(n) /= CONDEQN_CUMULATIVE) cycle
+      do j = 1, this%ngwfnodes(n)
+        jpos = this%get_jpos(n, j)
+        if (this%angle(jpos) <= DZERO .and. this%connlen(jpos) <= DZERO) cycle
+        node = this%get_gwfnode(n, j)
+        !
+        ! -- the connection must cross the screen extent
+        dz = this%topscrn(jpos) - this%botscrn(jpos)
+        if (this%connlen(jpos) > DZERO .and. this%connlen(jpos) < dz) then
+          write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
+            'The connection length of maw well', n, 'connection', j, '(', &
+            this%connlen(jpos), ') is less than the vertical screen extent (', &
+            dz, '). The SLANT_SKIN option requires a connection length of '// &
+            'at least the vertical screen extent.'
+          call store_error(errmsg)
+        end if
+        !
+        ! -- a horizontally anisotropic or tilted conductivity ellipsoid
+        call this%maw_connection_conductivity(n, jpos, node, k11, k22, kz)
+        tilted = .false.
+        if (iangle2 /= 0) tilted = angle2(node) /= DZERO
+        if (iangle3 /= 0) tilted = tilted .or. angle3(node) /= DZERO
+        if (k11 /= k22 .or. tilted) nanisowarn = nanisowarn + 1
+      end do
+    end do
+    !
+    if (nanisowarn > 0) then
+      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
+        'The slant skin of', nanisowarn, &
+        'non-vertical connections in multi-aquifer well package', &
+        trim(this%packName), &
+        'uses the geometric mean of K11 and K22 as the horizontal hydraulic '// &
+        'conductivity, but the connected cell is not horizontally '// &
+        'isotropic (K11 and K22 differ, or ANGLE2 or ANGLE3 is not zero). '// &
+        'The slant skin ignores the direction of the slant.'
+      call store_warning(warnmsg)
+    end if
+    !
+    if (count_errors() > 0) call store_error_filename(this%input_fname)
+  end subroutine maw_check_slant_skin
+
   !> @brief In-cell screen length of a non-vertical well connection
   !!
   !! The length is derived from the vertical screen extent, the well radius,
@@ -2018,6 +2110,36 @@ contains
     end if
   end function maw_partial_penetration_term
 
+  !> @brief Slant skin loss of a non-vertical connection that crosses a cell
+  !!
+  !! The pseudo-skin of Besson (1990) divided by 2 pi Kh b; the slant is set
+  !! by the connection length when it is specified and by the angle otherwise.
+  !<
+  pure function maw_slant_skin_term(dz, angle, connlen, radius, kh, kz, &
+                                    t2pi) result(lc)
+    use ConstantsModule, only: DPIO180
+    use HGeoUtilModule, only: slant_skin
+    ! -- dummy
+    real(DP), intent(in) :: dz !< vertical screen extent
+    real(DP), intent(in) :: angle !< tilt angle from vertical, in degrees
+    real(DP), intent(in) :: connlen !< specified connection length (<= 0 if none)
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: kh !< geometric mean horizontal conductivity
+    real(DP), intent(in) :: kz !< vertical conductivity
+    real(DP), intent(in) :: t2pi !< 2 pi times the transmissivity
+    ! -- return
+    real(DP) :: lc
+    ! -- local
+    real(DP) :: cos_theta
+    !
+    if (connlen > DZERO) then
+      cos_theta = dz / connlen
+    else
+      cos_theta = cos(angle * DPIO180)
+    end if
+    lc = slant_skin(dz, dz / cos_theta, radius, kh, kz) / t2pi
+  end function maw_slant_skin_term
+
   !> @brief Maximum horizontal extent of a cell
   !!
   !! The extent is the largest distance between two cell vertices where they
@@ -2134,6 +2256,9 @@ contains
     call this%maw_check_attributes()
     if (this%ipartpen /= 0) then
       call this%maw_check_partial_penetration()
+    end if
+    if (this%islantskin /= 0) then
+      call this%maw_check_slant_skin()
     end if
     !
     ! -- Calculate the saturated conductance
@@ -4039,6 +4164,7 @@ contains
     call mem_deallocate(this%ieffradopt)
     call mem_deallocate(this%inonvert)
     call mem_deallocate(this%ipartpen)
+    call mem_deallocate(this%islantskin)
     call mem_deallocate(this%ioutredflowcsv)
     call mem_deallocate(this%satomega)
     call mem_deallocate(this%bditems)
@@ -4633,15 +4759,18 @@ contains
     real(DP) :: lc1
     real(DP) :: lc2
     real(DP) :: lc3
+    real(DP) :: lc4
     real(DP) :: T2pi
     real(DP) :: dzw
     real(DP) :: lw
+    logical(LGP) :: slant
     !
     ! -- initialize conductance variables
     iTcontrastErr = 0
     lc1 = DZERO
     lc2 = DZERO
     lc3 = DZERO
+    lc4 = DZERO
     !
     ! -- calculate connection position
     jpos = this%get_jpos(i, j)
@@ -4696,6 +4825,23 @@ contains
                                          kz, T2pi)
     end if
     !
+    ! -- slant skin of a non-vertical THIEM or CUMULATIVE connection, which
+    !    replaces the scaling by the in-cell screen length
+    dzw = topw - botw
+    lw = dzw
+    if (this%inonvert /= 0 .and. dzw > DZERO) then
+      lw = maw_connection_length(dzw, this%radius(i), this%angle(jpos), &
+                                 this%connlen(jpos))
+    end if
+    slant = this%islantskin /= 0 .and. dzw > DZERO .and. &
+            (this%angle(jpos) > DZERO .or. this%connlen(jpos) > DZERO) .and. &
+            (this%ieqn(i) == CONDEQN_THIEM .or. &
+             this%ieqn(i) == CONDEQN_CUMULATIVE)
+    if (slant) then
+      lc4 = maw_slant_skin_term(dzw, this%angle(jpos), this%connlen(jpos), &
+                                this%radius(i), sqrtk11k22, kz, T2pi)
+    end if
+    !
     ! -- skin and cumulative Thiem and skin equations
     if (this%ieqn(i) == CONDEQN_SKIN .or. this%ieqn(i) == CONDEQN_CUMULATIVE) then
       hks = this%hk(jpos)
@@ -4730,6 +4876,12 @@ contains
                               this%radius(i), T2pi)
         end if
       end if
+      !
+      ! -- the skin acts over the in-cell screen length of a slanted
+      !    connection
+      if (slant) then
+        lc2 = lc2 * dzw / lw
+      end if
     end if
     ! -- conductance using screen elevations, hk, well radius,
     !    and screen radius
@@ -4741,8 +4893,8 @@ contains
     ! -- calculate final conductance for the Thiem, skin, and cumulative
     !    Thiem and skin equations
     if (this%ieqn(i) /= CONDEQN_MEAN) then
-      if (lc1 + lc2 + lc3 /= DZERO) then
-        c = DONE / (lc1 + lc2 + lc3)
+      if (lc1 + lc2 + lc3 + lc4 /= DZERO) then
+        c = DONE / (lc1 + lc2 + lc3 + lc4)
       else
         c = -DNODATA
       end if
@@ -4761,12 +4913,10 @@ contains
     end if
     !
     ! -- scale the saturated conductance of a non-vertical (slanted)
-    !    connection by the ratio of the in-cell screen length to the vertical
-    !    screen extent; the ratio is one for a vertical connection
-    dzw = topw - botw
-    if (this%inonvert /= 0 .and. dzw > DZERO) then
-      lw = maw_connection_length(dzw, this%radius(i), this%angle(jpos), &
-                                 this%connlen(jpos))
+    !    connection without the slant skin by the ratio of the in-cell screen
+    !    length to the vertical screen extent; the ratio is one for a vertical
+    !    connection
+    if (.not. slant .and. dzw > DZERO) then
       c = c * (lw / dzw)
     end if
     !

@@ -34,6 +34,7 @@ module GwfMawInputModule
     logical :: flow_correction = .false.
     logical :: inonvert = .false.
     logical :: ipartpen = .false.
+    logical :: islantskin = .false.
     logical :: flowing_wells = .false.
     logical :: shutdown_theta = .false.
     logical :: shutdown_kappa = .false.
@@ -500,6 +501,26 @@ module GwfMawInputModule
     '', & ! shape
     'correct THIEM and CUMULATIVE conductance for partial '// &
     'penetration', & ! longname
+    .false., & ! required
+    .true., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfmaw_islantskin = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'OPTIONS', & ! block
+    'SLANT_SKIN', & ! tag name
+    'ISLANTSKIN', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'slant skin for non-vertical THIEM and CUMULATIVE connections', & ! longname
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
@@ -1772,6 +1793,7 @@ module GwfMawInputModule
     gwfmaw_flow_correction, &
     gwfmaw_inonvert, &
     gwfmaw_ipartpen, &
+    gwfmaw_islantskin, &
     gwfmaw_flowing_wells, &
     gwfmaw_shutdown_theta, &
     gwfmaw_shutdown_kappa, &

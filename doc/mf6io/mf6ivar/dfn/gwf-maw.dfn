@@ -204,6 +204,16 @@ longname correct THIEM and CUMULATIVE conductance for partial penetration
 description keyword that keeps the screen top and bottom of connections that use the THIEM or CUMULATIVE conductance equation and adds the steady partial penetration loss of Yildiz and Cinar (1997) for a connection whose screen covers only part of the connected cell.  A partly screened connection must be in a confined (ICELLTYPE = 0) cell, must be vertical, and must not continue into a vertically adjacent cell connected to the same well.  With CUMULATIVE, the skin loss of a partly screened connection is calculated over the screen, and a skin hydraulic conductivity greater than the horizontal hydraulic conductivity of the cell is an error.  The SPECIFIED and SKIN conductance equations cannot be used for a partly screened connection.  Connections that use the MEAN conductance equation are not affected.
 
 block options
+name slant_skin
+type keyword
+reader urword
+optional true
+mf6internal islantskin
+developmode true
+longname slant skin for non-vertical THIEM and CUMULATIVE connections
+description keyword that replaces the scaling of the conductance by the in-cell screen length, for non-vertical connections that use the THIEM or CUMULATIVE conductance equation, with the geometrical pseudo-skin of a slanted well that crosses the cell (Besson, 1990).  The pseudo-skin accounts for the vertical hydraulic conductivity of the cell and is added to the Thiem loss, and the skin loss of a CUMULATIVE connection is calculated over the in-cell screen length.  The slant is set by the connection length when it is specified, which must not be less than the vertical screen extent, and by the tilt angle otherwise.  The horizontal hydraulic conductivity is the geometric mean of K11 and K22, so the direction of the slant is not used.  Requires the NON_VERTICAL_WELLS option.
+
+block options
 name flowing_wells
 type keyword
 reader urword
