@@ -7,7 +7,7 @@ module TestMawNonVertical
   use GeomUtilModule, only: polygon_extent
   use HGeoUtilModule, only: slant_skin
   use MawModule, only: maw_screen_length, maw_connection_length, &
-                       maw_slant_skin_term
+                       maw_slant_length, maw_slant_run, maw_slant_skin_term
 
   implicit none
   private
@@ -42,6 +42,8 @@ contains
                 new_unittest("extent_disu_cell", test_extent_disu), &
                 new_unittest("connection_within_cell", test_within_cell), &
                 new_unittest("connection_beyond_cell", test_beyond_cell), &
+                new_unittest("slant_length", test_slant_length), &
+                new_unittest("slant_run", test_slant_run), &
                 new_unittest("slant_skin_term", test_slant_skin_term) &
                 ]
   end subroutine collect_mawnonvertical
@@ -220,30 +222,76 @@ contains
     call check(error, hlen > 3.0_DP * polygon_extent(xv, yv))
   end subroutine test_beyond_cell
 
-  !> @brief Slant skin loss from the angle and from the equivalent connection
-  !! length, and none for a vertical connection
+  !> @brief Slanted length from the angle and from the connection length,
+  !! and zero for a vertical connection
+  !<
+  subroutine test_slant_length(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: angle = 60.0_DP
+    real(DP) :: lslant
+    lslant = maw_slant_length(dz, angle, DZERO)
+    call check(error, is_close(lslant, DTWO * dz), 'from the angle')
+    if (allocated(error)) return
+    lslant = maw_slant_length(dz, 45.0_DP, DTWO * dz)
+    call check(error, is_close(lslant, DTWO * dz), 'from the connection length')
+    if (allocated(error)) return
+    lslant = maw_slant_length(dz, DZERO, DZERO)
+    call check(error, lslant == DZERO, 'vertical connection')
+  end subroutine test_slant_length
+
+  !> @brief Runs of slanted connections: listed downward, listed upward, and
+  !! broken by a vertical connection and by a gap between screens
+  !<
+  subroutine test_slant_run(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), dimension(5), parameter :: topw = &
+                                   [DZERO, -10.0_DP, -20.0_DP, -30.0_DP, -45.0_DP]
+    real(DP), dimension(5), parameter :: botw = &
+                                [-10.0_DP, -20.0_DP, -30.0_DP, -40.0_DP, -50.0_DP]
+    real(DP), dimension(5), parameter :: lslant = &
+                                       [20.0_DP, 20.0_DP, DZERO, 20.0_DP, 10.0_DP]
+    real(DP), dimension(2) :: toprev
+    real(DP), dimension(2) :: botrev
+    real(DP), dimension(2) :: lrev
+    real(DP) :: hrun
+    real(DP) :: lrun
+    ! -- connections 1 and 2 form a run
+    call maw_slant_run(2, topw, botw, lslant, hrun, lrun)
+    call check(error, is_close(hrun, 20.0_DP) .and. is_close(lrun, 40.0_DP), &
+               'downward run')
+    if (allocated(error)) return
+    ! -- connection 4 is between a vertical connection and a gap
+    call maw_slant_run(4, topw, botw, lslant, hrun, lrun)
+    call check(error, is_close(hrun, 10.0_DP) .and. is_close(lrun, 20.0_DP), &
+               'run broken by a vertical connection and a gap')
+    if (allocated(error)) return
+    ! -- the first two connections listed upward
+    toprev = [-10.0_DP, DZERO]
+    botrev = [-20.0_DP, -10.0_DP]
+    lrev = [20.0_DP, 20.0_DP]
+    call maw_slant_run(1, toprev, botrev, lrev, hrun, lrun)
+    call check(error, is_close(hrun, 20.0_DP) .and. is_close(lrun, 40.0_DP), &
+               'upward run')
+  end subroutine test_slant_run
+
+  !> @brief Slant skin loss of a run, and none for a vertical run
   !<
   subroutine test_slant_skin_term(error)
     type(error_type), allocatable, intent(out) :: error
-    real(DP), parameter :: angle = 60.0_DP
     real(DP), parameter :: kh = 10.0_DP
     real(DP), parameter :: kz = DONE
     real(DP) :: t2pi
-    real(DP) :: expected
     real(DP) :: lc
     t2pi = DTWOPI * dz * kh
-    expected = slant_skin(dz, dz / cos(angle * DPIO180), radius, kh, kz) / t2pi
-    call check(error, expected < DZERO, 'slant skin is not negative')
+    lc = maw_slant_skin_term(DTWO * dz, 4.0_DP * dz, radius, kh, kz, t2pi)
+    call check(error, &
+               is_close(lc, slant_skin(DTWO * dz, 4.0_DP * dz, radius, kh, &
+                                       kz) / t2pi), 'run of two connections')
     if (allocated(error)) return
-    lc = maw_slant_skin_term(dz, angle, DZERO, radius, kh, kz, t2pi)
-    call check(error, is_close(lc, expected), 'from the angle')
+    call check(error, lc < DZERO, 'slant skin is not negative')
     if (allocated(error)) return
-    lc = maw_slant_skin_term(dz, DZERO, dz / cos(angle * DPIO180), radius, &
-                             kh, kz, t2pi)
-    call check(error, is_close(lc, expected), 'from the connection length')
-    if (allocated(error)) return
-    lc = maw_slant_skin_term(dz, DZERO, DZERO, radius, kh, kz, t2pi)
-    call check(error, abs(lc) < 1.0e-15_DP, 'vertical connection')
+    lc = maw_slant_skin_term(dz, dz, radius, kh, kz, t2pi)
+    call check(error, abs(lc) < 1.0e-15_DP, 'vertical run')
   end subroutine test_slant_skin_term
 
 end module TestMawNonVertical

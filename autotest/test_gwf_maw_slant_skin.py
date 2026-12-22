@@ -4,10 +4,11 @@ Test the SLANT_SKIN option of the multi-aquifer well package.
 A well pumps from the center cell of one confined layer with constant heads on
 its edges. With the option, the saturated conductance of a non-vertical THIEM
 connection is 1 / (Thiem + Sg / (2 pi Kh b)), where Sg is the slant pseudo-skin
-of Besson (1990), and a CUMULATIVE connection adds the skin loss divided by
-L / dz. Sg is calculated here with the isotropic form (eq. 23) in the
-transformed medium (eqs. 24 to 30 and 35). The flow from the cell is checked
-against that conductance and the simulated well and cell heads.
+of Besson (1990) for the thickness and length of the well's run of slanted
+connections, and a CUMULATIVE connection adds the skin loss divided by L / dz.
+Sg is calculated here with the isotropic form (eq. 23) in the transformed
+medium (eqs. 24 to 30 and 35). The flow from the cell is checked against that
+conductance and the simulated well and cell heads.
 
 Cases:
   - slant_iso    : THIEM at 60 degrees, Kz = Kh, and a slanted MEAN well,
@@ -16,6 +17,8 @@ Cases:
   - slant_connlen: THIEM at 45 degrees with a connection length of twice the
                    cell thickness, which sets the slant to 60 degrees.
   - slant_cumul  : CUMULATIVE at 60 degrees, Kz = Kh / 10.
+  - slant_layers : slant_aniso with the layer split into four; each connection
+                   has its share, b / 20 m, of the slant_aniso conductance.
   - slant_none   : THIEM at 60 degrees without the option; the conductance is
                    scaled by L / dz.
   - slant_k22    : THIEM at 60 degrees, K22 = K11 / 4; a warning is written.
@@ -37,6 +40,7 @@ cases = [
     "slant_aniso",
     "slant_connlen",
     "slant_cumul",
+    "slant_layers",
     "slant_none",
     "slant_k22",
     "slant_short",
@@ -63,11 +67,15 @@ props = {
     "slant_aniso": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
     "slant_connlen": (10.0, 10.0, 1.0, "THIEM", 45.0, 2.0 * thick),
     "slant_cumul": (10.0, 10.0, 1.0, "CUMULATIVE", 60.0, None),
+    "slant_layers": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
     "slant_none": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
     "slant_k22": (10.0, 2.5, 1.0, "THIEM", 60.0, None),
     "slant_short": (10.0, 10.0, 1.0, "THIEM", 45.0, 0.5 * thick),
     "slant_nonvert": (10.0, 10.0, 1.0, "THIEM", 0.0, None),
 }
+
+# layers of the layered case
+nlay_layers = 4
 
 
 def slant_skin(h, lw, rw, kh, kv):
@@ -126,23 +134,32 @@ def build_models(idx, test):
         linear_acceleration="BICGSTAB",
     )
     gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
+    nlay = nlay_layers if name == "slant_layers" else 1
+    botm = [top - thick * (k + 1) / nlay for k in range(nlay)]
     flopy.mf6.ModflowGwfdis(
-        gwf, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=[bot]
+        gwf, nlay=nlay, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=botm
     )
     flopy.mf6.ModflowGwfic(gwf, strt=hbound)
     flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=k11, k22=k22, k33=k33)
     chd = [
-        [(0, i, j), hbound]
+        [(k, i, j), hbound]
+        for k in range(nlay)
         for i in range(nrow)
         for j in range(ncol)
         if i in (0, nrow - 1) or j in (0, ncol - 1)
     ]
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd)
 
-    cells = [(0, iwell, iwell)]
-    packagedata = [[0, radius, bot, hbound, condeqn, 1]]
-    connectiondata = [[0, 0, cells[0], top, bot, hks, sradius]]
-    angledata = [[0, 0, angle] if connlen is None else [0, 0, angle, connlen]]
+    cells = [(k, iwell, iwell) for k in range(nlay)]
+    tops = [top] + botm[:-1]
+    packagedata = [[0, radius, bot, hbound, condeqn, nlay]]
+    connectiondata = [
+        [0, k, cells[k], tops[k], botm[k], hks, sradius] for k in range(nlay)
+    ]
+    angledata = [
+        [0, k, angle] if connlen is None else [0, k, angle, connlen]
+        for k in range(nlay)
+    ]
     perioddata = [[0, "rate", rate]]
     if name == "slant_iso":
         # a slanted MEAN well in another cell
@@ -162,7 +179,9 @@ def build_models(idx, test):
     )
     nwell = len(packagedata)
     obs = [(f"h{i + 1}", "head", i + 1) for i in range(nwell)]
-    obs += [(f"q{i + 1}", "maw", i + 1, 1) for i in range(nwell)]
+    obs += [(f"q{k + 1}", "maw", 1, k + 1) for k in range(nlay)]
+    if name == "slant_iso":
+        obs.append(("qmean", "maw", 2, 1))
     maw.obs.initialize(continuous={(f"{name}.maw.obs.bin", "binary"): obs})
     gobs = [(f"hc{i + 1}", "head", c) for i, c in enumerate(cells)]
     flopy.mf6.ModflowUtlobs(gwf, continuous={(f"{name}.gwf.obs.bin", "binary"): gobs})
@@ -201,10 +220,20 @@ def check_output(idx, test):
     ws = test.workspace
     maw = flopy.utils.Mf6Obs(ws / f"{name}.maw.obs.bin", isBinary=True).get_data()
     gwf = flopy.utils.Mf6Obs(ws / f"{name}.gwf.obs.bin", isBinary=True).get_data()
-    q = maw["Q1"][-1]
-    qexp = expected_conductance(name) * (gwf["HC1"][-1] - maw["H1"][-1])
-    assert abs(qexp) > 1.0, f"flow is too small ({qexp})"
-    assert np.isclose(q, qexp, rtol=1e-6), f"connection flow {q}, expected {qexp}"
+    if name == "slant_layers":
+        # each connection has its share of the one-layer conductance
+        nlay = nlay_layers
+        c = expected_conductance("slant_aniso") / nlay
+    else:
+        nlay = 1
+        c = expected_conductance(name)
+    for k in range(nlay):
+        q = maw[f"Q{k + 1}"][-1]
+        qexp = c * (gwf[f"HC{k + 1}"][-1] - maw["H1"][-1])
+        assert abs(qexp) > 1.0, f"flow is too small ({qexp})"
+        assert np.isclose(q, qexp, rtol=1e-6), (
+            f"connection {k + 1} flow {q}, expected {qexp}"
+        )
 
     if name == "slant_iso":
         # the MEAN well keeps its conductance over the screen scaled by L / dz
@@ -212,8 +241,8 @@ def check_output(idx, test):
         lw = screen_length(props[name][4], None)
         cmean = hks * 2.0 * np.pi * ravg * thick / (sradius - radius) * lw / thick
         qmean = cmean * (gwf["HC2"][-1] - maw["H2"][-1])
-        assert np.isclose(maw["Q2"][-1], qmean, rtol=1e-6), (
-            f"MEAN flow {maw['Q2'][-1]}, expected {qmean}"
+        assert np.isclose(maw["QMEAN"][-1], qmean, rtol=1e-6), (
+            f"MEAN flow {maw['QMEAN'][-1]}, expected {qmean}"
         )
 
 

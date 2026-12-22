@@ -78,6 +78,8 @@ module MawModule
   public :: maw_skin_term
   public :: maw_mean_conductance
   public :: maw_partial_penetration_term
+  public :: maw_slant_length
+  public :: maw_slant_run
   public :: maw_slant_skin_term
   public :: maw_skin_radius_limit
   !
@@ -2110,34 +2112,90 @@ contains
     end if
   end function maw_partial_penetration_term
 
-  !> @brief Slant skin loss of a non-vertical connection that crosses a cell
+  !> @brief Length of a slanted connection along the well, dz / cos(theta)
   !!
-  !! The pseudo-skin of Besson (1990) divided by 2 pi Kh b; the slant is set
-  !! by the connection length when it is specified and by the angle otherwise.
+  !! The slant is set by the connection length when it is specified and by
+  !! the angle otherwise; zero for a vertical connection.
   !<
-  pure function maw_slant_skin_term(dz, angle, connlen, radius, kh, kz, &
-                                    t2pi) result(lc)
+  pure function maw_slant_length(dz, angle, connlen) result(lslant)
     use ConstantsModule, only: DPIO180
-    use HGeoUtilModule, only: slant_skin
     ! -- dummy
     real(DP), intent(in) :: dz !< vertical screen extent
     real(DP), intent(in) :: angle !< tilt angle from vertical, in degrees
     real(DP), intent(in) :: connlen !< specified connection length (<= 0 if none)
+    ! -- return
+    real(DP) :: lslant
+    !
+    if (connlen > DZERO) then
+      lslant = connlen
+    else if (angle > DZERO) then
+      lslant = dz / cos(angle * DPIO180)
+    else
+      lslant = DZERO
+    end if
+  end function maw_slant_length
+
+  !> @brief Thickness and length of the run of slanted connections that
+  !! includes a connection
+  !!
+  !! A run is a sequence of consecutive slanted connections of a well whose
+  !! screens meet, listed downward or upward.
+  !<
+  pure subroutine maw_slant_run(icon, topw, botw, lslant, hrun, lrun)
+    use MathUtilModule, only: is_close
+    ! -- dummy
+    integer(I4B), intent(in) :: icon !< connection
+    real(DP), dimension(:), intent(in) :: topw !< screen top of each connection
+    real(DP), dimension(:), intent(in) :: botw !< screen bottom of each connection
+    real(DP), dimension(:), intent(in) :: lslant !< slanted length, zero if vertical
+    real(DP), intent(out) :: hrun !< thickness of the run
+    real(DP), intent(out) :: lrun !< length of the run along the well
+    ! -- local
+    integer(I4B) :: kfirst
+    integer(I4B) :: klast
+    integer(I4B) :: k
+    !
+    kfirst = icon
+    do while (kfirst > 1)
+      if (lslant(kfirst - 1) <= DZERO) exit
+      if (.not. (is_close(botw(kfirst - 1), topw(kfirst)) .or. &
+                 is_close(topw(kfirst - 1), botw(kfirst)))) exit
+      kfirst = kfirst - 1
+    end do
+    klast = icon
+    do while (klast < size(lslant))
+      if (lslant(klast + 1) <= DZERO) exit
+      if (.not. (is_close(botw(klast), topw(klast + 1)) .or. &
+                 is_close(topw(klast), botw(klast + 1)))) exit
+      klast = klast + 1
+    end do
+    hrun = DZERO
+    lrun = DZERO
+    do k = kfirst, klast
+      hrun = hrun + (topw(k) - botw(k))
+      lrun = lrun + lslant(k)
+    end do
+  end subroutine maw_slant_run
+
+  !> @brief Slant skin loss of a connection in a run of slanted connections
+  !!
+  !! The pseudo-skin of Besson (1990) for the thickness and length of the run,
+  !! divided by 2 pi Kh b of the connection.
+  !<
+  pure function maw_slant_skin_term(hrun, lrun, radius, kh, kz, t2pi) &
+    result(lc)
+    use HGeoUtilModule, only: slant_skin
+    ! -- dummy
+    real(DP), intent(in) :: hrun !< thickness of the run
+    real(DP), intent(in) :: lrun !< length of the run along the well
     real(DP), intent(in) :: radius !< well radius
     real(DP), intent(in) :: kh !< geometric mean horizontal conductivity
     real(DP), intent(in) :: kz !< vertical conductivity
     real(DP), intent(in) :: t2pi !< 2 pi times the transmissivity
     ! -- return
     real(DP) :: lc
-    ! -- local
-    real(DP) :: cos_theta
     !
-    if (connlen > DZERO) then
-      cos_theta = dz / connlen
-    else
-      cos_theta = cos(angle * DPIO180)
-    end if
-    lc = slant_skin(dz, dz / cos_theta, radius, kh, kz) / t2pi
+    lc = slant_skin(hrun, lrun, radius, kh, kz) / t2pi
   end function maw_slant_skin_term
 
   !> @brief Maximum horizontal extent of a cell
@@ -4763,6 +4821,13 @@ contains
     real(DP) :: T2pi
     real(DP) :: dzw
     real(DP) :: lw
+    real(DP) :: hrun
+    real(DP) :: lrun
+    real(DP), dimension(:), allocatable :: topws
+    real(DP), dimension(:), allocatable :: botws
+    real(DP), dimension(:), allocatable :: lslant
+    integer(I4B) :: jj
+    integer(I4B) :: jjpos
     logical(LGP) :: slant
     !
     ! -- initialize conductance variables
@@ -4825,8 +4890,9 @@ contains
                                          kz, T2pi)
     end if
     !
-    ! -- slant skin of a non-vertical THIEM or CUMULATIVE connection, which
-    !    replaces the scaling by the in-cell screen length
+    ! -- slant skin of a non-vertical THIEM or CUMULATIVE connection, from
+    !    its run of slanted connections, which replaces the scaling by the
+    !    in-cell screen length
     dzw = topw - botw
     lw = dzw
     if (this%inonvert /= 0 .and. dzw > DZERO) then
@@ -4838,8 +4904,22 @@ contains
             (this%ieqn(i) == CONDEQN_THIEM .or. &
              this%ieqn(i) == CONDEQN_CUMULATIVE)
     if (slant) then
-      lc4 = maw_slant_skin_term(dzw, this%angle(jpos), this%connlen(jpos), &
-                                this%radius(i), sqrtk11k22, kz, T2pi)
+      allocate (topws(this%ngwfnodes(i)))
+      allocate (botws(this%ngwfnodes(i)))
+      allocate (lslant(this%ngwfnodes(i)))
+      do jj = 1, this%ngwfnodes(i)
+        jjpos = this%get_jpos(i, jj)
+        topws(jj) = this%topscrn(jjpos)
+        botws(jj) = this%botscrn(jjpos)
+        lslant(jj) = maw_slant_length(topws(jj) - botws(jj), &
+                                      this%angle(jjpos), this%connlen(jjpos))
+      end do
+      call maw_slant_run(j, topws, botws, lslant, hrun, lrun)
+      lc4 = maw_slant_skin_term(hrun, lrun, this%radius(i), sqrtk11k22, kz, &
+                                T2pi)
+      deallocate (topws)
+      deallocate (botws)
+      deallocate (lslant)
     end if
     !
     ! -- skin and cumulative Thiem and skin equations
