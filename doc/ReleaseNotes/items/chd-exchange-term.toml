@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "exchanges"
-description = "The listing file and budget CSV output no longer have a FLOW-JA-FACE-CHD term for GWF-GWF exchanges. The CHD term now includes this flow. Scripts that read FLOW-JA-FACE-CHD, or add it to the CHD term, should use the CHD term alone."
+description = "The listing file and budget CSV output no longer have a FLOW-JA-FACE-CHD term for GWF-GWF exchanges. The CHD term now includes this flow."
