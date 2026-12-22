@@ -60,9 +60,9 @@ module MawModule
   real(DP), parameter :: COSHORIZONTAL = DEM6
 
   ! -- the range in which the skin over the screen of a partly screened
-  !    connection applies (Yildiz, 2006, p. 3): the smallest open fraction of
-  !    the cell and the largest skin radius, in feet
-  real(DP), parameter :: SKINOPENMIN = 0.2_DP
+  !    connection applies (Yildiz, 2006, p. 3): the smallest fraction of the
+  !    cell thickness that is screened and the largest skin radius, in feet
+  real(DP), parameter :: SKINSCREENFRACTIONMIN = 0.2_DP
   real(DP), parameter :: SKINRADIUSMAXFT = 20.0_DP
   real(DP), parameter :: FT2M = 0.3048_DP
   real(DP), parameter :: FT2CM = 30.48_DP
@@ -1660,25 +1660,25 @@ contains
     integer(I4B) :: node
     integer(I4B) :: m
     integer(I4B) :: ipos
-    integer(I4B) :: nwarn
-    integer(I4B) :: nskin
-    real(DP) :: k1
-    real(DP) :: k2
+    integer(I4B) :: nleakwarn
+    integer(I4B) :: nskinwarn
+    real(DP) :: k11
+    real(DP) :: k22
     real(DP) :: kz
-    real(DP) :: kh
-    real(DP) :: fopen
-    real(DP) :: rlim
+    real(DP) :: sqrtk11k22
+    real(DP) :: screenfraction
+    real(DP) :: skinradiusmax
     logical(LGP) :: openface
-    logical(LGP) :: warn
-    character(len=LINELENGTH) :: cmsg
+    logical(LGP) :: leakyneighbor
+    character(len=LINELENGTH) :: errreason
     character(len=30) :: nodestr
     !
     call mem_setptr(ithickstart, 'ITHICKSTARTFLAG', &
                     create_mem_path(this%name_model, 'NPF'))
     !
-    nwarn = 0
-    nskin = 0
-    rlim = maw_skin_radius_limit(this%dis%lenuni)
+    nleakwarn = 0
+    nskinwarn = 0
+    skinradiusmax = maw_skin_radius_limit(this%dis%lenuni)
     do n = 1, this%nmawwells
       do j = 1, this%ngwfnodes(n)
         jpos = this%get_jpos(n, j)
@@ -1688,21 +1688,21 @@ contains
             this%botscrn(jpos) <= this%dis%bot(node)) cycle
         !
         ! -- conditions the correction does not support
-        cmsg = ''
+        errreason = ''
         if (this%ieqn(n) /= CONDEQN_THIEM .and. &
             this%ieqn(n) /= CONDEQN_CUMULATIVE) then
-          cmsg = 'uses a conductance equation other than THIEM, CUMULATIVE, '// &
-                 'or MEAN'
+          errreason = 'uses a conductance equation other than THIEM, '// &
+                      'CUMULATIVE, or MEAN'
         else if (this%angle(jpos) > DZERO .or. this%connlen(jpos) > DZERO) then
-          cmsg = 'is not vertical'
+          errreason = 'is not vertical'
         else if (this%icelltype(node) /= 0) then
-          cmsg = 'is in a convertible cell'
+          errreason = 'is in a convertible cell'
         else if (ithickstart(node) /= 0) then
-          cmsg = 'is in a THICKSTRT cell'
+          errreason = 'is in a THICKSTRT cell'
         end if
         !
         ! -- faces shared with cells above and below
-        warn = .false.
+        leakyneighbor = .false.
         do ipos = this%dis%con%ia(node) + 1, this%dis%con%ia(node + 1) - 1
           if (this%dis%con%ihc(this%dis%con%jas(ipos)) /= 0) cycle
           m = this%dis%con%ja(ipos)
@@ -1724,20 +1724,20 @@ contains
           end do
           if (openface) then
             ! -- keep a reason found above
-            if (len_trim(cmsg) == 0) then
-              cmsg = 'continues into an adjacent cell connected to the well'
+            if (len_trim(errreason) == 0) then
+              errreason = 'continues into an adjacent cell connected to the well'
             end if
           else
-            warn = .true.
+            leakyneighbor = .true.
           end if
         end do
-        if (warn) nwarn = nwarn + 1
+        if (leakyneighbor) nleakwarn = nleakwarn + 1
         !
-        if (len_trim(cmsg) > 0) then
+        if (len_trim(errreason) > 0) then
           call this%dis%noder_to_string(node, nodestr)
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,3a)') &
             'The partly screened connection of maw well', n, 'connection', &
-            j, 'in cell ', trim(adjustl(nodestr)), ' '//trim(cmsg)//'. '// &
+            j, 'in cell ', trim(adjustl(nodestr)), ' '//trim(errreason)//'. '// &
             'The PARTIAL_PENETRATION option requires the THIEM or '// &
             'CUMULATIVE conductance equation, a vertical connection, a '// &
             'confined cell, and no screen through the top or bottom of the '// &
@@ -1748,50 +1748,51 @@ contains
         !
         ! -- the skin over the screen of a partly screened CUMULATIVE
         !    connection, checked only when no other reason was found
-        if (len_trim(cmsg) == 0 .and. &
+        if (len_trim(errreason) == 0 .and. &
             this%ieqn(n) == CONDEQN_CUMULATIVE) then
-          call this%maw_connection_conductivity(n, jpos, node, k1, k2, kz)
-          kh = sqrt(k1 * k2)
-          if (this%hk(jpos) > kh) then
+          call this%maw_connection_conductivity(n, jpos, node, k11, k22, kz)
+          sqrtk11k22 = sqrt(k11 * k22)
+          if (this%hk(jpos) > sqrtk11k22) then
             call this%dis%noder_to_string(node, nodestr)
             write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,3a,g0,a,g0,a)') &
               'The skin hydraulic conductivity of maw well', n, &
               'connection', j, 'in cell ', trim(adjustl(nodestr)), ' (', &
               this%hk(jpos), ') is greater than the horizontal hydraulic '// &
-              'conductivity of the cell (', kh, '). The PARTIAL_PENETRATION '// &
+       'conductivity of the cell (', sqrtk11k22, '). The PARTIAL_PENETRATION '// &
               'option does not support a negative skin on a partly screened '// &
               'connection.'
             call store_error(errmsg)
-          else if (this%hk(jpos) < kh .and. &
+          else if (this%hk(jpos) < sqrtk11k22 .and. &
                    this%sradius(jpos) > this%radius(n)) then
-            fopen = (this%topscrn(jpos) - this%botscrn(jpos)) / &
-                    (this%dis%top(node) - this%dis%bot(node))
-            if (fopen < SKINOPENMIN) then
-              nskin = nskin + 1
-            else if (rlim > DZERO .and. this%sradius(jpos) > rlim) then
-              nskin = nskin + 1
+            screenfraction = (this%topscrn(jpos) - this%botscrn(jpos)) / &
+                             (this%dis%top(node) - this%dis%bot(node))
+            if (screenfraction < SKINSCREENFRACTIONMIN) then
+              nskinwarn = nskinwarn + 1
+            else if (this%sradius(jpos) > skinradiusmax) then
+              nskinwarn = nskinwarn + 1
             end if
           end if
         end if
       end do
     end do
     !
-    if (nskin > 0) then
+    if (nskinwarn > 0) then
       write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a,i0,a,i0,a,f0.1,a)') &
-        'The skin of', nskin, &
+        'The skin of', nskinwarn, &
         'partly screened connections in multi-aquifer well package', &
         trim(this%packName), &
         'is outside the range in which the skin over the screen applies: '// &
-        'at least ', nint(DHUNDRED * SKINOPENMIN), ' percent of the cell '// &
-        'open and, when the length units are given, a skin radius of no '// &
-        'more than ', nint(SKINRADIUSMAXFT), ' ft (', SKINRADIUSMAXFT * FT2M, &
-        ' m). The skin loss of those connections is approximate.'
+        'at least ', nint(DHUNDRED * SKINSCREENFRACTIONMIN), ' percent of '// &
+        'the cell thickness screened and a skin radius of no more than ', &
+        nint(SKINRADIUSMAXFT), ' ft (', SKINRADIUSMAXFT * FT2M, ' m; meters '// &
+        'are assumed when LENGTH_UNITS is not specified). The skin loss of '// &
+        'those connections is approximate.'
       call store_warning(warnmsg)
     end if
     !
-    if (nwarn > 0) then
+    if (nleakwarn > 0) then
       write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
-        'The partial penetration correction of', nwarn, &
+        'The partial penetration correction of', nleakwarn, &
         'connections in multi-aquifer well package', trim(this%packName), &
         'assumes no flow through the top and bottom of the connected cell, '// &
         'but an active cell above or below can pass water through them. '// &
@@ -1954,24 +1955,22 @@ contains
 
   !> @brief Largest skin radius for the skin over the screen, in model units
   !!
-  !! 20 ft (Yildiz, 2006, p. 3) converted to the length units; zero when the
-  !! length units are not defined.
+  !! 20 ft (Yildiz, 2006, p. 3) converted to the length units; meters when
+  !! the length units are not defined.
   !<
-  pure function maw_skin_radius_limit(lenuni) result(rlim)
+  pure function maw_skin_radius_limit(lenuni) result(skinradiusmax)
     ! -- dummy
-    integer(I4B), intent(in) :: lenuni !< length units (1 ft, 2 m, 3 cm)
+    integer(I4B), intent(in) :: lenuni !< length units (0 none, 1 ft, 2 m, 3 cm)
     ! -- return
-    real(DP) :: rlim
+    real(DP) :: skinradiusmax
     !
     select case (lenuni)
     case (1)
-      rlim = SKINRADIUSMAXFT
-    case (2)
-      rlim = SKINRADIUSMAXFT * FT2M
+      skinradiusmax = SKINRADIUSMAXFT
     case (3)
-      rlim = SKINRADIUSMAXFT * FT2CM
+      skinradiusmax = SKINRADIUSMAXFT * FT2CM
     case default
-      rlim = DZERO
+      skinradiusmax = SKINRADIUSMAXFT * FT2M
     end select
   end function maw_skin_radius_limit
 

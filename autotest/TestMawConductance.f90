@@ -126,7 +126,7 @@ contains
                'cell form '//to_string(lcfull))
   end subroutine test_screen_skin
 
-  !> @brief 20 ft in the length units, zero when they are not defined
+  !> @brief 20 ft in the length units, meters when they are not defined
   !<
   subroutine test_skin_radius_limit(error)
     type(error_type), allocatable, intent(out) :: error
@@ -138,7 +138,8 @@ contains
     call check(error, is_close(maw_skin_radius_limit(3), 609.6_DP, rtol=rtol), &
                'centimeters')
     if (allocated(error)) return
-    call check(error, maw_skin_radius_limit(0) == 0.0_DP, 'undefined')
+    call check(error, is_close(maw_skin_radius_limit(0), 6.096_DP, rtol=rtol), &
+               'undefined')
   end subroutine test_skin_radius_limit
 
   !> @brief hks 2 pi ravg b / (rs - rw)

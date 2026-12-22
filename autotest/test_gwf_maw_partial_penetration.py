@@ -23,10 +23,13 @@ Cases:
                    screen bottom; the flow uses the screen bottom.
   - mawpp_warn   : partial screen below an active cell that is not connected
                    to the well; a warning is written.
-  - mawpp_skinm  : CUMULATIVE wells with 10 percent open, a 7 m skin radius,
-                   and neither, in meters; two are counted in the skin warning.
-  - mawpp_skinu  : the same without length units; the skin radius is not
-                   checked, so one is counted.
+  - mawpp_skinm  : CUMULATIVE wells with 10 percent of the cell screened, a
+                   7 m skin radius, a 25 m skin radius, and neither, in
+                   meters; three are counted in the skin warning.
+  - mawpp_skinf  : the same in feet; 7 ft is within the radius limit, so two
+                   are counted.
+  - mawpp_skinu  : the same without length units; meters are assumed, so
+                   three are counted.
   - mawpp_errors : SPECIFIED and SKIN partial screens, a CUMULATIVE partial
                    screen with a skin K above the cell K, a slanted
                    connection, convertible and THICKSTRT cells, screens that
@@ -53,6 +56,7 @@ cases = [
     "mawpp_fcorr",
     "mawpp_warn",
     "mawpp_skinm",
+    "mawpp_skinf",
     "mawpp_skinu",
     "mawpp_errors",
 ]
@@ -80,14 +84,18 @@ props = {
     "mawpp_fcorr": (10.0, 10.0, 1.0, 0.0, -4.0),
 }
 
-# skin warning cases: (column, screen bottom, skin radius, counted in meters,
-# counted without length units) of each CUMULATIVE well; all screens start at
-# the top of the cell
+# skin warning cases: (column, screen bottom, skin radius, counted in meters or
+# without length units, counted in feet) of each CUMULATIVE well; all screens
+# start at the top of the cell
 skinwells = [
-    (5, -2.0, sradius, True, True),  # 10 percent open
-    (2, -8.0, 7.0, True, False),  # skin radius over 6.1 m
+    (5, -2.0, sradius, True, True),  # 10 percent screened
+    (2, -8.0, 7.0, True, False),  # skin radius over 6.1 m but not over 20 ft
+    (4, -8.0, 25.0, True, True),  # skin radius over 20 ft
     (8, -8.0, sradius, False, False),  # neither
 ]
+
+# length units of the skin warning cases
+skin_units = {"mawpp_skinm": "meters", "mawpp_skinf": "feet", "mawpp_skinu": None}
 
 # skin K of the CUMULATIVE error well, above the cell K
 hks_high = 20.0
@@ -180,7 +188,7 @@ def build_models(idx, test):
     gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
     if name == "mawpp_errors":
         return build_errors(sim, gwf)
-    if name in ("mawpp_skinm", "mawpp_skinu"):
+    if name in skin_units:
         return build_skin(sim, gwf, name)
 
     if name == "mawpp_warn":
@@ -232,7 +240,7 @@ def build_models(idx, test):
 def build_skin(sim, gwf, name):
     flopy.mf6.ModflowGwfdis(
         gwf,
-        length_units="meters" if name == "mawpp_skinm" else None,
+        length_units=skin_units[name],
         nrow=nrow,
         ncol=ncol,
         delr=delr,
@@ -349,8 +357,8 @@ def check_output(idx, test):
         return
 
     skin = re.search(r"The skin of (\d+) partly screened connections", text)
-    if name in ("mawpp_skinm", "mawpp_skinu"):
-        icol = 3 if name == "mawpp_skinm" else 4
+    if name in skin_units:
+        icol = 4 if name == "mawpp_skinf" else 3
         nexp = sum(1 for w in skinwells if w[icol])
         assert skin is not None and int(skin.group(1)) == nexp, (
             f"skin warning {skin and skin.group(0)}, expected {nexp} connections"
