@@ -1762,9 +1762,9 @@ contains
               'The skin hydraulic conductivity of maw well', n, &
               'connection', j, 'in cell ', trim(adjustl(nodestr)), ' (', &
               this%hk(jpos), ') is greater than the horizontal hydraulic '// &
-       'conductivity of the cell (', sqrtk11k22, '). The PARTIAL_PENETRATION '// &
-              'option does not support a negative skin on a partly screened '// &
-              'connection.'
+              'conductivity of the cell (', sqrtk11k22, '). The '// &
+              'PARTIAL_PENETRATION option does not support a negative skin '// &
+              'on a partly screened connection.'
             call store_error(errmsg)
           else if (this%hk(jpos) < sqrtk11k22 .and. &
                    this%sradius(jpos) > this%radius(n)) then
