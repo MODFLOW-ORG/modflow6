@@ -36,6 +36,7 @@ module MawModule
   use SourceCommonModule, only: filein_fname
   use GwfMawInputModule, only: GwfMawParamFoundType
   use MatrixBaseModule
+  use ConductivityProviderModule, only: ConductivityProviderType
   !
   implicit none
 
@@ -225,11 +226,7 @@ module MawModule
     !
     ! -- pointers to gwf iss and npf k11, k22, ik22, k33, and sat
     integer(I4B), pointer :: gwfiss => NULL()
-    real(DP), dimension(:), pointer, contiguous :: gwfk11 => NULL()
-    real(DP), dimension(:), pointer, contiguous :: gwfk22 => NULL()
-    integer(I4B), pointer :: gwfik22 => NULL()
-    real(DP), dimension(:), pointer, contiguous :: gwfk33 => NULL()
-    real(DP), dimension(:), pointer, contiguous :: gwfsat => NULL()
+    class(ConductivityProviderType), pointer :: gwfcond => NULL() !< conductivity of the GWF cells, set while the connections are set up
     !
     ! -- arrays for handling the rows added to the solution matrix
     integer(I4B), dimension(:), pointer, contiguous :: idxlocnode => null() !map position in global rhs and x array of pack entry
@@ -1973,9 +1970,11 @@ contains
     ! -- modules
     use ConstantsModule, only: LINELENGTH
     use MemoryManagerModule, only: mem_setptr
+    use GwfCellPropertiesModule, only: GwfCellPropertiesType, gwf_cellprops
     ! -- dummy
     class(MawType), intent(inout) :: this
     ! -- local
+    type(GwfCellPropertiesType), pointer :: cellprops
     character(len=LINELENGTH) :: title
     character(len=LINELENGTH) :: text
     integer(I4B) :: ntabcols
@@ -2034,13 +2033,13 @@ contains
     ! -- copy boundname into boundname_cst
     call this%copy_boundname()
     !
-    ! -- set pointer to gwf iss and gwf hk
+    ! -- set pointer to gwf iss
     call mem_setptr(this%gwfiss, 'ISS', create_mem_path(this%name_model))
-    call mem_setptr(this%gwfk11, 'K11', create_mem_path(this%name_model, 'NPF'))
-    call mem_setptr(this%gwfk22, 'K22', create_mem_path(this%name_model, 'NPF'))
-    call mem_setptr(this%gwfik22, 'IK22', create_mem_path(this%name_model, 'NPF'))
-    call mem_setptr(this%gwfk33, 'K33', create_mem_path(this%name_model, 'NPF'))
-    call mem_setptr(this%gwfsat, 'SAT', create_mem_path(this%name_model, 'NPF'))
+    !
+    ! -- the conductivity of the gwf cells comes from the model's cell
+    !    properties
+    cellprops => gwf_cellprops(this%cellprops)
+    this%gwfcond => cellprops%conductivity
     !
     ! -- qa data
     call this%maw_check_attributes()
@@ -2177,12 +2176,8 @@ contains
       end do
     end if
     !
-    ! -- finished with pointer to gwf hydraulic conductivity
-    this%gwfk11 => null()
-    this%gwfk22 => null()
-    this%gwfik22 => null()
-    this%gwfk33 => null()
-    this%gwfsat => null()
+    ! -- finished with the gwf hydraulic conductivity
+    this%gwfcond => null()
     !
     ! -- check for any error conditions
     if (count_errors() > 0) then
@@ -4505,13 +4500,7 @@ contains
     real(DP), intent(out) :: k2 !< second horizontal conductivity
     real(DP), intent(out) :: kz !< vertical conductivity
     !
-    k1 = this%gwfk11(node)
-    if (this%gwfik22 == 0) then
-      k2 = this%gwfk11(node)
-    else
-      k2 = this%gwfk22(node)
-    end if
-    kz = this%gwfk33(node)
+    call this%gwfcond%k_principal(node, k1, k2, kz)
   end subroutine maw_connection_conductivity
 
   !> @brief Calculate the appropriate saturated conductance to use based on
@@ -4540,6 +4529,7 @@ contains
     real(DP) :: tthka
     real(DP) :: Tcontrast
     real(DP) :: gwfsat
+    real(DP) :: dsatdh
     real(DP) :: gwftop
     real(DP) :: gwfbot
     real(DP) :: lc1
@@ -4562,11 +4552,10 @@ contains
     call this%maw_connection_conductivity(i, jpos, node, k11, k22, kz)
     sqrtk11k22 = sqrt(k11 * k22)
     !
-    ! -- set gwftop, gwfbot, and gwfsat
+    ! -- set gwftop and gwfbot
     gwftop = this%dis%top(node)
     gwfbot = this%dis%bot(node)
     tthka = gwftop - gwfbot
-    gwfsat = this%gwfsat(node)
     !
     ! -- set top and bottom of well screen
     c = DZERO
@@ -4577,6 +4566,7 @@ contains
     ! -- scale screen thickness using gwfsat (for NPF Package THICKSTRT)
     if (gwftop == topw .and. gwfbot == botw) then
       if (this%icelltype(node) == 0) then
+        call this%gwfcond%saturation(node, this%xnew(node), gwfsat, dsatdh)
         tthkw = tthkw * gwfsat
         tthka = tthka * gwfsat
       end if
