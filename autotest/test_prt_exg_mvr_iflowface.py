@@ -1,13 +1,7 @@
 """
-Test that PRT respects IFLOWFACE when flows come from a GWF model in
-the same simulation and a package listed before the IFLOWFACE package
-sends water to the mover.
-
-A 1D grid has a drain in the first cell that sends its outflow to a
-stream through the mover, and a constant head package, listed after the
-drain, that assigns the flow out of the last cell to its east face. A
-particle released near the left side of the grid should terminate on
-that face.
+Through a GWF-PRT exchange, a mover on one GWF package does not
+change IFLOWFACE handling for packages listed after it in the GWF
+name file.
 """
 
 import flopy
