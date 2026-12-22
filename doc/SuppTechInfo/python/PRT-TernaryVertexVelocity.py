@@ -27,7 +27,7 @@ FS = 8
 # clockwise, as in the subcell figure
 VERTS = np.array([(2.6, 0.0), (0.0, 0.3), (0.1, 2.4), (1.9, 3.3), (3.6, 1.8)])
 # inflow through each face, from vertex i to vertex i + 1; sums to zero
-INFLOW = np.array([2.0, -1.0, 0.5, -2.0, 0.5])
+INFLOW = np.array([3.0, 0.5, -0.5, -2.75, -0.25])
 # vertex whose two velocities are highlighted
 KV = 2
 
