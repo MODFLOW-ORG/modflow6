@@ -73,7 +73,7 @@ module ConductivityProviderModule
       integer(I4B), intent(in) :: n !< reduced node number
       integer(I4B), intent(in) :: ihc !< C3D_VERTICAL or C3D_HORIZONTAL
       real(DP), dimension(3), intent(in) :: nrm !< unit normal of the face
-      real(DP) :: k !< effective conductivity
+      real(DP) :: k
     end function k_eff_if
 
     !> @brief Saturated conductivity tensor of cell n in model coordinates
@@ -82,7 +82,7 @@ module ConductivityProviderModule
       import :: ConductivityProviderType, DP, I4B
       class(ConductivityProviderType), intent(in) :: this
       integer(I4B), intent(in) :: n !< reduced node number
-      real(DP), dimension(3, 3) :: k !< conductivity tensor
+      real(DP), dimension(3, 3) :: k
     end function conductivity_if
 
     !> @brief Thickness of cell n, top minus bottom
@@ -91,7 +91,7 @@ module ConductivityProviderModule
       import :: ConductivityProviderType, DP, I4B
       class(ConductivityProviderType), intent(in) :: this
       integer(I4B), intent(in) :: n !< reduced node number
-      real(DP) :: thk !< cell thickness
+      real(DP) :: thk
     end function thickness_if
 
     !> @brief Relative permeability of cell n at head h, and its derivative
