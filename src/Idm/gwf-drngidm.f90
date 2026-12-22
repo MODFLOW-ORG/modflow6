@@ -21,6 +21,9 @@ module GwfDrngInputModule
     logical :: iprpak = .false.
     logical :: iprflow = .false.
     logical :: ipakcb = .false.
+    logical :: tas_filerecord = .false.
+    logical :: tas6 = .false.
+    logical :: tas6_filename = .false.
     logical :: obs_filerecord = .false.
     logical :: obs6 = .false.
     logical :: filein = .false.
@@ -180,6 +183,63 @@ module GwfDrngInputModule
     .false., & ! multi-record
     .true., & ! tagged
     .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfdrng_tas_filerecord = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'DRNG', & ! subcomponent
+    'OPTIONS', & ! block
+    'TAS_FILERECORD', & ! tag name
+    'TAS_FILERECORD', & ! fortran variable
+    'RECORD TAS6 FILEIN TAS6_FILENAME', & ! type
+    '', & ! shape
+    '', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfdrng_tas6 = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'DRNG', & ! subcomponent
+    'OPTIONS', & ! block
+    'TAS6', & ! tag name
+    'TAS6', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'time-array series keyword', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfdrng_tas6_filename = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'DRNG', & ! subcomponent
+    'OPTIONS', & ! block
+    'TAS6_FILENAME', & ! tag name
+    'TAS6_FILENAME', & ! fortran variable
+    'STRING', & ! type
+    '', & ! shape
+    'file name of time series information', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .true., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
     )
@@ -361,7 +421,7 @@ module GwfDrngInputModule
     .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
-    .false. & ! timeseries
+    .true. & ! timeseries
     )
 
   type(InputParamDefinitionType), parameter :: &
@@ -381,7 +441,7 @@ module GwfDrngInputModule
     .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
-    .false. & ! timeseries
+    .true. & ! timeseries
     )
 
   type(InputParamDefinitionType), parameter :: &
@@ -401,7 +461,7 @@ module GwfDrngInputModule
     .true., & ! tagged
     .false., & ! preserve case
     .true., & ! layered
-    .false. & ! timeseries
+    .true. & ! timeseries
     )
 
   type(InputParamDefinitionType), parameter :: &
@@ -414,6 +474,9 @@ module GwfDrngInputModule
     gwfdrng_iprpak, &
     gwfdrng_iprflow, &
     gwfdrng_ipakcb, &
+    gwfdrng_tas_filerecord, &
+    gwfdrng_tas6, &
+    gwfdrng_tas6_filename, &
     gwfdrng_obs_filerecord, &
     gwfdrng_obs6, &
     gwfdrng_filein, &
