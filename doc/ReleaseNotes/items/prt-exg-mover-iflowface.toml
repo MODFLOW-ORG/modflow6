@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "model"
-description = "When a PRT Model received flows from a GWF Model in the same simulation through a GWF-PRT exchange, and a GWF package other than an advanced package sent water to the mover, IFLOWFACE was ignored or read incorrectly for packages listed after it in the GWF name file. Particles could terminate in a boundary cell instead of on the assigned face, or exit through the wrong face. IFLOWFACE is now applied to the correct package. PRT Models reading flows from files were not affected."
+description = "When a PRT Model received flows through a GWF-PRT exchange and the GWF Model used the mover, IFLOWFACE could be set incorrectly for some boundary packages, so particles could terminate in a boundary cell instead of on the assigned face. IFLOWFACE is now set correctly."
