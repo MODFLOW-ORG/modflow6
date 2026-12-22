@@ -131,10 +131,6 @@ contains
     exit_soln = pick_exit(exit_solutions)
     exit_face = exit_solutions(exit_soln)%iboundary
     dtexit = exit_solutions(exit_soln)%dt
-    if (dtexit < DZERO) then
-      call this%terminate(particle, status=TERM_NO_EXITS_SUB)
-      return
-    end if
     texit = t0 + dtexit
 
     ! Snap an exit within tolerance of the step end.
