@@ -11,9 +11,9 @@ The PRT Model solves for advective particle trajectories based on cell-cell flow
 \item Pass the particle to the next cell and repeat until the end of the time step, or until the particle exits the model or terminates for another reason.
 \end{itemize}
 
-\subsection{Method Selection}
+\subsection{Methods}
 
-The velocity interpolation and path solution methods used by the PRT Model in a given cell depend on the lateral geometry of the cell (table~\ref{tab:prt-methods}). Pollock's subcell method for quad refinement applies to a rectangular cell with a quad-refined neighbor, subject to the constraints described by \cite{pollock2016modpath7}. The generalized method is described below. For rectangular cells, it is mathematically equivalent to Pollock's original method.
+The velocity interpolation and path solution methods used by the PRT Model in a given cell depend on the lateral geometry of the cell (table~\ref{tab:prt-methods}). Pollock's subcell method for quad refinement applies to a rectangular cell whose sides are split at their midpoints by refined neighbors, subject to the constraints described by \cite{pollock2016modpath7}. A generalization of Pollock's method applies to non-rectangular cells. On rectangular cells, the generalized method is mathematically equivalent to Pollock's original method.
 
 \begin{table}[!ht]
 	\caption[Particle tracking methods used by the PRT Model]{Particle tracking methods used by the PRT Model, by lateral cell geometry}
@@ -26,7 +26,7 @@ The velocity interpolation and path solution methods used by the PRT Model in a 
 		Cell geometry & Method & Subcells & Solution \\
 		\hline
 		Rectangular & Pollock's method \citep{pollock2016modpath7} & None & Analytical \\
-		Rectangular, with a quad-refined neighbor & Pollock's subcell method for quad refinement \citep{pollock2015} & Rectangles & Analytical \\
+		Rectangular, with sides split at their midpoints by refined neighbors & Pollock's subcell method for quad refinement \citep{pollock2015} & Rectangles & Analytical \\
 		Any other polygon & Generalized Pollock's method \citep{provost2018} & Triangles & Semi-analytical \\
 		\hline
 	\end{tabular}
@@ -39,8 +39,8 @@ The velocity interpolation and path solution methods used by the PRT Model in a 
 \cite{zhang2012} review particle tracking methods that ``extend the widely used velocity interpolation algorithms, such as Pollock's algorithm, to more complex geometries.'' They classify methods according to (1) whether the method refines a cell into subcells, (2) the basis functions used to interpolate velocity, (3) whether the interpolated velocity is continuous throughout a cell, and (4) whether the method is locally conservative. The generalization of Pollock's method used in the PRT Model was first described by \cite{provost2018}. It is related to the methods reviewed by \cite{zhang2012} and fits into their classification as described below:
 
 \begin{itemize}
-\item The method used in the PRT Model subdivides a polygonal cell (in plan view) radially into triangular subcells. Each subcell has one edge that coincides with a cell edge and two edges that are internal to the cell. The number of subcells equals the number of faces of the polygonal cell, and all subcells share a vertex at the centroid of the cell (fig.~\ref{fig:prt-subcell}). The cell centroid calculated by PRT is not necessarily identical to the cell center specified by the user for a DISV grid.
-\item Cell-face normal velocities are used to calculate a velocity vector at each vertex of each subcell, including the shared cell-centroid vertex. The basis functions used to interpolate velocity within a subcell are relatively ``low-order'' in that they are linear, and the normal velocity is assumed to be constant along the subcell edge that coincides with a cell edge. However, they allow the normal velocity to vary along subcell edges that are internal to the cell, making them more flexible than the lowest-order (``RT\textsubscript{0} space'') functions described by \cite{zhang2012}. On a triangle, RT\textsubscript{0} functions have a single velocity gradient, so velocity must change at the same rate in every direction. They also cannot represent shear, in which the velocity along the cell face changes with distance from it. The functions used here have neither limitation. The uniform normal velocity along each cell edge prevents particles from crossing no-flow faces at the outer boundary of a model.
+\item The method used in the PRT Model subdivides a cell radially into triangular subcells. Each subcell has one face that coincides with a cell face and two faces that are internal to the cell. The number of subcells equals the number of faces of the cell, and all subcells share a vertex at the centroid of the cell (fig.~\ref{fig:prt-subcell}). The cell centroid calculated by PRT is not necessarily identical to the cell center specified by the user for a DISV grid.
+\item Cell-face normal velocities are used to calculate a velocity vector at each vertex of each subcell, including the shared centroid vertex. The basis functions used to interpolate velocity within a subcell are relatively ``low-order'' in that they are linear, and the normal velocity is assumed to be constant along the subcell face that coincides with a cell face. However, they allow the normal velocity to vary along subcell faces that are internal to the cell, making them more flexible than the lowest-order (``RT\textsubscript{0} space'') functions described by \cite{zhang2012}. On a triangle, RT\textsubscript{0} functions have a single velocity gradient, so velocity must change at the same rate in every direction. They also cannot represent shear, in which the velocity along the cell face changes with distance from it. The functions used here have neither limitation.
 \item Interpolated velocity vectors are discontinuous across boundaries between subcells in that the tangential component can be different on each side of the boundary. However, the normal component of velocity is continuous across subcell boundaries, as required by continuity of flow. The interpolated velocity is also continuous in the sense used by \cite{zhang2012}, which is that the subcells share a single cell-centroid velocity. Based on their testing of related methods, \cite{zhang2012} note that ``velocity continuity is not as important as local conservation for the purpose of streamline applications,'' i.e., particle tracking.
 \item The method is locally conservative. In mathematical terms, this means that the divergence of the velocity field is uniform through each subcell and the same in all subcells, thereby honoring the divergence for the cell as a whole. The divergence is nonzero where a source, sink, or storage change that is not assigned to a cell face is balanced by a net flow through the faces. In practical terms, it means that subcells will not appear to contain sources, sinks, or storage effects if the cell as a whole does not contain sources, sinks, or storage effects. This helps avoid artificial grouping or spreading of closely adjacent particle tracks.
 \end{itemize}
@@ -48,16 +48,16 @@ The velocity interpolation and path solution methods used by the PRT Model in a 
 \begin{figure}[!ht]
 	\begin{center}
 	\includegraphics{./Figures/PRTTernarySubcell.pdf}
-	\caption[Diagram showing a cell divided into triangular subcells]{Diagram showing a cell divided into triangular subcells that meet at the cell centroid. The vertices of the shaded subcell are numbered as in the discussion of the trajectory solution. Cell vertices are in clockwise order}
+	\caption[Diagram showing a cell divided into triangular subcells]{Diagram showing a cell divided into triangular subcells that meet at the cell centroid. The vertices of the shaded subcell are numbered as in the discussion of the path solution below. Cell vertices are in clockwise order}
 	\label{fig:prt-subcell}
 	\end{center}
 \end{figure}
 
-As in MODPATH 7, movement of a particle in the $z$ (vertical) direction is calculated independently from its movement in the $(x, y)$ (horizontal) plane \citep{pollock2016modpath7}. The vertical velocity varies linearly from the bottom of the cell to the top of its saturated part, and the time to reach the top or bottom is found analytically, as in Pollock's method. The discussions of vertex velocities and the trajectory solution below therefore focus on two-dimensional motion within the horizontal plane. The particle leaves a subcell through whichever lateral face, top, or bottom it reaches first.
+As in MODPATH 7, movement of a particle in the $z$ (vertical) direction is calculated independently from its movement in the $(x, y)$ (horizontal) plane \citep{pollock2016modpath7}. The vertical velocity varies linearly from the bottom of the cell to the top of its saturated part, and the time to reach the top or bottom is found analytically, as in Pollock's method. The discussions of vertex velocities and the trajectory solution below therefore focus on two-dimensional motion within the horizontal plane. The particle leaves a subcell through whichever top, bottom, or lateral face it reaches first.
 
 \subsubsection{Calculation of Vertex Velocities}
 
-A single velocity vector could be calculated at each cell vertex such that each vertex velocity respects the uniform normal velocity along each cell face. A centroid velocity could then be calculated by averaging the vertex velocities. However, this approach would not be locally conservative. Local conservation requires additional degrees of freedom, i.e., velocity components that can be set independently. The PRT Model introduces them by allowing two velocities at each cell vertex, one for each of the two subcells that share the vertex, together with a single cell-centroid velocity (fig.~\ref{fig:prt-vertex-velocity}).
+A single velocity vector could be calculated at each cell vertex such that each vertex velocity respects the uniform normal velocity along each cell face. A centroid velocity could then be calculated by averaging the vertex velocities. However, this approach would not be locally conservative. Local conservation requires additional degrees of freedom. The PRT Model introduces them by allowing two velocities at each cell vertex, one for each of the two subcells that share the vertex, while preserving a single cell-centroid velocity (fig.~\ref{fig:prt-vertex-velocity}).
 
 There are other ways to introduce additional degrees of freedom, but they have drawbacks. Higher-order basis functions typically require expensive numerical integration of the particle trajectory \citep{zhang2012}. Allowing each subcell its own velocity at the cell centroid makes the velocity discontinuous there. The PRT Model avoids both drawbacks, using relatively low-order basis functions that allow for semi-analytical solution of the particle trajectory.
 
@@ -81,14 +81,14 @@ A cell with $N$ lateral faces has $N$ subcells. The degrees of freedom are:
 \noindent The constraints are:
 
 \begin{itemize}
-\item $2N$ face normal velocities. In each subcell, the velocities at both ends of the cell face must have the known normal component.
-\item $N$ continuity conditions. At each cell vertex, the two velocities must have the same component normal to the boundary between the two subcells. Because the subcells share the centroid velocity and velocity is linear, the normal component is then the same along the whole boundary.
-\item $N - 1$ local conservation conditions. All subcells must have the same divergence. There are $N - 1$ independent conditions, not $N$. Flows between subcells cancel, so the net outflows of the subcells add up to that of the cell, which is fixed by the face flows. If $N - 1$ subcells have the same divergence as the cell, the last must too.
+\item $2N$ face normal conditions, two per cell face. The velocities of the face's subcell at both ends of each cell face must have the known normal component.
+\item $N$ continuity conditions, one per internal face. At each cell vertex, the two velocities must have the same component normal to the internal face between the two subcells. Because the subcells share the centroid velocity and velocity is linear, the normal component is then the same along the whole boundary.
+\item $N - 1$ local conservation conditions. All subcells must have the same divergence. There are $N - 1$ independent conditions, not $N$, because flows between subcells cancel, so the net outflows of the subcells add up to that of the cell, which is fixed by the face flows. If $N - 1$ subcells have the same divergence as the cell, the last must too.
 \item $2$ centroid conditions, one for each component. The centroid velocity is the average over the subcells, weighted by area, of the mean of each subcell's two cell-vertex velocities.
 \item $1$ closure constraint: the circulation of velocity around the closed loop through the midpoints of the internal faces is zero.
 \end{itemize}
 
-\noindent There are $4N + 2$ degrees of freedom and $4N + 2$ constraints.
+\noindent There are thus $4N + 2$ degrees of freedom and $4N + 2$ constraints.
 
 The closure constraint corresponds to ``Option 1'' described by \cite{zhang2012} and is conceptually equivalent to the closure constraint used in Pollock's subcell method for quad refinement \citep{pollock2015}. It is a discrete form of the assumption that the velocity field in the cell is irrotational. It applies to the cell as a whole, so an individual subcell can have nonzero curl. An irrotational velocity field is a rigorous assumption provided the porosity and hydraulic conductivity are homogeneous throughout the cell, the hydraulic conductivity is isotropic, and density is uniform. In \mf, the porosity and hydraulic conductivity are homogeneous throughout a cell, but the hydraulic conductivity can be anisotropic and density can be allowed to vary. Strictly speaking, it is the head gradient, and not the velocity, that is irrotational in the general case. With 10:1 anisotropy, tests by \cite{zhang2012} of a low-order, locally conservative method with quadrilateral subcells showed ``negligible differences between the different closure constraints'' they describe, which represent varying degrees of mathematical rigor. The PRT Model does not support more rigorous closure constraints, such as ``Option 2'' presented by \cite{zhang2012}, which is due to \cite{cordes1992}.
 
@@ -127,16 +127,16 @@ Barycentric coordinates are convenient for two reasons:
 	\end{center}
 \end{figure}
 
-Each face is evaluated as a possible exit. For the cell face, the expression for $\beta$ as a function of time is inverted to give $t$ as a function of $\beta$, and the exit time is found by substituting $\beta = 0$. Exits through the cell face are therefore found analytically. The particle can exit through the cell face only if
+Each face is evaluated as a possible exit. The particle's lateral exit is through the face with the earliest exit time. For the cell face, the expression for $\beta$ as a function of time is inverted to give $t$ as a function of $\beta$, and the exit time is found by substituting $\beta = 0$. Exits through the cell face are therefore found analytically. The particle can exit through the cell face only if
 
 \begin{itemize}
-\item $\alpha$ at that time is between 0 and 1, because the line $\beta = 0$ extends beyond the cell face in both directions;
 \item the particle did not enter through the cell face;
-\item the cell face has outflow; and
-\item the $\beta$ velocity at the particle's starting location points toward the cell face.
+\item the cell face has outflow;
+\item the $\beta$ velocity at the particle's starting location points toward the cell face; and
+\item $\alpha$ at that time is between 0 and 1.
 \end{itemize}
 
-\noindent The last three conditions follow from the uniform normal velocity along the cell face and from $\beta$ changing monotonically along the trajectory.
+\noindent The first three conditions follow from the uniform normal velocity along the cell face and from $\beta$ changing monotonically along the trajectory.
 
 Unlike the cell face, an internal face can be both entrance and exit. The velocity across it varies linearly along its length, so flow can be inward on one part and outward on another, and a particle can enter through the face, turn, and leave through it again (fig.~\ref{fig:prt-internal-face}). On the face $\alpha = 0$, the velocity varies because the $\alpha$ velocity changes with $\beta$. On the face $\gamma = 0$, it can also vary because the flow stretches at different rates along and across the cell face.
 
@@ -149,8 +149,6 @@ Unlike the cell face, an internal face can be both entrance and exit. The veloci
 \end{figure}
 
 For the internal faces, the search described above, in which $t$ is guessed until the particle lands on a boundary, is done over $\beta$ instead of $t$. For a trial value of $\beta$, $t$ is calculated from $\beta$, and then $\alpha$ from $t$. The search covers only the values of $\beta$ that the particle can reach and at which flow across the face is outward. If $\alpha$ (or $\gamma$) has the same sign at both ends of this range, the particle does not exit through that face. Otherwise, iteration continues until the value of $\beta$ at which $\alpha = 0$ for one face, or $\gamma = 0$ for the other, is found to within a tolerance set by the user (EXIT\_SOLVE\_TOLERANCE in the PRP Package). Because finding the root involves numerical iteration, the method is considered semi-analytical.
-
-The lateral exit is through the face with the earliest exit time.
 
 \subsubsection{Analytical Solution}
 
@@ -168,7 +166,7 @@ In barycentric coordinates, equations~\ref{eqn:vxlinear} and \ref{eqn:vylinear} 
 \label{eqn:ternbetode}
 \end{equation}
 
-\noindent where $v_\alpha^{(k)}$ and $v_\beta^{(k)}$ are the $\alpha$ and $\beta$ velocities at vertex $k$, and the velocity gradients are $w_{\alpha\alpha} = v_\alpha^{(1)} - v_\alpha^{(0)}$, $w_{\alpha\beta} = v_\alpha^{(2)} - v_\alpha^{(0)}$, and $w_{\beta\beta} = v_\beta^{(2)} - v_\beta^{(0)}$. Because $\alpha$ and $\beta$ are dimensionless, the velocities and gradients all have units of $1/T$. The gradients $w_{\alpha\alpha}$ and $w_{\beta\beta}$ are the rates at which the flow stretches (if positive) or compresses (if negative) along and across the cell face, respectively. The gradient $w_{\alpha\beta}$ is the rate at which the $\alpha$ velocity changes with $\beta$, and thus the rate at which flow across the internal face $\alpha = 0$ changes along that face. It includes the shear $w_{\tilde{x}\tilde{y}}$, the rate at which the velocity along the cell face changes with distance from it. Unless the internal face is perpendicular to the cell face, it also includes a contribution from stretching. For example, if the flow stretches along the cell face and compresses across it at the same rate $g$, with no shear, the velocity normal to a line at angle $\theta$ to the cell face changes along the line at a rate of magnitude $g \left| \sin 2\theta \right|$. Flow across a slanted internal face can therefore vary along it even without shear.
+\noindent where $v_\alpha^{(k)}$ and $v_\beta^{(k)}$ are the $\alpha$ and $\beta$ velocities at vertex $k$, and the velocity gradients are $w_{\alpha\alpha} = v_\alpha^{(1)} - v_\alpha^{(0)}$, $w_{\alpha\beta} = v_\alpha^{(2)} - v_\alpha^{(0)}$, and $w_{\beta\beta} = v_\beta^{(2)} - v_\beta^{(0)}$. Because $\alpha$ and $\beta$ are dimensionless, the velocities and gradients all have units of $1/T$. The gradients $w_{\alpha\alpha}$ and $w_{\beta\beta}$ are the rates at which the flow stretches (if positive) or compresses (if negative) along and across the cell face, respectively. The gradient $w_{\alpha\beta}$ is the rate at which the $\alpha$ velocity changes with $\beta$, and thus the rate at which flow across the internal face $\alpha = 0$ changes along that face. It includes the shear, the rate at which the velocity along the cell face changes with distance from it. Unless the internal face is perpendicular to the cell face, it also includes a contribution from stretching.
 
 A particle that starts at $(\alpha_i, \beta_i)$ at $t = 0$ has starting velocity
 
@@ -187,7 +185,7 @@ u_\beta = v_\beta^{(0)} + w_{\beta\beta} \beta_i .
 
 Equation~\ref{eqn:ternbetaref} is exact, but loses precision in floating-point arithmetic when $w_{\beta\beta}$ is small. As $w_{\beta\beta}$ approaches zero, $\beta^*$ recedes toward infinity, and $\beta$ is the small difference of two large numbers. For a particle on or near an internal face, even a small error can change the sign of $\alpha$ or $\gamma$, so that an exit is missed or a false one is found.
 
-The loss of precision is avoided by writing the solution in terms of the starting position and velocity instead of $\beta^*$. Substituting $\beta^* = \beta_i - u_\beta / w_{\beta\beta}$ into equation~\ref{eqn:ternbetaref} gives
+The loss of precision is avoided by writing the solution in terms of the particle's starting position and velocity instead of $\beta^*$. Substituting $\beta^* = \beta_i - u_\beta / w_{\beta\beta}$ into equation~\ref{eqn:ternbetaref} gives
 
 \begin{equation}
 \beta(t) = \beta_i + u_\beta \, \frac{e^{w_{\beta\beta} t} - 1}{w_{\beta\beta}} = \beta_i + u_\beta \, t \, \varphi(w_{\beta\beta} t) , \qquad
@@ -227,7 +225,7 @@ The loss of precision is avoided by writing the solution in terms of the startin
 
 \noindent is the divided difference of $\varphi$. The second term of equation~\ref{eqn:ternalpha} is the displacement due to the starting velocity, as in equation~\ref{eqn:ternbeta}. The third is the displacement due to shear as $\beta$ changes.
 
-Written like equation~\ref{eqn:ternbetaref}, as a sum of exponentials with constant coefficients, the solution for $\alpha$ would have coefficients containing $1/w_{\alpha\alpha}$, $1/w_{\beta\beta}$, and $1/(w_{\beta\beta} - w_{\alpha\alpha})$, with a separate expression needed wherever a denominator is zero. When both gradients are small and the shear is much larger, the errors would compound, and loss of precision would be worse than for $\beta$. Small gradients tend to occur together. Their sum $w_{\alpha\alpha} + w_{\beta\beta}$ is the horizontal divergence of velocity, which is the same in every subcell and equal to that of the cell. In steady flow with no sources, sinks, or vertical flow, the divergence is zero, and the two gradients are equal and opposite. Equation~\ref{eqn:ternalpha} covers all cases without loss of precision, because $\varphi(z)$ and $\varphi[p, q]$ are smooth and remain close to $1$ and $1/2$ near zero gradients. The same difficulty arises in computing the exponential of a triangular matrix, for which the divided-difference form is a standard remedy \citep{moler2003}.
+Written like equation~\ref{eqn:ternbetaref}, as a sum of exponentials with constant coefficients, the solution for $\alpha$ would have coefficients containing $1/w_{\alpha\alpha}$, $1/w_{\beta\beta}$, and $1/(w_{\beta\beta} - w_{\alpha\alpha})$, with a separate expression needed wherever a denominator is zero. When both gradients are small and the shear is much larger, the errors would compound, and loss of precision would be worse than for $\beta$. This case is common, because small gradients tend to occur together. Their sum $w_{\alpha\alpha} + w_{\beta\beta}$ is the horizontal divergence of velocity, which is the same in every subcell and equal to that of the cell. In steady flow with no sources, sinks, or vertical flow, the divergence is zero, and the two gradients are equal and opposite. Equation~\ref{eqn:ternalpha} covers all cases without loss of precision, because $\varphi(z)$ and $\varphi[p, q]$ are smooth and remain close to $1$ and $1/2$ for small gradients. The same difficulty arises in computing the exponential of a triangular matrix, for which the divided-difference form is a standard remedy \citep{moler2003}.
 
 \paragraph{Exit times.} The time to reach a given $\beta$ is found by inverting equation~\ref{eqn:ternbeta},
 
