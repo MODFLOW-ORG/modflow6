@@ -3227,6 +3227,7 @@ contains
     class(GwfNpfFormulationType), pointer :: form !< the formulation
     ! -- local
     integer(I4B) :: iform
+    character(len=LINELENGTH) :: cellstr
 
     iform = this%iformulation(this%dis%con%ia(n))
     if (iform == DEFAULT_FLOW) then
@@ -3234,8 +3235,9 @@ contains
     else
       form => this%flow_formulations(iform)%form
       if (.not. associated(form)) then
-        write (errmsg, '(a,i0,a,i0)') 'No flow formulation ', iform, &
-          ' is registered for cell ', n
+        call this%dis%noder_to_string(n, cellstr)
+        write (errmsg, '(a,i0,a,a)') 'No flow formulation ', iform, &
+          ' is registered for cell ', trim(adjustl(cellstr))
         call store_error(errmsg, terminate=.true.)
       end if
     end if

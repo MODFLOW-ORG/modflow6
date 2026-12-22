@@ -88,6 +88,7 @@ module GwfModule
     procedure :: get_iasym => gwf_get_iasym
     ! -- private
     procedure :: allocate_scalars
+    procedure, private :: create_cellprops
     procedure :: package_create
     procedure :: ftype_check
     procedure :: gwf_ot_obs
@@ -209,8 +210,8 @@ contains
     ! -- create model packages
     call this%create_packages()
     !
-    ! -- cell properties, filled in gwf_ar
-    allocate (this%cellprops)
+    ! -- cell properties offered to the packages
+    call this%create_cellprops()
   end subroutine gwf_cr
 
   !> @brief Define packages of the model
@@ -249,6 +250,7 @@ contains
     ! -- Define packages and assign iout for time series managers
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
+      call packobj%set_cellprops(this%cellprops)
       call packobj%bnd_df(this%neq, this%dis)
     end do
     !
@@ -346,15 +348,11 @@ contains
     call this%oc%oc_ar(this%x, this%dis, this%npf%hnoflo)
     call this%budget%set_ibudcsv(this%oc%ibudcsv)
     !
-    ! -- NPF and STO are ready, so fill the cell properties
-    call this%cellprops%build(this%npf, this%sto, this%insto)
-    !
     ! -- Package input files now open, so allocate and read
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       call packobj%set_pointers(this%dis%nodes, this%ibound, this%x, &
                                 this%xold, this%flowja)
-      call packobj%set_cellprops(this%cellprops)
       ! -- Read and allocate package
       call packobj%bnd_ar()
       if (this%inbuy > 0) call this%buy%buy_ar_bnd(packobj, this%x)
@@ -1447,6 +1445,27 @@ contains
       deallocate (bndpkgs)
     end if
   end subroutine create_bndpkgs
+
+  !> @brief Create the cell properties the model offers to its packages
+  !!
+  !! NPF and STO exist once the packages are created, and the providers only
+  !! read their data when asked, so the slots can be filled here, before any
+  !! package has read its input.
+  !<
+  subroutine create_cellprops(this)
+    ! -- modules
+    use NpfConductivityProviderModule, only: create_npf_conductivity_provider
+    use StoStorageProviderModule, only: create_sto_storage_provider
+    ! -- dummy
+    class(GwfModelType) :: this
+    !
+    allocate (this%cellprops)
+    call create_npf_conductivity_provider(this%cellprops%conductivity, &
+                                          this%npf)
+    if (this%insto > 0) then
+      call create_sto_storage_provider(this%cellprops%storage, this%sto)
+    end if
+  end subroutine create_cellprops
 
   !> @brief Source package info and begin to process
   !<

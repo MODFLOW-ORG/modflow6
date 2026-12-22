@@ -30,8 +30,10 @@ module TestConductivityProvider
     real(DP) :: kh = 5.0_DP
     real(DP) :: kv = DHALF
   contains
-    procedure :: conductivity => mock_conductivity
+    procedure :: k_principal => mock_k_principal
     procedure :: k_eff => mock_k_eff
+    procedure :: conductivity => mock_conductivity
+    procedure :: thickness => mock_thickness
     procedure :: krel => mock_krel
     procedure :: saturation => mock_saturation
   end type MockProviderType
@@ -73,6 +75,22 @@ contains
     k(3, 3) = this%kv
   end function mock_conductivity
 
+  subroutine mock_k_principal(this, n, k11, k22, k33)
+    class(MockProviderType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP), intent(out) :: k11, k22, k33
+    k11 = this%kh
+    k22 = this%kh
+    k33 = this%kv
+  end subroutine mock_k_principal
+
+  function mock_thickness(this, n) result(thk)
+    class(MockProviderType), intent(in) :: this
+    integer(I4B), intent(in) :: n
+    real(DP) :: thk
+    thk = TOP - BOT
+  end function mock_thickness
+
   function mock_k_eff(this, n, ihc, nrm) result(k)
     class(MockProviderType), intent(in) :: this
     integer(I4B), intent(in) :: n
@@ -99,8 +117,8 @@ contains
     real(DP), intent(in) :: h
     real(DP), intent(out) :: s
     real(DP), intent(out) :: dsdh
-    s = (h - this%dis%bot(n)) / (this%dis%top(n) - this%dis%bot(n))
-    dsdh = DONE / (this%dis%top(n) - this%dis%bot(n))
+    s = (h - BOT) / (TOP - BOT)
+    dsdh = DONE / (TOP - BOT)
   end subroutine mock_saturation
 
   ! -- mock NPF formulation
@@ -198,52 +216,52 @@ contains
 
   ! -- tests
 
-  !> @brief C = K kr width b / dist and its derivative, with the mock giving
-  !! C = h (h - 2) at K = 5, width = 4, dist = 2
+  !> @brief C_sat = K width b / dist, and the factor kr s with its
+  !! derivative: with the mock C = h (h - 2) at K = 5, width = 4, dist = 2
   !<
   subroutine test_hcond_half(error)
     type(error_type), allocatable, intent(out) :: error
-    type(DisBaseType), pointer :: dis
     type(MockProviderType), target :: mock
     class(ConductivityProviderType), pointer :: provider
     real(DP), parameter :: H = 6.0_DP
     real(DP), parameter :: EPS = 1.0e-6_DP
     real(DP), dimension(3), parameter :: NRM = [DONE, DZERO, DZERO]
-    real(DP) :: c, dcdh, cp, cm, dum
+    real(DP) :: csat, f, dfdh, fp, fm, dum
 
-    call make_dis(dis, 1)
-    mock%dis => dis
     provider => mock
-    call provider%hcond_half(1, H, NRM, 4.0_DP, 2.0_DP, c, dcdh)
-    call check(error, is_close(c, 24.0_DP), 'c: '//to_string(c))
+    csat = provider%hcond_half_sat(1, NRM, 4.0_DP, 2.0_DP)
+    call check(error, is_close(csat, 80.0_DP), 'csat: '//to_string(csat))
     if (allocated(error)) return
-    call check(error, is_close(dcdh, 10.0_DP), 'dcdh: '//to_string(dcdh))
+    call provider%hcond_factor(1, H, f, dfdh)
+    call check(error, is_close(csat * f, 24.0_DP), &
+               'c: '//to_string(csat * f))
+    if (allocated(error)) return
+    call check(error, is_close(csat * dfdh, 10.0_DP), &
+               'dcdh: '//to_string(csat * dfdh))
     if (allocated(error)) return
     ! -- the derivative matches a central difference
-    call provider%hcond_half(1, H + EPS, NRM, 4.0_DP, 2.0_DP, cp, dum)
-    call provider%hcond_half(1, H - EPS, NRM, 4.0_DP, 2.0_DP, cm, dum)
-    call check(error, is_close(dcdh, (cp - cm) / (2 * EPS), rtol=1.0e-6_DP), &
-               'difference: '//to_string((cp - cm) / (2 * EPS)))
-    call free_dis(dis)
+    call provider%hcond_factor(1, H + EPS, fp, dum)
+    call provider%hcond_factor(1, H - EPS, fm, dum)
+    call check(error, is_close(dfdh, (fp - fm) / (2 * EPS), rtol=1.0e-6_DP), &
+               'difference: '//to_string((fp - fm) / (2 * EPS)))
   end subroutine test_hcond_half
 
-  !> @brief C = K kr area / dist with the vertical K, and no saturation
+  !> @brief C_sat = K area / dist with the vertical K, and the factor kr
+  !! without the saturation
   !<
   subroutine test_vcond_half(error)
     type(error_type), allocatable, intent(out) :: error
-    type(DisBaseType), pointer :: dis
     type(MockProviderType), target :: mock
     class(ConductivityProviderType), pointer :: provider
-    real(DP) :: c, dcdh
+    real(DP) :: csat, f, dfdh
 
-    call make_dis(dis, 1)
-    mock%dis => dis
     provider => mock
-    call provider%vcond_half(1, 6.0_DP, 100.0_DP, 4.0_DP, c, dcdh)
-    call check(error, is_close(c, 7.5_DP), 'c: '//to_string(c))
+    csat = provider%vcond_half_sat(1, 100.0_DP, 4.0_DP)
+    call check(error, is_close(csat, 12.5_DP), 'csat: '//to_string(csat))
     if (allocated(error)) return
-    call check(error, is_close(dcdh, 1.25_DP), 'dcdh: '//to_string(dcdh))
-    call free_dis(dis)
+    call provider%vcond_factor(1, 6.0_DP, f, dfdh)
+    call check(error, is_close(f, 0.6_DP) .and. is_close(dfdh, 0.1_DP), &
+               'factor: '//to_string(f)//', '//to_string(dfdh))
   end subroutine test_vcond_half
 
   !> @brief krel and saturation come from the formulation that handles the
@@ -353,7 +371,8 @@ contains
     type(GwfNpfType), pointer :: npf
     class(ConductivityProviderType), pointer :: provider
     real(DP), dimension(3, 3) :: k
-    real(DP) :: keff
+    real(DP), dimension(3) :: nrm
+    real(DP) :: keff, k11, k22, k33, c, proj
 
     call make_dis(dis, 1)
     call make_npf(npf, dis, 1)
@@ -376,6 +395,32 @@ contains
     if (allocated(error)) return
     keff = provider%k_eff(1, C3D_HORIZONTAL, [DONE, DZERO, DZERO])
     call check(error, is_close(keff, k(1, 1)), 'k_eff: '//to_string(keff))
+    if (allocated(error)) return
+
+    ! -- the principal values are those of NPF, before rotation
+    call provider%k_principal(1, k11, k22, k33)
+    call check(error, k11 == 10.0_DP .and. k22 == 2.0_DP .and. k33 == DONE, &
+               'principal: '//to_string(k11)//', '//to_string(k22))
+    if (allocated(error)) return
+    call check(error, is_close(provider%thickness(1), TOP - BOT), 'thickness')
+    if (allocated(error)) return
+
+    ! -- off the principal axes k_eff follows NPF's averaging: harmonic by
+    !    default, 1 / (n.K^-1.n) = 10/3 at 45 degrees, where the projection
+    !    of the tensor, n.K.n, is 6; they agree with arithmetic averaging
+    c = sqrt(DHALF)
+    nrm = [c, c, DZERO]
+    proj = dot_product(nrm, matmul(k, nrm))
+    call check(error, is_close(proj, 6.0_DP), 'n.K.n: '//to_string(proj))
+    if (allocated(error)) return
+    keff = provider%k_eff(1, C3D_HORIZONTAL, nrm)
+    call check(error, is_close(keff, 10.0_DP / 3.0_DP), &
+               'harmonic k_eff: '//to_string(keff))
+    if (allocated(error)) return
+    npf%iavgkeff = 1
+    keff = provider%k_eff(1, C3D_HORIZONTAL, nrm)
+    call check(error, is_close(keff, proj), &
+               'arithmetic k_eff: '//to_string(keff))
 
     deallocate (provider)
   end subroutine test_npf_conductivity
@@ -392,7 +437,8 @@ contains
     found => gwf_cellprops(base)
     call check(error, associated(found, cellprops))
     if (allocated(error)) return
-    call check(error,.not. associated(found%storage))
+    call check(error,.not. (associated(found%storage) .or. &
+                            associated(found%conductivity)))
     call cellprops%destroy()
     deallocate (cellprops)
   end subroutine test_gwf_cellprops
