@@ -1136,21 +1136,21 @@ contains
     !
     ! -- Error if specific discharge, saturation or flowja not found
     if (.not. found_dataspdis) then
-      write (errmsg, '(4x,a)') 'SPECIFIC DISCHARGE NOT FOUND IN &
-                              &BUDGET FILE. SAVE_SPECIFIC_DISCHARGE AND &
-                          &SAVE_FLOWS MUST BE ACTIVATED IN THE NPF PACKAGE.'
+      write (errmsg, '(a)') 'Specific discharge not found in &
+                            &budget file. SAVE_SPECIFIC_DISCHARGE and &
+                            &SAVE_FLOWS must be activated in the NPF package.'
       call store_error(errmsg)
     end if
     if (.not. found_datasat) then
-      write (errmsg, '(4x,a)') 'SATURATION NOT FOUND IN &
-                              &BUDGET FILE. SAVE_SATURATION AND &
-                          &SAVE_FLOWS MUST BE ACTIVATED IN THE NPF PACKAGE.'
+      write (errmsg, '(a)') 'Saturation not found in &
+                            &budget file. SAVE_SATURATION and &
+                            &SAVE_FLOWS must be activated in the NPF package.'
       call store_error(errmsg)
     end if
     if (.not. found_flowja) then
-      write (errmsg, '(4x,a)') 'FLOWJA NOT FOUND IN &
-                              &BUDGET FILE. SAVE_FLOWS MUST &
-                              &BE ACTIVATED IN THE NPF PACKAGE.'
+      write (errmsg, '(a)') 'FLOWJA not found in &
+                            &budget file. SAVE_FLOWS must &
+                            &be activated in the NPF package.'
       call store_error(errmsg)
     end if
     if (count_errors() > 0) then
