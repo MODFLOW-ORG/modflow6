@@ -319,6 +319,8 @@ contains
       developmode = gwe_lke_developmode
     case ('MWE')
       developmode = gwe_mwe_developmode
+    case ('MVE')
+      developmode = gwe_mve_developmode
     case ('OC')
       developmode = gwe_oc_developmode
     case ('SFE')

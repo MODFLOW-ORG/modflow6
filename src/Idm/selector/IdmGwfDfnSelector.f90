@@ -498,6 +498,8 @@ contains
       developmode = gwf_lak_developmode
     case ('MAW')
       developmode = gwf_maw_developmode
+    case ('MVR')
+      developmode = gwf_mvr_developmode
     case ('NPF')
       developmode = gwf_npf_developmode
     case ('OC')

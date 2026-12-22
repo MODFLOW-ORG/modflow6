@@ -343,6 +343,8 @@ contains
       developmode = gwt_mst_developmode
     case ('MWT')
       developmode = gwt_mwt_developmode
+    case ('MVT')
+      developmode = gwt_mvt_developmode
     case ('OC')
       developmode = gwt_oc_developmode
     case ('SFT')
