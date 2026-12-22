@@ -29,6 +29,7 @@ module ParallelSolutionModule
     procedure :: sln_backtracking_xupdate => par_backtracking_xupdate
     procedure :: sln_maxval => par_maxval
     procedure :: sln_get_idvscale => par_get_idvscale
+    procedure :: sln_sum_columns => par_sum_columns
     procedure :: sln_merge_isolated => par_merge_isolated
     procedure :: sln_has_gwf => par_has_gwf
 
@@ -330,12 +331,42 @@ contains
 
   end subroutine par_maxval
 
+  !> @brief Add the terms of rows on other processes to the column sums
+  !!
+  !! Every process gathers the off-process terms of all processes and adds
+  !! those in its own columns.
+  !<
+  subroutine par_sum_columns(this, nrow, roff, nlink, lrow, lval, colsum, &
+                             colmax)
+    ! -- modules
+    use IsolatedCellsModule, only: add_remote_terms
+    ! -- dummy
+    class(ParallelSolutionType) :: this !< parallel solution
+    integer(I4B), intent(in) :: nrow !< number of local rows
+    integer(I4B), intent(in) :: roff !< global number of the row before the first
+    integer(I4B), intent(in) :: nlink !< number of links to other processes
+    integer(I4B), dimension(nlink), intent(in) :: lrow !< remote row
+    real(DP), dimension(nlink), intent(in) :: lval !< term
+    real(DP), dimension(nrow), intent(inout) :: colsum !< column sums
+    real(DP), dimension(nrow), intent(inout) :: colmax !< largest column terms
+    ! -- local
+    integer(I4B), dimension(:), allocatable :: lrow_all
+    real(DP), dimension(:), allocatable :: lval_all
+    integer(I4B) :: nl_all, idum
+    !
+    call allgather_int(nlink, lrow, nl_all, lrow_all, idum)
+    call allgather_dbl(nlink, lval, nl_all, lval_all)
+    call add_remote_terms(nrow, roff, nl_all, lrow_all, lval_all, colsum, &
+                          colmax)
+    deallocate (lrow_all, lval_all)
+  end subroutine par_sum_columns
+
   !> @brief Merge groups of cells that cross processes
   !!
   !! Every process gathers the boundary rows, groups, and links of all
   !! processes and merges them the same way, so no result is sent back.
   !<
-  subroutine par_merge_isolated(this, nrow, roff, group_determined, nbrow, &
+  subroutine par_merge_isolated(this, nrow, roff, group_control, nbrow, &
                                 brow, bgid, nlink, lgid, lrow)
     ! -- modules
     use IsolatedCellsModule, only: merge_groups
@@ -344,7 +375,7 @@ contains
     integer(I4B), intent(in) :: nrow !< number of local rows
     integer(I4B), intent(in) :: roff !< global number of the row before the first
     integer(I4B), dimension(nrow), intent(inout) :: &
-      group_determined !< group has a controlled row (1)
+      group_control !< control of each group
     integer(I4B), intent(in) :: nbrow !< number of boundary rows
     integer(I4B), dimension(nbrow), intent(in) :: brow !< global boundary rows
     integer(I4B), dimension(nbrow), intent(in) :: bgid !< their groups
@@ -352,9 +383,9 @@ contains
     integer(I4B), dimension(nlink), intent(in) :: lgid !< local group
     integer(I4B), dimension(nlink), intent(in) :: lrow !< remote row
     ! -- local
-    integer(I4B), dimension(:), allocatable :: mark, gid, determined
+    integer(I4B), dimension(:), allocatable :: mark, gid, control
     integer(I4B), dimension(:), allocatable :: brow_all, bgid_all
-    integer(I4B), dimension(:), allocatable :: gid_all, determined_all
+    integer(I4B), dimension(:), allocatable :: gid_all, control_all
     integer(I4B), dimension(:), allocatable :: lgid_all, lrow_all
     integer(I4B) :: i, n, ng, nb_all, ng_all, nl_all, ioff, idum
     !
@@ -371,30 +402,30 @@ contains
         mark(n) = ng
       end if
     end do
-    allocate (gid(ng), determined(ng))
+    allocate (gid(ng), control(ng))
     do i = 1, nbrow
       n = bgid(i) - roff
       gid(mark(n)) = bgid(i)
-      determined(mark(n)) = group_determined(n)
+      control(mark(n)) = group_control(n)
     end do
     !
     ! -- gather from every process and merge
     call allgather_int(nbrow, brow, nb_all, brow_all, idum)
     call allgather_int(nbrow, bgid, nb_all, bgid_all, idum)
     call allgather_int(ng, gid, ng_all, gid_all, ioff)
-    call allgather_int(ng, determined, ng_all, determined_all, idum)
+    call allgather_int(ng, control, ng_all, control_all, idum)
     call allgather_int(nlink, lgid, nl_all, lgid_all, idum)
     call allgather_int(nlink, lrow, nl_all, lrow_all, idum)
     call merge_groups(nb_all, brow_all, bgid_all, ng_all, gid_all, &
-                      determined_all, nl_all, lgid_all, lrow_all)
+                      control_all, nl_all, lgid_all, lrow_all)
     !
     ! -- update the local groups from their place in the gathered list
     do i = 1, ng
-      group_determined(gid(i) - roff) = determined_all(ioff + i)
+      group_control(gid(i) - roff) = control_all(ioff + i)
     end do
     !
-    deallocate (mark, gid, determined, brow_all, bgid_all, gid_all, &
-                determined_all, lgid_all, lrow_all)
+    deallocate (mark, gid, control, brow_all, bgid_all, gid_all, &
+                control_all, lgid_all, lrow_all)
   end subroutine par_merge_isolated
 
   !> @brief Gather integer arrays of any length from every process
@@ -429,5 +460,36 @@ contains
     call CHECK_MPI(ierr)
     deallocate (cnt, dsp)
   end subroutine allgather_int
+
+  !> @brief Gather real arrays of any length from every process
+  !<
+  subroutine allgather_dbl(n, vals, nall, vals_all)
+    integer(I4B), intent(in) :: n !< number of local values
+    real(DP), dimension(n), intent(in) :: vals !< local values
+    integer(I4B), intent(out) :: nall !< number of values from all processes
+    real(DP), dimension(:), allocatable, intent(out) :: vals_all !< all values
+    ! -- local
+    type(MpiWorldType), pointer :: mpi_world
+    integer(I4B), dimension(:), allocatable :: cnt, dsp
+    integer(I4B) :: ip, nproc
+    integer :: ierr
+
+    mpi_world => get_mpi_world()
+    nproc = mpi_world%world_size
+    allocate (cnt(nproc), dsp(nproc))
+    call MPI_Allgather(n, 1, MPI_INTEGER, cnt, 1, MPI_INTEGER, &
+                       mpi_world%comm, ierr)
+    call CHECK_MPI(ierr)
+    dsp(1) = 0
+    do ip = 2, nproc
+      dsp(ip) = dsp(ip - 1) + cnt(ip - 1)
+    end do
+    nall = dsp(nproc) + cnt(nproc)
+    allocate (vals_all(max(1, nall)))
+    call MPI_Allgatherv(vals, n, MPI_DOUBLE_PRECISION, vals_all, cnt, dsp, &
+                        MPI_DOUBLE_PRECISION, mpi_world%comm, ierr)
+    call CHECK_MPI(ierr)
+    deallocate (cnt, dsp)
+  end subroutine allgather_dbl
 
 end module ParallelSolutionModule

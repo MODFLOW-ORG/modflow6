@@ -18,6 +18,8 @@ Cases:
                           second process has no model in that solution; runs
                           without hanging and no warning.
   - par_iso_x_solo_val  : as par_iso_x_solo with -m validate.
+  - par_iso_x_island_nwt: as par_iso_x_island with Newton, so only the column
+                          sums, added across the processes, find the group.
 """
 
 import flopy
@@ -33,6 +35,7 @@ cases = [
     "par_iso_x_island_ci",
     "par_iso_x_solo",
     "par_iso_x_solo_val",
+    "par_iso_x_island_nwt",
 ]
 CARGS = {"ci": [["-ci"]], "val": [["-m", "validate"]]}
 

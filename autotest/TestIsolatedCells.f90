@@ -2,9 +2,11 @@ module TestIsolatedCells
   use KindModule, only: I4B, DP
   use ConstantsModule, only: DZERO, DONE
   use testdrive, only: check, error_type, new_unittest, unittest_type
-  use IsolatedCellsModule, only: row_is_controlled, find_groups, &
-                                 boundary_links, merge_groups, &
-                                 IsolatedTrackerType
+  use IsolatedCellsModule, only: row_is_controlled, sum_is_nonzero, &
+                                 column_sums, add_remote_terms, find_groups, &
+                                 group_controls, boundary_links, &
+                                 merge_groups, IsolatedTrackerType, &
+                                 ROW_CONTROL, COLUMN_CONTROL, FULL_CONTROL
   implicit none
   private
   public :: collect_isolatedcells
@@ -17,15 +19,22 @@ contains
     type(unittest_type), allocatable, intent(out) :: testsuite(:)
     testsuite = [ &
                 new_unittest("row_controlled", test_row_controlled), &
+                new_unittest("column_controlled", test_column_controlled), &
+                new_unittest("newton_term_undetermined", &
+                             test_newton_term_undetermined), &
                 new_unittest("one_group_determined", test_one_group_determined), &
                 new_unittest("zero_term_splits", test_zero_term_splits), &
                 new_unittest("one_sided_term_joins", &
                              test_one_sided_term_joins), &
+                new_unittest("one_sided_term_undetermined", &
+                             test_one_sided_term_undetermined), &
                 new_unittest("row_offset", test_row_offset), &
                 new_unittest("boundary_links", test_boundary_links), &
                 new_unittest("merge_determined", test_merge_determined), &
                 new_unittest("merge_undetermined", test_merge_undetermined), &
                 new_unittest("merge_no_link", test_merge_no_link), &
+                new_unittest("merge_newton_term", test_merge_newton_term), &
+                new_unittest("merge_union", test_merge_union), &
                 new_unittest("tracker_status", test_tracker_status), &
                 new_unittest("tracker_cause", test_tracker_cause) &
                 ]
@@ -69,19 +78,62 @@ contains
     end do
   end subroutine build_chain
 
-  !> @brief Set the control flag of each row
+  !> @brief Set the row and column control of each row from its column sums
   !<
-  subroutine row_controls(nrow, ia, a, row_control)
+  subroutine controls(nrow, ia, a, colsum, colmax, control)
     integer(I4B), intent(in) :: nrow
     integer(I4B), dimension(nrow + 1), intent(in) :: ia
     real(DP), dimension(*), intent(in) :: a
-    integer(I4B), dimension(nrow), intent(out) :: row_control
+    real(DP), dimension(nrow), intent(in) :: colsum, colmax
+    integer(I4B), dimension(nrow), intent(out) :: control
     integer(I4B) :: n
 
     do n = 1, nrow
-      row_control(n) = row_is_controlled(ia(n + 1) - ia(n), a(ia(n)))
+      control(n) = 0
+      if (row_is_controlled(ia(n + 1) - ia(n), a(ia(n))) /= 0) &
+        control(n) = ior(control(n), ROW_CONTROL)
+      if (sum_is_nonzero(colsum(n), colmax(n)) /= 0) &
+        control(n) = ior(control(n), COLUMN_CONTROL)
     end do
-  end subroutine row_controls
+  end subroutine controls
+
+  !> @brief Group the local rows of a matrix with no off-process terms
+  !<
+  subroutine local_groups(nrow, roff, ia, ja, a, igid, group_control)
+    integer(I4B), intent(in) :: nrow, roff
+    integer(I4B), dimension(nrow + 1), intent(in) :: ia
+    integer(I4B), dimension(*), intent(in) :: ja
+    real(DP), dimension(*), intent(in) :: a
+    integer(I4B), dimension(nrow), intent(out) :: igid, group_control
+    integer(I4B) :: control(nrow)
+    real(DP) :: colsum(nrow), colmax(nrow)
+
+    call column_sums(nrow, roff, ia, ja, a, colsum, colmax)
+    call controls(nrow, ia, a, colsum, colmax, control)
+    call find_groups(nrow, roff, ia, ja, a, igid)
+    call group_controls(nrow, roff, igid, control, group_control)
+  end subroutine local_groups
+
+  !> @brief Add a Newton term for flow from cell n to cell m, which depends on
+  !! the head in n only: +term on the diagonal of row n, -term in row m
+  !<
+  subroutine add_newton_term(r1, ia, ja, a, n, m, term)
+    integer(I4B), intent(in) :: r1 !< first row
+    integer(I4B), dimension(:), intent(in) :: ia, ja
+    real(DP), dimension(:), intent(inout) :: a
+    integer(I4B), intent(in) :: n, m !< upstream and downstream cells
+    real(DP), intent(in) :: term
+    integer(I4B) :: k, i
+
+    i = n - r1 + 1
+    if (i >= 1 .and. i < size(ia)) a(ia(i)) = a(ia(i)) + term
+    i = m - r1 + 1
+    if (i >= 1 .and. i < size(ia)) then
+      do k = ia(i), ia(i + 1) - 1
+        if (ja(k) == n) a(k) = a(k) - term
+      end do
+    end if
+  end subroutine add_newton_term
 
   subroutine test_row_controlled(error)
     type(error_type), allocatable, intent(out) :: error
@@ -108,11 +160,57 @@ contains
                "rounding-level sum should not be controlled")
   end subroutine test_row_controlled
 
+  subroutine test_column_controlled(error)
+    type(error_type), allocatable, intent(out) :: error
+
+    ! -- terms that cancel within a column
+    call check(error, sum_is_nonzero(DZERO, 3.0_DP) == 0, &
+               "zero column sum should not be controlled")
+    if (allocated(error)) return
+    ! -- storage leaves a remainder
+    call check(error, sum_is_nonzero(-0.5_DP, 3.5_DP) == 1, &
+               "column with storage should be controlled")
+    if (allocated(error)) return
+    ! -- an all-zero column has nothing to control it
+    call check(error, sum_is_nonzero(DZERO, DZERO) == 0, &
+               "zero column should not be controlled")
+  end subroutine test_column_controlled
+
+  subroutine test_newton_term_undetermined(error)
+    type(error_type), allocatable, intent(out) :: error
+    integer(I4B), dimension(:), allocatable :: ia, ja
+    real(DP), dimension(:), allocatable :: a
+    integer(I4B) :: igid(NCHAIN), group_control(NCHAIN), n
+    real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
+
+    ! -- a Newton term makes rows 2 and 3 sum to nonzero values, but it
+    !    cancels in column 2, so the group is still undetermined
+    do n = 1, NCHAIN - 1
+      cond(n) = DONE
+    end do
+    do n = 1, NCHAIN
+      sto(n) = DZERO
+    end do
+    call build_chain(1, NCHAIN, cond, sto, ia, ja, a)
+    call add_newton_term(1, ia, ja, a, 2, 3, 0.25_DP)
+    call local_groups(NCHAIN, 0, ia, ja, a, igid, group_control)
+    call check(error, group_control(1) == ROW_CONTROL, &
+               "the group should have row control only")
+    if (allocated(error)) return
+    ! -- storage in cell 5 controls a row and a column
+    sto(5) = 0.1_DP
+    call build_chain(1, NCHAIN, cond, sto, ia, ja, a)
+    call add_newton_term(1, ia, ja, a, 2, 3, 0.25_DP)
+    call local_groups(NCHAIN, 0, ia, ja, a, igid, group_control)
+    call check(error, group_control(1) == FULL_CONTROL, &
+               "the group with storage should be determined")
+  end subroutine test_newton_term_undetermined
+
   subroutine test_one_group_determined(error)
     type(error_type), allocatable, intent(out) :: error
     integer(I4B), dimension(:), allocatable :: ia, ja
     real(DP), dimension(:), allocatable :: a
-    integer(I4B) :: row_control(NCHAIN), igid(NCHAIN), group_determined(NCHAIN), n
+    integer(I4B) :: igid(NCHAIN), group_control(NCHAIN), n
     real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
 
     do n = 1, NCHAIN - 1
@@ -123,20 +221,20 @@ contains
     end do
     sto(1) = 0.1_DP
     call build_chain(1, NCHAIN, cond, sto, ia, ja, a)
-    call row_controls(NCHAIN, ia, a, row_control)
-    call find_groups(NCHAIN, 0, ia, ja, a, row_control, igid, group_determined)
+    call local_groups(NCHAIN, 0, ia, ja, a, igid, group_control)
     do n = 1, NCHAIN
       call check(error, igid(n) == 1, "all cells should be in group 1")
       if (allocated(error)) return
     end do
-    call check(error, group_determined(1) == 1, "group 1 should be determined")
+    call check(error, group_control(1) == FULL_CONTROL, &
+               "group 1 should be determined")
   end subroutine test_one_group_determined
 
   subroutine test_zero_term_splits(error)
     type(error_type), allocatable, intent(out) :: error
     integer(I4B), dimension(:), allocatable :: ia, ja
     real(DP), dimension(:), allocatable :: a
-    integer(I4B) :: row_control(NCHAIN), igid(NCHAIN), group_determined(NCHAIN), n
+    integer(I4B) :: igid(NCHAIN), group_control(NCHAIN), n
     real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
 
     ! -- no conductance between cells 3 and 4, as between two dry cells
@@ -149,8 +247,7 @@ contains
     end do
     sto(1) = 0.1_DP
     call build_chain(1, NCHAIN, cond, sto, ia, ja, a)
-    call row_controls(NCHAIN, ia, a, row_control)
-    call find_groups(NCHAIN, 0, ia, ja, a, row_control, igid, group_determined)
+    call local_groups(NCHAIN, 0, ia, ja, a, igid, group_control)
     do n = 1, 3
       call check(error, igid(n) == 1, "cells 1-3 should be in group 1")
       if (allocated(error)) return
@@ -159,9 +256,10 @@ contains
       call check(error, igid(n) == 4, "cells 4-6 should be in group 4")
       if (allocated(error)) return
     end do
-    call check(error, group_determined(1) == 1, "group 1 should be determined")
+    call check(error, group_control(1) == FULL_CONTROL, &
+               "group 1 should be determined")
     if (allocated(error)) return
-    call check(error, group_determined(4) == 0, &
+    call check(error, group_control(4) /= FULL_CONTROL, &
                "group 4 should not be determined")
   end subroutine test_zero_term_splits
 
@@ -169,7 +267,7 @@ contains
     type(error_type), allocatable, intent(out) :: error
     integer(I4B), dimension(:), allocatable :: ia, ja
     real(DP), dimension(:), allocatable :: a
-    integer(I4B) :: row_control(NCHAIN), igid(NCHAIN), group_determined(NCHAIN)
+    integer(I4B) :: igid(NCHAIN), group_control(NCHAIN)
     integer(I4B) :: n, k
     real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
 
@@ -189,20 +287,48 @@ contains
         a(k) = DZERO
       end if
     end do
-    call row_controls(NCHAIN, ia, a, row_control)
-    call find_groups(NCHAIN, 0, ia, ja, a, row_control, igid, group_determined)
+    call local_groups(NCHAIN, 0, ia, ja, a, igid, group_control)
     do n = 1, NCHAIN
       call check(error, igid(n) == 1, "all cells should be in group 1")
       if (allocated(error)) return
     end do
-    call check(error, group_determined(1) == 1, "group 1 should be determined")
+    call check(error, group_control(1) == FULL_CONTROL, &
+               "group 1 should be determined")
   end subroutine test_one_sided_term_joins
+
+  subroutine test_one_sided_term_undetermined(error)
+    type(error_type), allocatable, intent(out) :: error
+    integer(I4B), dimension(:), allocatable :: ia, ja
+    real(DP), dimension(:), allocatable :: a
+    integer(I4B) :: igid(NCHAIN), group_control(NCHAIN)
+    integer(I4B) :: n, k
+    real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
+
+    ! -- a term removed from row 3 only leaves every row sum zero but not the
+    !    sums of columns 3 and 4, so only the row sums find the group
+    do n = 1, NCHAIN - 1
+      cond(n) = DONE
+    end do
+    do n = 1, NCHAIN
+      sto(n) = DZERO
+    end do
+    call build_chain(1, NCHAIN, cond, sto, ia, ja, a)
+    do k = ia(3), ia(4) - 1
+      if (ja(k) == 4) then
+        a(ia(3)) = a(ia(3)) + a(k)
+        a(k) = DZERO
+      end if
+    end do
+    call local_groups(NCHAIN, 0, ia, ja, a, igid, group_control)
+    call check(error, group_control(1) == COLUMN_CONTROL, &
+               "the group should have column control only")
+  end subroutine test_one_sided_term_undetermined
 
   subroutine test_row_offset(error)
     type(error_type), allocatable, intent(out) :: error
     integer(I4B), dimension(:), allocatable :: ia, ja
     real(DP), dimension(:), allocatable :: a
-    integer(I4B) :: row_control(NCHAIN), igid(NCHAIN), group_determined(NCHAIN)
+    integer(I4B) :: igid(NCHAIN), group_control(NCHAIN)
     integer(I4B) :: n, roff
     real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
 
@@ -219,22 +345,25 @@ contains
     do n = 1, size(ja)
       ja(n) = ja(n) + roff
     end do
-    call row_controls(NCHAIN, ia, a, row_control)
-    call find_groups(NCHAIN, roff, ia, ja, a, row_control, igid, group_determined)
+    call local_groups(NCHAIN, roff, ia, ja, a, igid, group_control)
     call check(error, igid(1) == 11 .and. igid(3) == 11, &
                "cells 1-3 should be in group 11")
     if (allocated(error)) return
     call check(error, igid(4) == 14 .and. igid(NCHAIN) == 14, &
                "cells 4-6 should be in group 14")
     if (allocated(error)) return
-    call check(error, group_determined(1) == 0 .and. group_determined(4) == 0, &
+    call check(error, group_control(1) /= FULL_CONTROL .and. &
+               group_control(4) /= FULL_CONTROL, &
                "neither group should be determined")
   end subroutine test_row_offset
 
   !> @brief Split the chain between two processes at cells 3 and 4
+  !!
+  !! A nonzero term adds a Newton term for flow from cell 3 to cell 4. The
+  !! column sums of each side include the terms of the other side.
   !<
   subroutine split_chain(cond, sto, determined_a, determined_b, nb, brow, bgid, &
-                         ng, gid, determined, nlink, lgid, lrow)
+                         ng, gid, determined, nlink, lgid, lrow, term)
     real(DP), dimension(NCHAIN - 1), intent(in) :: cond
     real(DP), dimension(NCHAIN), intent(in) :: sto
     integer(I4B), dimension(3), intent(out) :: determined_a, determined_b
@@ -242,19 +371,33 @@ contains
     integer(I4B), dimension(:), allocatable, intent(out) :: brow, bgid
     integer(I4B), dimension(:), allocatable, intent(out) :: gid, determined
     integer(I4B), dimension(:), allocatable, intent(out) :: lgid, lrow
-    integer(I4B), dimension(:), allocatable :: ia, ja, br1, bg1, lg1, lr1
+    real(DP), intent(in) :: term
+    integer(I4B), dimension(:), allocatable :: ia1, ja1, ia2, ja2
+    integer(I4B), dimension(:), allocatable :: br1, bg1, lg1, lr1
     integer(I4B), dimension(:), allocatable :: br2, bg2, lg2, lr2
-    real(DP), dimension(:), allocatable :: a
-    integer(I4B) :: row_control(3), igid(3), nb1, nb2, nl1, nl2
+    real(DP), dimension(:), allocatable :: a1, a2, lv1, lv2
+    integer(I4B) :: control(3), igid1(3), igid2(3), nb1, nb2, nl1, nl2
+    real(DP) :: colsum(3), colmax(3)
 
-    call build_chain(1, 3, cond, sto, ia, ja, a)
-    call row_controls(3, ia, a, row_control)
-    call find_groups(3, 0, ia, ja, a, row_control, igid, determined_a)
-    call boundary_links(3, 0, ia, ja, a, igid, nb1, br1, bg1, nl1, lg1, lr1)
-    call build_chain(4, NCHAIN, cond, sto, ia, ja, a)
-    call row_controls(3, ia, a, row_control)
-    call find_groups(3, 3, ia, ja, a, row_control, igid, determined_b)
-    call boundary_links(3, 3, ia, ja, a, igid, nb2, br2, bg2, nl2, lg2, lr2)
+    call build_chain(1, 3, cond, sto, ia1, ja1, a1)
+    call add_newton_term(1, ia1, ja1, a1, 3, 4, term)
+    call find_groups(3, 0, ia1, ja1, a1, igid1)
+    call boundary_links(3, 0, ia1, ja1, a1, igid1, nb1, br1, bg1, nl1, lg1, &
+                        lr1, lv1)
+    call build_chain(4, NCHAIN, cond, sto, ia2, ja2, a2)
+    call add_newton_term(4, ia2, ja2, a2, 3, 4, term)
+    call find_groups(3, 3, ia2, ja2, a2, igid2)
+    call boundary_links(3, 3, ia2, ja2, a2, igid2, nb2, br2, bg2, nl2, lg2, &
+                        lr2, lv2)
+    ! -- each side adds the terms of the other to its column sums
+    call column_sums(3, 0, ia1, ja1, a1, colsum, colmax)
+    call add_remote_terms(3, 0, nl2, lr2, lv2, colsum, colmax)
+    call controls(3, ia1, a1, colsum, colmax, control)
+    call group_controls(3, 0, igid1, control, determined_a)
+    call column_sums(3, 3, ia2, ja2, a2, colsum, colmax)
+    call add_remote_terms(3, 3, nl1, lr1, lv1, colsum, colmax)
+    call controls(3, ia2, a2, colsum, colmax, control)
+    call group_controls(3, 3, igid2, control, determined_b)
     ! -- the gathered lists, with one group on each side of the split
     nb = nb1 + nb2
     brow = [br1, br2]
@@ -281,7 +424,7 @@ contains
       sto(n) = DZERO
     end do
     call split_chain(cond, sto, determined_a, determined_b, nb, brow, bgid, &
-                     ng, gid, determined, nlink, lgid, lrow)
+                     ng, gid, determined, nlink, lgid, lrow, DZERO)
     call check(error, nb == 2, "rows 3 and 4 should be boundary rows")
     if (allocated(error)) return
     call check(error, brow(1) == 3 .and. bgid(1) == 1, &
@@ -315,12 +458,14 @@ contains
     end do
     sto(1) = 0.1_DP
     call split_chain(cond, sto, determined_a, determined_b, nb, brow, bgid, &
-                     ng, gid, determined, nlink, lgid, lrow)
-    call check(error, determined(1) == 1 .and. determined(2) == 0, &
+                     ng, gid, determined, nlink, lgid, lrow, DZERO)
+    call check(error, determined(1) == FULL_CONTROL .and. &
+               determined(2) /= FULL_CONTROL, &
                "only the first side should be determined before merging")
     if (allocated(error)) return
     call merge_groups(nb, brow, bgid, ng, gid, determined, nlink, lgid, lrow)
-    call check(error, determined(1) == 1 .and. determined(2) == 1, &
+    call check(error, determined(1) == FULL_CONTROL .and. &
+               determined(2) == FULL_CONTROL, &
                "both sides should be determined after merging")
   end subroutine test_merge_determined
 
@@ -338,9 +483,10 @@ contains
       sto(n) = DZERO
     end do
     call split_chain(cond, sto, determined_a, determined_b, nb, brow, bgid, &
-                     ng, gid, determined, nlink, lgid, lrow)
+                     ng, gid, determined, nlink, lgid, lrow, DZERO)
     call merge_groups(nb, brow, bgid, ng, gid, determined, nlink, lgid, lrow)
-    call check(error, determined(1) == 0 .and. determined(2) == 0, &
+    call check(error, determined(1) /= FULL_CONTROL .and. &
+               determined(2) /= FULL_CONTROL, &
                "neither side should be determined")
   end subroutine test_merge_undetermined
 
@@ -362,14 +508,67 @@ contains
     end do
     sto(1) = 0.1_DP
     call split_chain(cond, sto, determined_a, determined_b, nb, brow, bgid, &
-                     ng, gid, determined, nlink, lgid, lrow)
+                     ng, gid, determined, nlink, lgid, lrow, DZERO)
     call check(error, nb == 2 .and. nlink == 0, &
                "rows 3 and 4 should be boundary rows with no links")
     if (allocated(error)) return
     call merge_groups(nb, brow, bgid, ng, gid, determined, nlink, lgid, lrow)
-    call check(error, determined(1) == 1 .and. determined(2) == 0, &
+    call check(error, determined(1) == FULL_CONTROL .and. &
+               determined(2) /= FULL_CONTROL, &
                "only the first side should be determined")
   end subroutine test_merge_no_link
+
+  subroutine test_merge_newton_term(error)
+    type(error_type), allocatable, intent(out) :: error
+    integer(I4B), dimension(:), allocatable :: brow, bgid, gid, determined
+    integer(I4B), dimension(:), allocatable :: lgid, lrow
+    integer(I4B) :: determined_a(3), determined_b(3), nb, ng, nlink, n
+    real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
+
+    ! -- a Newton term across the split cancels in column 3 only when the
+    !    term of row 4, on the other side, is added
+    do n = 1, NCHAIN - 1
+      cond(n) = DONE
+    end do
+    do n = 1, NCHAIN
+      sto(n) = DZERO
+    end do
+    call split_chain(cond, sto, determined_a, determined_b, nb, brow, bgid, &
+                     ng, gid, determined, nlink, lgid, lrow, 0.25_DP)
+    call check(error, determined(1) == ROW_CONTROL .and. &
+               determined(2) == ROW_CONTROL, &
+               "each side should have row control only")
+    if (allocated(error)) return
+    call merge_groups(nb, brow, bgid, ng, gid, determined, nlink, lgid, lrow)
+    call check(error, determined(1) == ROW_CONTROL .and. &
+               determined(2) == ROW_CONTROL, &
+               "the merged group should not be determined")
+  end subroutine test_merge_newton_term
+
+  subroutine test_merge_union(error)
+    type(error_type), allocatable, intent(out) :: error
+    integer(I4B), dimension(:), allocatable :: brow, bgid, gid, determined
+    integer(I4B), dimension(:), allocatable :: lgid, lrow
+    integer(I4B) :: determined_a(3), determined_b(3), nb, ng, nlink, n
+    real(DP) :: cond(NCHAIN - 1), sto(NCHAIN)
+
+    ! -- a controlled row on one side and a controlled column on the other
+    !    determine the merged group
+    do n = 1, NCHAIN - 1
+      cond(n) = DONE
+    end do
+    do n = 1, NCHAIN
+      sto(n) = DZERO
+    end do
+    call split_chain(cond, sto, determined_a, determined_b, nb, brow, bgid, &
+                     ng, gid, determined, nlink, lgid, lrow, DZERO)
+    determined(1) = ROW_CONTROL
+    determined(2) = COLUMN_CONTROL
+    call merge_groups(nb, brow, bgid, ng, gid, determined, nlink, lgid, lrow)
+    call check(error, determined(1) == FULL_CONTROL .and. &
+               determined(2) == FULL_CONTROL, &
+               "both sides should be determined after merging")
+  end subroutine test_merge_union
 
   subroutine test_tracker_status(error)
     type(error_type), allocatable, intent(out) :: error
