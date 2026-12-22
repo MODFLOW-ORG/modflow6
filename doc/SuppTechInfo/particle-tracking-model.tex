@@ -58,7 +58,7 @@ Using two velocities at each cell vertex also accommodates cell faces that meet 
 \begin{figure}[!ht]
 	\begin{center}
 	\includegraphics{./Figures/PRTTernaryVertexVelocity.pdf}
-	\caption[Diagram showing the velocities at the vertices and centroid of a cell divided into triangular subcells]{Diagram showing the two velocities at each vertex of a cell, one for each subcell that shares the vertex, and the velocity at the cell centroid (black). The two shaded subcells share a vertex, and their velocities there are colored to match. The two velocities differ, but have the same component normal to the internal face between the subcells. The velocities satisfy the constraints described in the text for an example set of face flows}
+	\caption[Diagram showing the velocities at the vertices and centroid of a cell divided into triangular subcells]{Diagram showing the velocities in a cell divided into triangular subcells, for an example set of face flows. Each cell vertex has two velocities (pink and purple), one for each subcell that shares the vertex. Also shown are the normal velocities at the midpoints of the cell faces (green) and the internal faces (blue), and the velocity at the cell centroid (black). The normal velocity is uniform along each cell face, so the velocities of the face's subcell at both ends of the face have their tips on a line parallel to the face (dashed)}
 	\label{fig:prt-vertex-velocity}
 	\end{center}
 \end{figure}

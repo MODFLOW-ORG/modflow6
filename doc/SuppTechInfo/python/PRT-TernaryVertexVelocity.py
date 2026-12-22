@@ -2,9 +2,13 @@
 Vertex velocity diagram for the generalized Pollock's method used by the
 MODFLOW 6 PRT Model.
 
-A cell divided into triangular subcells, with two velocities at each cell
-vertex, one for each subcell that shares it, and one at the centroid. The two
-subcells that share one vertex, and their velocities there, are colored to match.
+A cell divided into triangular subcells. Each cell vertex has two velocities,
+one for each subcell that shares it, drawn from the vertex. Also shown are the
+normal velocities at the midpoints of the cell faces and the internal faces,
+and the velocity at the centroid. A dashed line through the tip of each cell
+face normal velocity, parallel to the face, passes through the tips of the
+vertex velocities of that face's subcell, since the normal velocity is uniform
+along the face.
 
 The velocities solve the constraints described in the chapter for an example
 set of face flows: known face-normal velocities, continuity across internal
@@ -16,20 +20,16 @@ import flopy.plot.styles as styles
 import matplotlib.pyplot as plt
 import numpy as np
 
-FILL = "#d6e4f2"
-FILL2 = "#f4dcd6"
-VEL = "#2166ac"
-VEL2 = "#b2182b"
-OTHER = "0.45"
+EXT = "#1b9e77"
+INT = "#6baed6"
+V0 = "#e7298a"
+V1 = "#7570b3"
 CTR = "black"
-FS = 8
 
 # clockwise, as in the subcell figure
 VERTS = np.array([(2.6, 0.0), (0.0, 0.3), (0.1, 2.4), (1.9, 3.3), (3.6, 1.8)])
-# inflow through each face, from vertex i to vertex i + 1; sums to zero
-INFLOW = np.array([3.0, 0.5, -0.5, -2.75, -0.25])
-# vertex whose two velocities are highlighted
-KV = 2
+# inflow through each face, from vertex i to vertex i + 1
+INFLOW = np.array([-2.0, -4.0, -2.0, -4.5, -2.0])
 
 
 def polygon_centroid(xy):
@@ -89,7 +89,7 @@ def vertex_velocities(verts, inflow):
             r[k] += grads[i][0, w]
             r[k + 1] += grads[i][1, w]
         rows.append(r)
-        rhs.append(inflow.sum() / area)
+        rhs.append(-inflow.sum() / area)
     # centroid velocity is the area-weighted mean of the vertex velocities
     for d in (0, 1):
         r = np.zeros(nunk)
@@ -117,43 +117,50 @@ def vertex_velocities(verts, inflow):
     return v0, v1, x[ic : ic + 2]
 
 
-def arrow(ax, p, v, color, scale):
+def arrow(ax, p, v, color, scale, lw=1.2):
     ax.annotate(
         "",
         xy=p + scale * v,
         xytext=p,
-        arrowprops=dict(arrowstyle="->", color=color, lw=1.0, shrinkA=0, shrinkB=0),
+        arrowprops=dict(arrowstyle="-|>", color=color, lw=lw, shrinkA=0, shrinkB=0),
     )
 
 
 def draw_cell(ax, v0, v1, vc, ctr, scale):
     n = len(VERTS)
-    # subcells KV - 1 and KV share vertex KV
-    ax.fill(*np.array([VERTS[KV - 1], VERTS[KV], ctr]).T, color=FILL, lw=0)
-    ax.fill(*np.array([VERTS[KV], VERTS[(KV + 1) % n], ctr]).T, color=FILL2, lw=0)
+    nxt = np.roll(VERTS, -1, axis=0)
     for v in VERTS:
         ax.plot(*np.array([v, ctr]).T, color="0.6", lw=0.8)
-    ax.plot(*np.vstack([VERTS, VERTS[:1]]).T, color="black", lw=1.2)
+    ax.plot(*np.vstack([VERTS, VERTS[:1]]).T, color="black", lw=1.4)
     for i in range(n):
-        # each vertex velocity drawn from a point just inside its subcell
-        a, b = VERTS[i], VERTS[(i + 1) % n]
-        c0 = VEL2 if i == KV else OTHER
-        c1 = VEL if i == KV - 1 else OTHER
-        arrow(ax, a + 0.12 * (b - a) + 0.06 * (ctr - a), v0[i], c0, scale)
-        arrow(ax, b + 0.12 * (a - b) + 0.06 * (ctr - b), v1[i], c1, scale)
+        a, b = VERTS[i], nxt[i]
+        e = b - a
+        length = np.hypot(*e)
+        vn = INFLOW[i] / length * np.array([e[1], -e[0]]) / length
+        arrow(ax, (a + b) / 2, vn, EXT, scale)
+        tips = np.array([a + scale * v0[i], b + scale * v1[i]])
+        ax.plot(*tips.T, color=EXT, lw=0.8, ls="--")
+        # normal velocity at the midpoint of the internal face at vertex i
+        s = a - ctr
+        sn = np.array([-s[1], s[0]]) / np.hypot(*s)
+        arrow(ax, (a + ctr) / 2, (sn @ (v0[i] + vc) / 2) * sn, INT, scale)
+    for k in range(n):
+        # longer of the two first, so both stay visible
+        pair = [(v0[k], V0), (v1[k - 1], V1)]
+        pair.sort(key=lambda p: -np.hypot(*p[0]))
+        for v, color in pair:
+            arrow(ax, VERTS[k], v, color, scale)
     arrow(ax, ctr, vc, CTR, scale)
-    ax.plot(*ctr, "o", color="black", ms=3)
-    ax.set_xlim(-0.6, 4.2)
-    ax.set_ylim(-0.6, 3.8)
+    ax.plot(*VERTS.T, "o", color="black", ms=3)
+    ax.plot(*ctr, "o", color="0.45", ms=3)
 
 
 v0, v1, vc = vertex_velocities(VERTS, INFLOW)
 ctr = polygon_centroid(VERTS)
-scale = 0.7 / max(np.abs(np.vstack([v0, v1, vc[None]])).max(), 1e-30)
+scale = 1.0 / np.hypot(*np.vstack([v0, v1]).T).max()
 
 with styles.USGSPlot():
-    plt.rcParams["mathtext.fontset"] = "cm"
-    fig, ax = plt.subplots(figsize=(3.2, 2.9), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(3.6, 3.4), constrained_layout=True)
     draw_cell(ax, v0, v1, vc, ctr, scale)
     ax.set_aspect("equal")
     ax.axis("off")
