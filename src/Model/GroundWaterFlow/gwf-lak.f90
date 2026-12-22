@@ -139,6 +139,7 @@ module LakModule
     real(DP), dimension(:), pointer, contiguous :: rainfall => null()
     real(DP), dimension(:), pointer, contiguous :: evaporation => null()
     real(DP), dimension(:), pointer, contiguous :: runoff => null()
+    real(DP), dimension(:), pointer, contiguous :: rroff_factor => null() !< rainfall runoff factor
     real(DP), dimension(:), pointer, contiguous :: inflow => null()
     real(DP), dimension(:), pointer, contiguous :: withdrawal => null()
     !
@@ -161,6 +162,8 @@ module LakModule
     real(DP), dimension(:), pointer, contiguous :: surfout1 => null()
     real(DP), dimension(:), pointer, contiguous :: precip => null()
     real(DP), dimension(:), pointer, contiguous :: precip1 => null()
+    real(DP), dimension(:), pointer, contiguous :: rroff => null() !< rainfall runoff at the lake stage
+    real(DP), dimension(:), pointer, contiguous :: rroff1 => null() !< rainfall runoff at the perturbed lake stage
     real(DP), dimension(:), pointer, contiguous :: evap => null()
     real(DP), dimension(:), pointer, contiguous :: evap1 => null()
     real(DP), dimension(:), pointer, contiguous :: evapo => null()
@@ -356,6 +359,7 @@ module LakModule
     procedure, private :: lak_calculate_storagechange
     procedure, private :: lak_calculate_rainfall
     procedure, private :: lak_calculate_runoff
+    procedure, private :: lak_calculate_rainfall_runoff
     procedure, private :: lak_calculate_inflow
     procedure, private :: lak_calculate_external
     procedure, private :: lak_calculate_withdrawal
@@ -750,6 +754,7 @@ contains
     call mem_setptr(this%rainfall, 'RAINFALL', this%input_mempath)
     call mem_setptr(this%evaporation, 'EVAPORATION', this%input_mempath)
     call mem_setptr(this%runoff, 'RUNOFF', this%input_mempath)
+    call mem_setptr(this%rroff_factor, 'RROFF_FACTOR', this%input_mempath)
     call mem_setptr(this%inflow, 'INFLOW', this%input_mempath)
     call mem_setptr(this%withdrawal, 'WITHDRAWAL', this%input_mempath)
     call mem_allocate(this%avail, this%nlakes, 'AVAIL', this%memoryPath)
@@ -762,6 +767,8 @@ contains
     call mem_allocate(this%surfout1, this%nlakes, 'SURFOUT1', this%memoryPath)
     call mem_allocate(this%precip, this%nlakes, 'PRECIP', this%memoryPath)
     call mem_allocate(this%precip1, this%nlakes, 'PRECIP1', this%memoryPath)
+    call mem_allocate(this%rroff, this%nlakes, 'RROFF', this%memoryPath)
+    call mem_allocate(this%rroff1, this%nlakes, 'RROFF1', this%memoryPath)
     call mem_allocate(this%evap, this%nlakes, 'EVAP', this%memoryPath)
     call mem_allocate(this%evap1, this%nlakes, 'EVAP1', this%memoryPath)
     call mem_allocate(this%evapo, this%nlakes, 'EVAPO', this%memoryPath)
@@ -820,6 +827,9 @@ contains
       this%rainfall(n) = DZERO
       this%evaporation(n) = DZERO
       this%runoff(n) = DZERO
+      this%rroff_factor(n) = DZERO
+      this%rroff(n) = DZERO
+      this%rroff1(n) = DZERO
       this%inflow(n) = DZERO
       this%withdrawal(n) = DZERO
       this%ilegacy(n) = 0
@@ -2625,6 +2635,35 @@ contains
     ro = this%runoff(ilak)
   end subroutine lak_calculate_runoff
 
+  !> @brief Calculate rainfall runoff to a lake
+  !!
+  !! Runoff of RAINFALL from the exposed part of the maximum lake area, which
+  !! is the maximum lake surface area minus the surface area at the passed
+  !! stage. The maximum area is the surface area above the top of the lake (the
+  !! sum of the vertical connection areas, or the surface area in the last row
+  !! of a lake table), so the exposed area and the area used for rainfall come
+  !! from the same function. An embedded lake receives rainfall over its
+  !! maximum area, so it has no exposed area and no rainfall runoff.
+  !<
+  subroutine lak_calculate_rainfall_runoff(this, ilak, stage, rr)
+    ! -- dummy
+    class(LakType), intent(inout) :: this
+    integer(I4B), intent(in) :: ilak
+    real(DP), intent(in) :: stage
+    real(DP), intent(inout) :: rr
+    ! -- local
+    real(DP) :: sa
+    real(DP) :: samax
+    !
+    rr = DZERO
+    if (this%rroff_factor(ilak) == DZERO) return
+    if (this%lak_is_embedded(ilak)) return
+    call this%lak_calculate_sarea(ilak, DEP20, samax)
+    call this%lak_calculate_sarea(ilak, stage, sa)
+    rr = this%rroff_factor(ilak) * this%rainfall(ilak) * &
+         max(DZERO, samax - sa)
+  end subroutine lak_calculate_rainfall_runoff
+
   !> @brief Calculate specified inflow to a lake
   !<
   subroutine lak_calculate_inflow(this, ilak, qin)
@@ -3453,7 +3492,7 @@ contains
         text = 'NUMBER'
         call this%inputtab%initialize_column(text, 10, alignment=TABCENTER)
         text = 'KEYWORD'
-        call this%inputtab%initialize_column(text, 20, alignment=TABLEFT)
+        call this%inputtab%initialize_column(text, 24, alignment=TABLEFT)
         do n = 1, 2
           write (text, '(a,1x,i6)') 'VALUE', n
           call this%inputtab%initialize_column(text, 15, alignment=TABCENTER)
@@ -3494,8 +3533,8 @@ contains
           istat = this%lak_check_valid(itemno)
         end if
         !
-        ! -- RAINFALL, EVAPORATION, RUNOFF, INFLOW, WITHDRAWAL (require
-        !    non-negative)
+        ! -- RAINFALL, EVAPORATION, RUNOFF, RAINFALL_RUNOFF_FACTOR, INFLOW,
+        !    WITHDRAWAL (require non-negative)
         if (trim(setting) == 'RAINFALL') &
           call this%lak_set_nonneg_value(n, itemno, setting, this%rainfall, &
                                          'rainfall')
@@ -3505,6 +3544,10 @@ contains
         if (trim(setting) == 'RUNOFF') &
           call this%lak_set_nonneg_value(n, itemno, setting, this%runoff, &
                                          'runoff')
+        if (trim(setting) == 'RROFF_FACTOR') &
+          call this%lak_set_nonneg_value(n, itemno, setting, &
+                                         this%rroff_factor, &
+                                         'rainfall_runoff_factor')
         if (trim(setting) == 'INFLOW') &
           call this%lak_set_nonneg_value(n, itemno, setting, this%inflow, &
                                          'inflow')
@@ -3545,6 +3588,8 @@ contains
           call this%inputtab%add_term(itemno)
           if (trim(setting) == 'PERIOD_AUXILIARY') then
             call this%inputtab%add_term('AUXILIARY')
+          else if (trim(setting) == 'RROFF_FACTOR') then
+            call this%inputtab%add_term('RAINFALL_RUNOFF_FACTOR')
           else
             call this%inputtab%add_term(trim(setting))
           end if
@@ -3563,6 +3608,9 @@ contains
             call this%inputtab%add_term(' ')
           case ('RUNOFF')
             call this%inputtab%add_term(this%runoff(itemno))
+            call this%inputtab%add_term(' ')
+          case ('RROFF_FACTOR')
+            call this%inputtab%add_term(this%rroff_factor(itemno))
             call this%inputtab%add_term(' ')
           case ('INFLOW')
             call this%inputtab%add_term(this%inflow(itemno))
@@ -4356,8 +4404,8 @@ contains
         rrate = this%evap(n)
         call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
         !
-        ! -- runoff
-        rrate = this%runoff(n)
+        ! -- runoff, including rainfall runoff
+        rrate = this%runoff(n) + this%rroff(n)
         call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
         !
         ! -- inflow
@@ -4642,8 +4690,9 @@ contains
     call mem_deallocate(this%laketop)
     call mem_deallocate(this%lakebot)
     call mem_deallocate(this%sareamax)
-    ! -- stage/rainfall/evaporation/runoff/inflow/withdrawal are live aliases
-    ! into the input context's permanent arrays, not owned here
+    ! -- stage/rainfall/evaporation/runoff/rroff_factor/inflow/withdrawal
+    !    are live aliases into the input context's permanent arrays, not
+    !    owned here
     call mem_deallocate(this%avail)
     call mem_deallocate(this%lkgwsink)
     call mem_deallocate(this%ncncvr)
@@ -4654,6 +4703,8 @@ contains
     call mem_deallocate(this%surfout1)
     call mem_deallocate(this%precip)
     call mem_deallocate(this%precip1)
+    call mem_deallocate(this%rroff)
+    call mem_deallocate(this%rroff1)
     call mem_deallocate(this%evap)
     call mem_deallocate(this%evap1)
     call mem_deallocate(this%evapo)
@@ -4948,6 +4999,11 @@ contains
     this%obs%obsData(indx)%ProcessIdPtr => lak_process_obsID
     !
     ! -- Store obs type and assign procedure pointer
+    !    for rainfall-runoff observation type.
+    call this%obs%StoreObsType('rainfall-runoff', .true., indx)
+    this%obs%obsData(indx)%ProcessIdPtr => lak_process_obsID
+    !
+    ! -- Store obs type and assign procedure pointer
     !    for lak observation type.
     call this%obs%StoreObsType('lak', .true., indx)
     this%obs%obsData(indx)%ProcessIdPtr => lak_process_obsID
@@ -5065,7 +5121,11 @@ contains
             end if
           case ('RUNOFF')
             if (this%iboundpak(jj) /= 0) then
-              v = this%runoff(jj)
+              v = this%runoff(jj) + this%rroff(jj)
+            end if
+          case ('RAINFALL-RUNOFF')
+            if (this%iboundpak(jj) /= 0) then
+              v = this%rroff(jj)
             end if
           case ('LAK')
             n = this%imap(jj)
@@ -5565,6 +5625,8 @@ contains
         this%evap(n) = DZERO
         this%precip(n) = DZERO
         this%precip1(n) = DZERO
+        this%rroff(n) = DZERO
+        this%rroff1(n) = DZERO
         this%seep(n) = DZERO
         this%seep1(n) = DZERO
         this%evap(n) = DZERO
@@ -5634,6 +5696,7 @@ contains
     real(DP) :: hlak
     real(DP) :: hlak0
     real(DP) :: ra
+    real(DP) :: rr
     real(DP) :: ro
     real(DP) :: qinf
     real(DP) :: ex
@@ -5671,6 +5734,14 @@ contains
     call this%lak_calculate_rainfall(n, hlak + delh, ra)
     this%precip1(n) = ra
     this%flwiter1(n) = this%flwiter1(n) + ra
+    !
+    ! -- rainfall runoff from the exposed part of the maximum lake area
+    call this%lak_calculate_rainfall_runoff(n, hlak, rr)
+    this%rroff(n) = rr
+    this%flwiter(n) = this%flwiter(n) + rr
+    call this%lak_calculate_rainfall_runoff(n, hlak + delh, rr)
+    this%rroff1(n) = rr
+    this%flwiter1(n) = this%flwiter1(n) + rr
     !
     ! -- limit withdrawals to lake inflows and lake storage
     call this%lak_calculate_withdrawal(n, this%flwiter(n), wr)
@@ -5710,11 +5781,11 @@ contains
                         max(v0, v1) / delt
         !
         ! -- compute new lake stage using Newton's method
-        resid = this%precip(n) + this%evap(n) + this%withr(n) + ro + &
-                qinf + ex + this%surfin(n) + &
+        resid = this%precip(n) + this%rroff(n) + this%evap(n) + &
+                this%withr(n) + ro + qinf + ex + this%surfin(n) + &
                 this%surfout(n) + this%seep(n)
-        resid1 = this%precip1(n) + this%evap1(n) + this%withr1(n) + ro + &
-                 qinf + ex + this%surfin(n) + &
+        resid1 = this%precip1(n) + this%rroff1(n) + this%evap1(n) + &
+                 this%withr1(n) + ro + qinf + ex + this%surfin(n) + &
                  this%surfout1(n) + this%seep1(n)
         !
         ! -- add storage changes for transient stress periods
@@ -5972,6 +6043,7 @@ contains
     real(DP) :: head
     real(DP) :: qlakgw
     real(DP) :: v0
+    real(DP) :: rr
     !
     ! -- set hp
     if (present(headp)) then
@@ -5996,8 +6068,11 @@ contains
     call this%lak_calculate_rainfall(n, hlak, ra)
     avail = avail + ra
     !
-    ! -- calculate runoff
+    ! -- calculate runoff, including rainfall runoff from the exposed part of
+    !    the maximum lake area
     call this%lak_calculate_runoff(n, ro)
+    call this%lak_calculate_rainfall_runoff(n, hlak, rr)
+    ro = ro + rr
     avail = avail + ro
     !
     ! -- calculate inflow
@@ -6433,11 +6508,11 @@ contains
       call this%budobj%budterm(idx)%update_term(n, n, q)
     end do
     !
-    ! -- RUNOFF
+    ! -- RUNOFF (specified runoff plus rainfall runoff)
     idx = idx + 1
     call this%budobj%budterm(idx)%reset(this%nlakes)
     do n = 1, this%nlakes
-      q = this%runoff(n)
+      q = this%runoff(n) + this%rroff(n)
       call this%budobj%budterm(idx)%update_term(n, n, q)
     end do
     !

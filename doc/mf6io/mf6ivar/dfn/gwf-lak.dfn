@@ -789,13 +789,13 @@ mf6internal ifno
 
 block period
 name laksetting
-type keystring status stage rainfall evaporation runoff inflow withdrawal rate invert width slope rough auxiliaryrecord
+type keystring status stage rainfall evaporation runoff rainfall_runoff_factor inflow withdrawal rate invert width slope rough auxiliaryrecord
 shape
 tagged false
 in_record true
 reader urword
 longname
-description line of information that is parsed into a keyword and values.  Keyword values that can be used to start the LAKSETTING string include both keywords for lake settings and keywords for outlet settings.  Keywords for lake settings include: STATUS, STAGE, RAINFALL, EVAPORATION, RUNOFF, INFLOW, WITHDRAWAL, and AUXILIARY.  Keywords for outlet settings include RATE, INVERT, WIDTH, SLOPE, and ROUGH.
+description line of information that is parsed into a keyword and values.  Keyword values that can be used to start the LAKSETTING string include both keywords for lake settings and keywords for outlet settings.  Keywords for lake settings include: STATUS, STAGE, RAINFALL, EVAPORATION, RUNOFF, RAINFALL\_RUNOFF\_FACTOR, INFLOW, WITHDRAWAL, and AUXILIARY.  Keywords for outlet settings include RATE, INVERT, WIDTH, SLOPE, and ROUGH.
 
 block period
 name status
@@ -854,6 +854,19 @@ reader urword
 time_series true
 longname runoff rate
 description real or character value that defines the runoff rate $(L^3 T^{-1})$ for the lake. Value must be greater than or equal to zero. If the Options block includes a TIMESERIESFILE entry (see the ``Time-Variable Input'' section), values can be obtained from a time series by entering the time-series name in place of a numeric value.
+
+block period
+name rainfall_runoff_factor
+type double precision
+shape
+mf6dimension (nlakes)
+tagged true
+in_record true
+reader urword
+time_series true
+mf6internal rroff_factor
+longname rainfall runoff factor
+description real or character value that defines the fraction of RAINFALL on the exposed part of the maximum lake area (the maximum lake surface area minus the surface area at the current stage) that runs off to the lake. The calculated runoff is added to RUNOFF, which should therefore exclude runoff from the maximum lake area. Value must be greater than or equal to zero. If the Options block includes a TIMESERIESFILE entry (see the ``Time-Variable Input'' section), values can be obtained from a time series by entering the time-series name in place of a numeric value. By default, the rainfall runoff factor is zero for each lake.
 
 block period
 name inflow
