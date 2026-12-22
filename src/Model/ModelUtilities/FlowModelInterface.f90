@@ -346,7 +346,7 @@ contains
   !<
   subroutine source_packagedata(this)
     ! -- modules
-    use MemoryManagerModule, only: mem_setptr
+    use MemoryManagerModule, only: mem_setptr, get_isize
     use MemoryManagerExtModule, only: mem_set_value, memorystore_release
     use CharacterStringModule, only: CharacterStringType
     use OpenSpecModule, only: ACCESS, FORM
@@ -361,9 +361,18 @@ contains
       pointer :: fileops
     type(CharacterStringType), dimension(:), contiguous, &
       pointer :: fnames
+    character(len=*), parameter :: errnobud = &
+                       'GWFBUDGET must be specified in the FMI PACKAGEDATA &
+      &block.'
     character(len=LINELENGTH) :: flowtype, fileop, fname
-    integer(I4B) :: inunit, n
+    integer(I4B) :: inunit, n, isize
     logical(LGP) :: exist
+
+    call get_isize('FLOWTYPE', this%input_mempath, isize)
+    if (isize < 0) then
+      call store_error(errnobud)
+      call store_error_filename(this%input_fname)
+    end if
 
     call mem_setptr(flowtypes, 'FLOWTYPE', this%input_mempath)
     call mem_setptr(fileops, 'FILEIN', this%input_mempath)
@@ -421,6 +430,8 @@ contains
     end do
 
     write (this%iout, '(1x,a)') 'END OF FMI PACKAGEDATA'
+
+    if (this%iubud == 0) call store_error(errnobud)
 
     if (count_errors() > 0) then
       call store_error_filename(this%input_fname)
