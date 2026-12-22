@@ -2073,8 +2073,8 @@ contains
           dfhfu = DZERO
         else
           bandu = VRESTRICT_SMOOTH_FRACTION * (npf%dis%top(iu) - zface)
-          sdown = sQuadraticSaturation(zface + bandu, zface, ziu)
-          dsdown = sQuadraticSaturationDerivative(zface + bandu, zface, ziu)
+          call sSCurve(ziu - zface, bandu, dsdown, sdown)
+          dsdown = dsdown / bandu ! d(sdown)/d(zeta(iu))
           factor = sdown
           dfhsu = dsdown * swi%alphas
           dfhfu = dsdown * (-swi%alphaf)
