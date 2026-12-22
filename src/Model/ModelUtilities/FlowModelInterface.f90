@@ -362,7 +362,8 @@ contains
     type(CharacterStringType), dimension(:), contiguous, &
       pointer :: fnames
     character(len=*), parameter :: errnobud = &
-                       'GWFBUDGET must be specified in the FMI PACKAGEDATA block.'
+                       'GWFBUDGET must be specified in the FMI PACKAGEDATA &
+      &block.'
     character(len=LINELENGTH) :: flowtype, fileop, fname
     integer(I4B) :: inunit, n, isize
     logical(LGP) :: exist
