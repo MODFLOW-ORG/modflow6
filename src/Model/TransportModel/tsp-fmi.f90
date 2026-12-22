@@ -63,7 +63,6 @@ module TspFmiModule
     procedure :: set_initial_saturation
     procedure, private :: has_storage_flow
     procedure :: initialize_gwfterms_from_bfr
-    procedure :: initialize_gwfterms_from_gwfbndlist
     procedure :: source_options => gwtfmi_source_options
     procedure :: set_aptbudobj_pointer
     procedure :: source_packagedata_other => gwtfmi_source_packagedata_other
@@ -775,75 +774,6 @@ contains
       call store_error_filename(this%input_fname)
     end if
   end subroutine initialize_gwfterms_from_bfr
-
-  !> @brief Initialize groundwater flow terms from the groundwater budget
-  !!
-  !! Flows are coming from a gwf-gwt exchange object
-  !<
-  subroutine initialize_gwfterms_from_gwfbndlist(this)
-    ! -- modules
-    use BndModule, only: BndType, GetBndFromList
-    ! -- dummy
-    class(TspFmiType) :: this
-    ! -- local
-    integer(I4B) :: ngwfpack
-    integer(I4B) :: ngwfterms
-    integer(I4B) :: ip
-    integer(I4B) :: imover
-    integer(I4B) :: ntomvr
-    integer(I4B) :: iterm
-    character(len=LENPACKAGENAME) :: budtxt
-    class(BndType), pointer :: packobj => null()
-    !
-    ! -- determine size of gwf terms
-    ngwfpack = this%gwfbndlist%Count()
-    !
-    ! -- Count number of to-mvr terms, but do not include advanced packages
-    !    as those mover terms are not losses from the cell, but rather flows
-    !    within the advanced package
-    ntomvr = 0
-    do ip = 1, ngwfpack
-      packobj => GetBndFromList(this%gwfbndlist, ip)
-      imover = packobj%imover
-      if (packobj%isadvpak /= 0) imover = 0
-      if (imover /= 0) then
-        ntomvr = ntomvr + 1
-      end if
-    end do
-    !
-    ! -- Allocate arrays in fmi of size ngwfterms, which is the number of
-    !    packages plus the number of packages with mover terms.
-    ngwfterms = ngwfpack + ntomvr
-    call this%allocate_gwfpackages(ngwfterms)
-    !
-    ! -- Assign values in the fmi package
-    iterm = 1
-    do ip = 1, ngwfpack
-      !
-      ! -- set and store names
-      packobj => GetBndFromList(this%gwfbndlist, ip)
-      budtxt = adjustl(packobj%text)
-      call this%gwfpackages(iterm)%set_name(packobj%packName, budtxt)
-      this%flowpacknamearray(iterm) = packobj%packName
-      call this%gwfpackages(iterm)%set_auxname(packobj%naux, &
-                                               packobj%auxname)
-      iterm = iterm + 1
-      !
-      ! -- if this package has a mover associated with it, then add another
-      !    term that corresponds to the mover flows
-      imover = packobj%imover
-      if (packobj%isadvpak /= 0) imover = 0
-      if (imover /= 0) then
-        budtxt = trim(adjustl(packobj%text))//'-TO-MVR'
-        call this%gwfpackages(iterm)%set_name(packobj%packName, budtxt)
-        this%flowpacknamearray(iterm) = packobj%packName
-        call this%gwfpackages(iterm)%set_auxname(packobj%naux, &
-                                                 packobj%auxname)
-        this%igwfmvrterm(iterm) = 1
-        iterm = iterm + 1
-      end if
-    end do
-  end subroutine initialize_gwfterms_from_gwfbndlist
 
   !> @brief Initialize an array for storing PackageBudget objects.
   !!
