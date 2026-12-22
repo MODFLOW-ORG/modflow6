@@ -4,7 +4,7 @@ module FlowModelInterfaceModule
   use ConstantsModule, only: DONE, DZERO, DHALF, LINELENGTH, LENBUDTXT, &
                              LENPACKAGENAME, LENVARNAME, LENMEMPATH
   use SimModule, only: store_error, count_errors, store_error_unit, &
-                       store_error_filename
+                       store_error_filename, store_warning
   use SimVariablesModule, only: errmsg
   use NumericalPackageModule, only: NumericalPackageType
   use BaseDisModule, only: DisBaseType
@@ -364,6 +364,9 @@ contains
     character(len=*), parameter :: errnobud = &
                        'GWFBUDGET must be specified in the FMI PACKAGEDATA &
       &block.'
+    character(len=*), parameter :: warnnohds = &
+                       'GWFHEAD not specified in the FMI PACKAGEDATA block. &
+      &Cells that go dry in the flow model will be treated as active.'
     character(len=LINELENGTH) :: flowtype, fileop, fname
     integer(I4B) :: inunit, n, isize
     logical(LGP) :: exist
@@ -432,6 +435,7 @@ contains
     write (this%iout, '(1x,a)') 'END OF FMI PACKAGEDATA'
 
     if (this%iubud == 0) call store_error(errnobud)
+    if (this%iuhds == 0) call store_warning(warnnohds)
 
     if (count_errors() > 0) then
       call store_error_filename(this%input_fname)
