@@ -555,25 +555,28 @@ contains
   !!
   !! Terminate with an error if the release point lies outside the
   !! given cell, or above or below the cell's top or bottom.
+  !!
+  !! Exact comparisons are unreliable when coordinates are rotated,
+  !! computed, or large relative to the cell's size: points on or
+  !! very close to a cell face could be rejected as outside the cell.
+  !! A point may lie outside each face by a small fraction of the
+  !! cell's extent in that direction, horizontal or vertical.
   !<
   subroutine validate_release_point(this, ic, x, y, z)
     class(PrtPrpType), intent(inout) :: this !< this instance
     integer(I4B), intent(in) :: ic !< cell index
     real(DP), intent(in) :: x, y, z !< release point
     ! local
+    real(DP), parameter :: reltol = DEM7 !< tolerance, fraction of cell extent
     real(DP), allocatable :: polyverts(:, :)
-    real(DP) :: cellsize, tol
+    real(DP) :: cellsize, tol, ztol
 
     call this%fmi%dis%get_polyverts(ic, polyverts)
-    ! Check that the point is within the cell. The point-in-polygon
-    ! check is exact by default, which is unreliable when coords are
-    ! are rotated or very large relative to the cell's size: release
-    ! points on or very close to the cell edge could be rejected as
-    ! outside the cell. Give the check a tolerance scaled to the
-    ! cell extent to reduce sensitivity to coordinate inexactness.
+    ! The point-in-polygon tolerance applies to a cross product, the
+    ! edge length times the distance from the edge, so it is squared.
     cellsize = max(maxval(polyverts(1, :)) - minval(polyverts(1, :)), &
                    maxval(polyverts(2, :)) - minval(polyverts(2, :)))
-    tol = cellsize * cellsize * DEM7
+    tol = cellsize * cellsize * reltol
     if (.not. point_in_polygon(x, y, polyverts, tol)) then
       write (errmsg, '(a,g0,a,g0,a,i0)') &
         'Error: release point (x=', x, ', y=', y, ') is not in cell ', &
@@ -581,13 +584,14 @@ contains
       call store_error(errmsg, terminate=.false.)
       call store_error_filename(this%input_fname)
     end if
-    if (z > this%dis%top(ic)) then
+    ztol = (this%dis%top(ic) - this%dis%bot(ic)) * reltol
+    if (z > this%dis%top(ic) + ztol) then
       write (errmsg, '(a,g0,a,i0,a,g0,a)') &
         'Error: release point (z=', z, ') is above the top of cell ', &
         this%dis%get_nodeuser(ic), ' (z=', this%dis%top(ic), ')'
       call store_error(errmsg, terminate=.false.)
       call store_error_filename(this%input_fname)
-    else if (z < this%dis%bot(ic)) then
+    else if (z < this%dis%bot(ic) - ztol) then
       write (errmsg, '(a,g0,a,i0,a,g0,a)') &
         'Error: release point (z=', z, ') is below the bottom of cell ', &
         this%dis%get_nodeuser(ic), ' (z=', this%dis%bot(ic), ')'

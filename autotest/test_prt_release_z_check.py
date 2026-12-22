@@ -2,7 +2,8 @@
 Release point z coordinates must fall within the release cell's
 top and bottom, not just within the grid's. A point inside the
 grid but above or below its cell is an error. A point on the
-cell's top or bottom is accepted.
+cell's top or bottom, or outside it by less than a small fraction
+of the cell's thickness, is accepted.
 """
 
 import flopy
@@ -14,11 +15,13 @@ from framework import TestFramework
 cases = {
     "prtzchk_above": (1, 1.5),
     "prtzchk_below": (0, 0.5),
+    "prtzchk_beyond": (1, 1.0 + 1e-6),
     "prtzchk_faces": None,
 }
 xfail = {
     "prtzchk_above": "is above the top of cell",
     "prtzchk_below": "is below the bottom of cell",
+    "prtzchk_beyond": "is above the top of cell",
 }
 
 
@@ -27,6 +30,9 @@ def build_models(test):
     sim = flopy.mf6.MFSimulation(
         sim_name=name, exe_name=test.targets["mf6"], sim_ws=test.workspace
     )
+    # write enough digits for the offsets from cell faces
+    sim.float_precision = 17
+    sim.float_characters = 25
     flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
     dis = {
         "nlay": 2,
@@ -51,7 +57,17 @@ def build_models(test):
     flopy.mf6.ModflowGwfdis(prt, **dis)
     flopy.mf6.ModflowPrtmip(prt, porosity=0.1)
     if name == "prtzchk_faces":
-        pts = [(0, 2.0), (0, 1.0), (1, 1.0), (1, 0.0)]
+        eps = 1e-9
+        pts = [
+            (0, 2.0),
+            (0, 1.0),
+            (1, 1.0),
+            (1, 0.0),
+            (0, 2.0 + eps),
+            (0, 1.0 - eps),
+            (1, 1.0 + eps),
+            (1, 0.0 - eps),
+        ]
     else:
         pts = [cases[name]]
     flopy.mf6.ModflowPrtprp(
