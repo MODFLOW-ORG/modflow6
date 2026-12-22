@@ -1,15 +1,6 @@
 """
 Test solute and heat transport through a constant-head cell on a
 GWF-GWF exchange.
-
-Model a has three columns with a CHD in the first. Model b has two
-columns, with a CHD in the first, which is the exchange cell, and a
-well injecting water in the second. Water flows from model a into
-b's CHD cell, which also takes the well's water from its neighbor.
-
-The CHD rate in model b's CHD cell includes the exchange flow, and
-the concentration or temperature there is the flow-weighted mix of
-the exchange and well water.
 """
 
 import flopy
