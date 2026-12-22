@@ -3,7 +3,7 @@ module TspFmiModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DONE, DZERO, DHALF, DNODATA, LINELENGTH, &
                              LENBUDTXT, LENPACKAGENAME, LENVARNAME
-  use SimModule, only: store_error, count_errors, store_error_filename
+  use SimModule, only: store_error
   use SimVariablesModule, only: errmsg, iFailedStepRetry
   use FlowModelInterfaceModule, only: FlowModelInterfaceType
   use BaseDisModule, only: DisBaseType
@@ -62,7 +62,6 @@ module TspFmiModule
     procedure :: gwfsatold
     procedure :: set_initial_saturation
     procedure, private :: has_storage_flow
-    procedure :: initialize_gwfterms_from_bfr
     procedure :: source_options => gwtfmi_source_options
     procedure :: set_aptbudobj_pointer
     procedure :: source_packagedata_other => gwtfmi_source_packagedata_other
@@ -674,144 +673,22 @@ contains
     end do
   end subroutine set_aptbudobj_pointer
 
-  !> @brief Initialize the groundwater flow terms based on the budget file
-  !! reader
-  !!
-  !! Initialize terms and figure out how many different terms and packages
-  !! are contained within the file
-  !<
-  subroutine initialize_gwfterms_from_bfr(this)
-    ! -- modules
-    use MemoryManagerModule, only: mem_allocate
-    ! -- dummy
-    class(TspFmiType) :: this
-    ! -- local
-    integer(I4B) :: nflowpack
-    integer(I4B) :: i, ip
-    integer(I4B) :: naux
-    logical :: found_flowja
-    logical :: found_dataspdis
-    logical :: found_datasat
-    logical :: found_stoss
-    logical :: found_stosy
-    integer(I4B), dimension(:), allocatable :: imap
-    !
-    ! -- Calculate the number of gwf flow packages
-    allocate (imap(this%bfr%nbudterms))
-    imap(:) = 0
-    nflowpack = 0
-    found_flowja = .false.
-    found_dataspdis = .false.
-    found_datasat = .false.
-    found_stoss = .false.
-    found_stosy = .false.
-    do i = 1, this%bfr%nbudterms
-      select case (trim(adjustl(this%bfr%budtxtarray(i))))
-      case ('FLOW-JA-FACE')
-        found_flowja = .true.
-      case ('DATA-SPDIS')
-        found_dataspdis = .true.
-      case ('DATA-SAT')
-        found_datasat = .true.
-      case ('STO-SS')
-        found_stoss = .true.
-        this%igwfstrgss = 1
-      case ('STO-SY')
-        found_stosy = .true.
-        this%igwfstrgsy = 1
-      case default
-        nflowpack = nflowpack + 1
-        imap(i) = 1
-      end select
-    end do
-    !
-    ! -- allocate gwfpackage arrays (gwfpackages, iatp, datp, ...)
-    call this%allocate_gwfpackages(nflowpack)
-    !
-    ! -- Copy the package name and aux names from budget file reader
-    !    to the gwfpackages derived-type variable
-    ip = 1
-    do i = 1, this%bfr%nbudterms
-      if (imap(i) == 0) cycle
-      call this%gwfpackages(ip)%set_name(this%bfr%dstpackagenamearray(i), &
-                                         this%bfr%budtxtarray(i))
-      naux = this%bfr%nauxarray(i)
-      call this%gwfpackages(ip)%set_auxname(naux, &
-                                            this%bfr%auxtxtarray(1:naux, i))
-      ip = ip + 1
-    end do
-    !
-    ! -- Copy just the package names for the boundary packages into
-    !    the flowpacknamearray
-    ip = 1
-    do i = 1, size(imap)
-      if (imap(i) == 1) then
-        this%flowpacknamearray(ip) = this%bfr%dstpackagenamearray(i)
-        ip = ip + 1
-      end if
-    end do
-    !
-    ! -- Error if specific discharge, saturation or flowja not found
-    if (.not. found_dataspdis) then
-      write (errmsg, '(a)') 'Specific discharge not found in &
-                            &budget file. SAVE_SPECIFIC_DISCHARGE and &
-                            &SAVE_FLOWS must be activated in the NPF package.'
-      call store_error(errmsg)
-    end if
-    if (.not. found_datasat) then
-      write (errmsg, '(a)') 'Saturation not found in &
-                            &budget file. SAVE_SATURATION and &
-                            &SAVE_FLOWS must be activated in the NPF package.'
-      call store_error(errmsg)
-    end if
-    if (.not. found_flowja) then
-      write (errmsg, '(a)') 'FLOWJA not found in &
-                            &budget file. SAVE_FLOWS must &
-                            &be activated in the NPF package.'
-      call store_error(errmsg)
-    end if
-    if (count_errors() > 0) then
-      call store_error_filename(this%input_fname)
-    end if
-  end subroutine initialize_gwfterms_from_bfr
-
   !> @brief Initialize an array for storing PackageBudget objects.
   !!
-  !! This routine allocates gwfpackages (an array of PackageBudget
-  !! objects) to the proper size and initializes member variables.
+  !! Allocates the base flow terms, plus the advanced transport
+  !! package data for each term.
   !<
   subroutine gwtfmi_allocate_gwfpackages(this, ngwfterms)
     ! -- modules
-    use ConstantsModule, only: LENMEMPATH
     use MemoryManagerModule, only: mem_allocate
     ! -- dummy
     class(TspFmiType) :: this
     integer(I4B), intent(in) :: ngwfterms
-    ! -- local
-    integer(I4B) :: n
-    character(len=LENMEMPATH) :: memPath
     !
-    ! -- direct allocate
-    allocate (this%gwfpackages(ngwfterms))
-    allocate (this%flowpacknamearray(ngwfterms))
+    call this%FlowModelInterfaceType%allocate_gwfpackages(ngwfterms)
     allocate (this%datp(ngwfterms))
-    !
-    ! -- mem_allocate
     call mem_allocate(this%iatp, ngwfterms, 'IATP', this%memoryPath)
-    call mem_allocate(this%igwfmvrterm, ngwfterms, 'IGWFMVRTERM', this%memoryPath)
-    !
-    ! -- initialize
-    this%nflowpack = ngwfterms
-    do n = 1, this%nflowpack
-      this%iatp(n) = 0
-      this%igwfmvrterm(n) = 0
-      this%flowpacknamearray(n) = ''
-      !
-      ! -- Create a mempath for each individual flow package data set
-      !    of the form, MODELNAME/FMI-FTn
-      write (memPath, '(a, i0)') trim(this%memoryPath)//'-FT', n
-      call this%gwfpackages(n)%initialize(memPath)
-    end do
+    this%iatp(:) = 0
   end subroutine gwtfmi_allocate_gwfpackages
 
 end module TspFmiModule
