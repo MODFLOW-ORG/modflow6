@@ -10,6 +10,7 @@ module UtlObsInputModule
   public UtlObsParamFoundType
   public utl_obs_multi_package
   public utl_obs_is_advanced
+  public utl_obs_developmode
   public utl_obs_subpackages
 
   type UtlObsParamFoundType
@@ -27,6 +28,7 @@ module UtlObsInputModule
 
   logical :: utl_obs_multi_package = .true.
   logical :: utl_obs_is_advanced = .false.
+  logical :: utl_obs_developmode = .false.
 
   character(len=16), parameter :: &
     utl_obs_subpackages(*) = &

@@ -211,6 +211,8 @@ contains
       developmode = utl_laktab_developmode
     case ('NCF')
       developmode = utl_ncf_developmode
+    case ('OBS')
+      developmode = utl_obs_developmode
     case ('SFRTAB')
       developmode = utl_sfrtab_developmode
     case ('TVK')
