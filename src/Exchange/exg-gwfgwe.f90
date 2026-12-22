@@ -1,17 +1,20 @@
 module GwfGweExchangeModule
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: LENPACKAGENAME
+  use ConstantsModule, only: DONE, LENPACKAGENAME
   use ListsModule, only: basemodellist, baseexchangelist, &
                          baseconnectionlist
   use SimModule, only: store_error
   use SimVariablesModule, only: errmsg
-  use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
+  use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList, &
+                                GetBaseExchangeFromList
   use SpatialModelConnectionModule, only: SpatialModelConnectionType, &
                                           get_smc_from_list
   use GweGweConnectionModule, only: GweGweConnectionType, CastAsGweGweConnection
   use GwfGwfConnectionModule, only: GwfGwfConnectionType, CastAsGwfGwfConnection
   use GwfGwfExchangeModule, only: GwfExchangeType, &
                                   GetGwfExchangeFromList
+  use GweGweExchangeModule, only: GweExchangeType
+  use SwfGwfExchangeModule, only: SwfGwfExchangeType
   use BaseModelModule, only: BaseModelType, GetBaseModelFromList
   use GwfModule, only: GwfModelType
   use GweModule, only: GweModelType
@@ -29,6 +32,7 @@ module GwfGweExchangeModule
   contains
 
     procedure :: exg_df
+    procedure :: exg_link
     procedure :: exg_ar
     procedure :: exg_da
     procedure, private :: set_model_pointers
@@ -36,6 +40,7 @@ module GwfGweExchangeModule
     procedure, private :: gwfbnd2gwefmi
     procedure, private :: gwfconn2gweconn
     procedure, private :: link_connections
+    procedure, private :: has_transport_exchange
 
   end type GwfGweExchangeType
 
@@ -175,6 +180,99 @@ contains
       gwfmodel%npf%icalcspdis = 1
     end if
   end subroutine exg_df
+
+  !> @brief Give FMI the flow exchanges that have no matching transport exchange
+  !!
+  !! SSM handles flow through these exchanges, so the package is required.
+  !<
+  subroutine exg_link(this)
+    ! -- dummy
+    class(GwfGweExchangeType) :: this !< this exchange
+    ! -- local
+    class(BaseModelType), pointer :: mb
+    class(BaseExchangeType), pointer :: exg
+    type(GwfModelType), pointer :: gwfmodel
+    type(GweModelType), pointer :: gwemodel
+    integer(I4B) :: i, nflowpack
+    !
+    gwfmodel => null()
+    mb => GetBaseModelFromList(basemodellist, this%m1_idx)
+    select type (mb)
+    type is (GwfModelType)
+      gwfmodel => mb
+    end select
+    !
+    gwemodel => null()
+    mb => GetBaseModelFromList(basemodellist, this%m2_idx)
+    select type (mb)
+    type is (GweModelType)
+      gwemodel => mb
+    end select
+    !
+    nflowpack = gwemodel%fmi%nflowpack
+    do i = 1, baseexchangelist%Count()
+      exg => GetBaseExchangeFromList(baseexchangelist, i)
+      select type (exg)
+      class is (GwfExchangeType)
+        if (this%has_transport_exchange(exg, gwemodel)) cycle
+        if (associated(exg%model1, gwfmodel)) then
+          call gwemodel%fmi%add_flow_exchange(exg%name, exg%typename, 'NODEM1', &
+                                              DONE, exg%memoryPath)
+        end if
+        if (associated(exg%model2, gwfmodel)) then
+          call gwemodel%fmi%add_flow_exchange(exg%name, exg%typename, 'NODEM2', &
+                                              -DONE, exg%memoryPath)
+        end if
+      class is (SwfGwfExchangeType)
+        if (associated(exg%gwfmodel, gwfmodel)) then
+          call gwemodel%fmi%add_flow_exchange(exg%name, exg%typename, 'NODEM2', &
+                                              -DONE, exg%memoryPath)
+        end if
+      end select
+    end do
+    !
+    if (gwemodel%inssm == 0 .and. gwemodel%fmi%nflowpack > nflowpack) then
+      write (errmsg, '(5a)') 'Flow model ', trim(gwfmodel%name), &
+        ' has an exchange with no matching transport exchange, but there is &
+        &no SSM package in model ', trim(gwemodel%name), &
+        '.  The SSM package must be activated.'
+      call store_error(errmsg, terminate=.true.)
+    end if
+  end subroutine exg_link
+
+  !> @brief Return true if a flow exchange has a matching GWE-GWE exchange
+  !!
+  !! The exchanges match if they connect the same flow models and the same
+  !! cells, in the same order.
+  !<
+  function has_transport_exchange(this, gwfExg, gweModel) result(has_exg)
+    ! -- dummy
+    class(GwfGweExchangeType) :: this !< this exchange
+    class(GwfExchangeType), intent(in) :: gwfExg !< the flow exchange
+    type(GweModelType), pointer, intent(in) :: gweModel !< the transport model
+    ! -- return
+    logical(LGP) :: has_exg
+    ! -- local
+    class(BaseExchangeType), pointer :: exg
+    integer(I4B) :: i
+    !
+    has_exg = .false.
+    do i = 1, baseexchangelist%Count()
+      exg => GetBaseExchangeFromList(baseexchangelist, i)
+      select type (exg)
+      class is (GweExchangeType)
+        if (.not. (associated(exg%model1, gweModel) .or. &
+                   associated(exg%model2, gweModel))) cycle
+        if (gwfExg%v_model1%name /= exg%gwfmodelname1) cycle
+        if (gwfExg%v_model2%name /= exg%gwfmodelname2) cycle
+        if (gwfExg%nexg /= exg%nexg) cycle
+        if (any(gwfExg%nodem1 /= exg%nodem1)) cycle
+        if (any(gwfExg%nodem2 /= exg%nodem2)) cycle
+        has_exg = .true.
+        return
+      end select
+    end do
+  end function has_transport_exchange
 
   !> @brief Allocate and read
   !<

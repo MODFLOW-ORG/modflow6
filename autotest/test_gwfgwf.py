@@ -182,7 +182,7 @@ def check_model(sim, model_number):
     atol = 1.0e-7
     for ipos in ia[:-1]:
         print(ipos, fja[ipos])
-        if fja[ipos] > atol:
+        if abs(fja[ipos]) > atol:
             success = False
     assert success, f"flowja residual larger than tolerance ({atol})"
 
@@ -190,9 +190,7 @@ def check_model(sim, model_number):
     # specified recharge
     if model_number == 0:
         chdflows = bobj.get_data(text="chd")[0]
-        vchd = -chdflows["q"][0]
-        vexgchd = model_budget["FLOW-JA-FACE-CHD(GWF-GWF_1)_OUT"][0]
-        v = vchd + vexgchd
+        v = -chdflows["q"][0]
         errmsg = (
             f"Constant head outflow ({v}) is not equal to the "
             f"specified recharge inflow (0.002)."

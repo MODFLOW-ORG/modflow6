@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "exchanges"
+description = "When a constant-head (CHD) cell was connected to another model by a GWF-GWF exchange, the CHD flow reported for the cell left out flow through the exchange. Transport and energy models could then calculate incorrect concentrations or temperatures, and particle tracking models could calculate incorrect travel times or miss weak sinks. The CHD flow now includes flow through the exchange."

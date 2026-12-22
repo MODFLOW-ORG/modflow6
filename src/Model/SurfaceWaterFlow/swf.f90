@@ -517,6 +517,10 @@ contains
     do i = 1, this%dis%nja
       this%flowja(i) = DZERO
     end do
+    do i = 1, this%neq
+      this%exgflowin(i) = DZERO
+      this%exgflowout(i) = DZERO
+    end do
     if (this%indfw > 0) call this%dfw%dfw_cq(this%x, this%xold, this%flowja)
     if (this%insto > 0) call this%sto%sto_cq(this%flowja, this%x, this%xold)
 

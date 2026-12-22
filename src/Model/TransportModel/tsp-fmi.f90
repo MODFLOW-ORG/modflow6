@@ -2,7 +2,8 @@ module TspFmiModule
 
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DONE, DZERO, DHALF, DNODATA, LINELENGTH, &
-                             LENBUDTXT, LENPACKAGENAME, LENVARNAME
+                             LENBUDTXT, LENMEMPATH, LENPACKAGENAME, &
+                             LENVARNAME
   use SimModule, only: store_error, count_errors, store_error_filename
   use SimVariablesModule, only: errmsg, iFailedStepRetry
   use FlowModelInterfaceModule, only: FlowModelInterfaceType
@@ -67,6 +68,7 @@ module TspFmiModule
     procedure :: set_aptbudobj_pointer
     procedure :: source_packagedata_other => gwtfmi_source_packagedata_other
     procedure :: set_active_status
+    procedure :: add_flow_exchange
 
   end type TspFmiType
 
@@ -419,6 +421,53 @@ contains
       this%satnew(n) = DNODATA
     end do
   end subroutine gwtfmi_allocate_arrays
+
+  !> @brief Add a flow exchange to the flow packages
+  !!
+  !! For an exchange that has no matching transport exchange. SSM then treats
+  !! its flows like those of a flow package.
+  !<
+  subroutine add_flow_exchange(this, name, typename, nodevarname, flowsign, &
+                               mem_path)
+    ! -- modules
+    use MemoryManagerModule, only: mem_reallocate
+    ! -- dummy
+    class(TspFmiType) :: this
+    character(len=*), intent(in) :: name !< exchange name
+    character(len=*), intent(in) :: typename !< exchange type (GWF-GWF, CHF-GWF, OLF-GWF)
+    character(len=*), intent(in) :: nodevarname !< name of variable storing this model's nodes (NODEM1, NODEM2)
+    real(DP), intent(in) :: flowsign !< multiplier that makes the exchange flow positive into this model
+    character(len=*), intent(in) :: mem_path !< memory path of the exchange
+    ! -- local
+    type(PackageBudgetType), dimension(:), allocatable :: gwfpackages
+    type(DataAdvancedPackageType), dimension(:), pointer, contiguous :: datp
+    character(len=LENPACKAGENAME) :: packname, packtext
+    character(len=LENMEMPATH) :: memPath
+    integer(I4B) :: n
+    !
+    n = this%nflowpack + 1
+    allocate (gwfpackages(n))
+    allocate (datp(n))
+    gwfpackages(1:n - 1) = this%gwfpackages
+    datp(1:n - 1) = this%datp
+    call move_alloc(gwfpackages, this%gwfpackages)
+    deallocate (this%datp)
+    this%datp => datp
+    call mem_reallocate(this%iatp, n, 'IATP', this%memoryPath)
+    call mem_reallocate(this%igwfmvrterm, n, 'IGWFMVRTERM', this%memoryPath)
+    this%iatp(n) = 0
+    this%igwfmvrterm(n) = 0
+    !
+    packname = name
+    packtext = typename
+    this%flowpacknamearray = [this%flowpacknamearray, packname]
+    write (memPath, '(a, i0)') trim(this%memoryPath)//'-FT', n
+    call this%gwfpackages(n)%initialize(memPath)
+    call this%gwfpackages(n)%set_name(packname, packtext)
+    call this%gwfpackages(n)%set_exchange_pointers(nodevarname, flowsign, &
+                                                   mem_path)
+    this%nflowpack = n
+  end subroutine add_flow_exchange
 
   !> @brief Set gwt transport cell status
   !!
@@ -782,7 +831,6 @@ contains
   !<
   subroutine gwtfmi_allocate_gwfpackages(this, ngwfterms)
     ! -- modules
-    use ConstantsModule, only: LENMEMPATH
     use MemoryManagerModule, only: mem_allocate
     ! -- dummy
     class(TspFmiType) :: this

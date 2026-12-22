@@ -10,6 +10,8 @@ The SSM Package is used to add or remove thermal energy from GWE model cells bas
 
 \noindent The auxiliary method and the SPC6 file input method can both be used for a GWE model, but only one approach can be assigned per GWF stress package.   If a flow package specified in the SOURCES or FILEINPUT blocks is also represented using an advanced transport package (SFE, LKE, MWE, or UZE), then the advanced transport package will override SSM calculations for that package.
 
+A GWF-GWF Exchange with no matching GWE-GWE Exchange is treated like a GWF stress package under the default condition: water entering a cell through the exchange has a temperature of zero, and water leaving has the calculated temperature of the cell.  This applies when the GWF Model is in the same simulation.  The SSM Package is required in this case, even if the GWF Model has no stress packages, but the exchange does not need to be listed in the SOURCES block.  To give inflow a simulated temperature, add a GWE Model on the other side and a GWE-GWE Exchange.
+
 \vspace{5mm}
 \subsubsection{Structure of Blocks}
 \lstinputlisting[style=blockdefinition]{./mf6ivar/tex/gwe-ssm-options.dat}

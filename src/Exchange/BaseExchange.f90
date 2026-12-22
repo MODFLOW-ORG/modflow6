@@ -21,6 +21,7 @@ module BaseExchangeModule
   contains
 
     procedure(exg_df), deferred :: exg_df
+    procedure :: exg_link
     procedure(exg_ar), deferred :: exg_ar
     procedure :: exg_rp
     procedure :: exg_dt
@@ -46,6 +47,11 @@ module BaseExchangeModule
   end interface
 
 contains
+
+  !> @brief Link to other exchanges, once all exchanges are defined
+  subroutine exg_link(this)
+    class(BaseExchangeType) :: this
+  end subroutine exg_link
 
   !> @brief Read and prepare
   subroutine exg_rp(this)

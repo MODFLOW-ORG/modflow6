@@ -363,6 +363,13 @@ contains
     ! -- synchronize
     call run_ctrl%at_stage(STG_AFT_EXG_DF)
     !
+    ! -- Link exchanges. This must come before connections are created, which
+    !    removes exchanges from the list, and before models allocate and read.
+    do ic = 1, baseexchangelist%Count()
+      ep => GetBaseExchangeFromList(baseexchangelist, ic)
+      call ep%exg_link()
+    end do
+    !
     ! -- when needed, this is where the interface models are
     !     created and added to the numerical solutions
     call connections_cr()

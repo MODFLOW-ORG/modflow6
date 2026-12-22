@@ -1,7 +1,7 @@
 module NumericalModelModule
 
   use KindModule, only: DP, I4B
-  use ConstantsModule, only: LINELENGTH, LENBUDTXT, LENPAKLOC
+  use ConstantsModule, only: LINELENGTH, LENBUDTXT, LENPAKLOC, DZERO
   use BaseModelModule, only: BaseModelType
   use SparseModule, only: sparsematrix
   use TimeArraySeriesManagerModule, only: TimeArraySeriesManagerType
@@ -25,6 +25,9 @@ module NumericalModelModule
     real(DP), dimension(:), pointer, contiguous :: cond => null() !< conductance matrix
     integer(I4B), dimension(:), pointer, contiguous :: idxglo => null() !< pointer to position in solution matrix
     real(DP), dimension(:), pointer, contiguous :: xold => null() !< dependent variable for previous timestep
+    ! Written only by add_exchange_flow
+    real(DP), dimension(:), pointer, contiguous :: exgflowin => null() !< exchange flow into each cell, non-negative
+    real(DP), dimension(:), pointer, contiguous :: exgflowout => null() !< exchange flow out of each cell, non-negative
 
   contains
     ! Overridden methods
@@ -58,6 +61,7 @@ module NumericalModelModule
     procedure :: set_moffset
     procedure :: set_idsoln
     procedure :: set_xptr
+    procedure :: add_exchange_flow
     procedure :: set_rhsptr
     procedure :: set_iboundptr
     procedure :: get_mrange
@@ -219,6 +223,8 @@ contains
     ! deallocate arrays
     call mem_deallocate(this%xold)
     call mem_deallocate(this%flowja, 'FLOWJA', this%memoryPath)
+    call mem_deallocate(this%exgflowin)
+    call mem_deallocate(this%exgflowout)
     call mem_deallocate(this%idxglo)
 
     ! deallocate derived types
@@ -287,11 +293,40 @@ contains
     call mem_allocate(this%xold, this%neq, 'XOLD', this%memoryPath)
     call mem_allocate(this%flowja, this%nja, 'FLOWJA', this%memoryPath)
     call mem_allocate(this%idxglo, this%nja, 'IDXGLO', this%memoryPath)
+    call mem_allocate(this%exgflowin, this%neq, 'EXGFLOWIN', this%memoryPath)
+    call mem_allocate(this%exgflowout, this%neq, 'EXGFLOWOUT', this%memoryPath)
 
     do i = 1, size(this%flowja)
       this%flowja(i) = DZERO
     end do
+    do i = 1, this%neq
+      this%exgflowin(i) = DZERO
+      this%exgflowout(i) = DZERO
+    end do
   end subroutine allocate_arrays
+
+  !> @brief Add an exchange flow to a cell
+  !!
+  !! Exchanges add their flow to a model through this routine. The flow goes
+  !! to the cell's flowja diagonal, so the cell's residual includes it, and to
+  !! the exchange inflow or outflow array, from which constant-head cells take
+  !! it. Inactive cells are skipped.
+  !<
+  subroutine add_exchange_flow(this, n, q)
+    class(NumericalModelType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: q !< flow into the cell, negative out of it
+    integer(I4B) :: idiag
+
+    if (this%ibound(n) == 0) return
+    idiag = this%ia(n)
+    this%flowja(idiag) = this%flowja(idiag) + q
+    if (q > DZERO) then
+      this%exgflowin(n) = this%exgflowin(n) + q
+    else
+      this%exgflowout(n) = this%exgflowout(n) - q
+    end if
+  end subroutine add_exchange_flow
 
   subroutine set_xptr(this, xsln, sln_offset, varNameTgt, memPathTgt)
     use MemoryManagerModule, only: mem_checkin

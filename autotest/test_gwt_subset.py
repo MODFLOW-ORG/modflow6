@@ -6,8 +6,9 @@ GWT:   XXXXXXXXX     [ transport ]
 GWF: [   flow1   ] + [   flow2   ]
 
 Flow is directed from right to left. The initial concentration equals
-zero everywhere except for the rightmost cell. At the end of the run,
-all the solute should be in the leftmost cell from the transport model.
+zero everywhere except for the rightmost cell. The solute travels to the
+leftmost cell of the transport model, and leaves with the water flowing
+to flow1. At the end of the run, none is left.
 (This will be a non-trivial problem in parallel to test the load balance)
 
 """
@@ -259,13 +260,14 @@ def check_output(idx, test):
     fpth = os.path.join(test.workspace, gwtname, f"{gwtname}.ucn")
     try:
         cobj = flopy.utils.HeadFile(fpth, precision="double", text="CONCENTRATION")
-        conc = cobj.get_data()
+        conc = cobj.get_alldata()
     except:
         assert False, f'could not load data from "{fpth}"'
 
-    # this simply checks if the solute from the right at t = 0
-    # has arrived all the way on the left at t = t_end:
-    assert conc[0, 0, 0] == pytest.approx(1.0), "concentration should be close to 1.0"
+    # the solute from the right at t = 0 arrives all the way on the left,
+    # and is gone at t = t_end
+    assert conc[:, 0, 0, 0].max() > 0.01, "solute should reach the leftmost cell"
+    assert conc[-1].max() < 1e-6, "no solute should be left"
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))
