@@ -116,7 +116,7 @@ Barycentric coordinates are convenient for two reasons:
 
 \begin{itemize}
 \item On each subcell face, one coordinate is zero: $\beta$ on the cell face, and $\alpha$ or $\gamma$ on the faces internal to the cell. An exit is found where one of them reaches zero.
-\item Within the subcell, each coordinate is between 0 and 1, so a search over $\beta$ is bounded, whereas a search over $t$ is not.
+\item Within the subcell, each coordinate is between 0 and 1, so the range of $\beta$ at which the particle can exit is bounded, and with it the range of $t$ to search.
 \end{itemize}
 
 \begin{figure}[!ht]
@@ -148,7 +148,7 @@ Unlike the cell face, an internal face can be both entrance and exit. The veloci
 	\end{center}
 \end{figure}
 
-For the internal faces, the search described above, in which $t$ is guessed until the particle lands on a boundary, is done over $\beta$ instead of $t$. For a trial value of $\beta$, $t$ is calculated from $\beta$, and then $\alpha$ from $t$. The search covers only the values of $\beta$ that the particle can reach and at which flow across the face is outward. If $\alpha$ (or $\gamma$) has the same sign at both ends of this range, the particle does not exit through that face. Otherwise, iteration continues until the value of $\beta$ at which $\alpha = 0$ for one face, or $\gamma = 0$ for the other, is found to within a tolerance set by the user (EXIT\_SOLVE\_TOLERANCE in the PRP Package). Because finding the root involves numerical iteration, the method is considered semi-analytical.
+For the internal faces, the search described above, in which $t$ is guessed until the particle lands on a boundary, is bounded using $\beta$. Only the values of $\beta$ that the particle can reach and at which flow across the face is outward are considered. Because $\beta$ changes monotonically, the ends of this range correspond to the earliest and latest possible exit times. If $\alpha$ (or $\gamma$) has the same sign at both times, the particle does not exit through that face. Otherwise, iteration continues until the value of $t$ at which $\alpha = 0$ for one face, or $\gamma = 0$ for the other, is found. The search is over $t$ rather than $\beta$ because, where flow is nearly parallel to the cell face, $\beta$ hardly changes along the path, and a small error in $\beta$ is a large error in $t$. The tolerance on $t$ is a tolerance on barycentric coordinates set by the user (EXIT\_SOLVE\_TOLERANCE in the PRP Package), divided by the largest velocity component, in barycentric coordinates, at the subcell vertices. Because finding the root involves numerical iteration, the method is considered semi-analytical.
 
 \subsubsection{Analytical Solution}
 

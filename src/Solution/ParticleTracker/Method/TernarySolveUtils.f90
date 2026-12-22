@@ -29,6 +29,7 @@ module TernarySolveUtils
   ! global data
   real(DP) alpst, betst !< Start point of the analytical solution
   real(DP) ualp, ubet !< Velocity at the start point
+  real(DP) vmax !< Largest velocity component at the corners
   real(DP) waa, wab, wba, wbb !< Elements of the "velocity matrix," W
   real(DP) :: cv0(2), cv1(2), cv2(2) !< "Canonical" velocity components at corners of triangular subcell
 
@@ -299,8 +300,6 @@ contains
     ! dummy
     real(DP) :: alpi
     real(DP) :: beti
-    ! local
-    real(DP) :: vmax
 
     alpst = alpi
     betst = beti
@@ -329,9 +328,14 @@ contains
   pure function alp_at(t) result(alp)
     real(DP), intent(in) :: t
     real(DP) :: alp
+    ! local
+    real(DP), parameter :: WAATLIM = 50.0_DP !< limit on waa * t, avoids overflow
+    real(DP) :: tl
 
-    alp = alpst + ualp * t * phi1(waa * t) &
-          + wab * ubet * t * t * dphi1(wbb * t, waa * t)
+    tl = t
+    if (waa * t > WAATLIM) tl = WAATLIM / waa
+    alp = alpst + ualp * tl * phi1(waa * tl) &
+          + wab * ubet * tl * tl * dphi1(wbb * tl, waa * tl)
   end function alp_at
 
   !> @brief (exp(z) - 1)/z
@@ -535,14 +539,14 @@ contains
               texit = huge(DONE)
             else
               if (isolv .eq. 1) then
-                ! Use Brent's method with initial bounds on beta of betlo and bethi,
+                ! Use Brent's method with initial bounds on time of tlo and thi,
                 ! assuming they bound the root
-                call soln_brent(itriface, betlo, bethi, tol, texit, &
+                call soln_brent(itriface, tlo, thi, tol, texit, &
                                 alpexit, betexit)
               else if (isolv .eq. 2) then
-                ! Use Chandrupatla's method with initial bounds on beta of betlo and bethi,
+                ! Use Chandrupatla's method with initial bounds on time of tlo and thi,
                 ! assuming they bound the root
-                call soln_chand(itriface, betlo, bethi, tol, texit, &
+                call soln_chand(itriface, tlo, thi, tol, texit, &
                                 alpexit, betexit)
               else
                 call pstop(1, "Invalid isolv, expected one of: 1, 2")
@@ -562,31 +566,26 @@ contains
   end subroutine
 
   !> @brief Brent's method applied to canonical face 1 (gamma = 0)
-  function fbary1(bet) result(fb)
+  function fbary1(t) result(fb)
     ! dummy
-    real(DP), intent(in) :: bet
+    real(DP), intent(in) :: t
     real(DP) :: fb
     ! local
-    real(DP) :: t
-    real(DP) :: alpt
+    real(DP) :: alp
+    real(DP) :: bet
 
-    ! Evaluate gamma{t{beta}} = 1. - alpha{t{beta}} - beta
-    call get_t_alpt(bet, t, alpt)
-    fb = DONE - alpt - bet
+    ! gamma = 1 - alpha - beta
+    call step_analytical(t, alp, bet)
+    fb = DONE - alp - bet
   end function
 
   !> @brief Brent's method applied to canonical face 2 (alpha = 0)
-  function fbary2(bet) result(fb)
+  function fbary2(t) result(fb)
     ! dummy
-    real(DP), intent(in) :: bet
+    real(DP), intent(in) :: t
     real(DP) :: fb
-    ! local
-    real(DP) :: t
-    real(DP) :: alpt
 
-    ! Evaluate alpha{t{beta}}
-    call get_t_alpt(bet, t, alpt)
-    fb = alpt
+    fb = alp_at(t)
   end function
 
   !> @brief Given beta evaluate t and alpha
@@ -599,13 +598,9 @@ contains
     real(DP) :: zerotol
     real(DP) :: dbet
     real(DP) :: z
-    real(DP) :: waatlim
-    real(DP) :: ewaatlim
 
     ! assumes ubet <> 0
     zerotol = 1d-10 ! todo AMP: consider tolerance
-    waatlim = 50.0_DP
-    ewaatlim = 5d+21 ! approx. e^waatlim
 
     ! Invert beta{t}: exp(wbb*t) = 1 + z, kept at least zerotol
     dbet = bet - betst
@@ -616,11 +611,7 @@ contains
     end if
     t = dbet / ubet * log1prel(z)
 
-    if (waa * t > waatlim) then
-      alp = sign(ewaatlim, alp_at(waatlim / waa))
-    else
-      alp = alp_at(t)
-    end if
+    alp = alp_at(t)
 
   end subroutine
 
@@ -691,63 +682,67 @@ contains
 
   end subroutine
 
-  !> @brief Use Brent's method with initial bounds on beta of betlo and bethi
-  subroutine soln_brent(itriface, betlo, bethi, tol, &
+  !> @brief Use Brent's method with initial bounds on time of tlo and thi
+  subroutine soln_brent(itriface, tlo, thi, tol, &
                         texit, alpexit, betexit)
     ! dummy
     integer(I4B), intent(in) :: itriface
-    real(DP) :: betlo
-    real(DP) :: bethi
+    real(DP) :: tlo
+    real(DP) :: thi
     real(DP), intent(in) :: tol
     real(DP) :: texit
     real(DP) :: alpexit
     real(DP) :: betexit
     ! local
-    real(DP) :: blo
-    real(DP) :: bhi
+    real(DP) :: t0
+    real(DP) :: t1
+    real(DP) :: ttol !< time to move at most tol in alpha or beta
     procedure(f1d), pointer :: f
 
-    ! assuming betlo and bethi bracket the root
-    blo = betlo
-    bhi = bethi
+    ! assuming tlo and thi bracket the root
+    ttol = tol / vmax
+    t0 = tlo
+    t1 = thi
     if (itriface .eq. 1) then
       f => fbary1
-      betexit = zero_br(blo, bhi, f, tol)
+      texit = zero_br(t0, t1, f, ttol)
     else
       f => fbary2
-      betexit = zero_br(blo, bhi, f, tol)
+      texit = zero_br(t0, t1, f, ttol)
     end if
-    call get_t_alpt(betexit, texit, alpexit)
+    call step_analytical(texit, alpexit, betexit)
 
   end subroutine
 
-  !> @brief Use Chandrupatla's method with initial bounds on beta of betlo and bethi
-  subroutine soln_chand(itriface, betlo, bethi, tol, &
+  !> @brief Use Chandrupatla's method with initial bounds on time of tlo and thi
+  subroutine soln_chand(itriface, tlo, thi, tol, &
                         texit, alpexit, betexit)
     ! dummy
     integer(I4B), intent(in) :: itriface
-    real(DP) :: betlo
-    real(DP) :: bethi
+    real(DP) :: tlo
+    real(DP) :: thi
     real(DP), intent(in) :: tol
     real(DP) :: texit
     real(DP) :: alpexit
     real(DP) :: betexit
     ! local
-    real(DP) :: blo
-    real(DP) :: bhi
+    real(DP) :: t0
+    real(DP) :: t1
+    real(DP) :: ttol !< time to move at most tol in alpha or beta
     procedure(f1d), pointer :: f
 
-    ! note: assuming betlo and bethi bracket the root
-    blo = betlo
-    bhi = bethi
+    ! note: assuming tlo and thi bracket the root
+    ttol = tol / vmax
+    t0 = tlo
+    t1 = thi
     if (itriface .eq. 1) then
       f => fbary1
-      betexit = zero_ch(blo, bhi, f, tol)
+      texit = zero_ch(t0, t1, f, ttol)
     else
       f => fbary2
-      betexit = zero_ch(blo, bhi, f, tol)
+      texit = zero_ch(t0, t1, f, ttol)
     end if
-    call get_t_alpt(betexit, texit, alpexit)
+    call step_analytical(texit, alpexit, betexit)
 
   end subroutine
 

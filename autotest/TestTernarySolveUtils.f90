@@ -28,7 +28,8 @@ contains
                              test_small_gradients_waa_zero), &
                 new_unittest("small_gradients_wbb_zero", &
                              test_small_gradients_wbb_zero), &
-                new_unittest("large_gradients", test_large_gradients) &
+                new_unittest("large_gradients", test_large_gradients), &
+                new_unittest("nearly_parallel", test_nearly_parallel) &
                 ]
   end subroutine collect_ternarysolveutils
 
@@ -194,5 +195,53 @@ contains
       end do
     end do
   end subroutine test_large_gradients
+
+  !> @brief Check exit times when flow is nearly parallel to face 0,
+  !! so beta barely changes on the way to the exit
+  subroutine test_nearly_parallel(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: TOL = 1e-5_DP
+    real(DP), parameter :: GS(6) = [1e-12_DP, 1e-10_DP, 1e-8_DP, &
+                                    1e-6_DP, 1e-4_DP, 1e-2_DP]
+    real(DP) :: va, wbb, tref
+    real(DP) :: rxx, rxy, ryx, ryy, sxx, sxy, syy
+    real(DP) :: alp0, bet0, alp1, bet1, alp2, bet2, alpi, beti
+    real(DP) :: texit, alpexit, betexit
+    integer(I4B) :: i, j, k, isolv, iface, itrifaceexit
+
+    do i = 1, size(GS)
+      do j = -1, 1, 2
+        do iface = 2, 3
+          do isolv = 1, 2
+            ! alpha changes at a constant rate, beta decays or grows slowly
+            va = V
+            if (iface == 3) va = -V
+            wbb = j * GS(i) * V
+            call canonical(DZERO, DZERO, DONE, DZERO, DZERO, DONE, &
+                           va, DZERO, va, DZERO, va, wbb, &
+                           ALPSTART, BETSTART, &
+                           rxx, rxy, ryx, ryy, sxx, sxy, syy, &
+                           alp0, bet0, alp1, bet1, alp2, bet2, alpi, beti)
+            call traverse_triangle(isolv, TOL, texit, alpexit, betexit, &
+                                   999, itrifaceexit, &
+                                   alp1, bet1, alp2, bet2, alpi, beti)
+            tref = ALPSTART / V
+            if (iface == 2) then
+              do k = 1, 20
+                tref = (DONE - ALPSTART - BETSTART * exp(wbb * tref)) / V
+              end do
+            end if
+            call check(error, itrifaceexit == iface .and. &
+                       abs(texit - tref) < 2.0_DP * TOL / V, &
+                       "wbb = "//to_string(wbb)//", solver "// &
+                       to_string(isolv)//": exit face "// &
+                       to_string(itrifaceexit)//", time "// &
+                       to_string(texit)//", expected "//to_string(tref))
+            if (allocated(error)) return
+          end do
+        end do
+      end do
+    end do
+  end subroutine test_nearly_parallel
 
 end module TestTernarySolveUtils
