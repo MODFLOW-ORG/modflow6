@@ -173,15 +173,6 @@ contains
     end do
   end subroutine make_dis
 
-  subroutine free_dis(dis)
-    type(DisBaseType), pointer, intent(inout) :: dis
-    deallocate (dis%con%ia)
-    deallocate (dis%con)
-    deallocate (dis%top)
-    deallocate (dis%bot)
-    deallocate (dis)
-  end subroutine free_dis
-
   !> @brief An NPF with the arrays the provider reads, all cells default
   !<
   subroutine make_npf(npf, dis, ncell)
