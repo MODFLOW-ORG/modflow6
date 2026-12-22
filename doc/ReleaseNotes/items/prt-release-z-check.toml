@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The PRT Model's release point check accepted a z coordinate outside the release cell, provided it was within the grid's highest top and lowest bottom. The z coordinate must now fall within the release cell's top and bottom."

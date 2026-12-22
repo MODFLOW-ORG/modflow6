@@ -554,8 +554,7 @@ contains
   !> @brief Verify that the release point is in the cell.
   !!
   !! Terminate with an error if the release point lies outside the
-  !! given cell, or if the point is above or below the grid top or
-  !! bottom, respectively.
+  !! given cell, or above or below the cell's top or bottom.
   !<
   subroutine validate_release_point(this, ic, x, y, z)
     class(PrtPrpType), intent(inout) :: this !< this instance
@@ -582,16 +581,16 @@ contains
       call store_error(errmsg, terminate=.false.)
       call store_error_filename(this%input_fname)
     end if
-    if (z > maxval(this%dis%top)) then
-      write (errmsg, '(a,g0,a,g0,a,i0)') &
-        'Error: release point (z=', z, ') is above grid top ', &
-        maxval(this%dis%top)
+    if (z > this%dis%top(ic)) then
+      write (errmsg, '(a,g0,a,i0,a,g0,a)') &
+        'Error: release point (z=', z, ') is above the top of cell ', &
+        this%dis%get_nodeuser(ic), ' (z=', this%dis%top(ic), ')'
       call store_error(errmsg, terminate=.false.)
       call store_error_filename(this%input_fname)
-    else if (z < minval(this%dis%bot)) then
-      write (errmsg, '(a,g0,a,g0,a,i0)') &
-        'Error: release point (z=', z, ') is below grid bottom ', &
-        minval(this%dis%bot)
+    else if (z < this%dis%bot(ic)) then
+      write (errmsg, '(a,g0,a,i0,a,g0,a)') &
+        'Error: release point (z=', z, ') is below the bottom of cell ', &
+        this%dis%get_nodeuser(ic), ' (z=', this%dis%bot(ic), ')'
       call store_error(errmsg, terminate=.false.)
       call store_error_filename(this%input_fname)
     end if
