@@ -34,6 +34,8 @@ module PrtPrpModule
   character(len=LENFTYPE) :: ftype = 'PRP'
   character(len=16) :: text = '             PRP'
   real(DP), parameter :: DEFAULT_EXIT_SOLVE_TOLERANCE = DEM5
+  !> Release point check tolerance, fraction of the cell's extent
+  real(DP), parameter :: RELTOL = DEM7
   !> Default release time tolerance, per unit of simulation length
   real(DP), parameter :: DEFAULT_RELEASE_TIME_TOLERANCE = DSAME * 1.0e5_DP
   !> Fallback release time tolerance, if the simulation has zero length
@@ -103,7 +105,8 @@ module PrtPrpModule
     procedure :: prp_check_releases
     procedure :: release
     procedure :: log_release
-    procedure :: validate_release_point
+    procedure :: validate_release_point_xy
+    procedure :: validate_release_point_z
     procedure :: initialize_particle
     procedure, public :: bnd_obs_supported => prp_obs_supported
     procedure, public :: bnd_df_obs => prp_df_obs
@@ -372,6 +375,15 @@ contains
     do n = 1, this%nreleasepoints
       this%nodelist(n) = this%rptnode(n)
     end do
+
+    ! Check x and y once, for every release point. Draping moves a
+    ! point only vertically, so the result can't change after this.
+    if (this%ichkmeth > 0) then
+      do n = 1, this%nreleasepoints
+        call this%validate_release_point_xy(n)
+      end do
+      if (count_errors() > 0) call store_error_filename(this%input_fname)
+    end if
   end subroutine prp_ar
 
   !> @brief Allocate scalars for exchange PRP.
@@ -551,40 +563,59 @@ contains
     end if
   end subroutine log_release
 
-  !> @brief Verify that the release point is in the cell.
+  !> @brief Verify that the release point is in its cell horizontally.
   !!
-  !! Terminate with an error if the release point lies outside the
-  !! given cell, or above or below the cell's top or bottom.
+  !! Store an error if the release point's x and y lie outside the
+  !! cell's polygon.
   !!
   !! Exact comparisons are unreliable when coordinates are rotated,
   !! computed, or large relative to the cell's size: points on or
   !! very close to a cell face could be rejected as outside the cell.
   !! A point may lie outside each face by a small fraction of the
-  !! cell's extent in that direction, horizontal or vertical.
+  !! cell's horizontal extent.
   !<
-  subroutine validate_release_point(this, ic, x, y, z)
+  subroutine validate_release_point_xy(this, ip)
     class(PrtPrpType), intent(inout) :: this !< this instance
-    integer(I4B), intent(in) :: ic !< cell index
-    real(DP), intent(in) :: x, y, z !< release point
+    integer(I4B), intent(in) :: ip !< release point index
     ! local
-    real(DP), parameter :: reltol = DEM7 !< tolerance, fraction of cell extent
+    integer(I4B) :: ic
+    real(DP) :: x, y
     real(DP), allocatable :: polyverts(:, :)
-    real(DP) :: cellsize, tol, ztol
+    real(DP) :: cellsize, tol
 
+    ic = this%rptnode(ip)
+    x = this%rptx(ip)
+    y = this%rpty(ip)
     call this%fmi%dis%get_polyverts(ic, polyverts)
     ! The point-in-polygon tolerance applies to a cross product, the
     ! edge length times the distance from the edge, so it is squared.
     cellsize = max(maxval(polyverts(1, :)) - minval(polyverts(1, :)), &
                    maxval(polyverts(2, :)) - minval(polyverts(2, :)))
-    tol = cellsize * cellsize * reltol
+    tol = cellsize * cellsize * RELTOL
     if (.not. point_in_polygon(x, y, polyverts, tol)) then
       write (errmsg, '(a,g0,a,g0,a,i0)') &
         'Error: release point (x=', x, ', y=', y, ') is not in cell ', &
         this%dis%get_nodeuser(ic)
       call store_error(errmsg, terminate=.false.)
-      call store_error_filename(this%input_fname)
     end if
-    ztol = (this%dis%top(ic) - this%dis%bot(ic)) * reltol
+    deallocate (polyverts)
+  end subroutine validate_release_point_xy
+
+  !> @brief Verify that the release point is in its cell vertically.
+  !!
+  !! Terminate with an error if the release point lies above or below
+  !! the cell's top or bottom by more than a small fraction of the
+  !! cell's thickness. The cell and z can depend on heads at release
+  !! time, so this check runs at each release.
+  !<
+  subroutine validate_release_point_z(this, ic, z)
+    class(PrtPrpType), intent(inout) :: this !< this instance
+    integer(I4B), intent(in) :: ic !< cell index
+    real(DP), intent(in) :: z !< release point z
+    ! local
+    real(DP) :: ztol
+
+    ztol = (this%dis%top(ic) - this%dis%bot(ic)) * RELTOL
     if (z > this%dis%top(ic) + ztol) then
       write (errmsg, '(a,g0,a,i0,a,g0,a)') &
         'Error: release point (z=', z, ') is above the top of cell ', &
@@ -598,8 +629,7 @@ contains
       call store_error(errmsg, terminate=.false.)
       call store_error_filename(this%input_fname)
     end if
-    deallocate (polyverts)
-  end subroutine validate_release_point
+  end subroutine validate_release_point_z
 
   !> Release a particle at the specified time.
   !!
@@ -716,7 +746,7 @@ contains
     y = this%rpty(ip)
 
     if (this%ichkmeth > 0) &
-      call this%validate_release_point(ic, x, y, z)
+      call this%validate_release_point_z(ic, z)
 
     particle%x = x
     particle%y = y
