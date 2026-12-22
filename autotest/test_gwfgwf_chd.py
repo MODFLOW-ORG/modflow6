@@ -1,19 +1,7 @@
 """
 Test CHD budget totals at a constant-head cell with GWF-GWF
 exchange connections carrying flow in opposite directions.
-
-One row of three cells: a well injecting in the first, a CHD in
-the second, a well extracting in the third. Water flows into the
-CHD cell from the first cell and out of it to the third.
-
-Model "whole" has all three cells. In the split version, model
-"chd" has the CHD cell only, and model "wel" has the two well
-cells, with the middle cell inactive. The CHD cell's connections
-to the well cells are exchange connections.
-
-The CHD IN and OUT totals in the list budget are the same in the
-split and whole versions: IN is the extracting well's rate and
-OUT the injecting well's rate.
+Totals are the same as in a single model.
 """
 
 import flopy
