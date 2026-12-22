@@ -877,6 +877,8 @@ contains
         keepcnt = keepcnt + 1
         call expandarray(param_buf)
         param_buf(keepcnt) = trim(idt%tagname)
+        ! a string read to the end of the line is the last column read
+        if (idt%datatype == 'STRING' .and. idt%shape == 'LINELENGTH') exit
       end if
     end do
 

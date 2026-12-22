@@ -2,6 +2,7 @@
 # mf6 developmode
 # flopy multi-package
 # package-type stress-package
+# mf6 subpackage utl-obs
 
 block options
 name auxiliary

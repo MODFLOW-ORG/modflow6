@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "basic"
+description = "A repeated observation (OBS) DIGITS option now gives a warning and the first value is used; previously it was an error. Error messages for OBS input errors have changed."

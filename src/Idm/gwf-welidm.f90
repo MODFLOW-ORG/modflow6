@@ -49,7 +49,7 @@ module GwfWelInputModule
   character(len=16), parameter :: &
     gwf_wel_subpackages(*) = &
     [ &
-    '                ' &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &
