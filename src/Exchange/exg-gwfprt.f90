@@ -125,8 +125,6 @@ contains
     class(BaseModelType), pointer :: mb => null()
     type(GwfModelType), pointer :: gwfmodel => null()
     type(PrtModelType), pointer :: prtmodel => null()
-    integer(I4B) :: ngwfpack, ip
-    class(BndType), pointer :: packobj => null()
     !
     !
     ! -- set gwfmodel
@@ -164,14 +162,6 @@ contains
     if (prtmodel%indsp > 0) then
       gwfmodel%npf%icalcspdis = 1
     end if
-    !
-    ! -- Set the auxiliary names for gwf flow packages in prt%fmi
-    ngwfpack = gwfmodel%bndlist%Count()
-    do ip = 1, ngwfpack
-      packobj => GetBndFromList(gwfmodel%bndlist, ip)
-      call prtmodel%fmi%gwfpackages(ip)%set_auxname(packobj%naux, &
-                                                    packobj%auxname)
-    end do
   end subroutine exg_df
 
   subroutine exg_ar(this)

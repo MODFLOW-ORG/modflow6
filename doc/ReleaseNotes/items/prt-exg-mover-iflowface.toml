@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "When a PRT Model received flows through a GWF-PRT exchange and the GWF Model used the mover, IFLOWFACE could be set incorrectly for some boundary packages, so particles could terminate in a boundary cell instead of on the assigned face. IFLOWFACE is now set correctly."
