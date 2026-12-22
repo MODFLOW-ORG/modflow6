@@ -1,10 +1,10 @@
 module TestHGeoUtil
   use KindModule, only: I4B, DP
-  use ConstantsModule, only: DZERO, DONE
+  use ConstantsModule, only: DZERO, DONE, DTWO, DFOUR, DPIO180
   use testdrive, only: check, error_type, new_unittest, test_failed, &
                        to_string, unittest_type
   use MathUtilModule, only: is_close
-  use HGeoUtilModule, only: pseudo_skin
+  use HGeoUtilModule, only: pseudo_skin, slant_skin
   implicit none
   private
   public :: collect_hgeoutil
@@ -26,7 +26,15 @@ contains
                 new_unittest("pseudo_skin_guerra_yildiz", &
                              test_pseudo_skin_guerra_yildiz), &
                 new_unittest("pseudo_skin_order", test_pseudo_skin_order), &
-                new_unittest("pseudo_skin_split", test_pseudo_skin_split) &
+                new_unittest("pseudo_skin_split", test_pseudo_skin_split), &
+                new_unittest("slant_skin_vertical", test_slant_skin_vertical), &
+                new_unittest("slant_skin_besson_eq23", &
+                             test_slant_skin_besson_eq23), &
+                new_unittest("slant_skin_besson_simulated", &
+                             test_slant_skin_besson_simulated), &
+                new_unittest("slant_skin_cinco", test_slant_skin_cinco), &
+                new_unittest("slant_skin_anisotropic", &
+                             test_slant_skin_anisotropic) &
                 ]
   end subroutine collect_hgeoutil
 
@@ -257,5 +265,161 @@ contains
     call check(error, is_close(q(1) + q(2), DONE, rtol=1.0e-12_DP) .and. &
                q(2) > q(1))
   end subroutine test_pseudo_skin_split
+
+  !> @brief A vertical well has no slant skin, with or without anisotropy
+  !<
+  subroutine test_slant_skin_vertical(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), dimension(3), parameter :: kv = [1.0_DP, 0.1_DP, 0.01_DP]
+    integer(I4B) :: i
+    real(DP) :: sg
+    do i = 1, size(kv)
+      sg = slant_skin(100.0_DP, 100.0_DP, DONE, DONE, kv(i))
+      call check(error, abs(sg) < 1.0e-12_DP, &
+                 'kv = '//to_string(kv(i))//', sg = '//to_string(sg))
+      if (allocated(error)) return
+    end do
+  end subroutine test_slant_skin_vertical
+
+  !> @brief Isotropic slant skin against eq. 23 as printed in Besson (1990,
+  !! Table 3), to the two decimals printed
+  !<
+  subroutine test_slant_skin_besson_eq23(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: tol = 0.01_DP
+    real(DP), dimension(8), parameter :: lh = &
+                [1.0_DP, 1.5_DP, 2.0_DP, 3.0_DP, 4.0_DP, 5.0_DP, 10.0_DP, 20.0_DP]
+    real(DP), dimension(8), parameter :: s100 = &
+            [0.0_DP, -1.34_DP, -2.13_DP, -3.06_DP, -3.62_DP, -4.02_DP, -5.09_DP, &
+                                          -5.98_DP]
+    real(DP), dimension(8), parameter :: s1000 = &
+            [0.0_DP, -2.11_DP, -3.28_DP, -4.60_DP, -5.35_DP, -5.87_DP, -7.16_DP, &
+                                          -8.16_DP]
+    call check_slant_table(error, lh, s100, s1000, tol)
+  end subroutine test_slant_skin_besson_eq23
+
+  !> @brief Isotropic slant skin against Besson's infinite-conductivity
+  !! simulations (1990, Table 3); the largest difference is 0.036
+  !<
+  subroutine test_slant_skin_besson_simulated(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: tol = 0.04_DP
+    real(DP), dimension(8), parameter :: lh = &
+                [1.0_DP, 1.5_DP, 2.0_DP, 3.0_DP, 4.0_DP, 5.0_DP, 10.0_DP, 20.0_DP]
+    real(DP), dimension(8), parameter :: s100 = &
+            [0.0_DP, -1.34_DP, -2.14_DP, -3.07_DP, -3.64_DP, -4.03_DP, -5.08_DP, &
+                                          -5.95_DP]
+    real(DP), dimension(8), parameter :: s1000 = &
+            [0.0_DP, -2.11_DP, -3.28_DP, -4.60_DP, -5.36_DP, -5.87_DP, -7.14_DP, &
+                                          -8.13_DP]
+    call check_slant_table(error, lh, s100, s1000, tol)
+  end subroutine test_slant_skin_besson_simulated
+
+  !> @brief Compare the slant skin with a table at h / rw of 100 and 1000
+  !<
+  subroutine check_slant_table(error, lh, s100, s1000, tol)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), dimension(:), intent(in) :: lh !< well length over thickness
+    real(DP), dimension(:), intent(in) :: s100 !< skin at h / rw = 100
+    real(DP), dimension(:), intent(in) :: s1000 !< skin at h / rw = 1000
+    real(DP), intent(in) :: tol !< largest difference allowed
+    integer(I4B) :: i
+    real(DP) :: sg
+    do i = 1, size(lh)
+      sg = slant_skin(100.0_DP, 100.0_DP * lh(i), DONE, DONE, DONE)
+      call check(error, abs(sg - s100(i)) <= tol, &
+                 'hD = 100, L/H = '//to_string(lh(i))//', sg = '// &
+                 to_string(sg)//', table = '//to_string(s100(i)))
+      if (allocated(error)) return
+      sg = slant_skin(1000.0_DP, 1000.0_DP * lh(i), DONE, DONE, DONE)
+      call check(error, abs(sg - s1000(i)) <= tol, &
+                 'hD = 1000, L/H = '//to_string(lh(i))//', sg = '// &
+                 to_string(sg)//', table = '//to_string(s1000(i)))
+      if (allocated(error)) return
+    end do
+  end subroutine check_slant_table
+
+  !> @brief Isotropic slant skin against the uniform-flux values of Cinco-Ley
+  !! and others (1975) listed by Besson (1990, Table 4), within 0.03
+  !<
+  subroutine test_slant_skin_cinco(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: tol = 0.03_DP
+    real(DP), dimension(5), parameter :: theta = &
+                                     [15.0_DP, 30.0_DP, 45.0_DP, 60.0_DP, 75.0_DP]
+    real(DP), dimension(5), parameter :: hd = &
+                              [100.0_DP, 200.0_DP, 500.0_DP, 1000.0_DP, 5000.0_DP]
+    real(DP), dimension(5, 5), parameter :: stheta = reshape( &
+                         [-0.123_DP, -0.152_DP, -0.183_DP, -0.207_DP, -0.261_DP, &
+                          -0.516_DP, -0.608_DP, -0.731_DP, -0.824_DP, -1.040_DP, &
+                          -1.175_DP, -1.378_DP, -1.647_DP, -1.850_DP, -2.321_DP, &
+                          -2.148_DP, -2.494_DP, -2.953_DP, -3.299_DP, -4.104_DP, &
+                   -3.586_DP, -4.099_DP, -4.778_DP, -5.292_DP, -6.485_DP], [5, 5])
+    integer(I4B) :: i
+    integer(I4B) :: j
+    real(DP) :: sg
+    do j = 1, size(theta)
+      do i = 1, size(hd)
+        sg = slant_skin(hd(i), hd(i) / cos(theta(j) * DPIO180), DONE, DONE, &
+                        DONE)
+        call check(error, abs(sg - stheta(i, j)) <= tol, &
+                   'theta = '//to_string(theta(j))//', hD = '// &
+                   to_string(hd(i))//', sg = '//to_string(sg)// &
+                   ', Cinco-Ley = '//to_string(stheta(i, j)))
+        if (allocated(error)) return
+      end do
+    end do
+  end subroutine test_slant_skin_cinco
+
+  !> @brief Anisotropic slant skin against the isotropic form (eq. 23) applied
+  !! in the transformed medium (Besson, 1990, eqs. 24 to 30 and 35), and
+  !! increasing with kh / kv
+  !<
+  subroutine test_slant_skin_anisotropic(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: h = 50.0_DP
+    real(DP), parameter :: rw = 0.1_DP
+    real(DP), dimension(3), parameter :: theta = [30.0_DP, 60.0_DP, 85.0_DP]
+    real(DP), dimension(4), parameter :: kv = &
+                                        [1.0_DP, 1.0_DP / 3.0_DP, 0.1_DP, 0.01_DP]
+    integer(I4B) :: i
+    integer(I4B) :: j
+    real(DP) :: lw
+    real(DP) :: alpha
+    real(DP) :: gamma
+    real(DP) :: ht
+    real(DP) :: lt
+    real(DP) :: rwt
+    real(DP) :: rwvt
+    real(DP) :: sref
+    real(DP) :: sg
+    real(DP) :: sprev
+    do j = 1, size(theta)
+      lw = h / cos(theta(j) * DPIO180)
+      sprev = -huge(DONE)
+      do i = 1, size(kv)
+        alpha = sqrt(DONE / kv(i))
+        gamma = sqrt(cos(theta(j) * DPIO180)**2 + &
+                     sin(theta(j) * DPIO180)**2 / alpha**2)
+        ht = alpha**(DTWO / 3.0_DP) * h
+        lt = alpha**(DTWO / 3.0_DP) * gamma * lw
+        rwvt = rw / alpha**(DONE / 3.0_DP)
+        rwt = rwvt * (DONE + DONE / gamma) / DTWO
+        sref = log(rwvt / rwt) + log(DFOUR * rwt / lt) + &
+               ht / lt * log(sqrt(lt * ht) / (DFOUR * rwt))
+        sg = slant_skin(h, lw, rw, DONE, kv(i))
+        call check(error, is_close(sg, sref, atol=1.0e-12_DP), &
+                   'theta = '//to_string(theta(j))//', kv = '// &
+                   to_string(kv(i))//', sg = '//to_string(sg)// &
+                   ', transformed = '//to_string(sref))
+        if (allocated(error)) return
+        call check(error, sg > sprev, &
+                   'sg does not increase with kh / kv at theta = '// &
+                   to_string(theta(j)))
+        if (allocated(error)) return
+        sprev = sg
+      end do
+    end do
+  end subroutine test_slant_skin_anisotropic
 
 end module TestHGeoUtil
