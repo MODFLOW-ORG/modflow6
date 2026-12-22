@@ -287,14 +287,14 @@ contains
   subroutine test_slant_skin_besson_eq23(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: tol = 0.01_DP
-    real(DP), dimension(8), parameter :: lh = &
-                [1.0_DP, 1.5_DP, 2.0_DP, 3.0_DP, 4.0_DP, 5.0_DP, 10.0_DP, 20.0_DP]
-    real(DP), dimension(8), parameter :: s100 = &
-            [0.0_DP, -1.34_DP, -2.13_DP, -3.06_DP, -3.62_DP, -4.02_DP, -5.09_DP, &
-                                          -5.98_DP]
-    real(DP), dimension(8), parameter :: s1000 = &
-            [0.0_DP, -2.11_DP, -3.28_DP, -4.60_DP, -5.35_DP, -5.87_DP, -7.16_DP, &
-                                          -8.16_DP]
+    real(DP), dimension(8), parameter :: &
+      lh = [1.0_DP, 1.5_DP, 2.0_DP, 3.0_DP, 4.0_DP, 5.0_DP, 10.0_DP, 20.0_DP]
+    real(DP), dimension(8), parameter :: &
+      s100 = [0.0_DP, -1.34_DP, -2.13_DP, -3.06_DP, -3.62_DP, -4.02_DP, &
+              -5.09_DP, -5.98_DP]
+    real(DP), dimension(8), parameter :: &
+      s1000 = [0.0_DP, -2.11_DP, -3.28_DP, -4.60_DP, -5.35_DP, -5.87_DP, &
+               -7.16_DP, -8.16_DP]
     call check_slant_table(error, lh, s100, s1000, tol)
   end subroutine test_slant_skin_besson_eq23
 
@@ -304,14 +304,14 @@ contains
   subroutine test_slant_skin_besson_simulated(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: tol = 0.04_DP
-    real(DP), dimension(8), parameter :: lh = &
-                [1.0_DP, 1.5_DP, 2.0_DP, 3.0_DP, 4.0_DP, 5.0_DP, 10.0_DP, 20.0_DP]
-    real(DP), dimension(8), parameter :: s100 = &
-            [0.0_DP, -1.34_DP, -2.14_DP, -3.07_DP, -3.64_DP, -4.03_DP, -5.08_DP, &
-                                          -5.95_DP]
-    real(DP), dimension(8), parameter :: s1000 = &
-            [0.0_DP, -2.11_DP, -3.28_DP, -4.60_DP, -5.36_DP, -5.87_DP, -7.14_DP, &
-                                          -8.13_DP]
+    real(DP), dimension(8), parameter :: &
+      lh = [1.0_DP, 1.5_DP, 2.0_DP, 3.0_DP, 4.0_DP, 5.0_DP, 10.0_DP, 20.0_DP]
+    real(DP), dimension(8), parameter :: &
+      s100 = [0.0_DP, -1.34_DP, -2.14_DP, -3.07_DP, -3.64_DP, -4.03_DP, &
+              -5.08_DP, -5.95_DP]
+    real(DP), dimension(8), parameter :: &
+      s1000 = [0.0_DP, -2.11_DP, -3.28_DP, -4.60_DP, -5.36_DP, -5.87_DP, &
+               -7.14_DP, -8.13_DP]
     call check_slant_table(error, lh, s100, s1000, tol)
   end subroutine test_slant_skin_besson_simulated
 
@@ -345,16 +345,17 @@ contains
   subroutine test_slant_skin_cinco(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: tol = 0.03_DP
-    real(DP), dimension(5), parameter :: theta = &
-                                     [15.0_DP, 30.0_DP, 45.0_DP, 60.0_DP, 75.0_DP]
-    real(DP), dimension(5), parameter :: hd = &
-                              [100.0_DP, 200.0_DP, 500.0_DP, 1000.0_DP, 5000.0_DP]
-    real(DP), dimension(5, 5), parameter :: stheta = reshape( &
-                         [-0.123_DP, -0.152_DP, -0.183_DP, -0.207_DP, -0.261_DP, &
-                          -0.516_DP, -0.608_DP, -0.731_DP, -0.824_DP, -1.040_DP, &
-                          -1.175_DP, -1.378_DP, -1.647_DP, -1.850_DP, -2.321_DP, &
-                          -2.148_DP, -2.494_DP, -2.953_DP, -3.299_DP, -4.104_DP, &
-                   -3.586_DP, -4.099_DP, -4.778_DP, -5.292_DP, -6.485_DP], [5, 5])
+    real(DP), dimension(5), parameter :: &
+      theta = [15.0_DP, 30.0_DP, 45.0_DP, 60.0_DP, 75.0_DP]
+    real(DP), dimension(5), parameter :: &
+      hd = [100.0_DP, 200.0_DP, 500.0_DP, 1000.0_DP, 5000.0_DP]
+    real(DP), dimension(5, 5), parameter :: &
+      stheta = reshape([-0.123_DP, -0.152_DP, -0.183_DP, -0.207_DP, -0.261_DP, &
+                        -0.516_DP, -0.608_DP, -0.731_DP, -0.824_DP, -1.040_DP, &
+                        -1.175_DP, -1.378_DP, -1.647_DP, -1.850_DP, -2.321_DP, &
+                        -2.148_DP, -2.494_DP, -2.953_DP, -3.299_DP, -4.104_DP, &
+                        -3.586_DP, -4.099_DP, -4.778_DP, -5.292_DP, -6.485_DP], &
+                       [5, 5])
     integer(I4B) :: i
     integer(I4B) :: j
     real(DP) :: sg
@@ -380,8 +381,8 @@ contains
     real(DP), parameter :: h = 50.0_DP
     real(DP), parameter :: rw = 0.1_DP
     real(DP), dimension(3), parameter :: theta = [30.0_DP, 60.0_DP, 85.0_DP]
-    real(DP), dimension(4), parameter :: kv = &
-                                        [1.0_DP, 1.0_DP / 3.0_DP, 0.1_DP, 0.01_DP]
+    real(DP), dimension(4), parameter :: &
+      kv = [1.0_DP, 1.0_DP / 3.0_DP, 0.1_DP, 0.01_DP]
     integer(I4B) :: i
     integer(I4B) :: j
     real(DP) :: lw

@@ -244,12 +244,12 @@ contains
   !<
   subroutine test_slant_run(error)
     type(error_type), allocatable, intent(out) :: error
-    real(DP), dimension(5), parameter :: topw = &
-                                   [DZERO, -10.0_DP, -20.0_DP, -30.0_DP, -45.0_DP]
-    real(DP), dimension(5), parameter :: botw = &
-                                [-10.0_DP, -20.0_DP, -30.0_DP, -40.0_DP, -50.0_DP]
-    real(DP), dimension(5), parameter :: lslant = &
-                                       [20.0_DP, 20.0_DP, DZERO, 20.0_DP, 10.0_DP]
+    real(DP), dimension(5), parameter :: &
+      topw = [DZERO, -10.0_DP, -20.0_DP, -30.0_DP, -45.0_DP]
+    real(DP), dimension(5), parameter :: &
+      botw = [-10.0_DP, -20.0_DP, -30.0_DP, -40.0_DP, -50.0_DP]
+    real(DP), dimension(5), parameter :: &
+      lslant = [20.0_DP, 20.0_DP, DZERO, 20.0_DP, 10.0_DP]
     real(DP), dimension(2) :: toprev
     real(DP), dimension(2) :: botrev
     real(DP), dimension(2) :: lrev
