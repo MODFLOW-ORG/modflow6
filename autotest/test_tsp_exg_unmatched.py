@@ -9,15 +9,16 @@ simulated in "a", and in the mixed cases also in "b", with a transport
 exchange between the two. There is no transport model for "c".
 
 Water leaving through either exchange has the cell's concentration or
-temperature, so "a" reaches 1 and stays there. Water leaving through
-the exchange with "c" is the only EXCHANGE-OUTFLOW.
+temperature, so "a" reaches 1 and stays there. SSM reports flow through
+the exchanges without a matching transport exchange.
 
 In the inflow cases "c" supplies the water, and "a" loses it through
 its CHD. The starting value of 1 in "a" is flushed out by inflow with
 a value of zero.
 
-In the nossm cases, "a" has no stress packages, so no SSM package. It
-passes water from "c" to "b", neither with a transport exchange.
+In the pass cases, "a" has no stress packages. It passes water from "c"
+to "b", neither with a transport exchange. The nossm cases are the same
+without an SSM package, which is an error.
 
 The ifmod cases are the wel cases, with interface models used for the
 flow exchanges.
@@ -28,7 +29,7 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-kinds = ["wel", "chd", "mixed", "inflow", "nossm", "ifmod"]
+kinds = ["wel", "chd", "mixed", "inflow", "pass", "nossm", "ifmod"]
 cases = [f"{p}_unm_{k}" for p in ("gwt", "gwe") for k in kinds]
 exgdata = [[(0, 0, 0), (0, 0, 0), 1, 0.5, 0.5, 1.0]]
 dis = {"nrow": 1, "ncol": 1, "top": 1.0, "botm": 0.0}
@@ -38,6 +39,7 @@ heads = {
     "chd": (0.0, 0.0),
     "mixed": (0.0, 0.0),
     "inflow": (2.0, 2.0),
+    "pass": (0.0, 2.0),
     "nossm": (0.0, 2.0),
     "ifmod": (0.0, 0.0),
 }
@@ -68,7 +70,7 @@ def build_models(idx, test):
         if m != "a":
             head = heads[kind]["bc".index(m)]
             spd = [[(0, 0, 0), head, 0.0]]
-        elif kind == "nossm":
+        elif kind in ("pass", "nossm"):
             continue
         elif kind in ("wel", "mixed", "ifmod"):
             flopy.mf6.ModflowGwfwel(
@@ -106,7 +108,7 @@ def build_models(idx, test):
             getattr(flopy.mf6, f"Modflow{P}{ftype}")(tsp, **kwargs)
 
         package("dis", **dis)
-        package("ic", strt=1.0 if kind in ("inflow", "nossm") else 0.0)
+        package("ic", strt=1.0 if kind in ("inflow", "pass") else 0.0)
         package("adv", scheme="upstream")
         if p == "gwt":
             package("mst", porosity=0.1)
@@ -119,7 +121,9 @@ def build_models(idx, test):
                 heat_capacity_solid=0.0,
                 density_solid=1.0,
             )
-        if kind != "nossm" or m != "a":
+        if kind == "pass":
+            package("ssm", sources=None)
+        elif kind != "nossm":
             package("ssm", sources=[["stress", "AUX", aux]])
         dv = "concentration" if p == "gwt" else "temperature"
         package(
@@ -159,21 +163,28 @@ def check_output(idx, test):
     ucn = flopy.utils.HeadFile(test.workspace / f"{p}a.ucn", text=text)
     cell = ucn.get_alldata().ravel()[-1]
     # the cell holds little water, so its starting value is flushed out
-    expected = 0.0 if kind in ("inflow", "nossm") else 1.0
+    expected = 0.0 if kind in ("inflow", "pass") else 1.0
     assert np.isclose(cell, expected, atol=1e-6), (cell, expected)
 
     bud = flopy.utils.CellBudgetFile(test.workspace / f"{p}a.cbc", precision="double")
-    out = bud.get_data(text="EXCHANGE-OUTFLOW")[-1].ravel()
+    ssm = bud.get_data(text="SOURCE-SINK MIX")[-1]
     diag = bud.get_data(text="FLOW-JA-FACE")[-1].ravel()[0]
     csv = flopy.utils.observationfile.CsvFile(test.workspace / f"{p}a.csv").data[-1]
 
     # water flows out to both b and c, or in mixed only to c without a
     # transport exchange, at a rate of 1 each
-    flow = {"mixed": 1.0, "inflow": 0.0, "nossm": 1.0}.get(kind, 2.0)
+    flow = {"mixed": 1.0, "inflow": 0.0, "pass": 1.0}.get(kind, 2.0)
     scale = 1.0 if p == "gwt" or kind == "mixed" else 6.0
     rate = flow * cell * scale
-    assert np.isclose(out[0], -rate, atol=1e-8), (out, rate)
-    assert np.isclose(csv["EXCHANGE-OUTFLOW(FMI)_OUT"], rate, atol=1e-8)
+    exgs = [n for n in csv.dtype.names if n.startswith("GWF-GWF(SSM_GWF-GWF_")]
+    assert len(exgs) == (2 if kind == "mixed" else 4), csv.dtype.names
+    exgin = sum(csv[n] for n in exgs if n.endswith("_IN"))
+    exgout = sum(csv[n] for n in exgs if n.endswith("_OUT"))
+    assert np.isclose(exgin, 0.0, atol=1e-8), exgin
+    assert np.isclose(exgout, rate, atol=1e-8), (exgout, rate)
+    # one entry for each exchange, and one for the stress package if any
+    nssm = len(exgs) // 2 + (kind != "pass")
+    assert len(ssm) == nssm, ssm
     assert np.isclose(diag, 0.0, atol=1e-7), diag
     assert abs(csv["PERCENT_DIFFERENCE"]) < 1e-3 or csv["TOTAL_IN"] < 1e-5
 
@@ -188,11 +199,15 @@ def check_output(idx, test):
     ],
 )
 def test_mf6model(idx, name, function_tmpdir, targets):
+    nossm = name.endswith("nossm")
     test = TestFramework(
         name=name,
         workspace=function_tmpdir,
         targets=targets,
         build=lambda t: build_models(idx, t),
-        check=lambda t: check_output(idx, t),
+        check=None if nossm else lambda t: check_output(idx, t),
+        xfail=nossm,
     )
     test.run()
+    if nossm:
+        assert any("no matching transport exchange" in l for l in test.buffs[0])

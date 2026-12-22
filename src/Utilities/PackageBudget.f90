@@ -9,7 +9,7 @@
 module PackageBudgetModule
 
   use KindModule
-  use ConstantsModule, only: LENPACKAGENAME, LENAUXNAME, LENMEMPATH
+  use ConstantsModule, only: DONE, LENPACKAGENAME, LENAUXNAME, LENMEMPATH
   use MemoryManagerModule, only: mem_allocate, mem_reassignptr, &
                                  mem_reallocate, mem_deallocate
 
@@ -35,6 +35,7 @@ module PackageBudgetModule
     integer(I4B), pointer :: nbound => null() !< number of boundaries for current stress period
     integer(I4B), dimension(:), pointer, contiguous :: nodelist => null() !< vector of reduced node numbers
     real(DP), dimension(:), pointer, contiguous :: flow => null() !< calculated flow
+    real(DP) :: flowsign = DONE !< multiplier that makes flow positive into the model
     real(DP), dimension(:, :), pointer, contiguous :: auxvar => null() !< auxiliary variable array
 
   contains
@@ -43,6 +44,7 @@ module PackageBudgetModule
     procedure :: set_name
     procedure :: set_auxname
     procedure :: set_pointers
+    procedure :: set_exchange_pointers
     procedure :: copy_values
     procedure :: get_flow
     procedure :: da
@@ -150,6 +152,23 @@ contains
                          auxvarname, mem_path_target)
   end subroutine set_pointers
 
+  !> @brief Point members of this class to data stored in a flow exchange
+  !<
+  subroutine set_exchange_pointers(this, nodevarname, flowsign, mem_path_target)
+    class(PackageBudgetType) :: this !< PackageBudgetType object
+    character(len=*), intent(in) :: nodevarname !< name of variable storing this model's nodes (NODEM1, NODEM2)
+    real(DP), intent(in) :: flowsign !< multiplier that makes the exchange flow positive into this model
+    character(len=*), intent(in) :: mem_path_target !< path where target variables are stored
+    !
+    this%flowsign = flowsign
+    call mem_reassignptr(this%nbound, 'NBOUND', this%memoryPath, &
+                         'NEXG', mem_path_target)
+    call mem_reassignptr(this%nodelist, 'NODELIST', this%memoryPath, &
+                         nodevarname, mem_path_target)
+    call mem_reassignptr(this%flow, 'FLOW', this%memoryPath, &
+                         'SIMVALS', mem_path_target)
+  end subroutine set_exchange_pointers
+
   !> @brief Copy data read from a budget file into this object
   !!
   !!  The routine is called when GWF flows are read from a budget file
@@ -195,7 +214,7 @@ contains
     class(PackageBudgetType) :: this !< PackageBudgetType object
     integer(I4B), intent(in) :: i !< entry number
     real(DP) :: flow
-    flow = this%flow(i)
+    flow = this%flowsign * this%flow(i)
   end function get_flow
 
   !> @brief Deallocate

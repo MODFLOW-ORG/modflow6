@@ -2,7 +2,8 @@ module TspFmiModule
 
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DONE, DZERO, DHALF, DNODATA, LINELENGTH, &
-                             LENBUDTXT, LENPACKAGENAME, LENVARNAME
+                             LENBUDTXT, LENMEMPATH, LENPACKAGENAME, &
+                             LENVARNAME
   use SimModule, only: store_error, count_errors, store_error_filename
   use SimVariablesModule, only: errmsg, iFailedStepRetry
   use FlowModelInterfaceModule, only: FlowModelInterfaceType
@@ -21,9 +22,9 @@ module TspFmiModule
 
   character(len=LENPACKAGENAME) :: text = '    GWTFMI'
 
-  integer(I4B), parameter :: NBDITEMS = 3
+  integer(I4B), parameter :: NBDITEMS = 2
   character(len=LENBUDTXT), dimension(NBDITEMS) :: budtxt
-  data budtxt/'      FLOW-ERROR', ' FLOW-CORRECTION', 'EXCHANGE-OUTFLOW'/
+  data budtxt/'      FLOW-ERROR', ' FLOW-CORRECTION'/
 
   type :: DataAdvancedPackageType
     real(DP), dimension(:), contiguous, pointer :: concpack => null()
@@ -33,13 +34,6 @@ module TspFmiModule
   type :: BudObjPtrArray
     type(BudgetObjectType), pointer :: ptr
   end type BudObjPtrArray
-
-  !> @brief Flow exchange without a matching transport exchange
-  type :: FlowExchangeType
-    integer(I4B), dimension(:), pointer, contiguous :: nodelist => null() !< cells in this model
-    real(DP), dimension(:), pointer, contiguous :: simvals => null() !< simulated flows
-    real(DP) :: flowsign !< multiplier that makes simvals positive into this model
-  end type FlowExchangeType
 
   type, extends(FlowModelInterfaceType) :: TspFmiType
 
@@ -53,9 +47,6 @@ module TspFmiModule
     type(DataAdvancedPackageType), &
       dimension(:), pointer, contiguous :: datp => null()
     type(BudObjPtrArray), dimension(:), allocatable :: aptbudobj !< flow budget objects for the advanced packages
-    type(FlowExchangeType), dimension(:), allocatable :: flowexgs !< flow exchanges without a matching transport exchange
-    real(DP), dimension(:), pointer, contiguous :: qexgout => null() !< flow out of each cell through flowexgs, non-negative
-    real(DP), dimension(:), pointer, contiguous :: exgout => null() !< mass or energy flow through flowexgs
 
   contains
 
@@ -79,7 +70,6 @@ module TspFmiModule
     procedure :: source_packagedata_other => gwtfmi_source_packagedata_other
     procedure :: set_active_status
     procedure :: add_flow_exchange
-    procedure, private :: calc_exchange_outflow
 
   end type TspFmiType
 
@@ -216,9 +206,6 @@ contains
       end do
     end if
     !
-    ! -- update flow through exchanges without a matching transport exchange
-    call this%calc_exchange_outflow()
-    !
     ! -- set inactive transport cell status
     if (this%idryinactive /= 0) then
       call this%set_active_status(cnew)
@@ -254,23 +241,12 @@ contains
         call matrix_sln%add_value_pos(idiag_sln, qcorr)
       end do
     end if
-    !
-    ! -- Exchange outflow leaves with the cell's concentration or temperature
-    if (allocated(this%flowexgs)) then
-      do n = 1, nodes
-        if (this%ibound(n) <= 0) cycle
-        idiag_sln = idxglo(this%dis%con%ia(n))
-        call matrix_sln%add_value_pos(idiag_sln, &
-                                      -this%qexgout(n) * this%eqnsclfac)
-      end do
-    end if
   end subroutine fmi_fc
 
-  !> @brief Calculate flow correction and exchange outflow
+  !> @brief Calculate flow correction
   !!
   !! Where there is a flow imbalance for a given cell, a correction may be
-  !! applied if selected. Water leaving through a flow exchange without a
-  !! matching transport exchange carries the cell's concentration or temperature.
+  !! applied if selected
   !<
   subroutine fmi_cq(this, cnew, flowja)
     ! -- modules
@@ -297,18 +273,6 @@ contains
         flowja(idiag) = flowja(idiag) + rate
       end do
     end if
-    !
-    if (allocated(this%flowexgs)) then
-      do n = 1, this%dis%nodes
-        rate = DZERO
-        idiag = this%dis%con%ia(n)
-        if (this%ibound(n) > 0) then
-          rate = -this%qexgout(n) * cnew(n) * this%eqnsclfac
-        end if
-        this%exgout(n) = rate
-        flowja(idiag) = flowja(idiag) + rate
-      end do
-    end if
   end subroutine fmi_cq
 
   !> @brief Calculate budget terms associated with FMI object
@@ -329,13 +293,6 @@ contains
     if (this%iflowerr /= 0) then
       call rate_accumulator(this%flowcorrect, rin, rout)
       call model_budget%addentry(rin, rout, delt, budtxt(2), isuppress_output)
-    end if
-    !
-    ! -- exchange outflow
-    if (allocated(this%flowexgs)) then
-      call rate_accumulator(this%exgout, rin, rout)
-      call model_budget%addentry(rin, rout, delt, budtxt(3), &
-                                 isuppress_output, rowlabel=this%packName)
     end if
   end subroutine fmi_bd
 
@@ -362,24 +319,18 @@ contains
     end if
     if (icbcfl == 0) ibinun = 0
     !
-    ! -- Record the rates if requested
+    ! -- Do not save flow corrections if not active
+    if (this%iflowerr == 0) ibinun = 0
+    !
+    ! -- Record the storage rates if requested
     if (ibinun /= 0) then
       iprint = 0
       dinact = DZERO
       !
       ! -- flow correction
-      if (this%iflowerr /= 0) then
-        call this%dis%record_array(this%flowcorrect, this%iout, iprint, -ibinun, &
-                                   budtxt(2), cdatafmp, nvaluesp, &
-                                   nwidthp, editdesc, dinact)
-      end if
-      !
-      ! -- exchange outflow
-      if (allocated(this%flowexgs)) then
-        call this%dis%record_array(this%exgout, this%iout, iprint, -ibinun, &
-                                   budtxt(3), cdatafmp, nvaluesp, &
-                                   nwidthp, editdesc, dinact)
-      end if
+      call this%dis%record_array(this%flowcorrect, this%iout, iprint, -ibinun, &
+                                 budtxt(2), cdatafmp, nvaluesp, &
+                                 nwidthp, editdesc, dinact)
     end if
   end subroutine fmi_ot_flow
 
@@ -403,11 +354,6 @@ contains
     call mem_deallocate(this%satold)
     call mem_deallocate(this%satnew)
     nullify (this%igwfiss)
-    if (allocated(this%flowexgs)) then
-      deallocate (this%flowexgs)
-      call mem_deallocate(this%qexgout)
-      call mem_deallocate(this%exgout)
-    end if
     !
     ! -- deallocate transport-specific scalars
     call mem_deallocate(this%iflowerr)
@@ -477,61 +423,52 @@ contains
     end do
   end subroutine gwtfmi_allocate_arrays
 
-  !> @brief Add a flow exchange that has no matching transport exchange
+  !> @brief Add a flow exchange to the flow packages
+  !!
+  !! For an exchange that has no matching transport exchange. SSM then treats
+  !! its flows like those of a flow package.
   !<
-  subroutine add_flow_exchange(this, nodelist, simvals, flowsign)
+  subroutine add_flow_exchange(this, name, typename, nodevarname, flowsign, &
+                               mem_path)
     ! -- modules
-    use MemoryManagerModule, only: mem_allocate
+    use MemoryManagerModule, only: mem_reallocate
     ! -- dummy
     class(TspFmiType) :: this
-    integer(I4B), dimension(:), pointer, contiguous, intent(in) :: nodelist !< cells in this model
-    real(DP), dimension(:), pointer, contiguous, intent(in) :: simvals !< simulated flows
-    real(DP), intent(in) :: flowsign !< multiplier that makes simvals positive into this model
+    character(len=*), intent(in) :: name !< exchange name
+    character(len=*), intent(in) :: typename !< exchange type (GWF-GWF, CHF-GWF, OLF-GWF)
+    character(len=*), intent(in) :: nodevarname !< name of variable storing this model's nodes (NODEM1, NODEM2)
+    real(DP), intent(in) :: flowsign !< multiplier that makes the exchange flow positive into this model
+    character(len=*), intent(in) :: mem_path !< memory path of the exchange
     ! -- local
-    type(FlowExchangeType) :: flowexg
+    type(PackageBudgetType), dimension(:), allocatable :: gwfpackages
+    type(DataAdvancedPackageType), dimension(:), pointer, contiguous :: datp
+    character(len=LENPACKAGENAME) :: packname, packtext
+    character(len=LENMEMPATH) :: memPath
     integer(I4B) :: n
     !
-    if (.not. allocated(this%flowexgs)) then
-      allocate (this%flowexgs(0))
-      call mem_allocate(this%qexgout, this%dis%nodes, 'QEXGOUT', this%memoryPath)
-      call mem_allocate(this%exgout, this%dis%nodes, 'EXGOUT', this%memoryPath)
-      do n = 1, this%dis%nodes
-        this%qexgout(n) = DZERO
-        this%exgout(n) = DZERO
-      end do
-    end if
+    n = this%nflowpack + 1
+    allocate (gwfpackages(n))
+    allocate (datp(n))
+    gwfpackages(1:n - 1) = this%gwfpackages
+    datp(1:n - 1) = this%datp
+    call move_alloc(gwfpackages, this%gwfpackages)
+    deallocate (this%datp)
+    this%datp => datp
+    call mem_reallocate(this%iatp, n, 'IATP', this%memoryPath)
+    call mem_reallocate(this%igwfmvrterm, n, 'IGWFMVRTERM', this%memoryPath)
+    this%iatp(n) = 0
+    this%igwfmvrterm(n) = 0
     !
-    flowexg%nodelist => nodelist
-    flowexg%simvals => simvals
-    flowexg%flowsign = flowsign
-    this%flowexgs = [this%flowexgs, flowexg]
+    packname = name
+    packtext = typename
+    this%flowpacknamearray = [this%flowpacknamearray, packname]
+    write (memPath, '(a, i0)') trim(this%memoryPath)//'-FT', n
+    call this%gwfpackages(n)%initialize(memPath)
+    call this%gwfpackages(n)%set_name(packname, packtext)
+    call this%gwfpackages(n)%set_exchange_pointers(nodevarname, flowsign, &
+                                                   mem_path)
+    this%nflowpack = n
   end subroutine add_flow_exchange
-
-  !> @brief Sum flow out of each cell through exchanges that have no matching
-  !! transport exchange
-  !<
-  subroutine calc_exchange_outflow(this)
-    ! -- dummy
-    class(TspFmiType) :: this
-    ! -- local
-    integer(I4B) :: i, ie, n
-    real(DP) :: q
-    !
-    if (.not. allocated(this%flowexgs)) return
-    !
-    do n = 1, this%dis%nodes
-      this%qexgout(n) = DZERO
-    end do
-    do ie = 1, size(this%flowexgs)
-      associate (exg => this%flowexgs(ie))
-        do i = 1, size(exg%nodelist)
-          n = exg%nodelist(i)
-          q = exg%flowsign * exg%simvals(i)
-          if (q < DZERO) this%qexgout(n) = this%qexgout(n) - q
-        end do
-      end associate
-    end do
-  end subroutine calc_exchange_outflow
 
   !> @brief Set gwt transport cell status
   !!
@@ -964,7 +901,6 @@ contains
   !<
   subroutine gwtfmi_allocate_gwfpackages(this, ngwfterms)
     ! -- modules
-    use ConstantsModule, only: LENMEMPATH
     use MemoryManagerModule, only: mem_allocate
     ! -- dummy
     class(TspFmiType) :: this
