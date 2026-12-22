@@ -26,10 +26,10 @@ V0 = "#e7298a"
 V1 = "#7570b3"
 CTR = "black"
 
-# clockwise, as in the subcell figure
-VERTS = np.array([(2.6, 0.0), (0.0, 0.3), (0.1, 2.4), (1.9, 3.3), (3.6, 1.8)])
+# a rectangle with a triangle on one side, clockwise
+VERTS = np.array([(0.0, 1.0), (1.5, 1.0), (1.5, -1.0), (0.0, -1.0), (-1.0, 0.0)])
 # inflow through each face, from vertex i to vertex i + 1
-INFLOW = np.array([-2.0, -4.0, -2.0, -4.5, -2.0])
+INFLOW = np.array([-1.2, -1.6, -0.6, -0.85, -0.35])
 
 
 def polygon_centroid(xy):
