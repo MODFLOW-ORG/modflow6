@@ -6,7 +6,8 @@ module TestMawConductance
   use MathUtilModule, only: is_close
   use MawModule, only: maw_effective_radius, maw_thiem_term, &
                        maw_transmissivity_contrast, maw_skin_term, &
-                       maw_mean_conductance, maw_partial_penetration_term
+                       maw_mean_conductance, maw_partial_penetration_term, &
+                       maw_skin_radius_limit
   use HGeoUtilModule, only: pseudo_skin
   implicit none
   private
@@ -32,6 +33,8 @@ contains
                 new_unittest("effective_radius", test_effective_radius), &
                 new_unittest("thiem_term", test_thiem_term), &
                 new_unittest("skin_term", test_skin_term), &
+                new_unittest("screen_skin", test_screen_skin), &
+                new_unittest("skin_radius_limit", test_skin_radius_limit), &
                 new_unittest("mean_conductance", test_mean_conductance), &
                 new_unittest("partial_penetration", test_partial_penetration) &
                 ]
@@ -93,6 +96,51 @@ contains
     lc = maw_skin_term(1.0_DP, sradius, radius, t2pi)
     call check(error, lc == 0.0_DP, 'equal '//to_string(lc))
   end subroutine test_skin_term
+
+  !> @brief Skin over a partial screen, (K / Ks - 1) ln(rs / rw) / (2 pi K bw)
+  !<
+  subroutine test_screen_skin(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP) :: kh, tc, lc, lcfull, t2pi
+
+    kh = sqrt(k11 * k22)
+    tc = maw_transmissivity_contrast(kh, thickw, hks, thickw)
+    call check(error, is_close(tc, 6.324555320336759_DP, rtol=rtol), &
+               'contrast '//to_string(tc))
+    if (allocated(error)) return
+
+    lc = maw_skin_term(tc, sradius, radius, DTWOPI * thickw * kh)
+    call check(error, is_close(lc, 0.07360171541727165_DP, rtol=rtol), &
+               'skin '//to_string(lc))
+    if (allocated(error)) return
+
+    ! -- the cell form exceeds it by (b / bw - 1) ln(rs / rw) / (2 pi K b),
+    !    a convergence loss already in the partial penetration term
+    t2pi = DTWOPI * thick * kh
+    lcfull = maw_skin_term(maw_transmissivity_contrast(kh, thick, hks, thickw), &
+                           sradius, radius, t2pi)
+    call check(error, &
+               is_close(lcfull - lc, &
+                        (thick / thickw - 1.0_DP) * log(sradius / radius) / &
+                        t2pi, rtol=1.0e-12_DP), &
+               'cell form '//to_string(lcfull))
+  end subroutine test_screen_skin
+
+  !> @brief 20 ft in the length units, meters when they are not defined
+  !<
+  subroutine test_skin_radius_limit(error)
+    type(error_type), allocatable, intent(out) :: error
+    call check(error, maw_skin_radius_limit(1) == 20.0_DP, 'feet')
+    if (allocated(error)) return
+    call check(error, is_close(maw_skin_radius_limit(2), 6.096_DP, rtol=rtol), &
+               'meters')
+    if (allocated(error)) return
+    call check(error, is_close(maw_skin_radius_limit(3), 609.6_DP, rtol=rtol), &
+               'centimeters')
+    if (allocated(error)) return
+    call check(error, is_close(maw_skin_radius_limit(0), 6.096_DP, rtol=rtol), &
+               'undefined')
+  end subroutine test_skin_radius_limit
 
   !> @brief hks 2 pi ravg b / (rs - rw)
   !<
