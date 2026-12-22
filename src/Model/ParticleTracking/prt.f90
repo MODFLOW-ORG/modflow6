@@ -31,7 +31,7 @@ module PrtModule
   use MethodDisvModule, only: MethodDisvType, create_method_disv
   use HashTableModule, only: HashTableType, hash_table_cr, hash_table_da
   use ArrayHandlersModule, only: ExpandArray
-  use MathUtilModule, only: is_close
+  use TimeSelectModule, only: specified_end
 
   implicit none
 
@@ -98,7 +98,7 @@ module PrtModule
     procedure, private :: create_bndpkgs
     procedure, private :: create_exg_prp
     procedure, private :: log_namfile_options
-    procedure, private :: sim_end
+    procedure, private :: step_end
     procedure, private :: warn_late_tracktimes
 
   end type PrtModelType
@@ -1075,7 +1075,10 @@ contains
     class(BndType), pointer :: packobj
     type(ParticleType), pointer :: particle
     real(DP) :: tmax
+    real(DP) :: tstart
     real(DP) :: tend
+    real(DP) :: t
+    integer(I4B) :: i
     integer(I4B) :: iprp
 
     ! Skip tracking during Picard iterations: PRT doesn't affect the flow
@@ -1087,9 +1090,12 @@ contains
     ! to avoid allocating and deallocating it each time.
     ! get() and put() retrieve and store particle state.
     call create_particle(particle)
+    ! Select the tracking times in this time step.
+    call this%oc%tracktimes%advance()
+    ! End of the previous time step's tracking times.
+    tstart = specified_end(totimc, this%oc%tracktimes%times)
     ! End of the time step, or, in the final time step, of the simulation.
-    tend = totimc + delt
-    if (endofsimulation) tend = this%sim_end(tend)
+    tend = this%step_end(totimc + delt)
     ! Loop over PRP packages and particles within them.
     iprp = 0
     do ip = 1, this%bndlist%Count()
@@ -1131,9 +1137,17 @@ contains
                 ! release event.
                 call this%method%release(particle)
                 ! Report a tracking time equal to the release time now,
-                ! before the particle moves or terminates.
-                if (any(this%oc%tracktimes%times == particle%ttrack)) &
+                ! before the particle moves or terminates. Likewise one
+                ! just after the start of the time step, if released at
+                ! the start, since the previous step selected it.
+                do i = 1, size(this%oc%tracktimes%times)
+                  t = this%oc%tracktimes%times(i)
+                  if (t < particle%trelease) cycle
+                  if (t > max(tstart, particle%trelease)) exit
+                  if (t > particle%tstop) exit
+                  particle%ttrack = t
                   call this%method%usertime(particle)
+                end do
                 ! A stop time from STOPTRAVELTIME is a computed sum;
                 ! substitute a tracking time just after it, but not past
                 ! STOPTIME. Once, at release, so it can't creep further.
@@ -1156,10 +1170,10 @@ contains
               tmax = min(tend, particle%tstop)
             end if
             ! tmax should never be less than the particle's current
-            ! tracked time: ttrack can't get ahead of totimc, the
-            ! smaller of the two terms tmax is drawn from, and a
-            ! release whose time precedes the stop time was already
-            ! caught above and never reaches this point. If it
+            ! tracked time: ttrack can't get ahead of the end of the
+            ! previous time step, or of the stop time, and a release
+            ! whose time is after the stop time was already caught
+            ! above and never reaches this point. If it
             ! happens anyway, that's a programmer error: tracking
             ! methods assume a nonnegative time interval, and calling
             ! apply() with tmax < ttrack sends them a negative one,
@@ -1190,47 +1204,28 @@ contains
     deallocate (particle)
   end subroutine prt_solve
 
-  !> @brief End of the simulation for tracking, the same for every
-  !! particle: the computed end, or a tracking or release time in the
-  !! final time step just after it.
+  !> @brief End of the time step for tracking, the same for every
+  !! particle: the computed end, or a tracking or release time just
+  !! after it.
   !<
-  function sim_end(this, tsim) result(t)
+  function step_end(this, tstep) result(t)
     ! dummy
     class(PrtModelType) :: this
-    real(DP), intent(in) :: tsim !< computed end of the simulation
+    real(DP), intent(in) :: tstep !< computed end of the time step
     real(DP) :: t
     ! local
     integer(I4B) :: ip
     class(BndType), pointer :: packobj
 
-    t = specified_end(tsim, this%oc%tracktimes%times)
+    t = specified_end(tstep, this%oc%tracktimes%times)
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
       type is (PrtPrpType)
-        t = max(t, specified_end(tsim, packobj%schedule%times))
+        t = max(t, specified_end(tstep, packobj%schedule%time_select%times))
       end select
     end do
-  end function sim_end
-
-  !> @brief The latest specified time just after (by is_close) a
-  !! computed end of tracking, or the end if there's none.
-  !!
-  !! A computed end is a floating point sum, which can fall just short
-  !! of the time a user specifies for it.
-  !<
-  pure function specified_end(tend, times) result(t)
-    real(DP), intent(in) :: tend !< computed end of tracking
-    real(DP), intent(in) :: times(:) !< specified times
-    real(DP) :: t
-    ! local
-    integer(I4B) :: i
-
-    t = tend
-    do i = 1, size(times)
-      if (times(i) > t .and. is_close(times(i), tend)) t = times(i)
-    end do
-  end function specified_end
+  end function step_end
 
   !> @brief Warn about tracking times after the end of the simulation.
   !!

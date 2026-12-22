@@ -1,9 +1,10 @@
 """
-Tracking times and releases at the end of tracking.
+Tracking times and releases at the end of a time step or of tracking.
 
-Floating point sums can stop tracking just short of the expected time,
-at the end of the simulation or at a particle's STOPTRAVELTIME. Events
-at the expected time should still occur. EXTEND_TRACKING is off.
+Floating point sums can end a time step, the simulation or a particle's
+STOPTRAVELTIME just short of the expected time. Events at the expected
+time should still occur, in the time step that is ending.
+EXTEND_TRACKING is off.
 
     end:      a tracking time at the end of the simulation is reported;
               one after it is not, with a warning
@@ -14,6 +15,11 @@ at the expected time should still occur. EXTEND_TRACKING is off.
     release:  a release at the end of the simulation happens, and all
               particles end there; one after it is skipped, with a
               warning
+    boundary: a release time and a tracking time at the end of a time
+              step belong to that step, and the release replaces one
+              that a period block sets for the start of the next step
+    period:   a particle released by a period block at the start of a
+              time step reports a tracking time there
 """
 
 from pathlib import Path
@@ -35,13 +41,19 @@ PERIODDATA = [(perlen, 1, 1.0)] * nper
 TEND = 1.0  # the end of the simulation, as a user would type it
 TRELEASE, STOPTRAVELTIME, TSTOP = 0.35, 0.1, 0.45
 TLATE = np.nextafter(TSTOP, np.inf)
+KPER8, TSTEP8, TSTEP9 = 8, 0.8, 0.9  # ends of periods 8 and 9, as typed
 CASES = {
     # case: (release times, tracking times, stop travel time, stop time)
     "end": ([0.0], [0.5, TEND, 1.5], None, None),
     "stoptt": ([TRELEASE], [0.4, TSTOP, 0.5], STOPTRAVELTIME, None),
     "cap": ([TRELEASE], [0.4, TLATE], STOPTRAVELTIME, TSTOP),
     "release": ([0.0, TEND, 1.5], None, None, None),
+    "boundary": ([0.0, TSTEP8], [TSTEP8, TSTEP9], None, None),
+    "period": (None, [TSTEP8, TSTEP9], None, None),
 }
+# cases with a release at the start of period 9 only (zero-based here)
+PERIOD_CASES = ["boundary", "period"]
+RELEASE_PERIOD = {KPER8: ["FIRST"], KPER8 + 1: []}
 RELEASE_CELL = (0, 2, 2)
 # off the cell center and the grid's line of symmetry, so the particle
 # doesn't track exactly along an internal edge between ternary subcells
@@ -140,8 +152,9 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, grid, case):
         filename=f"{prtname}_1.prp",
         nreleasepts=1,
         packagedata=[[0, cellid(grid, RELEASE_CELL), x, y, z]],
-        nreleasetimes=len(releasetimes),
-        releasetimes=[(t,) for t in releasetimes],
+        nreleasetimes=len(releasetimes) if releasetimes else None,
+        releasetimes=[(t,) for t in releasetimes] if releasetimes else None,
+        perioddata=RELEASE_PERIOD if case in PERIOD_CASES else None,
         stoptraveltime=stoptraveltime,
         stoptime=stoptime,
         dev_forceternary=GRIDS[grid] == "ternary",
@@ -151,6 +164,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, grid, case):
         prt,
         pname="oc",
         trackcsv_filerecord=[f"{prtname}.trk.csv"],
+        budgetcsv_filerecord=[f"{prtname}.bud.csv"],
         ntracktimes=len(tracktimes) if tracktimes else None,
         tracktimes=[(t,) for t in tracktimes] if tracktimes else None,
     )
@@ -239,12 +253,44 @@ def check_release(trk, test):
     assert lst.count("SKIPPING RELEASE TIME") == 1 and "(T=1.5" in lst
 
 
+def check_boundary(trk, test):
+    # there is one release at the typed end of period 8, in period 8
+    release = trk[(trk.ireason == RELEASE) & (trk.trelease > 0)]
+    assert list(release.t) == [TSTEP8], release
+    assert list(release.kper) == [KPER8], release
+
+    # its mass enters the budget of period 8 too
+    prtname = get_model_name(test.name, "prt")
+    bud = pd.read_csv(test.workspace / "prt" / f"{prtname}.bud.csv")
+    released = bud[[c for c in bud.columns if c.startswith("PRP") and "_IN" in c]]
+    assert list(np.flatnonzero(released.sum(axis=1)) + 1) == [1, KPER8], bud
+
+    # both particles report both tracking times once, in the step that ends
+    for _, p in trk.groupby("trelease"):
+        at = p[p.ireason == USERTIME]
+        assert list(at.t) == [TSTEP8, TSTEP9], at
+        assert list(at.kper) == [KPER8, KPER8 + 1], at
+
+    # the steps end at the tracking times
+    ends = trk[(trk.trelease == 0.0) & (trk.ireason == TIMESTEP)]
+    assert set(ends.t[ends.kper == KPER8]) == {TSTEP8}, ends
+    assert set(ends.t[ends.kper == KPER8 + 1]) == {TSTEP9}, ends
+
+
+def check_period(trk, test):
+    release = trk[trk.ireason == RELEASE]
+    assert list(release.kper) == [KPER8 + 1], release
+    assert TSTEP8 - 1e-12 < release.t.iloc[0] < TSTEP8
+    at = trk[trk.ireason == USERTIME]
+    assert list(at.t) == [TSTEP8, TSTEP9], at
+    assert (at.kper == KPER8 + 1).all(), at
+
+
 def check_output(test, grid, case):
-    # the premise: TDIS's computed end is just below the typed end
-    tsim = 0.0
-    for _ in range(nper):
-        tsim += perlen
-    assert tsim < TEND and np.nextafter(tsim, np.inf) == TEND
+    # the premise: TDIS's computed ends are just below the typed ends
+    ends = np.add.accumulate([perlen] * nper)
+    for kper, t in [(KPER8, TSTEP8), (KPER8 + 1, TSTEP9), (nper, TEND)]:
+        assert ends[kper - 1] < t and np.nextafter(ends[kper - 1], np.inf) == t
 
     prtname = get_model_name(test.name, "prt")
     trk = pd.read_csv(test.workspace / "prt" / f"{prtname}.trk.csv")
@@ -256,6 +302,8 @@ def check_output(test, grid, case):
         "stoptt": check_stoptt,
         "cap": check_cap,
         "release": check_release,
+        "boundary": check_boundary,
+        "period": check_period,
     }
     checks[case](trk, test)
 

@@ -10,6 +10,7 @@ module TimeSelectModule
 
   implicit none
   public :: TimeSelectType
+  public :: specified_end
 
   !> @brief Represents a series of instants at which some event should occur.
   !!
@@ -203,6 +204,10 @@ contains
   end subroutine
 
   !> @brief Update the selection to the current time step.
+  !!
+  !! A time just after the computed end of a time step belongs to
+  !! that step, not the next one.
+  !<
   subroutine advance(this)
     ! modules
     use TdisModule, only: kper, kstp, nper, nstp, totimc, delt
@@ -216,14 +221,14 @@ contains
       ! capture times at t=0.0 despite exclusive lower bound
       l = -epsilon(DZERO)
     else
-      l = totimc
+      l = specified_end(totimc, this%times)
     end if
     if (kper == nper .and. kstp == nstp(kper)) then
       ! For last time step, use a large upper bound to
       ! capture times beyond the end of the simulation
       u = huge(DONE)
     else
-      u = totimc + delt
+      u = specified_end(totimc + delt, this%times)
     end if
     call this%select(l, u)
   end subroutine advance
@@ -315,5 +320,24 @@ contains
       end if
     end do
   end function contains_close
+
+  !> @brief The latest specified time just after (by is_close) a
+  !! computed end time, or the end time if there's none.
+  !!
+  !! A computed end is a floating point sum, which can fall just short
+  !! of the time a user specifies for it.
+  !<
+  pure function specified_end(tend, times) result(t)
+    real(DP), intent(in) :: tend !< computed end time
+    real(DP), intent(in) :: times(:) !< specified times
+    real(DP) :: t
+    ! local
+    integer(I4B) :: i
+
+    t = tend
+    do i = 1, size(times)
+      if (times(i) > t .and. is_close(times(i), tend)) t = times(i)
+    end do
+  end function specified_end
 
 end module TimeSelectModule

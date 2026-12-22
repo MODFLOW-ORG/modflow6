@@ -140,11 +140,10 @@ contains
     ! Snap an exit within tolerance of the step end.
     if (t0 /= tmax .and. is_close(texit, tmax)) texit = tmax
 
-    ! Select user tracking times to solve. If this is the last time step
-    ! in the simulation, times falling after the simulation end time are
-    ! only included if the 'extend' option is on, otherwise only times in
-    ! the time step are included.
-    call this%tracktimes%advance()
+    ! Solve for user tracking times in this time step. The model selects
+    ! them before tracking. In the last time step of the simulation the
+    ! selection includes all times after it ends, which particles reach
+    ! only if the 'extend' option is on.
     if (this%tracktimes%any()) then
       snap = .not. is_close(texit, t0)
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)

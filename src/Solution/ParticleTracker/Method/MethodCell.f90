@@ -142,7 +142,6 @@ contains
 
         ! report tracking times from the particle's time on
         t0 = particle%ttrack
-        call this%tracktimes%advance()
         if (this%tracktimes%any()) then
           do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
             t = this%tracktimes%times(i)
@@ -180,7 +179,6 @@ contains
 
         ! report tracking times from the particle's time on
         t0 = particle%ttrack
-        call this%tracktimes%advance()
         if (this%tracktimes%any()) then
           do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
             t = this%tracktimes%times(i)
