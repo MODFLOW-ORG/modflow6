@@ -1,6 +1,6 @@
 """
 A PRT model's grid cells may have at most 30 lateral faces. A DISV
-grid with a cell that has more is an error naming the number of faces.
+grid with a cell that has more is an error describing the face limit.
 """
 
 import flopy
@@ -61,7 +61,8 @@ def build_models(idx, test):
 
 
 def check_output(idx, test):
-    assert any(f"with {nvert} lateral faces" in line for line in test.buffs[0])
+    out = " ".join(line.strip() for line in test.buffs[0])
+    assert "at most 30 lateral faces" in out
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))
