@@ -1,14 +1,9 @@
 """
 Test local x and y release point coordinates in the PRT PRP package.
 
-With LOCAL_XY on a DIS grid, x and y are scaled to the unit interval
-within the cell, 0 at the west and south faces and 1 at the east and
-north faces. On a DISV grid the cell is divided into triangles joining
-the cell's area centroid to each face. The integer part of x selects
-the face from vertex i to vertex i + 1 and the fractional part is the
-fraction along it. y is the fraction from the centroid (0) to the face (1).
-A vertex partway along a side counts as a vertex, so on a quad-refined
-grid each part of a split side is its own face.
+With LOCAL_XY, x and y are scaled to the unit interval within the cell,
+0 at the west and south faces and 1 at the east and north faces. Only
+DIS grids are supported.
 
 With LOCAL_XY_OFFSET, x and y are offsets from the cell center, which
 for DISV is the user-specified cell center.
@@ -20,8 +15,9 @@ are reported in model coordinates.
 Release points are checked in model coordinates, by default when the
 points are read, or at each release with the lazy method.
 
-Error cases: both options at once, local coordinates out of range, and
-an offset which puts the release point outside the cell.
+Error cases: both options at once, LOCAL_XY on a DISV grid, local
+coordinates out of range, and an offset which puts the release point
+outside the cell.
 """
 
 import flopy
@@ -36,20 +32,15 @@ cases = [
     "prtlxy_disoff",
     "prtlxy_disoffout",
     "prtlxy_disv",
-    "prtlxy_disvlazy",
     "prtlxy_disvoff",
-    "prtlxy_disvq",
     "prtlxy_both",
     "prtlxy_disrng",
-    "prtlxy_disvrng",
-    "prtlxy_disvtri",
 ]
 xfail = {
     "prtlxy_disoffout": "release point (x=",
     "prtlxy_both": "may not both be specified",
     "prtlxy_disrng": "Local y coordinate must fall in the interval [0, 1]",
-    "prtlxy_disvrng": "Local x coordinate must fall in the interval [1, 6)",
-    "prtlxy_disvtri": "Local x coordinate must fall in the interval [1, 4)",
+    "prtlxy_disv": "LOCAL_XY requires a DIS grid",
 }
 
 top, botm = 1.0, [0.0]
@@ -60,62 +51,21 @@ georef = {"xorigin": 100.0, "yorigin": 200.0, "angrot": 30.0}
 delr = [1.0, 2.0, 4.0]
 delc = [3.0, 5.0]
 
-# DISV grids, cells clockwise. A 10x10 square cut into a pentagon and a
-# triangle, and a quad-refined grid: a 10x10 square with two 5x5 squares
-# on its east side, which add a vertex partway along the square's east side.
-grids = {
-    "pent": (
-        [
-            (0, 0.0, 0.0),
-            (1, 0.0, 10.0),
-            (2, 6.0, 10.0),
-            (3, 10.0, 4.0),
-            (4, 10.0, 0.0),
-            (5, 10.0, 10.0),
-        ],
-        [[0, 1, 2, 3, 4], [2, 5, 3]],
-    ),
-    "quad": (
-        [
-            (0, 0.0, 0.0),
-            (1, 0.0, 10.0),
-            (2, 10.0, 10.0),
-            (3, 10.0, 5.0),
-            (4, 10.0, 0.0),
-            (5, 15.0, 10.0),
-            (6, 15.0, 5.0),
-            (7, 15.0, 0.0),
-        ],
-        [[0, 1, 2, 3, 4], [2, 5, 6, 3], [3, 6, 7, 4]],
-    ),
-}
+# DISV, a 10x10 square cut into a pentagon and a triangle, cells clockwise.
+vertices = [
+    (0, 0.0, 0.0),
+    (1, 0.0, 10.0),
+    (2, 6.0, 10.0),
+    (3, 10.0, 4.0),
+    (4, 10.0, 0.0),
+    (5, 10.0, 10.0),
+]
+cells = [[0, 1, 2, 3, 4], [2, 5, 3]]
 
 
-def get_grid(name):
-    return grids["quad" if name.endswith("q") else "pent"]
-
-
-def cell_center(vertices, iverts):
+def cell_center(iverts):
     """Vertex average, deliberately not the area centroid."""
     return np.mean([vertices[i][1:] for i in iverts], axis=0)
-
-
-def centroid(xy):
-    x, y = xy[:, 0], xy[:, 1]
-    xn, yn = np.roll(x, -1), np.roll(y, -1)
-    c = x * yn - xn * y
-    a = c.sum() / 2
-    return np.array([((x + xn) * c).sum(), ((y + yn) * c).sum()]) / (6 * a)
-
-
-def fan(icell, x, y):
-    vertices, cells = grids["pent"]
-    xy = np.array([vertices[i][1:] for i in cells[icell]])
-    i = int(x)
-    t = x - i
-    p = (1 - t) * xy[i - 1] + t * xy[i % len(xy)]
-    c = centroid(xy)
-    return c + y * (p - c)
 
 
 def releases(name):
@@ -138,40 +88,13 @@ def releases(name):
         return [((0, 1, 2), 3.0, 0.0, None)]
     if name == "prtlxy_disrng":
         return [((0, 1, 2), 0.5, 1.5, None)]
-    if name in ["prtlxy_disv", "prtlxy_disvlazy"]:
-        pts = [
-            (0, 1.0, 0.0),  # centroid
-            (0, 1.0, 1.0),  # vertex 1
-            (0, 3.5, 1.0),  # middle of face 3
-            (0, 5.5, 0.5),  # halfway to middle of the last face
-            (0, 2.25, 0.8),
-            (1, 1.0, 1.0),
-            (1, 3.75, 0.3),
-        ]
-        return [((0, ic), x, y, tuple(fan(ic, x, y))) for ic, x, y in pts]
-    if name == "prtlxy_disvq":
-        # square cell centroid (5, 5), 5 faces, east side split at (10, 5)
-        return [
-            ((0, 0), 1.0, 1.0, (0.0, 0.0)),
-            ((0, 0), 2.5, 0.5, (5.0, 7.5)),
-            ((0, 0), 4.0, 1.0, (10.0, 5.0)),
-            ((0, 0), 3.5, 1.0, (10.0, 7.5)),
-            ((0, 0), 4.5, 1.0, (10.0, 2.5)),
-            ((0, 0), 5.5, 0.5, (5.0, 2.5)),
-            ((0, 1), 2.5, 1.0, (15.0, 7.5)),
-            ((0, 2), 1.0, 0.0, (12.5, 2.5)),
-        ]
+    if name == "prtlxy_disv":
+        return [((0, 0), 0.5, 0.5, None)]
     if name == "prtlxy_disvoff":
-        vertices, cells = get_grid(name)
         pts = [(0, 1.0, -2.0), (1, 0.0, 0.0)]
         return [
-            ((0, ic), x, y, tuple(cell_center(vertices, cells[ic]) + (x, y)))
-            for ic, x, y in pts
+            ((0, ic), x, y, tuple(cell_center(cells[ic]) + (x, y))) for ic, x, y in pts
         ]
-    if name == "prtlxy_disvrng":
-        return [((0, 0), 6.0, 0.5, None)]
-    if name == "prtlxy_disvtri":
-        return [((0, 1), 4.0, 0.5, None)]
 
 
 def build_models(test):
@@ -184,10 +107,8 @@ def build_models(test):
 
     def add_dis(model):
         if disv:
-            vertices, cells = get_grid(name)
             cell2d = [
-                [ic, *cell_center(vertices, iv), len(iv), *iv]
-                for ic, iv in enumerate(cells)
+                [ic, *cell_center(iv), len(iv), *iv] for ic, iv in enumerate(cells)
             ]
             flopy.mf6.ModflowGwfdisv(
                 model,

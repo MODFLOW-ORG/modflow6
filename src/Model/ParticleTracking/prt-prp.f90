@@ -2,7 +2,7 @@ module PrtPrpModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, DEM1, DEM5, DONE, LENFTYPE, LINELENGTH, &
                              LENBOUNDNAME, LENPAKLOC, TABLEFT, TABCENTER, &
-                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7, DTHREE
+                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7, DHALF
   use BndModule, only: BndType
   use BndExtModule, only: BndExtType
   use ObsModule, only: DefaultObsIdProcessor
@@ -573,37 +573,26 @@ contains
     integer(I4B), intent(in) :: ip !< release point index
     real(DP), intent(out) :: x, y !< model coordinates
     ! local
-    integer(I4B) :: ic, icu, irow, icol, ilay, icpl
-    real(DP) :: xmin, ymin
-    real(DP), allocatable :: polyverts(:, :)
+    integer(I4B) :: icu, irow, icol, ilay, icpl
 
     x = this%rptx(ip)
     y = this%rpty(ip)
     if (.not. (this%localxy .or. this%localxyoff)) return
 
-    ic = this%rptnode(ip)
-    icu = this%dis%get_nodeuser(ic)
-    if (this%localxy) call this%dis%get_polyverts(ic, polyverts)
+    icu = this%dis%get_nodeuser(this%rptnode(ip))
     select type (dis => this%dis)
     type is (DisType)
+      call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
       if (this%localxy) then
-        xmin = minval(polyverts(1, :))
-        ymin = minval(polyverts(2, :))
-        x = xmin + x * (maxval(polyverts(1, :)) - xmin)
-        y = ymin + y * (maxval(polyverts(2, :)) - ymin)
-      else
-        call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
-        x = dis%cellx(icol) + x
-        y = dis%celly(irow) + y
+        x = (x - DHALF) * dis%delr(icol)
+        y = (y - DHALF) * dis%delc(irow)
       end if
+      x = dis%cellx(icol) + x
+      y = dis%celly(irow) + y
     type is (DisvType)
-      if (this%localxy) then
-        call local_xy_fan(polyverts, x, y)
-      else
-        call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
-        x = dis%cellxy(1, icpl) + x
-        y = dis%cellxy(2, icpl) + y
-      end if
+      call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
+      x = dis%cellxy(1, icpl) + x
+      y = dis%cellxy(2, icpl) + y
     end select
   end subroutine get_release_xy
 
@@ -822,41 +811,6 @@ contains
     particle%extol = this%extol
   end subroutine initialize_particle
 
-  !> @brief Convert local x and y coordinates to model coordinates.
-  !!
-  !! The cell is divided into triangles, each joining the cell's area
-  !! centroid to one face. The integer part of x selects the face from
-  !! vertex i to vertex i + 1, wrapping to vertex 1 for the last face,
-  !! and the fractional part is the fraction of the distance along it.
-  !! y is the fraction of the distance from the centroid to the face.
-  !! If x is out of range, the point is on the extension of the first
-  !! or last face.
-  !<
-  subroutine local_xy_fan(polyverts, x, y)
-    real(DP), intent(in) :: polyverts(:, :) !< cell polygon vertices
-    real(DP), intent(inout) :: x, y !< local in, model out
-    ! local
-    integer(I4B) :: i, inext, nvert
-    real(DP) :: t, xc, yc, xf, yf
-    real(DP), allocatable :: wk(:)
-
-    nvert = size(polyverts, 2)
-    wk = polyverts(1, :) * cshift(polyverts(2, :), 1) - &
-         cshift(polyverts(1, :), 1) * polyverts(2, :)
-    xc = sum((polyverts(1, :) + cshift(polyverts(1, :), 1)) * wk) / &
-         (DTHREE * sum(wk))
-    yc = sum((polyverts(2, :) + cshift(polyverts(2, :), 1)) * wk) / &
-         (DTHREE * sum(wk))
-
-    i = min(max(int(x), 1), nvert)
-    t = x - i
-    inext = mod(i, nvert) + 1
-    xf = (DONE - t) * polyverts(1, i) + t * polyverts(1, inext)
-    yf = (DONE - t) * polyverts(2, i) + t * polyverts(2, inext)
-    x = xc + y * (xf - xc)
-    y = yc + y * (yf - yc)
-  end subroutine local_xy_fan
-
   !> @brief Read and prepare period data for particle input
   subroutine prp_rp(this)
     ! modules
@@ -1074,15 +1028,15 @@ contains
     if (this%localxy .and. this%localxyoff) &
       call store_error('LOCAL_XY and LOCAL_XY_OFFSET may not both be specified')
 
-    if (this%localxy .or. this%localxyoff) then
-      select type (dis => this%dis)
-      type is (DisType)
-      type is (DisvType)
-      class default
-        call store_error('LOCAL_XY and LOCAL_XY_OFFSET require a DIS or &
-          &DISV grid')
-      end select
-    end if
+    select type (dis => this%dis)
+    type is (DisType)
+    type is (DisvType)
+      if (this%localxy) call store_error('LOCAL_XY requires a DIS grid')
+    class default
+      if (this%localxy) call store_error('LOCAL_XY requires a DIS grid')
+      if (this%localxyoff) &
+        call store_error('LOCAL_XY_OFFSET requires a DIS or DISV grid')
+    end select
 
     if (found%icycwin) then
       if (this%icycwin < 0) &
@@ -1260,7 +1214,7 @@ contains
     character(len=20) :: cellidstr
     integer(I4B), dimension(:), allocatable :: nboundchk
     integer(I4B), dimension(:), pointer :: cellid
-    integer(I4B) :: n, noder, nodeu, rptno, nvert
+    integer(I4B) :: n, noder, nodeu, rptno
 
     ! set input context pointers
     call mem_setptr(irptno, 'IRPTNO', this%input_mempath)
@@ -1331,23 +1285,10 @@ contains
       end if
 
       if (this%localxy) then
-        select type (dis => this%dis)
-        type is (DisvType)
-          nvert = dis%get_npolyverts(noder)
-          if (xrpts(n) < DONE .or. xrpts(n) >= nvert + DONE) then
-            write (errmsg, '(a,i0,a)') &
-              'Local x coordinate must fall in the interval [1, ', &
-              nvert + 1, ') for a cell with that many vertices'
-            call store_error(errmsg)
-            cycle
-          end if
-        class default
-          if (xrpts(n) < DZERO .or. xrpts(n) > DONE) then
-            call store_error('Local x coordinate must fall in the &
-              &interval [0, 1]')
-            cycle
-          end if
-        end select
+        if (xrpts(n) < DZERO .or. xrpts(n) > DONE) then
+          call store_error('Local x coordinate must fall in the interval [0, 1]')
+          cycle
+        end if
         if (yrpts(n) < DZERO .or. yrpts(n) > DONE) then
           call store_error('Local y coordinate must fall in the interval [0, 1]')
           cycle
