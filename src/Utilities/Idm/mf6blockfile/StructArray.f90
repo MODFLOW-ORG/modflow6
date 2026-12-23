@@ -1004,11 +1004,14 @@ contains
                                                  1, irow)
       else if (sv_col == this%ncol .and. &
                .not. this%struct_vectors(sv_col)%idt%required) then
-        call parser%TryGetDouble(this%struct_vectors(sv_col)%dbl1d(irow), success)
+        call parser%TryGetDouble(this%struct_vectors(sv_col)%dbl1d(irow), &
+                                 success, &
+                                 this%struct_vectors(sv_col)%idt%timeseries)
         if (.not. success) &
           this%struct_vectors(sv_col)%dbl1d(irow) = DNODATA
       else
-        this%struct_vectors(sv_col)%dbl1d(irow) = parser%GetDouble()
+        this%struct_vectors(sv_col)%dbl1d(irow) = &
+          parser%GetDouble(this%struct_vectors(sv_col)%idt%timeseries)
       end if
     case (MTYPE_STR)
       if (this%struct_vectors(sv_col)%idt%shape /= '' .and. &
@@ -1090,7 +1093,8 @@ contains
           this%struct_vectors(sv_col)%dbl2d(n, irow) = &
             this%struct_vectors(sv_col)%read_token(str, icol, n, irow)
         else
-          this%struct_vectors(sv_col)%dbl2d(n, irow) = parser%GetDouble()
+          this%struct_vectors(sv_col)%dbl2d(n, irow) = &
+            parser%GetDouble(this%struct_vectors(sv_col)%idt%timeseries)
         end if
       end do
     end select

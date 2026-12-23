@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "basic"
+description = "When a package input file uses a time series name but has no TS6 FILEIN entry in the OPTIONS block, the error message now says that the entry is needed. Previously the message only said that the name could not be converted to a number."
