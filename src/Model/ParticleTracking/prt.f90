@@ -1172,9 +1172,7 @@ contains
             ! whose time is after the stop time was already caught
             ! above and never reaches this point. If it
             ! happens anyway, that's a programmer error: tracking
-            ! methods assume a nonnegative time interval, and calling
-            ! apply() with tmax < ttrack sends them a negative one,
-            ! which corrupts the tracking method.
+            ! methods assume a nonnegative time interval.
             if (tmax < particle%ttrack) &
               call pstop(1, 'Programmer error: PRT tracking tmax &
                 &precedes particle%ttrack.')
