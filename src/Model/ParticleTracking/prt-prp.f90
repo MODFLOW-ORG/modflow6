@@ -107,6 +107,7 @@ module PrtPrpModule
     procedure :: prp_check_releases
     procedure :: release
     procedure :: log_release
+    procedure :: get_release_xy
     procedure :: validate_release_point_xy
     procedure :: validate_release_point_z
     procedure :: initialize_particle
@@ -562,6 +563,50 @@ contains
     end if
   end subroutine log_release
 
+  !> @brief Get a release point's x and y in model coordinates.
+  !!
+  !! Release points are stored as given in the input. Local x and
+  !! y are relative to the cell specified for the release point.
+  !<
+  subroutine get_release_xy(this, ip, x, y)
+    class(PrtPrpType), intent(inout) :: this !< this instance
+    integer(I4B), intent(in) :: ip !< release point index
+    real(DP), intent(out) :: x, y !< model coordinates
+    ! local
+    integer(I4B) :: ic, icu, irow, icol, ilay, icpl
+    real(DP) :: xmin, ymin
+    real(DP), allocatable :: polyverts(:, :)
+
+    x = this%rptx(ip)
+    y = this%rpty(ip)
+    if (.not. (this%localxy .or. this%localxyoff)) return
+
+    ic = this%rptnode(ip)
+    icu = this%dis%get_nodeuser(ic)
+    if (this%localxy) call this%dis%get_polyverts(ic, polyverts)
+    select type (dis => this%dis)
+    type is (DisType)
+      if (this%localxy) then
+        xmin = minval(polyverts(1, :))
+        ymin = minval(polyverts(2, :))
+        x = xmin + x * (maxval(polyverts(1, :)) - xmin)
+        y = ymin + y * (maxval(polyverts(2, :)) - ymin)
+      else
+        call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
+        x = dis%cellx(icol) + x
+        y = dis%celly(irow) + y
+      end if
+    type is (DisvType)
+      if (this%localxy) then
+        call local_xy_fan(polyverts, x, y)
+      else
+        call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
+        x = dis%cellxy(1, icpl) + x
+        y = dis%cellxy(2, icpl) + y
+      end if
+    end select
+  end subroutine get_release_xy
+
   !> @brief Verify that the release point is in its cell horizontally.
   !!
   !! Store an error if the release point's x and y lie outside the
@@ -583,8 +628,7 @@ contains
     real(DP) :: cellsize, tol
 
     ic = this%rptnode(ip)
-    x = this%rptx(ip)
-    y = this%rpty(ip)
+    call this%get_release_xy(ip, x, y)
     call this%fmi%dis%get_polyverts(ic, polyverts)
     ! The point-in-polygon tolerance applies to a cross product, the
     ! edge length times the distance from the edge, so it is squared.
@@ -670,8 +714,7 @@ contains
     logical(LGP) :: draped
     integer(I4B) :: irow, icol, ilay, icpl
     integer(I4B) :: ic, icu, ic_old
-    real(DP) :: x, y, z, xmin, ymin
-    real(DP), allocatable :: polyverts(:, :)
+    real(DP) :: x, y, z
     ! formats
     character(len=*), parameter :: fmticterr = &
       "('Error in ',a,': Flow model interface does not contain ICELLTYPE. &
@@ -742,30 +785,7 @@ contains
       z = this%rptz(ip)
     end if
 
-    x = this%rptx(ip)
-    y = this%rpty(ip)
-    if (this%localxy) then
-      call this%dis%get_polyverts(ic, polyverts)
-      select type (dis => this%dis)
-      type is (DisType)
-        xmin = minval(polyverts(1, :))
-        ymin = minval(polyverts(2, :))
-        x = xmin + x * (maxval(polyverts(1, :)) - xmin)
-        y = ymin + y * (maxval(polyverts(2, :)) - ymin)
-      type is (DisvType)
-        call local_xy_fan(polyverts, x, y)
-      end select
-      deallocate (polyverts)
-    else if (this%localxyoff) then
-      select type (dis => this%dis)
-      type is (DisType)
-        x = dis%cellx(icol) + x
-        y = dis%celly(irow) + y
-      type is (DisvType)
-        x = dis%cellxy(1, icpl) + x
-        y = dis%cellxy(2, icpl) + y
-      end select
-    end if
+    call this%get_release_xy(ip, x, y)
 
     if (this%ichkmeth == 2) then
       call this%validate_release_point_xy(ip)
@@ -809,6 +829,8 @@ contains
   !! vertex i to vertex i + 1, wrapping to vertex 1 for the last face,
   !! and the fractional part is the fraction of the distance along it.
   !! y is the fraction of the distance from the centroid to the face.
+  !! If x is out of range, the point is on the extension of the first
+  !! or last face.
   !<
   subroutine local_xy_fan(polyverts, x, y)
     real(DP), intent(in) :: polyverts(:, :) !< cell polygon vertices
@@ -826,7 +848,7 @@ contains
     yc = sum((polyverts(2, :) + cshift(polyverts(2, :), 1)) * wk) / &
          (DTHREE * sum(wk))
 
-    i = int(x)
+    i = min(max(int(x), 1), nvert)
     t = x - i
     inext = mod(i, nvert) + 1
     xf = (DONE - t) * polyverts(1, i) + t * polyverts(1, inext)

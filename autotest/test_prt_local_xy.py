@@ -17,7 +17,11 @@ Local coordinates are relative to the cell, so the grid's origin and
 rotation don't affect where particles are released. Release positions
 are reported in model coordinates.
 
-Error cases: both options at once, and local coordinates out of range.
+Release points are checked in model coordinates, by default when the
+points are read, or at each release with the lazy method.
+
+Error cases: both options at once, local coordinates out of range, and
+an offset which puts the release point outside the cell.
 """
 
 import flopy
@@ -28,8 +32,11 @@ from framework import TestFramework
 
 cases = [
     "prtlxy_dis",
+    "prtlxy_dislazy",
     "prtlxy_disoff",
+    "prtlxy_disoffout",
     "prtlxy_disv",
+    "prtlxy_disvlazy",
     "prtlxy_disvoff",
     "prtlxy_disvq",
     "prtlxy_both",
@@ -38,6 +45,7 @@ cases = [
     "prtlxy_disvtri",
 ]
 xfail = {
+    "prtlxy_disoffout": "release point (x=",
     "prtlxy_both": "may not both be specified",
     "prtlxy_disrng": "Local y coordinate must fall in the interval [0, 1]",
     "prtlxy_disvrng": "Local x coordinate must fall in the interval [1, 6)",
@@ -112,7 +120,7 @@ def fan(icell, x, y):
 
 def releases(name):
     """Release points (cellid, local x, local y) and expected model x, y."""
-    if name in ["prtlxy_dis", "prtlxy_both"]:
+    if name in ["prtlxy_dis", "prtlxy_dislazy", "prtlxy_both"]:
         # cell (row 1, col 2) spans x [3, 7], y [0, 5]
         return [
             ((0, 1, 2), 0.25, 0.6, (4.0, 3.0)),
@@ -126,9 +134,11 @@ def releases(name):
             ((0, 1, 2), -1.0, 2.0, (4.0, 4.5)),
             ((0, 0, 1), 0.0, 0.0, (2.0, 6.5)),
         ]
+    if name == "prtlxy_disoffout":
+        return [((0, 1, 2), 3.0, 0.0, None)]
     if name == "prtlxy_disrng":
         return [((0, 1, 2), 0.5, 1.5, None)]
-    if name == "prtlxy_disv":
+    if name in ["prtlxy_disv", "prtlxy_disvlazy"]:
         pts = [
             (0, 1.0, 0.0),  # centroid
             (0, 1.0, 1.0),  # vertex 1
@@ -221,6 +231,8 @@ def build_models(test):
         options["local_xy"] = True
     if name == "prtlxy_both":
         options["local_xy_offset"] = True
+    if "lazy" in name:
+        options["coordinate_check_method"] = "lazy"
     pts = releases(name)
     flopy.mf6.ModflowPrtprp(
         prt,
