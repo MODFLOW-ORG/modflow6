@@ -25,7 +25,7 @@ module TestConductivityProvider
   real(DP), parameter :: BOT = 2.0_DP
 
   !> @brief Provider with constant K, krel = h / 10 and a linear
-  !! saturated fraction
+  !! flow fraction
   !<
   type, extends(ConductivityProviderType) :: MockProviderType
     real(DP) :: kh = 5.0_DP
@@ -36,18 +36,18 @@ module TestConductivityProvider
     procedure :: conductivity => mock_conductivity
     procedure :: thickness => mock_thickness
     procedure :: krel => mock_krel
-    procedure :: saturated_fraction => mock_saturated_fraction
+    procedure :: flow_fraction => mock_flow_fraction
   end type MockProviderType
 
   !> @brief NPF formulation that returns its scale as krel and as
-  !! saturated fraction
+  !! flow fraction
   !<
   type, extends(GwfNpfFormulationType) :: MockFlowFormType
     real(DP) :: scale = DZERO
   contains
     procedure :: fc => mock_form_fc
     procedure :: cell_krel => mock_form_krel
-    procedure :: cell_saturated_fraction => mock_form_saturated_fraction
+    procedure :: cell_flow_fraction => mock_form_flow_fraction
   end type MockFlowFormType
 
 contains
@@ -58,8 +58,8 @@ contains
                 new_unittest("hcond_half", test_hcond_half), &
                 new_unittest("vcond_half", test_vcond_half), &
                 new_unittest("npf_dispatch", test_npf_dispatch), &
-                new_unittest("npf_default_saturated_fraction", &
-                             test_npf_default_saturated_fraction), &
+                new_unittest("npf_default_flow_fraction", &
+                             test_npf_default_flow_fraction), &
                 new_unittest("npf_conductivity", test_npf_conductivity), &
                 new_unittest("gwf_cellprops", test_gwf_cellprops) &
                 ]
@@ -113,15 +113,15 @@ contains
     dkrdh = DONE / 10.0_DP
   end subroutine mock_krel
 
-  subroutine mock_saturated_fraction(this, n, h, fsat, dfsatdh)
+  subroutine mock_flow_fraction(this, n, h, frac, dfracdh)
     class(MockProviderType), intent(in) :: this
     integer(I4B), intent(in) :: n
     real(DP), intent(in) :: h
-    real(DP), intent(out) :: fsat
-    real(DP), intent(out) :: dfsatdh
-    fsat = (h - BOT) / (TOP - BOT)
-    dfsatdh = DONE / (TOP - BOT)
-  end subroutine mock_saturated_fraction
+    real(DP), intent(out) :: frac
+    real(DP), intent(out) :: dfracdh
+    frac = (h - BOT) / (TOP - BOT)
+    dfracdh = DONE / (TOP - BOT)
+  end subroutine mock_flow_fraction
 
   ! -- mock NPF formulation
 
@@ -144,15 +144,15 @@ contains
     dkrdh = -this%scale
   end subroutine mock_form_krel
 
-  subroutine mock_form_saturated_fraction(this, n, h, fsat, dfsatdh)
+  subroutine mock_form_flow_fraction(this, n, h, frac, dfracdh)
     class(MockFlowFormType), intent(in) :: this
     integer(I4B), intent(in) :: n
     real(DP), intent(in) :: h
-    real(DP), intent(out) :: fsat
-    real(DP), intent(out) :: dfsatdh
-    fsat = this%scale
-    dfsatdh = DONE + this%scale
-  end subroutine mock_form_saturated_fraction
+    real(DP), intent(out) :: frac
+    real(DP), intent(out) :: dfracdh
+    frac = this%scale
+    dfracdh = DONE + this%scale
+  end subroutine mock_form_flow_fraction
 
   ! -- setup
 
@@ -209,7 +209,7 @@ contains
 
   ! -- tests
 
-  !> @brief C_sat = K width b / dist, and the factor kr fsat with its
+  !> @brief C_sat = K width b / dist, and the factor kr frac with its
   !! derivative: with the mock C = h (h - 2) at K = 5, width = 4, dist = 2
   !<
   subroutine test_hcond_half(error)
@@ -240,7 +240,7 @@ contains
   end subroutine test_hcond_half
 
   !> @brief C_sat = K area / dist with the vertical K, and the factor kr
-  !! without the saturated fraction
+  !! without the flow fraction
   !<
   subroutine test_vcond_half(error)
     type(error_type), allocatable, intent(out) :: error
@@ -257,7 +257,7 @@ contains
                'factor: '//to_string(f)//', '//to_string(dfdh))
   end subroutine test_vcond_half
 
-  !> @brief krel and saturated fraction come from the formulation that handles the
+  !> @brief krel and flow fraction come from the formulation that handles the
   !! cell, through NPF and through the provider
   !<
   subroutine test_npf_dispatch(error)
@@ -268,7 +268,7 @@ contains
     class(GwfNpfFormulationType), pointer :: form
     class(ConductivityProviderType), pointer :: provider
     real(DP), dimension(2), parameter :: SCALES = [0.25_DP, 0.75_DP]
-    real(DP) :: kr, dkrdh, fsat, dfsatdh
+    real(DP) :: kr, dkrdh, frac, dfracdh
     integer(I4B) :: n
 
     call make_dis(dis, 2)
@@ -289,20 +289,20 @@ contains
                  is_close(dkrdh, -SCALES(n)), &
                  'krel, cell '//to_string(n)//': '//to_string(kr))
       if (allocated(error)) exit
-      call provider%saturated_fraction(n, 5.0_DP, fsat, dfsatdh)
-      call check(error, is_close(fsat, SCALES(n)) .and. &
-                 is_close(dfsatdh, DONE + SCALES(n)), &
-                 'saturated fraction, cell '//to_string(n)//': '//to_string(fsat))
+      call provider%flow_fraction(n, 5.0_DP, frac, dfracdh)
+      call check(error, is_close(frac, SCALES(n)) .and. &
+                 is_close(dfracdh, DONE + SCALES(n)), &
+                 'flow fraction, cell '//to_string(n)//': '//to_string(frac))
       if (allocated(error)) exit
     end do
 
     deallocate (provider, swi_form, default_form)
   end subroutine test_npf_dispatch
 
-  !> @brief The default formulation gives NPF's saturated fraction: fixed for a
+  !> @brief The default formulation gives NPF's flow fraction: fixed for a
   !! confined cell, from the head for a convertible one, zero below bottom
   !<
-  subroutine test_npf_default_saturated_fraction(error)
+  subroutine test_npf_default_flow_fraction(error)
     type(error_type), allocatable, intent(out) :: error
     type(DisBaseType), pointer :: dis
     type(GwfNpfType), pointer :: npf
@@ -310,9 +310,9 @@ contains
     class(ConductivityProviderType), pointer :: provider
     real(DP), parameter :: OMEGA = 1.0e-6_DP
     real(DP), dimension(3), parameter :: H = [6.0_DP, 1.0_DP, 12.0_DP]
-    real(DP), dimension(3), parameter :: FSAT_STD = [DHALF, DZERO, DONE]
-    real(DP), dimension(3), parameter :: DFSATDH_STD = [0.125_DP, DZERO, DZERO]
-    real(DP) :: fsat, dfsatdh, fsat_exp, dfsatdh_exp
+    real(DP), dimension(3), parameter :: FRAC_STD = [DHALF, DZERO, DONE]
+    real(DP), dimension(3), parameter :: DFRACDH_STD = [0.125_DP, DZERO, DZERO]
+    real(DP) :: frac, dfracdh, frac_exp, dfracdh_exp
     integer(I4B) :: i
 
     call make_dis(dis, 2)
@@ -325,18 +325,18 @@ contains
     call create_npf_conductivity_provider(provider, npf)
 
     ! -- confined: the stored fraction, whatever the head
-    call provider%saturated_fraction(1, 1.0_DP, fsat, dfsatdh)
-    call check(error, is_close(fsat, 0.7_DP) .and. dfsatdh == DZERO, &
-               'confined: '//to_string(fsat))
+    call provider%flow_fraction(1, 1.0_DP, frac, dfracdh)
+    call check(error, is_close(frac, 0.7_DP) .and. dfracdh == DZERO, &
+               'confined: '//to_string(frac))
     if (allocated(error)) return
 
     ! -- convertible, standard formulation
     do i = 1, 3
-      call provider%saturated_fraction(2, H(i), fsat, dfsatdh)
-      call check(error, is_close(fsat, FSAT_STD(i)) .and. &
-                 is_close(dfsatdh, DFSATDH_STD(i)), &
-                 'standard, h = '//to_string(H(i))//': '//to_string(fsat)// &
-                 ', '//to_string(dfsatdh))
+      call provider%flow_fraction(2, H(i), frac, dfracdh)
+      call check(error, is_close(frac, FRAC_STD(i)) .and. &
+                 is_close(dfracdh, DFRACDH_STD(i)), &
+                 'standard, h = '//to_string(H(i))//': '//to_string(frac)// &
+                 ', '//to_string(dfracdh))
       if (allocated(error)) return
     end do
 
@@ -344,17 +344,17 @@ contains
     npf%inewton = 1
     npf%satomega = OMEGA
     do i = 1, 3
-      call provider%saturated_fraction(2, H(i), fsat, dfsatdh)
-      fsat_exp = sQuadraticSaturation(TOP, BOT, H(i), OMEGA)
-      dfsatdh_exp = sQuadraticSaturationDerivative(TOP, BOT, H(i), OMEGA)
-      call check(error, is_close(fsat, fsat_exp) .and. &
-                 is_close(dfsatdh, dfsatdh_exp), &
-                 'newton, h = '//to_string(H(i))//': '//to_string(fsat))
+      call provider%flow_fraction(2, H(i), frac, dfracdh)
+      frac_exp = sQuadraticSaturation(TOP, BOT, H(i), OMEGA)
+      dfracdh_exp = sQuadraticSaturationDerivative(TOP, BOT, H(i), OMEGA)
+      call check(error, is_close(frac, frac_exp) .and. &
+                 is_close(dfracdh, dfracdh_exp), &
+                 'newton, h = '//to_string(H(i))//': '//to_string(frac))
       if (allocated(error)) return
     end do
 
     deallocate (provider, default_form)
-  end subroutine test_npf_default_saturated_fraction
+  end subroutine test_npf_default_flow_fraction
 
   !> @brief A 90 degree rotation in the xy plane swaps k11 and k22 in the
   !! tensor, and the effective K along x agrees with the tensor

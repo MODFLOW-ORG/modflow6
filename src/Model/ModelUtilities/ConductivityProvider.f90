@@ -39,7 +39,7 @@ module ConductivityProviderModule
     procedure(conductivity_if), deferred :: conductivity
     procedure(thickness_if), deferred :: thickness
     procedure(krel_if), deferred :: krel
-    procedure(saturated_fraction_if), deferred :: saturated_fraction
+    procedure(flow_fraction_if), deferred :: flow_fraction
     ! -- helpers
     procedure :: hcond_half_sat
     procedure :: vcond_half_sat
@@ -112,22 +112,23 @@ module ConductivityProviderModule
     !> @brief Fraction of the thickness of cell n that conducts horizontal
     !! flow at head h, and its derivative
     !!
-    !! The part of a water-table cell that is fully saturated, between zero
-    !! and one. It is a geometric fraction and not the degree of saturation
-    !! (the water content relative to the porosity), for which the word
-    !! saturation is reserved. A formulation in which the whole thickness
-    !! conducts, such as a Richards formulation, returns one and puts its
-    !! reduction in krel, so that the product of the two never counts the
-    !! same reduction twice.
+    !! Between zero and one. For a water-table cell it is the part of the
+    !! thickness that is fully saturated; for a confined cell it is one, or
+    !! the fraction fixed by the flow package. It is a geometric fraction and
+    !! not the degree of saturation (the water content relative to the
+    !! porosity), for which the word saturation is reserved. A formulation in
+    !! which the whole thickness conducts, such as a Richards formulation,
+    !! returns one and puts its reduction in krel, so that the product of the
+    !! two never counts the same reduction twice.
     !<
-    subroutine saturated_fraction_if(this, n, h, fsat, dfsatdh)
+    subroutine flow_fraction_if(this, n, h, frac, dfracdh)
       import :: ConductivityProviderType, DP, I4B
       class(ConductivityProviderType), intent(in) :: this
       integer(I4B), intent(in) :: n !< reduced node number
       real(DP), intent(in) :: h !< head
-      real(DP), intent(out) :: fsat !< conducting fraction of the thickness
-      real(DP), intent(out) :: dfsatdh !< derivative with respect to head
-    end subroutine saturated_fraction_if
+      real(DP), intent(out) :: frac !< flow fraction
+      real(DP), intent(out) :: dfracdh !< derivative with respect to head
+    end subroutine flow_fraction_if
   end interface
 
 contains
@@ -173,8 +174,8 @@ contains
 
   !> @brief Factor on a saturated lateral conductance of cell n at head h
   !!
-  !! The relative permeability times the conducting fraction of the
-  !! thickness, and its derivative with respect to head.
+  !! The relative permeability times the flow fraction of the cell, and its
+  !! derivative with respect to head.
   !<
   subroutine hcond_factor(this, n, h, f, dfdh)
     class(ConductivityProviderType), intent(in) :: this
@@ -183,12 +184,12 @@ contains
     real(DP), intent(out) :: f !< factor
     real(DP), intent(out) :: dfdh !< derivative with respect to head
     ! -- local
-    real(DP) :: kr, dkrdh, fsat, dfsatdh
+    real(DP) :: kr, dkrdh, frac, dfracdh
 
     call this%krel(n, h, kr, dkrdh)
-    call this%saturated_fraction(n, h, fsat, dfsatdh)
-    f = kr * fsat
-    dfdh = dkrdh * fsat + kr * dfsatdh
+    call this%flow_fraction(n, h, frac, dfracdh)
+    f = kr * frac
+    dfdh = dkrdh * frac + kr * dfracdh
   end subroutine hcond_factor
 
   !> @brief Factor on a saturated vertical conductance of cell n at head h

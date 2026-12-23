@@ -167,9 +167,9 @@ module GwfNpfModule
     procedure :: highest_cell_saturation
     procedure :: calc_conductivity
     procedure :: cell_krel
-    procedure :: cell_saturated_fraction
+    procedure :: cell_flow_fraction
     procedure, private :: cell_formulation
-    procedure, private :: default_cell_saturated_fraction
+    procedure, private :: default_cell_flow_fraction
   end type
 
   !> @brief Default conductance flow formulation
@@ -185,7 +185,7 @@ module GwfNpfModule
     procedure :: fc => default_flow_fc
     procedure :: fn => default_flow_fn
     procedure :: cq => default_flow_cq
-    procedure :: cell_saturated_fraction => default_flow_cell_saturated_fraction
+    procedure :: cell_flow_fraction => default_flow_cell_flow_fraction
   end type DefaultFlowFormulationType
 
 contains
@@ -3260,67 +3260,68 @@ contains
     call form%cell_krel(n, h, kr, dkrdh)
   end subroutine cell_krel
 
-  !> @brief Saturated fraction of cell n at head h
+  !> @brief Flow fraction of cell n at head h
   !!
   !! Answered by the formulation that handles the cell.
   !<
-  subroutine cell_saturated_fraction(this, n, h, fsat, dfsatdh)
+  subroutine cell_flow_fraction(this, n, h, frac, dfracdh)
     class(GwfNpfType) :: this
     integer(I4B), intent(in) :: n !< reduced node number
     real(DP), intent(in) :: h !< head
-    real(DP), intent(out) :: fsat !< saturated fraction
-    real(DP), intent(out) :: dfsatdh !< derivative with respect to head
+    real(DP), intent(out) :: frac !< flow fraction
+    real(DP), intent(out) :: dfracdh !< derivative with respect to head
     ! -- local
     class(GwfNpfFormulationType), pointer :: form
 
     form => this%cell_formulation(n)
-    call form%cell_saturated_fraction(n, h, fsat, dfsatdh)
-  end subroutine cell_saturated_fraction
+    call form%cell_flow_fraction(n, h, frac, dfracdh)
+  end subroutine cell_flow_fraction
 
-  !> @brief Saturated fraction of cell n for the default formulation
+  !> @brief Flow fraction of cell n for the default formulation
   !<
-  subroutine default_flow_cell_saturated_fraction(this, n, h, fsat, dfsatdh)
+  subroutine default_flow_cell_flow_fraction(this, n, h, frac, dfracdh)
     class(DefaultFlowFormulationType), intent(in) :: this !< default formulation
     integer(I4B), intent(in) :: n !< reduced node number
     real(DP), intent(in) :: h !< head
-    real(DP), intent(out) :: fsat !< saturated fraction
-    real(DP), intent(out) :: dfsatdh !< derivative with respect to head
-    call this%npf%default_cell_saturated_fraction(n, h, fsat, dfsatdh)
-  end subroutine default_flow_cell_saturated_fraction
+    real(DP), intent(out) :: frac !< flow fraction
+    real(DP), intent(out) :: dfracdh !< derivative with respect to head
+    call this%npf%default_cell_flow_fraction(n, h, frac, dfracdh)
+  end subroutine default_flow_cell_flow_fraction
 
-  !> @brief Saturated fraction of cell n at head h from NPF
+  !> @brief Flow fraction of cell n at head h from NPF
   !!
-  !! As NPF calculates it: fixed for a confined cell (one, or set by
-  !! THICKSTRT), from the head for a convertible cell. Unlike NPF, which
+  !! The saturated fraction of the thickness as NPF calculates it: fixed
+  !! for a confined cell (one, or set by THICKSTRT), from the head for a
+  !! convertible cell. Unlike NPF, which
   !! makes such a cell inactive instead, a head below the bottom gives zero.
   !<
-  subroutine default_cell_saturated_fraction(this, n, h, fsat, dfsatdh)
+  subroutine default_cell_flow_fraction(this, n, h, frac, dfracdh)
     class(GwfNpfType) :: this
     integer(I4B), intent(in) :: n !< reduced node number
     real(DP), intent(in) :: h !< head
-    real(DP), intent(out) :: fsat !< saturated fraction
-    real(DP), intent(out) :: dfsatdh !< derivative with respect to head
+    real(DP), intent(out) :: frac !< flow fraction
+    real(DP), intent(out) :: dfracdh !< derivative with respect to head
     ! -- local
     real(DP) :: tp, bt
 
-    dfsatdh = DZERO
+    dfracdh = DZERO
     if (this%icelltype(n) == 0) then
-      fsat = this%sat(n)
+      frac = this%sat(n)
       return
     end if
     tp = this%dis%top(n)
     bt = this%dis%bot(n)
-    call this%thksat(n, h, fsat)
+    call this%thksat(n, h, frac)
     if (this%inewton /= 0) then
-      dfsatdh = sQuadraticSaturationDerivative(tp, bt, h, this%satomega)
+      dfracdh = sQuadraticSaturationDerivative(tp, bt, h, this%satomega)
     else if (h > bt .and. h < tp) then
-      dfsatdh = DONE / (tp - bt)
+      dfracdh = DONE / (tp - bt)
     end if
-    if (fsat < DZERO) then
-      fsat = DZERO
-      dfsatdh = DZERO
+    if (frac < DZERO) then
+      frac = DZERO
+      dfracdh = DZERO
     end if
-  end subroutine default_cell_saturated_fraction
+  end subroutine default_cell_flow_fraction
 
   subroutine add_flow_formulation(this, npf_form, form_id)
     class(GwfNpfType), intent(inout) :: this !< this NPF instance

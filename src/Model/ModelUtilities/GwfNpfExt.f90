@@ -25,7 +25,7 @@ module GwfNpfFormulationModule
     procedure :: fn => fn_noop
     procedure :: cq => cq_noop
     procedure :: cell_krel => cell_krel_default
-    procedure :: cell_saturated_fraction => cell_saturated_fraction_unset
+    procedure :: cell_flow_fraction => cell_flow_fraction_unset
   end type GwfNpfFormulationType
 
   !> @brief Container to allow arrays of polymorphic extension pointers
@@ -91,23 +91,23 @@ contains
     dkrdh = DZERO
   end subroutine cell_krel_default
 
-  !> @brief Saturated fraction of cell n: must be provided by a formulation
+  !> @brief Flow fraction of cell n: must be provided by a formulation
   !!
   !! There is no safe default, so a formulation that handles cells and is
-  !! asked for their saturated fraction stops the simulation until it
+  !! asked for their flow fraction stops the simulation until it
   !! implements it.
   !<
-  subroutine cell_saturated_fraction_unset(this, n, h, fsat, dfsatdh)
+  subroutine cell_flow_fraction_unset(this, n, h, frac, dfracdh)
     class(GwfNpfFormulationType), intent(in) :: this
     integer(I4B), intent(in) :: n !< reduced node number
     real(DP), intent(in) :: h !< head
-    real(DP), intent(out) :: fsat !< saturated fraction
-    real(DP), intent(out) :: dfsatdh !< derivative with respect to head
-    fsat = DZERO
-    dfsatdh = DZERO
+    real(DP), intent(out) :: frac !< flow fraction
+    real(DP), intent(out) :: dfracdh !< derivative with respect to head
+    frac = DZERO
+    dfracdh = DZERO
     write (errmsg, '(a,i0,a)') 'The flow formulation handling cell ', n, &
-      ' does not provide the saturated fraction of a cell.'
+      ' does not provide the flow fraction of a cell.'
     call store_error(errmsg, terminate=.true.)
-  end subroutine cell_saturated_fraction_unset
+  end subroutine cell_flow_fraction_unset
 
 end module GwfNpfFormulationModule
