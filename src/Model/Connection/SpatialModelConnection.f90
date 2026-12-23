@@ -11,6 +11,7 @@ module SpatialModelConnectionModule
   use MemoryManagerModule, only: mem_allocate, mem_deallocate, mem_checkin
   use MemoryHelperModule, only: create_mem_path
   use GridConnectionModule, only: GridConnectionType
+  use CellWithNbrsModule, only: GlobalCellType
   use InterfaceMapModule
   use DistVariableModule
   use VirtualDataListsModule, only: virtual_exchange_list
@@ -91,6 +92,7 @@ module SpatialModelConnectionModule
     procedure, pass(this) :: validateConnection
     procedure, pass(this) :: cfg_dv
     procedure, pass(this) :: createModelHalo
+    procedure, pass(this) :: setFlowToModel
 
     ! private
     procedure, private, pass(this) :: setupGridConnection
@@ -149,6 +151,35 @@ contains ! module procedures
                                 this%exg_stencil_depth, .true.)
 
   end subroutine createModelHalo
+
+  !> @brief Set the flows (flowja from the interface model) to
+  !< the model, for connections computed by the interface model
+  subroutine setFlowToModel(this)
+    class(SpatialModelConnectionType) :: this !< this connection
+    ! local
+    integer(I4B) :: n, m, ipos, iposLoc
+    integer(I4B) :: nLoc, mLoc
+    type(ConnectionsType), pointer :: imCon !< interface model connections
+    type(GlobalCellType), dimension(:), pointer :: toGlobal !< map interface index to global cell
+
+    imCon => this%interface_model%dis%con
+    toGlobal => this%ig_builder%idxToGlobal
+
+    do n = 1, this%neq
+      if (.not. toGlobal(n)%v_model == this%owner) cycle
+      nLoc = toGlobal(n)%index
+
+      do ipos = imCon%ia(n) + 1, imCon%ia(n + 1) - 1
+        if (imCon%mask(ipos) < 1) cycle
+        m = imCon%ja(ipos)
+        if (.not. toGlobal(m)%v_model == this%owner) cycle
+        mLoc = toGlobal(m)%index
+        iposLoc = getCSRIndex(nLoc, mLoc, this%owner%ia, this%owner%ja)
+        this%owner%flowja(iposLoc) = this%interface_model%flowja(ipos)
+      end do
+    end do
+
+  end subroutine setFlowToModel
 
   !> @brief Add neighbors and nbrs-of-nbrs to the model tree
   !<
