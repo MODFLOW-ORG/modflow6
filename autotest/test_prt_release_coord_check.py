@@ -3,13 +3,17 @@ Test coordinate checking functionality for PRT release points.
 
 Tests the COORDINATE_CHECK_METHOD option which can be set to:
 - 'eager' (default): check x and y before tracking, z at release time
+- 'lazy': check x, y and z at release time
 - 'none': skip release coordinate validation
 
 Test cases:
 1. checks on ('eager'): Should catch mismatching points/cellids with informative error
 2. checks on, no releases ('norel'): Should catch the mismatch even though
 the point never releases a particle
-3. no checks ('none'): Should allow mismatches and let tracking proceed. This produces
+3. checks at release ('lazy'): Should catch the mismatch when the point releases
+4. checks at release, no releases ('lazynorel'): Should run normally, since the
+point never releases a particle
+5. no checks ('none'): Should allow mismatches and let tracking proceed. This produces
 incorrect pathlines where particles jump to the specified cells after reporting initial
 positions at the release coordinates.
 """
@@ -27,8 +31,14 @@ simname = "prtchk"
 cases = [
     f"{simname}_eager",
     f"{simname}_norel",
+    f"{simname}_lazy",
+    "prtlazynorel",  # model names are limited to 16 characters
     f"{simname}_none",
 ]
+
+
+def expect_error(name):
+    return "none" not in name and "lazynorel" not in name
 
 
 def build_prt_sim(name, gwf_ws, prt_ws, mf6):
@@ -84,6 +94,8 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
 
     if "none" in name:
         coordinate_check_method = "none"
+    elif "lazy" in name:
+        coordinate_check_method = "lazy"
     else:
         coordinate_check_method = "eager"
 
@@ -151,7 +163,7 @@ def build_models(test):
 def check_output(test):
     name = test.name
 
-    if "none" not in name:
+    if expect_error(name):
         buff = test.buffs[1]
         assert any("Error: release point" in l for l in buff)
 
@@ -216,6 +228,6 @@ def test_mf6model(name, function_tmpdir, targets, plot):
         plot=plot_output if plot else None,
         targets=targets,
         compare=None,
-        xfail=[False, "none" not in name],
+        xfail=[False, expect_error(name)],
     )
     test.run()
