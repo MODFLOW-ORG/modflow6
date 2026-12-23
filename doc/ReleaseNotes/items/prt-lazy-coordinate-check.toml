@@ -1,3 +1,3 @@
 section = "features"
 subsection = "model"
-description = "The COORDINATE\\_CHECK\\_METHOD option of the PRT model's Particle Release Point (PRP) Package now accepts LAZY, which checks a release point's x, y and z coordinates against its cell each time it releases a particle. This is useful when release points are changed during a simulation through the MODFLOW API, since the default method, EAGER, checks x and y only once, before tracking starts. LAZY does not check release points that never release a particle."
+description = "The COORDINATE\\_CHECK\\_METHOD option of the PRT model's Particle Release Point (PRP) Package now accepts LAZY, which checks a release point's x, y and z coordinates against its cell each time it releases a particle. The default method, EAGER, checks x and y only once, before tracking starts. LAZY does not check release points that never release a particle."
