@@ -48,6 +48,7 @@ module TimeSelectModule
     procedure :: sort
     procedure :: extend
     procedure :: contains_close
+    procedure :: snap
   end type TimeSelectType
 
 contains
@@ -203,6 +204,11 @@ contains
   end subroutine
 
   !> @brief Update the selection to the current time step.
+  !!
+  !! The end of a time step is a sum of step lengths, so roundoff can
+  !! put it under the expected exact time. A time just after the end of
+  !! a time step, within roundoff, belongs to that step, not the next one.
+  !<
   subroutine advance(this)
     ! modules
     use TdisModule, only: kper, kstp, nper, nstp, totimc, delt
@@ -216,14 +222,14 @@ contains
       ! capture times at t=0.0 despite exclusive lower bound
       l = -epsilon(DZERO)
     else
-      l = totimc
+      l = this%snap(totimc)
     end if
     if (kper == nper .and. kstp == nstp(kper)) then
       ! For last time step, use a large upper bound to
       ! capture times beyond the end of the simulation
       u = huge(DONE)
     else
-      u = totimc + delt
+      u = this%snap(totimc + delt)
     end if
     call this%select(l, u)
   end subroutine advance
@@ -315,5 +321,21 @@ contains
       end if
     end do
   end function contains_close
+
+  !> @brief Snap a time forward to the latest configured time within
+  !! roundoff of it, if any.
+  !<
+  pure function snap(this, t) result(ts)
+    class(TimeSelectType), intent(in) :: this
+    real(DP), intent(in) :: t !< computed time
+    real(DP) :: ts !< snapped time
+    integer(I4B) :: i
+
+    ts = t
+    do i = 1, size(this%times)
+      if (this%times(i) > ts .and. is_close(this%times(i), t)) &
+        ts = this%times(i)
+    end do
+  end function snap
 
 end module TimeSelectModule

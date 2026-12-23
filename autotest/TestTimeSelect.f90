@@ -16,7 +16,8 @@ contains
                 new_unittest("select", test_select), &
                 new_unittest("extend_and_sort", &
                              test_extend_and_sort), &
-                new_unittest("contains_close", test_contains_close) &
+                new_unittest("contains_close", test_contains_close), &
+                new_unittest("snap", test_snap) &
                 ]
   end subroutine collect_timeselect
 
@@ -170,5 +171,26 @@ contains
     call check(error,.not. ts%contains_close(0.0_DP, 1.0e-6_DP))
 
   end subroutine test_contains_close
+
+  subroutine test_snap(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(TimeSelectType) :: ts
+    real(DP) :: t1, t2
+
+    call ts%init()
+    call check(error, ts%snap(1.0_DP) == 1.0_DP, "no times")
+    if (allocated(error)) return
+
+    t1 = nearest(1.0_DP, 1.0_DP)
+    t2 = nearest(t1, 1.0_DP)
+    call ts%extend([0.5_DP, t1, t2, 1.5_DP])
+
+    call check(error, ts%snap(1.0_DP) == t2, "latest time within roundoff")
+    if (allocated(error)) return
+    call check(error, ts%snap(nearest(0.5_DP, 1.0_DP)) > 0.5_DP, &
+               "no snapping backward")
+    if (allocated(error)) return
+    call check(error, ts%snap(1.4_DP) == 1.4_DP, "no time within roundoff")
+  end subroutine test_snap
 
 end module TestTimeSelect
