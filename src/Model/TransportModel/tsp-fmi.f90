@@ -121,13 +121,13 @@ contains
     !   to mvrbudobj until exg_ar().
     if (kper * kstp == 1) then
       if (associated(this%mvrbudobj) .and. inmvr == 0) then
-        write (errmsg, '(a)') 'GWF water mover is active but the GWT MVT &
-          &package has not been specified.  activate GWT MVT package.'
+        write (errmsg, '(a)') 'GWF water mover is active but the MVT/MVE &
+          &package has not been specified.  Activate the MVT/MVE package.'
         call store_error(errmsg, terminate=.TRUE.)
       end if
       if (.not. associated(this%mvrbudobj) .and. inmvr > 0) then
         write (errmsg, '(a)') 'GWF water mover terms are not available &
-          &but the GWT MVT package has been activated.  Activate GWF-GWT &
+          &but the MVT/MVE package has been activated.  Activate the GWF &
           &exchange or specify GWFMOVER in FMI PACKAGEDATA.'
         call store_error(errmsg, terminate=.TRUE.)
       end if

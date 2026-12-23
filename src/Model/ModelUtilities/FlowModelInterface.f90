@@ -833,7 +833,7 @@ contains
       else if (this%bfr%endoffile) then
         write (errmsg, '(4x,a)') 'REACHED END OF GWF BUDGET &
           &FILE BEFORE READING SUFFICIENT BUDGET INFORMATION FOR THIS &
-          &GWT SIMULATION.'
+          &SIMULATION.'
         call store_error(errmsg)
         call store_error_unit(this%iubud)
       end if
@@ -1008,7 +1008,7 @@ contains
       else if (this%hfr%endoffile) then
         write (errmsg, '(4x,a)') 'REACHED END OF GWF HEAD &
           &FILE BEFORE READING SUFFICIENT HEAD INFORMATION FOR THIS &
-          &GWT SIMULATION.'
+          &SIMULATION.'
         call store_error(errmsg)
         call store_error_unit(this%iuhds)
       end if
@@ -1034,9 +1034,9 @@ contains
         ! -- Ensure kper is same between model and head file
         if (kper /= this%hfr%header%kper) then
           write (errmsg, '(4x,a)') 'PERIOD NUMBER IN HEAD FILE &
-            &DOES NOT MATCH PERIOD NUMBER IN TRANSPORT MODEL.  IF THERE &
+            &DOES NOT MATCH PERIOD NUMBER IN MODEL.  IF THERE &
            &IS MORE THAN ONE TIME STEP IN THE HEAD FILE FOR A GIVEN STRESS &
-            &PERIOD, HEAD FILE TIME STEPS MUST MATCH GWT MODEL TIME STEPS &
+            &PERIOD, HEAD FILE TIME STEPS MUST MATCH MODEL TIME STEPS &
             &ONE-FOR-ONE IN THAT STRESS PERIOD.'
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
@@ -1045,9 +1045,9 @@ contains
         ! -- if head file kstp > 1, then kstp must match
         if (this%hfr%header%kstp > 1 .and. (kstp /= this%hfr%header%kstp)) then
           write (errmsg, '(4x,a)') 'TIME STEP NUMBER IN HEAD FILE &
-            &DOES NOT MATCH TIME STEP NUMBER IN TRANSPORT MODEL.  IF THERE &
+            &DOES NOT MATCH TIME STEP NUMBER IN MODEL.  IF THERE &
            &IS MORE THAN ONE TIME STEP IN THE HEAD FILE FOR A GIVEN STRESS &
-            &PERIOD, HEAD FILE TIME STEPS MUST MATCH GWT MODEL TIME STEPS &
+            &PERIOD, HEAD FILE TIME STEPS MUST MATCH MODEL TIME STEPS &
             &ONE-FOR-ONE IN THAT STRESS PERIOD.'
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
