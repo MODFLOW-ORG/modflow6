@@ -106,7 +106,7 @@ module GwfMvrModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: LENMEMPATH, LENPACKAGENAME, LENMODELNAME, &
                              LENBUDTXT, LENAUXNAME, LENPAKLOC, &
-                             DZERO, DNODATA, MAXCHARLEN, TABCENTER, &
+                             DZERO, DNODATA, TABCENTER, &
                              LINELENGTH
   use MvrModule, only: MvrType
   use BudgetModule, only: BudgetType, budget_cr

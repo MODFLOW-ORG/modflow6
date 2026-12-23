@@ -106,7 +106,7 @@ contains
       call mem_setptr(mnames2, 'MNAME2', input_mempath)
     end if
     !
-    ! -- check the number of movers
+    ! -- number of movers, limited to MAXMVR by the loader
     nmvr = nbound
     !
     ! -- copy each mover entry

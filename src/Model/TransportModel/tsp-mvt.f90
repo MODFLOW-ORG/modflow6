@@ -5,11 +5,10 @@
 module TspMvtModule
 
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: LINELENGTH, MAXCHARLEN, DZERO, LENPAKLOC, &
+  use ConstantsModule, only: LINELENGTH, DZERO, LENPAKLOC, &
                              DNODATA, LENPACKAGENAME, TABCENTER, &
                              LENMODELNAME, LENVARNAME
 
-  use SimModule, only: store_error
   use BaseDisModule, only: DisBaseType
   use NumericalPackageModule, only: NumericalPackageType
   use TspFmiModule, only: TspFmiType
