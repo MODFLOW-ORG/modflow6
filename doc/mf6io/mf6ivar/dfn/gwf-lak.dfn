@@ -701,7 +701,7 @@ tagged false
 in_record true
 reader urword
 longname outlet type
-description character string that defines the outlet type for the outlet OUTLETNO. Possible COUTTYPE strings include: SPECIFIED--character keyword to indicate the outlet is defined as a specified flow.  MANNING--character keyword to indicate the outlet is defined using Manning's equation. WEIR--character keyword to indicate the outlet is defined using a sharp weir equation.
+description character string that defines the outlet type for the outlet OUTLETNO. Possible COUTTYPE strings include: SPECIFIED--character keyword to indicate the outlet is defined as a specified flow.  MANNING--character keyword to indicate the outlet is defined using Manning's equation. WEIR--character keyword to indicate the outlet is defined using a sharp weir equation. SILL--character keyword to indicate the outlet is a sill between lakes LAKEIN and LAKEOUT, with crest elevation INVERT and width WIDTH, that can flow in either direction depending on the stages of both lakes, so that the two lakes become one water body when both stages are above the sill. A SILL outlet requires the IMPLICIT option and a LAKEOUT greater than zero.
 
 block outlets
 name invert

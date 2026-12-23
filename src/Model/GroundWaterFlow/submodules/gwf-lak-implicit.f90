@@ -12,7 +12,7 @@ contains
   call this%lak_calculate_runoff(n, ro)
   call this%lak_calculate_inflow(n, qin)
   call this%lak_calculate_external(n, ex)
-  call this%lak_calculate_outlet_inflow(n, surfin)
+  call this%lak_calculate_outlet_inflow(n, surfin, skip_sill=.true.)
   call this%lak_outlet_outflow_rate(n, stage, qout)
   call this%lak_calculate_sarea(n, stage, sa)
   !
@@ -30,7 +30,9 @@ contains
   !
   ! -- evaporation and withdrawal are losses (positive demand); qout is the
   !    (negative) outlet outflow; surfin is routed inflow from upstream outlets
-  !    (lagged at the previous iterate's stage via simoutrate)
+  !    (lagged at the previous iterate's stage via simoutrate). SILL outlets
+  !    are left out of both and assembled as a lake-to-lake coupling in
+  !    lak_fc_implicit.
   b = ra + ro + qin + ex + surfin &
       + (qout - this%evaporation(n) * sa - this%withdrawal(n)) * sf
   !
@@ -50,6 +52,8 @@ contains
   real(DP) :: hlak, head, flow, gwfhcof, gwfrhs
   real(DP) :: b0, b1, dbds, avail, sout, csum, deps, adiag
   real(DP) :: dqds, dqdh
+  integer(I4B) :: n1, n2
+  real(DP) :: h1, h2, q, q1, q2, dq1, dq2
   !
   ! -- update simoutrate at the current stages so the routed outlet inflow to
   !    downstream lakes (lak_calculate_outlet_inflow, read in lak_budget_nogwf)
@@ -217,6 +221,37 @@ contains
       end do
     end if
   end do
+  !
+  ! -- SILL outlets: two-way flow q(h1, h2) from lake n1 to lake n2, linearized
+  !    in both stages, so the two lake rows are coupled directly. A row is only
+  !    filled for an active lake solved in the matrix; a constant-stage lake or
+  !    a lake on the legacy solver holds its own row, and its stage enters the
+  !    other row through the off-diagonal term.
+  do n = 1, this%noutlets
+    if (this%iouttype(n) /= 3) cycle
+    n1 = this%lakein(n)
+    n2 = this%lakeout(n)
+    if (this%iboundpak(n1) == 0 .or. this%iboundpak(n2) == 0) cycle
+    h1 = this%xnewpak(n1)
+    h2 = this%xnewpak(n2)
+    call this%lak_sill_flow(n, h1, h2, q)
+    call this%lak_sill_flow(n, h1 + this%delh, h2, q1)
+    call this%lak_sill_flow(n, h1, h2 + this%delh, q2)
+    dq1 = (q1 - q) / this%delh
+    dq2 = (q2 - q) / this%delh
+    if (this%iboundpak(n1) > 0 .and. this%ilegacy(n1) == 0) then
+      iloc = this%idxlocnode(n1)
+      call matrix_sln%add_value_pos(this%idxdiag(n1), -dq1)
+      call matrix_sln%add_value_pos(this%idxsillio(n), -dq2)
+      rhs(iloc) = rhs(iloc) - dq1 * h1 - dq2 * h2 + q
+    end if
+    if (this%iboundpak(n2) > 0 .and. this%ilegacy(n2) == 0) then
+      iloc = this%idxlocnode(n2)
+      call matrix_sln%add_value_pos(this%idxdiag(n2), dq2)
+      call matrix_sln%add_value_pos(this%idxsilloi(n), dq1)
+      rhs(iloc) = rhs(iloc) + dq1 * h1 + dq2 * h2 - q
+    end if
+  end do
 
 contains
 
@@ -293,6 +328,17 @@ contains
       end if
     end do
     if (this%ilegacy(n) /= 0) cycle
+    !
+    ! -- never switch a lake connected by a SILL outlet: the substitution
+    !    solver lags the flow between the two lakes, which does not converge
+    !    for the stiff coupling of a sill
+    if (this%nsill > 0) then
+      do j = 1, this%noutlets
+        if (this%iouttype(j) /= 3) cycle
+        if (this%lakein(j) == n .or. this%lakeout(j) == n) exit
+      end do
+      if (j <= this%noutlets) cycle
+    end if
     !
     ! -- count outer iterations in which the unconverged stage is changing much
     !    faster than its (settling) aquifer; switch to the legacy solver after enough
