@@ -1,0 +1,26 @@
+name: Rerun macOS testing
+# rerun macOS jobs which GitHub cancelled for lack of a runner
+on:
+  workflow_run:
+    workflows: [MODFLOW 6 macOS testing]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  rerun:
+    name: Rerun jobs without a runner
+    # at most 4 attempts. if superseded or cancelled by hand, the
+    # run's conclusion is "cancelled" instead of "failure"
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+    steps:
+      - name: Rerun failed jobs if any never got a runner
+        run: |
+          count=$(gh api "$RUN/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "")] | length')
+          echo "$count job(s) never got a runner"
+          if [[ "$count" -gt 0 ]]; then
+            gh api -X POST "$RUN/rerun-failed-jobs"
+          fi

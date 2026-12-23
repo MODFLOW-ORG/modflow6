@@ -142,7 +142,6 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-          - os: macos-15
     defaults:
       run:
         shell: bash
@@ -334,17 +333,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04, windows-2022]
+        os: [ubuntu-22.04, windows-2022]
         debug: [false, true]
         exclude:
           - os: windows-2022
             debug: true
-          # macOS debug runs only after merge, to save macOS runner slots
-          - os: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
-            debug: true
-        include:
-          - os: macos-15
-            xcode-version: '16.4'
     defaults:
       run:
         shell: bash
@@ -391,27 +384,6 @@ jobs:
         working-directory: modflow6
         run: pixi run -e gcc install
 
-      - name: Set xcode version (macOS)
-        if: runner.os == 'macOS'
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: ${{ matrix.xcode-version }}
-
-      - name: Show toolchain (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          xcode-select -p
-          xcrun --show-sdk-version
-          ld -v 2>&1 | head -2
-          pixi run --manifest-path modflow6/pixi.toml -e gcc ${{ env.FC }} --version | head -1
-
-      # static link gcc/gfortran runtime libs
-      - name: Set LDFLAGS (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          ldflags="$LDFLAGS -static-libgfortran -static-libgcc -static-libquadmath"
-          echo "LDFLAGS=$ldflags" >> $GITHUB_ENV
-
       - name: Update version files
         working-directory: modflow6
         run: pixi run -e gcc update-version
@@ -448,23 +420,6 @@ jobs:
           name: ${{ matrix.os }}-${{ env.FC }}-${{ env.FC_V }}-meson-log.txt
           path: modflow6/builddir/meson-logs/meson-log.txt
 
-      - name: Check arch/libs (macOS)
-        if: runner.os == 'macOS'
-        working-directory: modflow6/bin
-        run: |
-          otool -L mf6
-          otool -L libmf6.dylib
-          otool -L mf5to6
-          otool -L zbud6
-          if otool -L mf6 libmf6.dylib mf5to6 zbud6 | grep -E 'libgfortran|libgcc_s|libquadmath'; then
-            echo "error: binaries dynamically link gcc/gfortran runtime libraries"
-            exit 1
-          fi
-          lipo -info mf6 
-          lipo -info libmf6.dylib
-          lipo -info mf5to6
-          lipo -info zbud6
-
       - name: Unit test MF6
         working-directory: modflow6
         run: pixi run -e gcc test builddir
@@ -490,33 +445,23 @@ jobs:
           fi
           echo "markers=$markers" >> $GITHUB_OUTPUT
 
-      - name: Set filters
-        id: set_filters
-        run: |
-          filters=""
-          if [[ "${{ runner.os }}" == "macOS" ]]; then
-            # sfr rewet comparison fails on macos
-            filters="not test028_sfr_rewet"
-          fi
-          echo "filters=$filters" >> $GITHUB_OUTPUT
-
       - name: Test MF6
         working-directory: modflow6
         env:
           REPOS_PATH: ${{ github.workspace }}
-        run: pixi run -e gcc autotest -n logical -m "${{ steps.set_markers.outputs.markers }} and not external" -k "${{ steps.set_filters.outputs.filters }}"
+        run: pixi run -e gcc autotest -n logical -m "${{ steps.set_markers.outputs.markers }} and not external"
 
       - name: Test MF6 models
         working-directory: modflow6
         env:
           REPOS_PATH: ${{ github.workspace }}
-        run: pixi run -e gcc autotest -n logical -m "${{ steps.set_markers.outputs.markers }} and external" -k "${{ steps.set_filters.outputs.filters }}" --models-path ../../modflow6-testmodels/mf6
+        run: pixi run -e gcc autotest -n logical -m "${{ steps.set_markers.outputs.markers }} and external" --models-path ../../modflow6-testmodels/mf6
 
       - name: Test converter models
         working-directory: modflow6
         env:
           REPOS_PATH: ${{ github.workspace }}
-        run: pixi run -e gcc autotest -n logical -m "${{ steps.set_markers.outputs.markers }} and external" -k "${{ steps.set_filters.outputs.filters }}" --models-path ../../modflow6-testmodels/mf5to6 --namefile-pattern "*.nam"
+        run: pixi run -e gcc autotest -n logical -m "${{ steps.set_markers.outputs.markers }} and external" --models-path ../../modflow6-testmodels/mf5to6 --namefile-pattern "*.nam"
 
       - name: Install executables
         uses: modflowpy/install-modflow-action@v1
@@ -723,14 +668,10 @@ jobs:
       - lint
       - smoke_test
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'macos-15' && 30 || 360 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-15, windows-2022]
-        exclude:
-          # macOS runs only after merge, to save macOS runner slots
-          - os: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
+        os: [ubuntu-22.04, windows-2022]
     defaults:
       run:
         shell: bash
