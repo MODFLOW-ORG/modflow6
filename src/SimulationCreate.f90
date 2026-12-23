@@ -322,6 +322,11 @@ contains
           model_loc_idx(n) = im
         end if
       case ('PRT6')
+        if (simulation_mode == 'PARALLEL') then
+          write (errmsg, '(a)') &
+            'Model type PRT6 not supported in parallel mode.'
+          call store_error(errmsg, terminate)
+        end if
         if (model_ranks(n) == proc_id) then
           im = im + 1
           write (iout, '(4x,2a,i0,a)') trim(model_type), ' model ', &
