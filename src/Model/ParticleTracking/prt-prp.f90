@@ -375,15 +375,6 @@ contains
     do n = 1, this%nreleasepoints
       this%nodelist(n) = this%rptnode(n)
     end do
-
-    ! Check x and y once, for every release point. Draping moves a
-    ! point only vertically, so the result can't change after this.
-    if (this%ichkmeth > 0) then
-      do n = 1, this%nreleasepoints
-        call this%validate_release_point_xy(n)
-      end do
-      if (count_errors() > 0) call store_error_filename(this%input_fname)
-    end if
   end subroutine prp_ar
 
   !> @brief Allocate scalars for exchange PRP.
@@ -1236,6 +1227,10 @@ contains
       this%rptx(rptno) = xrpts(n)
       this%rpty(rptno) = yrpts(n)
       this%rptz(rptno) = zrpts(n)
+
+      ! Check x and y once, here. Draping moves a point only
+      ! vertically, so the result can't change after this.
+      if (this%ichkmeth > 0) call this%validate_release_point_xy(rptno)
 
       ! set default boundname
       write (cno, '(i9.9)') rptno
