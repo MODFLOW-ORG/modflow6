@@ -13,6 +13,7 @@ module IdmExgDfnSelectorModule
   use ExgGwegweInputModule
   use ExgGwfprtInputModule
   use ExgOlfgwfInputModule
+  use ExgSwiswiInputModule
 
   implicit none
   private
@@ -66,6 +67,8 @@ contains
       call set_param_pointer(input_definition, exg_gwfprt_param_definitions)
     case ('OLFGWF')
       call set_param_pointer(input_definition, exg_olfgwf_param_definitions)
+    case ('SWISWI')
+      call set_param_pointer(input_definition, exg_swiswi_param_definitions)
     case default
     end select
     return
@@ -92,6 +95,8 @@ contains
       call set_param_pointer(input_definition, exg_gwfprt_aggregate_definitions)
     case ('OLFGWF')
       call set_param_pointer(input_definition, exg_olfgwf_aggregate_definitions)
+    case ('SWISWI')
+      call set_param_pointer(input_definition, exg_swiswi_aggregate_definitions)
     case default
     end select
     return
@@ -118,6 +123,8 @@ contains
       call set_block_pointer(input_definition, exg_gwfprt_block_definitions)
     case ('OLFGWF')
       call set_block_pointer(input_definition, exg_olfgwf_block_definitions)
+    case ('SWISWI')
+      call set_block_pointer(input_definition, exg_swiswi_block_definitions)
     case default
     end select
     return
@@ -143,6 +150,8 @@ contains
       multi_package = exg_gwfprt_multi_package
     case ('OLFGWF')
       multi_package = exg_olfgwf_multi_package
+    case ('SWISWI')
+      multi_package = exg_swiswi_multi_package
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="EXG"'//&
@@ -171,6 +180,8 @@ contains
       is_advanced = exg_gwfprt_is_advanced
     case ('OLFGWF')
       is_advanced = exg_olfgwf_is_advanced
+    case ('SWISWI')
+      is_advanced = exg_swiswi_is_advanced
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="EXG"'//&
@@ -199,6 +210,8 @@ contains
       developmode = exg_gwfprt_developmode
     case ('OLFGWF')
       developmode = exg_olfgwf_developmode
+    case ('SWISWI')
+      developmode = exg_swiswi_developmode
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="EXG"'//&
@@ -227,6 +240,8 @@ contains
       call set_subpkg_pointer(subpackages, exg_gwfprt_subpackages)
     case ('OLFGWF')
       call set_subpkg_pointer(subpackages, exg_olfgwf_subpackages)
+    case ('SWISWI')
+      call set_subpkg_pointer(subpackages, exg_swiswi_subpackages)
     case default
     end select
     return
@@ -252,6 +267,8 @@ contains
     case ('GWFPRT')
       integrated = .true.
     case ('OLFGWF')
+      integrated = .true.
+    case ('SWISWI')
       integrated = .true.
     case default
     end select
