@@ -23,6 +23,9 @@ module ExplicitSolutionModule
                                  AddExplicitModelToList, &
                                  GetExplicitModelFromList
   use BaseExchangeModule, only: BaseExchangeType, GetBaseExchangeFromList
+  use SequentialExchangeModule, only: SequentialExchangeType, &
+                                      AddSequentialExchangeToList, &
+                                      GetSequentialExchangeFromList
   use BaseSolutionModule, only: BaseSolutionType, AddBaseSolutionToList
   use ListModule, only: ListType
   use ListsModule, only: basesolutionlist
@@ -41,6 +44,7 @@ module ExplicitSolutionModule
     character(len=LENMEMPATH) :: memoryPath !< the path for storing solution variables in the memory manager
     type(ListType), pointer :: modellist !< list of models in solution
     type(ListType), pointer :: exchangelist !< list of exchanges in solution
+    type(ListType), pointer :: seqexchangelist !< list of sequential exchanges that pass data into this solution
     integer(I4B), pointer :: id !< solution number
     integer(I4B), pointer :: iu !< input file unit
     real(DP), pointer :: ttsoln !< timer - total solution time
@@ -92,6 +96,7 @@ contains
     exp_sol%memoryPath = create_mem_path(solutionname)
     allocate (exp_sol%modellist)
     allocate (exp_sol%exchangelist)
+    allocate (exp_sol%seqexchangelist)
     call exp_sol%allocate_scalars()
     call AddBaseSolutionToList(basesolutionlist, solbase)
     exp_sol%id = id
@@ -161,6 +166,8 @@ contains
     deallocate (this%modellist)
     call this%exchangelist%Clear()
     deallocate (this%exchangelist)
+    call this%seqexchangelist%Clear()
+    deallocate (this%seqexchangelist)
 
     ! scalars
     call mem_deallocate(this%id)
@@ -215,6 +222,13 @@ contains
     integer(I4B) :: i
     class(ExplicitModelType), pointer :: mp => null()
     class(BaseExchangeType), pointer :: ep => null()
+    class(SequentialExchangeType), pointer :: sp => null()
+
+    ! pass data from sequential exchanges, before anything else
+    do i = 1, this%seqexchangelist%Count()
+      sp => GetSequentialExchangeFromList(this%seqexchangelist, i)
+      call sp%exg_transfer(this%id)
+    end do
 
     ! advance exchanges
     do i = 1, this%exchangelist%Count()
@@ -329,8 +343,16 @@ contains
     class(ExplicitSolutionType) :: this
     class(BaseExchangeType), pointer, intent(in) :: exchange
     class(*), pointer :: obj
-    obj => exchange
-    call this%exchangelist%Add(obj)
+    class(SequentialExchangeType), pointer :: seq_ex
+
+    select type (exchange)
+    class is (SequentialExchangeType)
+      seq_ex => exchange
+      call AddSequentialExchangeToList(this%seqexchangelist, seq_ex)
+    class default
+      obj => exchange
+      call this%exchangelist%Add(obj)
+    end select
   end subroutine add_exchange
 
   !> @brief Get list of exchanges

@@ -1,18 +1,18 @@
 module GwfGweExchangeModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: LENPACKAGENAME
-  use ListsModule, only: basemodellist, baseexchangelist, &
+  use ListsModule, only: baseexchangelist, &
                          baseconnectionlist
   use SimModule, only: store_error
   use SimVariablesModule, only: errmsg
   use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
+  use SequentialExchangeModule, only: SequentialExchangeType
   use SpatialModelConnectionModule, only: SpatialModelConnectionType, &
                                           get_smc_from_list
   use GweGweConnectionModule, only: GweGweConnectionType, CastAsGweGweConnection
   use GwfGwfConnectionModule, only: GwfGwfConnectionType, CastAsGwfGwfConnection
   use GwfGwfExchangeModule, only: GwfExchangeType, &
                                   GetGwfExchangeFromList
-  use BaseModelModule, only: BaseModelType, GetBaseModelFromList
   use GwfModule, only: GwfModelType
   use GweModule, only: GweModelType
   use BndModule, only: BndType, GetBndFromList
@@ -21,18 +21,16 @@ module GwfGweExchangeModule
   public :: GwfGweExchangeType
   public :: gwfgwe_cr
 
-  type, extends(BaseExchangeType) :: GwfGweExchangeType
+  type, extends(SequentialExchangeType) :: GwfGweExchangeType
 
-    integer(I4B), pointer :: m1_idx => null() !< index into the list of base exchanges for model 1
-    integer(I4B), pointer :: m2_idx => null() !< index into the list of base exchanges for model 2
+    type(GwfModelType), pointer :: gwfmodel => null() !< the flow model
+    type(GweModelType), pointer :: gwemodel => null() !< the energy transport model
 
   contains
 
     procedure :: exg_df
     procedure :: exg_ar
-    procedure :: exg_da
     procedure, private :: set_model_pointers
-    procedure, private :: allocate_scalars
     procedure, private :: gwfbnd2gwefmi
     procedure, private :: gwfconn2gweconn
     procedure, private :: link_connections
@@ -44,8 +42,6 @@ contains
   !> @brief Create a new GWF to GWE exchange object
   !<
   subroutine gwfgwe_cr(filename, id, m1_id, m2_id)
-    ! -- modules
-    use SimVariablesModule, only: model_loc_idx
     ! -- dummy
     character(len=*), intent(in) :: filename
     integer(I4B), intent(in) :: id
@@ -67,12 +63,8 @@ contains
     exchange%name = 'GWF-GWE_'//trim(adjustl(cint))
     exchange%memoryPath = exchange%name
     !
-    ! -- allocate scalars
-    call exchange%allocate_scalars()
-    !
-    ! -- NB: convert from id to local model index in base model list
-    exchange%m1_idx = model_loc_idx(m1_id)
-    exchange%m2_idx = model_loc_idx(m2_id)
+    ! -- set the provider and receiver
+    call exchange%set_models(m1_id, m2_id)
     !
     ! -- set model pointers
     call exchange%set_model_pointers()
@@ -84,22 +76,17 @@ contains
     ! -- dummy
     class(GwfGweExchangeType) :: this
     ! -- local
-    class(BaseModelType), pointer :: mb => null()
     type(GwfModelType), pointer :: gwfmodel => null()
     type(GweModelType), pointer :: gwemodel => null()
     !
     ! -- set gwfmodel
-    gwfmodel => null()
-    mb => GetBaseModelFromList(basemodellist, this%m1_idx)
-    select type (mb)
+    select type (mb => this%provider)
     type is (GwfModelType)
       gwfmodel => mb
     end select
     !
     ! -- set gwemodel
-    gwemodel => null()
-    mb => GetBaseModelFromList(basemodellist, this%m2_idx)
-    select type (mb)
+    select type (mb => this%receiver)
     type is (GweModelType)
       gwemodel => mb
     end select
@@ -118,6 +105,9 @@ contains
       call store_error(errmsg, terminate=.true.)
     end if
     !
+    this%gwfmodel => gwfmodel
+    this%gwemodel => gwemodel
+    !
     ! -- Tell transport model fmi flows are not read from file
     gwemodel%fmi%flows_from_file = .false.
     !
@@ -134,33 +124,14 @@ contains
     ! -- dummy
     class(GwfGweExchangeType) :: this
     ! -- local
-    class(BaseModelType), pointer :: mb => null()
     type(GwfModelType), pointer :: gwfmodel => null()
     type(GweModelType), pointer :: gwemodel => null()
     !
-    ! -- set gwfmodel
-    mb => GetBaseModelFromList(basemodellist, this%m1_idx)
-    select type (mb)
-    type is (GwfModelType)
-      gwfmodel => mb
-    end select
+    gwfmodel => this%gwfmodel
+    gwemodel => this%gwemodel
     !
-    ! -- set gwemodel
-    mb => GetBaseModelFromList(basemodellist, this%m2_idx)
-    select type (mb)
-    type is (GweModelType)
-      gwemodel => mb
-    end select
-    !
-    ! -- Check to make sure that flow is solved before transport and in a
-    !    different IMS solution
-    if (gwfmodel%idsoln >= gwemodel%idsoln) then
-      write (errmsg, '(3a)') 'Problem with GWF-GWE exchange ', trim(this%name), &
-        '.  The GWF model must be solved by a different IMS than the GWE model. &
-        &Furthermore, the IMS specified for GWF must be listed in mfsim.nam &
-        &before the IMS for GWE.'
-      call store_error(errmsg, terminate=.true.)
-    end if
+    ! -- Check that flow is solved first, in a different solution
+    call this%check_solution_order()
     !
     ! -- Set pointer to flowja
     gwemodel%fmi%gwfflowja => gwfmodel%flowja
@@ -187,7 +158,6 @@ contains
     ! -- dummy
     class(GwfGweExchangeType) :: this
     ! -- local
-    class(BaseModelType), pointer :: mb => null()
     type(GwfModelType), pointer :: gwfmodel => null()
     type(GweModelType), pointer :: gwemodel => null()
     ! -- formats
@@ -203,19 +173,8 @@ contains
       &  GWF Model and GWE Model have different IDOMAIN arrays.&
       &  Ensure discretization packages, including IDOMAIN, are identical.')"
     !
-    ! -- set gwfmodel
-    mb => GetBaseModelFromList(basemodellist, this%m1_idx)
-    select type (mb)
-    type is (GwfModelType)
-      gwfmodel => mb
-    end select
-    !
-    ! -- set gwemodel
-    mb => GetBaseModelFromList(basemodellist, this%m2_idx)
-    select type (mb)
-    type is (GweModelType)
-      gwemodel => mb
-    end select
+    gwfmodel => this%gwfmodel
+    gwemodel => this%gwemodel
     !
     ! -- Check to make sure sizes are identical
     if (gwemodel%dis%nodes /= gwfmodel%dis%nodes .or. &
@@ -488,32 +447,8 @@ contains
     !  gweConn%icbound)
   end subroutine link_connections
 
-  !> @brief Deallocate memory
-  !<
-  subroutine exg_da(this)
-    ! -- modules
-    use MemoryManagerModule, only: mem_deallocate
-    ! -- dummy
-    class(GwfGweExchangeType) :: this
-    !
-    call mem_deallocate(this%m1_idx)
-    call mem_deallocate(this%m2_idx)
-  end subroutine exg_da
-
   !> @brief Allocate GwfGwe exchange scalars
   !<
-  subroutine allocate_scalars(this)
-    ! -- modules
-    use MemoryManagerModule, only: mem_allocate
-    ! -- dummy
-    class(GwfGweExchangeType) :: this
-    !
-    call mem_allocate(this%m1_idx, 'M1ID', this%memoryPath)
-    call mem_allocate(this%m2_idx, 'M2ID', this%memoryPath)
-    this%m1_idx = 0
-    this%m2_idx = 0
-  end subroutine allocate_scalars
-
   !> @brief Call routines in FMI that will set pointers to the necessary flow
   !! data (SIMVALS and SIMTOMVR) stored within each GWF flow package
   !<
@@ -522,24 +457,12 @@ contains
     class(GwfGweExchangeType) :: this
     ! -- local
     integer(I4B) :: ngwfpack, ip, iterm, imover
-    class(BaseModelType), pointer :: mb => null()
     type(GwfModelType), pointer :: gwfmodel => null()
     type(GweModelType), pointer :: gwemodel => null()
     class(BndType), pointer :: packobj => null()
     !
-    ! -- set gwfmodel
-    mb => GetBaseModelFromList(basemodellist, this%m1_idx)
-    select type (mb)
-    type is (GwfModelType)
-      gwfmodel => mb
-    end select
-    !
-    ! -- set gwemodel
-    mb => GetBaseModelFromList(basemodellist, this%m2_idx)
-    select type (mb)
-    type is (GweModelType)
-      gwemodel => mb
-    end select
+    gwfmodel => this%gwfmodel
+    gwemodel => this%gwemodel
     !
     ! -- Call routines in FMI that will set pointers to the necessary flow
     !    data (SIMVALS and SIMTOMVR) stored within each GWF flow package

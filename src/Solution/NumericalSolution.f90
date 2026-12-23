@@ -23,6 +23,9 @@ module NumericalSolutionModule
   use NumericalModelModule, only: NumericalModelType, &
                                   AddNumericalModelToList, &
                                   GetNumericalModelFromList
+  use SequentialExchangeModule, only: SequentialExchangeType, &
+                                      AddSequentialExchangeToList, &
+                                      GetSequentialExchangeFromList
   use NumericalExchangeModule, only: NumericalExchangeType, &
                                      AddNumericalExchangeToList, &
                                      GetNumericalExchangeFromList
@@ -80,6 +83,7 @@ module NumericalSolutionModule
     character(len=16) :: solver_mode !< the type of solve: sequential, parallel, mayve block, etc.
     type(ListType), pointer :: modellist !< list of models in solution
     type(ListType), pointer :: exchangelist !< list of exchanges in solution
+    type(ListType), pointer :: seqexchangelist !< list of sequential exchanges that pass data into this solution
     integer(I4B), pointer :: id !< solution number
     integer(I4B), pointer :: iu !< input file unit
     real(DP), pointer :: ttform !< timer - total formulation time
@@ -274,6 +278,7 @@ contains
     num_sol%memory_path = create_mem_path(solutionname)
     allocate (num_sol%modellist)
     allocate (num_sol%exchangelist)
+    allocate (num_sol%seqexchangelist)
     !
     call num_sol%allocate_scalars()
     !
@@ -910,8 +915,10 @@ contains
     ! -- lists
     call this%modellist%Clear()
     call this%exchangelist%Clear()
+    call this%seqexchangelist%Clear()
     deallocate (this%modellist)
     deallocate (this%exchangelist)
+    deallocate (this%seqexchangelist)
 
     call this%system_matrix%destroy()
     deallocate (this%system_matrix)
@@ -1174,9 +1181,16 @@ contains
     integer(I4B) :: im
     class(NumericalExchangeType), pointer :: cp => null()
     class(NumericalModelType), pointer :: mp => null()
+    class(SequentialExchangeType), pointer :: sp => null()
 
     ! start timer
     call g_prof%start("Prepare solve"//this%id_postfix, this%tmr_prep_solve)
+
+    ! pass data from sequential exchanges, before anything else
+    do ic = 1, this%seqexchangelist%Count()
+      sp => GetSequentialExchangeFromList(this%seqexchangelist, ic)
+      call sp%exg_transfer(this%id)
+    end do
 
     ! synchronize for AD
     call this%synchronize(STG_BFR_EXG_AD, this%synchronize_ctx)
@@ -2037,7 +2051,8 @@ contains
 
   !> @brief Add exchange
   !!
-  !!  Add and exchange to this%exchangelist.
+  !!  Add an exchange to this%exchangelist, or a sequential exchange to
+  !!  this%seqexchangelist.
   !!
   !<
   subroutine add_exchange(this, exchange)
@@ -2046,12 +2061,16 @@ contains
     class(BaseExchangeType), pointer, intent(in) :: exchange !< model exchange instance
     ! -- local variables
     class(NumericalExchangeType), pointer :: num_ex => null()
+    class(SequentialExchangeType), pointer :: seq_ex => null()
     !
     ! -- add exchange
     select type (exchange)
     class is (NumericalExchangeType)
       num_ex => exchange
       call AddNumericalExchangeToList(this%exchangelist, num_ex)
+    class is (SequentialExchangeType)
+      seq_ex => exchange
+      call AddSequentialExchangeToList(this%seqexchangelist, seq_ex)
     end select
   end subroutine add_exchange
 
