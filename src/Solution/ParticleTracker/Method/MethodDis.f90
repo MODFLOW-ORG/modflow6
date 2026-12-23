@@ -4,10 +4,8 @@ module MethodDisModule
   use ConstantsModule, only: DONE, DZERO
   use MethodModule, only: MethodType, LEVEL_FEATURE
   use MethodModelModule, only: MethodModelType
-  use MethodCellPollockModule, only: MethodCellPollockType, &
-                                     create_method_cell_pollock
-  use MethodCellPassToBotModule, only: MethodCellPassToBotType, &
-                                       create_method_cell_ptb
+  use MethodCellPollockModule, only: create_method_cell_pollock
+  use MethodCellPassToBotModule, only: create_method_cell_ptb
   use CellModule
   use CellDefnModule
   use CellRectModule
@@ -24,8 +22,6 @@ module MethodDisModule
 
   type, extends(MethodModelType) :: MethodDisType
     private
-    type(MethodCellPollockType), pointer :: method_cell_plck => null()
-    type(MethodCellPassToBotType), pointer :: method_cell_ptb => null()
   contains
     procedure, public :: apply => apply_dis !< apply the DIS tracking method
     procedure, public :: deallocate !< deallocate arrays and scalars
@@ -36,9 +32,6 @@ module MethodDisModule
     procedure :: load_particle !< load particle properties
     procedure :: load_cell_properties !< load basic cell properties
     procedure :: load_cell_neighbors !< load cell face neighbors
-    procedure :: load_cell_flows !< load cell flows
-    procedure :: load_cell_boundary_flows !< load boundary flows to the cell definition
-    procedure :: load_cell_face_flows !< load face flows to the cell definition
     procedure :: load_cell_defn !< load cell definition from the grid
     procedure :: load_cell !< load cell geometry and flows
   end type MethodDisType
@@ -449,76 +442,5 @@ contains
     ! List of edge (polygon) faces wraps around
     defn%facenbr(defn%npolyverts + 1) = defn%facenbr(1)
   end subroutine load_cell_neighbors
-
-  !> @brief Load flows into the cell definition.
-  !! These include face, boundary and net distributed flows.
-  !! Assumes cell index and number of vertices are already loaded.
-  subroutine load_cell_flows(this, defn)
-    class(MethodDisType), intent(inout) :: this
-    type(CellDefnType), pointer, intent(inout) :: defn
-
-    ! Load face flows, including boundary flows. As with cell verts,
-    ! the face flow array wraps around. Top and bottom flows make up
-    ! the last two elements, respectively, for size npolyverts + 3.
-    ! If there is no flow through any face, set a no-exit-face flag.
-    defn%faceflow = DZERO
-    call this%load_cell_boundary_flows(defn)
-    call this%load_cell_face_flows(defn)
-    call this%cap_cell_wt_flow(defn)
-    call this%load_cell_no_exit_face(defn)
-
-    ! Add up net distributed flow
-    defn%distflow = this%fmi%SourceFlows(defn%icell) + &
-                    this%fmi%SinkFlows(defn%icell) + &
-                    this%fmi%StorageFlows(defn%icell)
-
-    ! Set weak sink flag
-    if (this%fmi%SinkFlows(defn%icell) .ne. DZERO) then
-      defn%iweaksink = 1
-    else
-      defn%iweaksink = 0
-    end if
-  end subroutine load_cell_flows
-
-  subroutine load_cell_face_flows(this, defn)
-    ! dummy
-    class(MethodDisType), intent(inout) :: this
-    type(CellDefnType), pointer, intent(inout) :: defn
-    ! local
-    integer(I4B) :: m, n, nfaces
-    real(DP) :: q
-
-    nfaces = defn%npolyverts + 3
-    do m = 1, nfaces
-      n = defn%facenbr(m)
-      if (n > 0) then
-        q = this%fmi%gwfflowja(this%fmi%dis%con%ia(defn%icell) + n)
-        defn%faceflow(m) = defn%faceflow(m) + q
-      end if
-    end do
-  end subroutine load_cell_face_flows
-
-  !> @brief Add boundary flows to the cell definition faceflow array.
-  !! Assumes cell index and number of vertices are already loaded.
-  subroutine load_cell_boundary_flows(this, defn)
-    ! dummy
-    class(MethodDisType), intent(inout) :: this
-    type(CellDefnType), pointer, intent(inout) :: defn
-    ! local
-
-    defn%faceflow(1) = defn%faceflow(1) + &
-                       this%fmi%BoundaryFlows(defn%icell, 1)
-    defn%faceflow(2) = defn%faceflow(2) + &
-                       this%fmi%BoundaryFlows(defn%icell, 2)
-    defn%faceflow(3) = defn%faceflow(3) + &
-                       this%fmi%BoundaryFlows(defn%icell, 3)
-    defn%faceflow(4) = defn%faceflow(4) + &
-                       this%fmi%BoundaryFlows(defn%icell, 4)
-    defn%faceflow(5) = defn%faceflow(1)
-    defn%faceflow(6) = defn%faceflow(6) + &
-                       this%fmi%BoundaryFlows(defn%icell, this%fmi%max_faces - 1)
-    defn%faceflow(7) = defn%faceflow(7) + &
-                       this%fmi%BoundaryFlows(defn%icell, this%fmi%max_faces)
-  end subroutine load_cell_boundary_flows
 
 end module MethodDisModule
