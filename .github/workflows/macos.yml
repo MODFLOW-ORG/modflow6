@@ -1,7 +1,6 @@
 name: MODFLOW 6 macOS testing
 # macOS runners are scarce, so macOS tests run nightly instead of in ci.yml.
-# To test a branch, run this workflow manually. macos_rerun.yml reruns jobs
-# which never got a runner.
+# To test a branch, run this workflow manually.
 on:
   schedule:
     - cron: '17 5 * * *'
