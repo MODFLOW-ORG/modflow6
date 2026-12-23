@@ -24,6 +24,8 @@ Cases:
   - slant_k22    : THIEM at 60 degrees, K22 = K11 / 4; a warning is written.
   - slant_short  : a connection length less than the cell thickness is an
                    error (xfail).
+  - slant_negative: a run much longer than the cell is wide gives a negative
+                   conductance, which is an error (xfail).
   - slant_nonvert: SLANT_SKIN without NON_VERTICAL_WELLS is an error (xfail).
 """
 
@@ -44,6 +46,7 @@ cases = [
     "slant_none",
     "slant_k22",
     "slant_short",
+    "slant_negative",
     "slant_nonvert",
 ]
 
@@ -71,6 +74,7 @@ props = {
     "slant_none": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
     "slant_k22": (10.0, 2.5, 1.0, "THIEM", 60.0, None),
     "slant_short": (10.0, 10.0, 1.0, "THIEM", 45.0, 0.5 * thick),
+    "slant_negative": (10.0, 10.0, 10.0, "THIEM", 45.0, 12.0 * thick),
     "slant_nonvert": (10.0, 10.0, 1.0, "THIEM", 0.0, None),
 }
 
@@ -205,6 +209,13 @@ def check_output(idx, test):
             text,
         ), "missing error: connection length less than the screen extent"
         return
+    if name == "slant_negative":
+        assert re.search(
+            r"Invalid calculated negative conductance \(.*\) for maw well 1 "
+            r"connection 1\. The negative slant skin exceeds the other losses",
+            text,
+        ), "missing error: negative conductance from the slant skin"
+        return
     if name == "slant_nonvert":
         assert "The SLANT_SKIN option requires the NON_VERTICAL_WELLS option" in text, (
             "missing error: SLANT_SKIN without NON_VERTICAL_WELLS"
@@ -255,6 +266,6 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
         targets=targets,
-        xfail=name in ("slant_short", "slant_nonvert"),
+        xfail=name in ("slant_short", "slant_negative", "slant_nonvert"),
     )
     test.run()

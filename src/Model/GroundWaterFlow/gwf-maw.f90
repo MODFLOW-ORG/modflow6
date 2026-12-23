@@ -4982,7 +4982,15 @@ contains
     !
     ! -- ensure that the conductance is not negative. Only write error message
     !    if error condition has not occurred for skin calculations (LC2)
-    if (c < DZERO .and. iTcontrastErr == 0) then
+    if (c < DZERO .and. iTcontrastErr == 0 .and. lc4 < DZERO) then
+      write (errmsg, '(a,g0,a,1x,i0,1x,a,1x,i0,a,4(1x,a))') &
+        'Invalid calculated negative conductance (', c, &
+        ') for maw well', i, 'connection', j, '.', 'The negative slant', &
+        'skin exceeds the other losses, because the cell is small compared', &
+        'with the length of the run of slanted connections. Consider larger', &
+        'cells or removing the SLANT_SKIN option.'
+      call store_error(errmsg)
+    else if (c < DZERO .and. iTcontrastErr == 0) then
       write (errmsg, '(a,g0,a,1x,i0,1x,a,1x,i0,a,4(1x,a))') &
         'Invalid calculated negative conductance (', c, &
         ') for maw well', i, 'connection', j, '.', 'this happens when the', &
