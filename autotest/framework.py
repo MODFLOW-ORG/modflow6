@@ -22,6 +22,7 @@ from flopy.mbase import BaseModel
 from flopy.mf6 import MFSimulation
 from flopy.utils.compare import compare_cell_budget, compare_heads
 from modflow_devtools.misc import get_ostag, is_in_ci
+from prt_invariants import check_prt_invariants
 
 DNODATA = 3.0e30
 RUN_TIMEOUT: float | None = None  # seconds, set from --run-timeout in conftest.py
@@ -670,6 +671,8 @@ class TestFramework:
                 f"{'should have failed' if xfail else 'failed'}: {workspace}"
                 + (f"\n{error}" if error else "")
             )
+            if isinstance(sim_or_model, MFSimulation) and not xfail:
+                check_prt_invariants(sim_or_model)
 
         # setup and run comparison model(s), if enabled
         if self.compare:

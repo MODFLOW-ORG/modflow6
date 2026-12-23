@@ -884,6 +884,8 @@ The `.run()` function
 3. compares simulation/model outputs
 4. checks outputs against expectations
 
+Particle track output from any PRT model is also checked after its simulation runs, for properties it should always have, such as continuous tracks. See `autotest/prt_invariants.py`.
+
 A `compare` parameter may be provided on initialization, which enables comparison of outputs against another program or the latest official release of MF6. The following values are supported:
 
 - `None`: disables comparison &mdash; the test simply runs/evaluates any registered simulations/models without comparing results
