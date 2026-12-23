@@ -18,6 +18,7 @@ module PrtNamInputModule
     logical :: print_input = .false.
     logical :: print_flows = .false.
     logical :: save_flows = .false.
+    logical :: isumfaceflows = .false.
     logical :: ftype = .false.
     logical :: fname = .false.
     logical :: pname = .false.
@@ -114,6 +115,26 @@ module PrtNamInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    prtnam_isumfaceflows = InputParamDefinitionType &
+    ( &
+    'PRT', & ! component
+    'NAM', & ! subcomponent
+    'OPTIONS', & ! block
+    'DEV_SUM_FACE_FLOWS', & ! tag name
+    'ISUMFACEFLOWS', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'sum flows on DISU cell faces with several neighbors', & ! longname
+    .false., & ! required
+    .true., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     prtnam_ftype = InputParamDefinitionType &
     ( &
     'PRT', & ! component
@@ -180,6 +201,7 @@ module PrtNamInputModule
     prtnam_print_input, &
     prtnam_print_flows, &
     prtnam_save_flows, &
+    prtnam_isumfaceflows, &
     prtnam_ftype, &
     prtnam_fname, &
     prtnam_pname &

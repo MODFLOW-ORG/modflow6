@@ -21,6 +21,7 @@ module PrtPrpModule
                                            create_release_schedule
   use DisModule, only: DisType
   use DisvModule, only: DisvType
+  use DisuModule, only: DisuType
   use ErrorUtilModule, only: pstop
   use MathUtilModule, only: arange, is_close
   use MethodModule, only: LEVEL_MODEL, LEVEL_FEATURE, LEVEL_SUBFEATURE
@@ -108,6 +109,7 @@ module PrtPrpModule
     procedure :: validate_release_point_xy
     procedure :: validate_release_point_z
     procedure :: initialize_particle
+    procedure :: drape_disu
     procedure, public :: bnd_obs_supported => prp_obs_supported
     procedure, public :: bnd_df_obs => prp_df_obs
   end type PrtPrpType
@@ -572,17 +574,13 @@ contains
     integer(I4B) :: ic
     real(DP) :: x, y
     real(DP), allocatable :: polyverts(:, :)
-    real(DP) :: cellsize, tol
+    real(DP) :: tol
 
     ic = this%rptnode(ip)
     x = this%rptx(ip)
     y = this%rpty(ip)
     call this%fmi%dis%get_polyverts(ic, polyverts)
-    ! The point-in-polygon tolerance applies to a cross product, the
-    ! edge length times the distance from the edge, so it is squared.
-    cellsize = max(maxval(polyverts(1, :)) - minval(polyverts(1, :)), &
-                   maxval(polyverts(2, :)) - minval(polyverts(2, :)))
-    tol = cellsize * cellsize * RELTOL
+    tol = xy_tolerance(polyverts)
     if (.not. point_in_polygon(x, y, polyverts, tol)) then
       write (errmsg, '(a,g0,a,g0,a,i0)') &
         'Error: release point (x=', x, ', y=', y, ') is not in cell ', &
@@ -693,7 +691,12 @@ contains
     if (this%ibound(ic) == 0) then
       ic_old = ic
       if (this%drape) then
-        call this%dis%highest_active(ic, this%ibound)
+        select type (dis => this%dis)
+        type is (DisuType)
+          call this%drape_disu(ic, this%rptx(ip), this%rpty(ip))
+        class default
+          call dis%highest_active(ic, this%ibound)
+        end select
         draped = ic /= ic_old
         if (.not. draped .and. this%ibound(ic) == 0) then
           ! negative unreleased status signals to the
@@ -713,6 +716,8 @@ contains
       call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
     type is (DisvType)
       call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
+    type is (DisuType)
+      ilay = 1
     end select
     particle%ilay = ilay
     particle%izone = this%rptzone(ic)
@@ -770,6 +775,51 @@ contains
     particle%icycwin = this%icycwin
     particle%extol = this%extol
   end subroutine initialize_particle
+
+  !> @brief Find the first active cell beneath a point in a DISU grid,
+  !! where a cell can have several cells below it. If there is no active
+  !! cell, return the lowest cell beneath the point.
+  subroutine drape_disu(this, ic, x, y)
+    ! dummy
+    class(PrtPrpType), intent(inout) :: this !< this instance
+    integer(I4B), intent(inout) :: ic !< cell index
+    real(DP), intent(in) :: x !< release point x
+    real(DP), intent(in) :: y !< release point y
+    ! local
+    integer(I4B) :: ipos, icn
+    real(DP), allocatable :: polyverts(:, :)
+    logical(LGP) :: found
+
+    do
+      found = .false.
+      do ipos = this%dis%con%ia(ic) + 1, this%dis%con%ia(ic + 1) - 1
+        icn = this%dis%con%ja(ipos)
+        if (this%dis%con%ihc(this%dis%con%jas(ipos)) /= 0) cycle
+        if (icn < ic) cycle
+        call this%dis%get_polyverts(icn, polyverts)
+        found = point_in_polygon(x, y, polyverts, &
+                                 xy_tolerance(polyverts))
+        if (found) exit
+      end do
+      if (.not. found) return
+      ic = icn
+      if (this%ibound(ic) /= 0) return
+    end do
+  end subroutine drape_disu
+
+  !> @brief Get the tolerance for whether a point is in a cell's polygon.
+  !! The point-in-polygon tolerance applies to a cross product, the
+  !! edge length times the distance from the edge, so it is squared.
+  pure function xy_tolerance(polyverts) result(tol)
+    real(DP), intent(in) :: polyverts(:, :)
+    real(DP) :: tol
+    ! local
+    real(DP) :: cellsize
+
+    cellsize = max(maxval(polyverts(1, :)) - minval(polyverts(1, :)), &
+                   maxval(polyverts(2, :)) - minval(polyverts(2, :)))
+    tol = cellsize * cellsize * RELTOL
+  end function xy_tolerance
 
   !> @brief Read and prepare period data for particle input
   subroutine prp_rp(this)

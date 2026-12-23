@@ -7,6 +7,7 @@ module IdmPrtDfnSelectorModule
                                    InputBlockDefinitionType
   use PrtNamInputModule
   use PrtDisInputModule
+  use PrtDisuInputModule
   use PrtDisvInputModule
   use PrtFmiInputModule
   use PrtMipInputModule
@@ -53,6 +54,8 @@ contains
       call set_param_pointer(input_definition, prt_nam_param_definitions)
     case ('DIS')
       call set_param_pointer(input_definition, prt_dis_param_definitions)
+    case ('DISU')
+      call set_param_pointer(input_definition, prt_disu_param_definitions)
     case ('DISV')
       call set_param_pointer(input_definition, prt_disv_param_definitions)
     case ('FMI')
@@ -77,6 +80,8 @@ contains
       call set_param_pointer(input_definition, prt_nam_aggregate_definitions)
     case ('DIS')
       call set_param_pointer(input_definition, prt_dis_aggregate_definitions)
+    case ('DISU')
+      call set_param_pointer(input_definition, prt_disu_aggregate_definitions)
     case ('DISV')
       call set_param_pointer(input_definition, prt_disv_aggregate_definitions)
     case ('FMI')
@@ -101,6 +106,8 @@ contains
       call set_block_pointer(input_definition, prt_nam_block_definitions)
     case ('DIS')
       call set_block_pointer(input_definition, prt_dis_block_definitions)
+    case ('DISU')
+      call set_block_pointer(input_definition, prt_disu_block_definitions)
     case ('DISV')
       call set_block_pointer(input_definition, prt_disv_block_definitions)
     case ('FMI')
@@ -124,6 +131,8 @@ contains
       multi_package = prt_nam_multi_package
     case ('DIS')
       multi_package = prt_dis_multi_package
+    case ('DISU')
+      multi_package = prt_disu_multi_package
     case ('DISV')
       multi_package = prt_disv_multi_package
     case ('FMI')
@@ -150,6 +159,8 @@ contains
       is_advanced = prt_nam_is_advanced
     case ('DIS')
       is_advanced = prt_dis_is_advanced
+    case ('DISU')
+      is_advanced = prt_disu_is_advanced
     case ('DISV')
       is_advanced = prt_disv_is_advanced
     case ('FMI')
@@ -176,6 +187,8 @@ contains
       developmode = prt_nam_developmode
     case ('DIS')
       developmode = prt_dis_developmode
+    case ('DISU')
+      developmode = prt_disu_developmode
     case ('DISV')
       developmode = prt_disv_developmode
     case ('FMI')
@@ -202,6 +215,8 @@ contains
       call set_subpkg_pointer(subpackages, prt_nam_subpackages)
     case ('DIS')
       call set_subpkg_pointer(subpackages, prt_dis_subpackages)
+    case ('DISU')
+      call set_subpkg_pointer(subpackages, prt_disu_subpackages)
     case ('DISV')
       call set_subpkg_pointer(subpackages, prt_disv_subpackages)
     case ('FMI')
@@ -225,6 +240,8 @@ contains
     case ('NAM')
       integrated = .true.
     case ('DIS')
+      integrated = .true.
+    case ('DISU')
       integrated = .true.
     case ('DISV')
       integrated = .true.

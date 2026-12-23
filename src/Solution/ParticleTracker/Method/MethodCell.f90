@@ -301,9 +301,12 @@ contains
 
     iface = iboundary
     nfaces = this%cell%defn%npolyverts + 2
-    if (iface >= nfaces) &
+    if (iface >= nfaces) then
       ! uncompress and drop wraparound index
       iface = iface + (this%fmi%max_faces - nfaces) - 1
+    else if (iface > 0 .and. allocated(this%cell%defn%inputface)) then
+      iface = this%cell%defn%inputface(iface)
+    end if
   end function iboundary_to_icellface
 
 end module MethodCellModule
