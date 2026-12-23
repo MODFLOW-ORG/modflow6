@@ -292,7 +292,7 @@ reader urword
 optional true
 mf6internal ichkmeth
 longname coordinate checking method
-description approach for verifying that release point coordinates are in the cell with the specified ID. Possible values are NONE and EAGER. By default (EAGER), x and y are checked once for every release point before tracking starts, and z is checked at each release, since with LOCAL_Z or DRAPE it depends on heads at release time.
+description approach for verifying that release point coordinates are in the cell with the specified ID. Possible values are NONE and EAGER. By default (EAGER), x and y are checked once for every release point before tracking starts, and z is checked at each release, since with LOCAL\_Z or DRAPE it depends on heads at release time.
 default_value eager
 
 block options
