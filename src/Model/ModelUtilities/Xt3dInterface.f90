@@ -25,6 +25,7 @@ module Xt3dModule
     integer(I4B), pointer :: numextnbrs => null() !< dimension of jax array
     integer(I4B), pointer :: ixt3d => null() !< xt3d flag (0 is off, 1 is lhs, 2 is rhs)
     logical, pointer :: nozee => null() !< nozee flag
+    logical, pointer :: fullcellcon => null() !< connections join full-cell centers
     real(DP), pointer :: vcthresh => null() !< attenuation function threshold
     real(DP), dimension(:, :), pointer, contiguous :: rmatck => null() !< rotation matrix for the conductivity tensor
     real(DP), dimension(:), pointer, contiguous :: qsat => null() !< saturated flow saved for Newton
@@ -79,6 +80,8 @@ module Xt3dModule
     procedure, private :: xt3d_rhs
     procedure, private :: xt3d_fillrmatck
     procedure, private :: xt3d_qnbrs
+    procedure, private :: xt3d_has_vertical
+    procedure, private :: xt3d_check_extent
 
   end type Xt3dType
 
@@ -335,12 +338,21 @@ contains
     !    component in the xt3d formulation for horizontal connections.
     if (this%iangle2 == 0) this%nozee = .true.
     !
+    ! -- Without vertical connections there is no vertical gradient to
+    !    estimate, so horizontal dispersion connections join the centers of
+    !    the full cells rather than tilting with their saturated thickness.
+    if (this%ldispersion .and. .not. this%xt3d_has_vertical()) &
+      this%fullcellcon = .true.
+    !
     ! -- Determine the maximum number of neighbors for any cell.
     this%nbrmax = 0
     do n = 1, this%dis%nodes
       nnbrs = this%dis%con%ia(n + 1) - this%dis%con%ia(n) - 1
       this%nbrmax = max(nnbrs, this%nbrmax)
     end do
+    !
+    ! -- Warn if the model is too small for xt3d
+    call this%xt3d_check_extent()
     !
     ! -- Check to make sure dis package can calculate connection direction info
     if (this%dis%icondir == 0) then
@@ -1020,6 +1032,7 @@ contains
     call mem_deallocate(this%inewton)
     call mem_deallocate(this%numextnbrs)
     call mem_deallocate(this%nozee)
+    call mem_deallocate(this%fullcellcon)
     call mem_deallocate(this%vcthresh)
     call mem_deallocate(this%lamatsaved)
     call mem_deallocate(this%nbrmax)
@@ -1042,6 +1055,7 @@ contains
     call mem_allocate(this%inewton, 'INEWTON', this%memoryPath)
     call mem_allocate(this%numextnbrs, 'NUMEXTNBRS', this%memoryPath)
     call mem_allocate(this%nozee, 'NOZEE', this%memoryPath)
+    call mem_allocate(this%fullcellcon, 'FULLCELLCON', this%memoryPath)
     call mem_allocate(this%vcthresh, 'VCTHRESH', this%memoryPath)
     call mem_allocate(this%lamatsaved, 'LAMATSAVED', this%memoryPath)
     call mem_allocate(this%ldispersion, 'LDISPERSION', this%memoryPath)
@@ -1054,6 +1068,7 @@ contains
     this%inewton = 0
     this%numextnbrs = 0
     this%nozee = .false.
+    this%fullcellcon = .false.
     this%vcthresh = 1.d-10
     this%lamatsaved = .false.
     this%ldispersion = .false.
@@ -1268,8 +1283,15 @@ contains
         ihcnjj = this%dis%con%ihc(jjs)
         call this%dis%connection_normal(n, jj, ihcnjj, vn(il, 1), vn(il, 2), &
                                         vn(il, 3), ii)
-        call this%dis%connection_vector(n, jj, this%nozee, satn, satjj, ihcnjj, &
-                                        vc(il, 1), vc(il, 2), vc(il, 3), dltot)
+        if (this%fullcellcon) then
+          call this%dis%connection_vector(n, jj, this%nozee, DONE, DONE, &
+                                          ihcnjj, vc(il, 1), vc(il, 2), &
+                                          vc(il, 3), dltot)
+        else
+          call this%dis%connection_vector(n, jj, this%nozee, satn, satjj, &
+                                          ihcnjj, vc(il, 1), vc(il, 2), &
+                                          vc(il, 3), dltot)
+        end if
         if (jj > n) then
           cl1njj = this%dis%con%cl1(jjs)
           cl2njj = this%dis%con%cl2(jjs)
@@ -1644,5 +1666,71 @@ contains
     this%rmatck(3, 2) = -c2 * s3
     this%rmatck(3, 3) = c2 * c3
   end subroutine xt3d_fillrmatck
+
+  !> @brief Return true if the model has a vertical connection
+  !<
+  function xt3d_has_vertical(this) result(has_vertical)
+    ! -- dummy
+    class(Xt3dType) :: this
+    ! -- return
+    logical :: has_vertical
+    ! -- local
+    integer(I4B) :: n, ii
+    !
+    has_vertical = .false.
+    do n = 1, this%dis%nodes
+      do ii = this%dis%con%ia(n) + 1, this%dis%con%ia(n + 1) - 1
+        if (this%dis%con%ihc(this%dis%con%jas(ii)) == 0) then
+          has_vertical = .true.
+          return
+        end if
+      end do
+    end do
+  end function xt3d_has_vertical
+
+  !> @brief Warn if the neighbors of neighbors of a cell cover the model
+  !<
+  subroutine xt3d_check_extent(this)
+    ! -- modules
+    use SimModule, only: store_warning
+    ! -- dummy
+    class(Xt3dType) :: this
+    ! -- local
+    integer(I4B) :: n, ii, jj, m, k, ncover
+    integer(I4B), dimension(:), allocatable :: mark
+    !
+    ! -- a cell reaches at most 1 + nbrmax + nbrmax**2 cells
+    if (this%dis%nodes > 1 + this%nbrmax * (1 + this%nbrmax)) return
+    allocate (mark(this%dis%nodes))
+    do n = 1, this%dis%nodes
+      do k = 1, this%dis%nodes
+        mark(k) = 0
+      end do
+      mark(n) = 1
+      ncover = 1
+      do ii = this%dis%con%ia(n) + 1, this%dis%con%ia(n + 1) - 1
+        m = this%dis%con%ja(ii)
+        if (mark(m) == 0) then
+          mark(m) = 1
+          ncover = ncover + 1
+        end if
+        do jj = this%dis%con%ia(m) + 1, this%dis%con%ia(m + 1) - 1
+          k = this%dis%con%ja(jj)
+          if (mark(k) == 0) then
+            mark(k) = 1
+            ncover = ncover + 1
+          end if
+        end do
+      end do
+      if (ncover == this%dis%nodes) then
+        call store_warning('The neighbors and neighbors of neighbors of a '// &
+                           'cell include every cell of the model: '// &
+                           trim(adjustl(this%memoryPath))//'. XT3D needs '// &
+                           'more cells to estimate gradients.')
+        exit
+      end if
+    end do
+    deallocate (mark)
+  end subroutine xt3d_check_extent
 
 end module Xt3dModule
