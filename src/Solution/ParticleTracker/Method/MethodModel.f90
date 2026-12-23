@@ -1,8 +1,9 @@
 module MethodModelModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, DONE
-  use MethodModule, only: MethodType, LEVEL_MODEL
-  use ParticleModule, only: ParticleType
+  use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE, &
+                          LEVEL_SUBFEATURE
+  use ParticleModule, only: ParticleType, TERM_BOUNDARY
   use CellDefnModule, only: CellDefnType, SATURATION_DRY, &
                             SATURATION_WATERTABLE, &
                             SATURATION_SATURATED
@@ -32,6 +33,10 @@ module MethodModelModule
   contains
     procedure, public :: assess
     procedure, public :: get_level
+    procedure, public :: pass => pass_model
+    ! cell transfer utilities
+    procedure :: update_flowja
+    procedure :: load_particle
     ! cell load utilities
     procedure :: load_cell_properties
     procedure :: cap_cell_wt_flow
@@ -83,6 +88,79 @@ contains
     defn%retfactor = this%retfactor(ic)
     defn%izone = this%izone(ic)
   end subroutine load_cell_properties
+
+  !> @brief Pass a particle to the next cell, if there is one.
+  subroutine pass_model(this, particle)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(ParticleType), pointer, intent(inout) :: particle
+    ! local
+    integer(I4B) :: inbr
+    integer(I4B) :: ipos
+
+    associate (defn => this%cell%defn)
+      inbr = defn%facenbr(particle%iboundary(LEVEL_FEATURE))
+
+      ! todo AMP: reconsider when multiple models supported
+      if (inbr == 0) then
+        call this%terminate(particle, status=TERM_BOUNDARY)
+        return
+      end if
+
+      ipos = this%fmi%dis%con%ia(defn%icell) + inbr
+      call this%update_flowja(ipos)
+      call this%load_particle(particle, this%fmi%dis%con%ja(ipos))
+    end associate
+  end subroutine pass_model
+
+  !> @brief Update cell-cell flows of particle mass.
+  !! Every particle is currently assigned unit mass.
+  subroutine update_flowja(this, ipos)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    integer(I4B), intent(in) :: ipos !< connection crossed
+    ! local
+    integer(I4B) :: isym
+
+    ! leaving old cell
+    this%flowja(ipos) = this%flowja(ipos) - DONE
+
+    ! entering new cell
+    isym = this%fmi%dis%con%isym(ipos)
+    this%flowja(isym) = this%flowja(isym) + DONE
+  end subroutine update_flowja
+
+  !> @brief Load the particle into a neighbor of the current cell.
+  !!
+  !! Assumes the particle is on the current cell's exit face. If
+  !! that is a lateral face, the particle keeps its relative height
+  !! in the saturated thickness.
+  !<
+  subroutine load_particle(this, particle, ic)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(ParticleType), pointer, intent(inout) :: particle
+    integer(I4B), intent(in) :: ic !< neighbor cell
+    ! local
+    real(DP) :: zrel
+    real(DP) :: top
+    real(DP) :: bot
+
+    associate (defn => this%cell%defn, dis => this%fmi%dis)
+      if (particle%iboundary(LEVEL_FEATURE) < defn%npolyverts + 2) then
+        zrel = (particle%z - defn%bot) / (defn%top - defn%bot)
+        top = dis%top(ic)
+        bot = dis%bot(ic)
+        particle%z = bot + zrel * this%fmi%gwfsat(ic) * (top - bot)
+      end if
+
+      particle%icu = dis%get_nodeuser(ic)
+      particle%ilay = (particle%icu - 1) / dis%get_ncpl() + 1
+      particle%itrdomain(LEVEL_FEATURE) = ic
+      particle%itrdomain(LEVEL_SUBFEATURE:) = 0
+      particle%iboundary(LEVEL_FEATURE:) = 0
+    end associate
+  end subroutine load_particle
 
   !> @brief Ignore spurious upward flow through the water table.
   !!

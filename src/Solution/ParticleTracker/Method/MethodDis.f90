@@ -1,8 +1,8 @@
 module MethodDisModule
 
-  use KindModule, only: DP, I4B, LGP
+  use KindModule, only: DP, I4B
   use ConstantsModule, only: DONE, DZERO
-  use MethodModule, only: MethodType, LEVEL_FEATURE
+  use MethodModule, only: MethodType
   use MethodModelModule, only: MethodModelType
   use MethodCellPollockModule, only: create_method_cell_pollock
   use MethodCellPassToBotModule, only: create_method_cell_ptb
@@ -26,9 +26,6 @@ module MethodDisModule
     procedure, public :: apply => apply_dis !< apply the DIS tracking method
     procedure, public :: deallocate !< deallocate arrays and scalars
     procedure, public :: load => load_dis !< load the method
-    procedure, public :: pass => pass_dis !< pass the particle to the next domain
-    procedure :: update_flowja !< load intercell mass flows
-    procedure :: load_particle !< load particle properties
     procedure :: load_cell_neighbors !< load cell face neighbors
     procedure :: load_cell_defn !< load cell definition from the grid
     procedure :: load_cell !< load cell geometry and flows
@@ -171,136 +168,6 @@ contains
       end if
     end select
   end subroutine load_dis
-
-  !> @brief Load cell properties into the particle, including
-  ! the z coordinate, entry face, and node and layer numbers.
-  subroutine load_particle(this, cell, particle)
-    use ParticleModule, only: TERM_BOUNDARY
-    use ParticleEventModule, only: TERMINATE
-    ! dummy
-    class(MethodDisType), intent(inout) :: this
-    type(CellRectType), pointer, intent(inout) :: cell
-    type(ParticleType), pointer, intent(inout) :: particle
-    ! local
-    integer(I4B) :: ic
-    integer(I4B) :: icu
-    integer(I4B) :: ilay
-    integer(I4B) :: irow
-    integer(I4B) :: icol
-    integer(I4B) :: inface
-    integer(I4B) :: idiag
-    integer(I4B) :: inbr
-    integer(I4B) :: ipos
-    real(DP) :: z
-    real(DP) :: zrel
-    real(DP) :: topfrom
-    real(DP) :: botfrom
-    real(DP) :: top
-    real(DP) :: bot
-    real(DP) :: sat
-
-    select type (dis => this%fmi%dis)
-    type is (DisType)
-      ! compute reduced/user node numbers and layer
-      inface = particle%iboundary(LEVEL_FEATURE)
-      inbr = cell%defn%facenbr(inface)
-      idiag = this%fmi%dis%con%ia(cell%defn%icell)
-      ipos = idiag + inbr
-      ic = dis%con%ja(ipos)
-      icu = dis%get_nodeuser(ic)
-      call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
-
-      ! update node numbers and layer
-      particle%itrdomain(LEVEL_FEATURE) = ic
-      particle%icu = icu
-      particle%ilay = ilay
-
-      ! map/set particle entry face
-      if (inface .eq. 1) then
-        inface = 3
-      else if (inface .eq. 2) then
-        inface = 4
-      else if (inface .eq. 3) then
-        inface = 1
-      else if (inface .eq. 4) then
-        inface = 2
-      else if (inface .eq. 6) then
-        inface = 7
-      else if (inface .eq. 7) then
-        inface = 6
-      end if
-      particle%iboundary(LEVEL_FEATURE) = inface
-
-      ! map z between cells
-      z = particle%z
-      if (inface < 5) then
-        topfrom = cell%defn%top
-        botfrom = cell%defn%bot
-        zrel = (z - botfrom) / (topfrom - botfrom)
-        top = dis%top(ic)
-        bot = dis%bot(ic)
-        sat = this%fmi%gwfsat(ic)
-        z = bot + zrel * sat * (top - bot)
-      end if
-      particle%z = z
-    end select
-  end subroutine load_particle
-
-  !> @brief Update cell-cell flows of particle mass.
-  !! Every particle is currently assigned unit mass.
-  subroutine update_flowja(this, cell, particle)
-    ! dummy
-    class(MethodDisType), intent(inout) :: this
-    type(CellRectType), pointer, intent(inout) :: cell
-    type(ParticleType), pointer, intent(inout) :: particle
-    ! local
-    integer(I4B) :: idiag
-    integer(I4B) :: inbr
-    integer(I4B) :: inface
-    integer(I4B) :: ipos
-
-    inface = particle%iboundary(LEVEL_FEATURE)
-    inbr = cell%defn%facenbr(inface)
-    idiag = this%fmi%dis%con%ia(cell%defn%icell)
-    ipos = idiag + inbr
-
-    ! leaving old cell
-    this%flowja(ipos) = this%flowja(ipos) - DONE
-
-    ! entering new cell
-    this%flowja(this%fmi%dis%con%isym(ipos)) &
-      = this%flowja(this%fmi%dis%con%isym(ipos)) + DONE
-  end subroutine update_flowja
-
-  !> @brief Pass a particle to the next cell, if there is one
-  subroutine pass_dis(this, particle)
-    use ParticleModule, only: TERM_BOUNDARY
-    use ParticleEventModule, only: TERMINATE
-    ! dummy
-    class(MethodDisType), intent(inout) :: this
-    type(ParticleType), pointer, intent(inout) :: particle
-    ! local
-    type(CellRectType), pointer :: cell
-    integer(I4B) :: iface
-    logical(LGP) :: no_neighbors
-
-    select type (c => this%cell)
-    type is (CellRectType)
-      cell => c
-      iface = particle%iboundary(LEVEL_FEATURE)
-      no_neighbors = cell%defn%facenbr(iface) == 0
-
-      ! todo AMP: reconsider when multiple models supported
-      if (no_neighbors) then
-        call this%terminate(particle, status=TERM_BOUNDARY)
-        return
-      end if
-
-      ! update flows first, while the particle is still on its exit face
-      call this%update_flowja(cell, particle)
-      call this%load_particle(cell, particle)
-    end select
-  end subroutine pass_dis
 
   !> @brief Apply the structured tracking method to a particle.
   subroutine apply_dis(this, particle, tmax)
