@@ -4529,7 +4529,7 @@ contains
     real(DP) :: tthka
     real(DP) :: Tcontrast
     real(DP) :: gwfsat
-    real(DP) :: dsatdh
+    real(DP) :: dfsatdh
     real(DP) :: gwftop
     real(DP) :: gwfbot
     real(DP) :: lc1
@@ -4566,7 +4566,8 @@ contains
     ! -- scale screen thickness using gwfsat (for NPF Package THICKSTRT)
     if (gwftop == topw .and. gwfbot == botw) then
       if (this%icelltype(node) == 0) then
-        call this%gwfcond%saturation(node, this%xnew(node), gwfsat, dsatdh)
+        call this%gwfcond%saturated_fraction(node, this%xnew(node), gwfsat, &
+                                             dfsatdh)
         tthkw = tthkw * gwfsat
         tthka = tthka * gwfsat
       end if

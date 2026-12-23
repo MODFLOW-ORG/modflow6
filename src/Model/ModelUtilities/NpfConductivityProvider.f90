@@ -22,7 +22,7 @@ module NpfConductivityProviderModule
     procedure :: conductivity => npf_conductivity
     procedure :: thickness => npf_thickness
     procedure :: krel => npf_krel
-    procedure :: saturation => npf_saturation
+    procedure :: saturated_fraction => npf_saturated_fraction
   end type NpfConductivityProviderType
 
 contains
@@ -103,14 +103,14 @@ contains
 
   !> @brief Saturated fraction of cell n at head h, from NPF
   !<
-  subroutine npf_saturation(this, n, h, s, dsdh)
+  subroutine npf_saturated_fraction(this, n, h, fsat, dfsatdh)
     class(NpfConductivityProviderType), intent(in) :: this
     integer(I4B), intent(in) :: n !< reduced node number
     real(DP), intent(in) :: h !< head
-    real(DP), intent(out) :: s !< saturated fraction
-    real(DP), intent(out) :: dsdh !< derivative with respect to head
+    real(DP), intent(out) :: fsat !< saturated fraction
+    real(DP), intent(out) :: dfsatdh !< derivative with respect to head
 
-    call this%npf%cell_saturation(n, h, s, dsdh)
-  end subroutine npf_saturation
+    call this%npf%cell_saturated_fraction(n, h, fsat, dfsatdh)
+  end subroutine npf_saturated_fraction
 
 end module NpfConductivityProviderModule

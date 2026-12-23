@@ -1816,7 +1816,7 @@ contains
     real(DP) :: bot
     real(DP) :: k
     real(DP) :: k11, k22, k33
-    real(DP) :: sat, dsatdh
+    real(DP) :: fsat, dfsatdh
     real(DP) :: area
     real(DP) :: length
     real(DP) :: s
@@ -1901,8 +1901,8 @@ contains
           !    connection top and bot are equal to the cell top and bot
           if (top == this%telev(j) .and. bot == this%belev(j)) then
             if (this%icelltype(nn) == 0) then
-              call gwfcond%saturation(nn, this%xnew(nn), sat, dsatdh)
-              area = sat * (top - bot) * this%connwidth(j)
+              call gwfcond%saturated_fraction(nn, this%xnew(nn), fsat, dfsatdh)
+              area = fsat * (top - bot) * this%connwidth(j)
             end if
           end if
           this%sarea(j) = DZERO
