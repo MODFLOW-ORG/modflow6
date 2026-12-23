@@ -1,3 +1,3 @@
 section = "fixes"
 subsection = "model"
-description = "With the Newton-Raphson formulation, a boundary package such as Evapotranspiration (EVT) can remove water from a dry cell, drawing it up through the water table in a cell below. The PRT Model ignored this flow, so particles stayed below the water table and could travel too far. Particles now rise with this flow and terminate at the water table with status code 2. Flow of no more than 0.1 percent of the largest flow through any of the cell's other faces is still ignored."
+description = "With the Newton-Raphson formulation, a boundary package such as Evapotranspiration (EVT) can remove water from a dry cell, drawing it up through the water table in a cell below. The PRT Model ignored this flow, so particles stayed below the water table and could travel too far. Particles now rise with this flow and terminate at the water table with status code 2."

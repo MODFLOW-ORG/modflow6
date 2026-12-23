@@ -66,7 +66,7 @@ If STOP is selected, dry particles will be terminated.
 
 If STAY is selected, a dry particle will remain stationary until a) the water table rises and tracking can continue, b) the particle terminates due to reaching its STOPTIME or STOPTRAVELTIME, or c) the simulation ends.
 
-With the Newton-Raphson formulation, a boundary package can remove water from a dry-but-active cell. For example, evapotranspiration may be assigned to a dry cell with an extinction depth that reaches below the cell. The water is drawn up through the water table in a cell below. A particle carried up to the water table by this flow terminates there with status code 2, regardless of the DRY\_TRACKING\_METHOD option. Upward flow through the water table is ignored if it is no more than 0.1 percent of the largest flow through any of the cell's other faces, since a flow this small may be due to solver error.
+With the Newton-Raphson formulation, a boundary package can remove water from a dry-but-active cell. For example, evapotranspiration may be assigned to a dry cell with an extinction depth that reaches below the cell. The water is drawn up through the water table in a cell below. A particle carried up to the water table by this flow terminates there with status code 2, regardless of the DRY\_TRACKING\_METHOD option. If no boundary package removes water from the dry-but-active cells above the water table, any upward flow through it is due to solver error and is ignored.
 
 \subsection{Particle Track Output}
 

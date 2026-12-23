@@ -1,30 +1,31 @@
 """
 Tests upward flow through the water table.
 
-The water table is in the lower of two layers. With Newton, evapotranspiration
-assigned to the dry upper cells draws water up from the cells below. A particle
-carried up by this flow terminates at the water table, as in MODPATH 7.
+The water table is in the lowest of three layers. With Newton, evapotranspiration
+assigned to the dry cells in the top layer draws water up from the bottom layer. A
+particle carried up by this flow terminates at the water table, as in MODPATH 7.
 
-Upward flow that is a negligible part of a cell's flow, which can be due to
-solver error, does not affect particles.
+Without a sink in the dry cells, any upward flow through the water table is solver
+error, and does not affect particles.
 """
 
 import flopy
 import numpy as np
 import pandas as pd
 import pytest
-from flopy.utils import HeadFile, PathlineFile
+from flopy.mf6.utils import get_structured_faceflows
+from flopy.utils import CellBudgetFile, HeadFile, PathlineFile
 from flopy.utils.gridutil import get_disv_kwargs
 from framework import TestFramework
 from prt_test_utils import get_model_name
 
 simname = "prtup"
-cases = [f"{simname}_{c}" for c in ["dis", "disv", "tern", "small"]]
+cases = [f"{simname}_{c}" for c in ["dis", "disv", "tern", "face", "noise"]]
 
-nlay, nrow, ncol = 2, 1, 10
+nlay, nrow, ncol = 3, 1, 10
 delr = delc = 10.0
-top = 20.0
-botm = [10.0, 0.0]
+top = 30.0
+botm = [20.0, 10.0, 0.0]
 hleft, hright = 8.0, 7.0
 perlen = 2000.0
 porosity = 0.1
@@ -33,7 +34,6 @@ porosity = 0.1
 surface = 12.0
 depth = 10.0
 rate = 5e-3
-rate_small = 1e-6
 
 # release points
 rcol = 2
@@ -45,7 +45,7 @@ TERM_NO_EXITS = 5
 
 
 def is_dis(name):
-    return name.endswith(("dis", "small"))
+    return name.endswith(("dis", "face", "noise"))
 
 
 def get_cellid(name, k, j):
@@ -79,7 +79,10 @@ def build_gwf_sim(name, ws, mf6):
         sim, modelname=gwf_name, save_flows=True, newtonoptions="NEWTON"
     )
     add_dis(name, gwf)
-    flopy.mf6.ModflowGwfic(gwf, strt=hleft)
+    # with low starting heads in the dry layers and loose solver settings,
+    # some spurious upward flow remains
+    noise = "noise" in name
+    flopy.mf6.ModflowGwfic(gwf, strt=[7.0, 7.0, hleft] if noise else hleft)
     flopy.mf6.ModflowGwfnpf(
         gwf,
         icelltype=1,
@@ -91,26 +94,41 @@ def build_gwf_sim(name, ws, mf6):
     flopy.mf6.ModflowGwfchd(
         gwf,
         stress_period_data=[
-            [get_cellid(name, 1, 0), hleft],
-            [get_cellid(name, 1, ncol - 1), hright],
+            [get_cellid(name, 2, 0), hleft],
+            [get_cellid(name, 2, ncol - 1), hright],
         ],
     )
-    r = rate_small if "small" in name else rate
-    flopy.mf6.ModflowGwfevt(
-        gwf,
-        stress_period_data=[
-            [get_cellid(name, 0, j), surface, r, depth] for j in range(1, ncol - 1)
-        ],
-    )
+    if not noise:
+        # iflowface is -1 for the top face, 0 for no face
+        iflowface = -1 if "face" in name else 0
+        flopy.mf6.ModflowGwfevt(
+            gwf,
+            auxiliary=["iflowface"],
+            stress_period_data=[
+                [get_cellid(name, 0, j), surface, rate, depth, iflowface]
+                for j in range(1, ncol - 1)
+            ],
+        )
     flopy.mf6.ModflowGwfoc(
         gwf,
         budget_filerecord=f"{gwf_name}.bud",
         head_filerecord=f"{gwf_name}.hds",
         saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
-    flopy.mf6.ModflowIms(
-        sim, complexity="complex", outer_dvclose=1e-9, inner_dvclose=1e-10
-    )
+    if noise:
+        flopy.mf6.ModflowIms(
+            sim,
+            outer_maximum=100,
+            outer_dvclose=1.0,
+            inner_dvclose=1.0,
+            rcloserecord=0.1,
+            inner_maximum=1,
+            linear_acceleration="BICGSTAB",
+        )
+    else:
+        flopy.mf6.ModflowIms(
+            sim, complexity="complex", outer_dvclose=1e-9, inner_dvclose=1e-10
+        )
     return sim
 
 
@@ -122,7 +140,7 @@ def build_prt_sim(name, ws, mf6):
     add_dis(name, prt)
     flopy.mf6.ModflowPrtmip(prt, porosity=porosity)
     x, y = (rcol + 0.5) * delr, 0.5 * delc
-    cellid = get_cellid(name, 1, rcol)
+    cellid = get_cellid(name, 2, rcol)
     flopy.mf6.ModflowPrtprp(
         prt,
         nreleasepts=len(rheights),
@@ -149,7 +167,7 @@ def build_prt_sim(name, ws, mf6):
 
 def build_mp7_sim(name, ws, mp7, gwf):
     dis = is_dis(name)
-    cell = (1, 0, rcol) if dis else ncol + rcol
+    cell = (2, 0, rcol) if dis else 2 * ncol + rcol
     partdata = flopy.modpath.ParticleData(
         partlocs=[cell] * len(rheights),
         structured=dis,
@@ -186,7 +204,7 @@ def build_mp7_sim(name, ws, mp7, gwf):
 def build_models(test):
     gwf_sim = build_gwf_sim(test.name, test.workspace / "gwf", test.targets["mf6"])
     prt_sim = build_prt_sim(test.name, test.workspace / "prt", test.targets["mf6"])
-    if "small" in test.name:
+    if "noise" in test.name:
         return gwf_sim, prt_sim
     mp7_sim = build_mp7_sim(
         test.name, test.workspace / "mp7", test.targets["mp7"], gwf_sim.get_model()
@@ -199,18 +217,25 @@ def check_output(test):
     gwf_name, prt_name, mp7_name = (
         get_model_name(name, m) for m in ("gwf", "prt", "mp7")
     )
-    # the lower layer's heads are the water table elevations
+    # the bottom layer's heads are the water table elevations
     head = HeadFile(test.workspace / "gwf" / f"{gwf_name}.hds").get_data()
-    wt = head.reshape(nlay, ncol)[1]
+    wt = head.reshape(nlay, ncol)[2]
 
     trk = pd.read_csv(test.workspace / "prt" / f"{prt_name}.trk.csv")
     assert not (trk.ireason == DROPPED).any()
     end = trk[trk.ireason == TERMINATE].sort_values("irpt")
     assert len(end) == len(rheights)
-    cols = end.icell.to_numpy() - ncol - 1
+    cols = end.icell.to_numpy() - 2 * ncol - 1
     height = end.z.to_numpy() / wt[cols]
 
-    if "small" in name:
+    if "noise" in name:
+        bud = CellBudgetFile(test.workspace / "gwf" / f"{gwf_name}.bud")
+        lower = get_structured_faceflows(
+            bud.get_data(text="FLOW-JA-FACE")[0],
+            grb_file=test.workspace / "gwf" / f"{gwf_name}.dis.grb",
+        )[2]
+        assert (lower[1, 0, 1:-1] < 0).all()  # upward
+
         # particles keep their height and leave the last cell with an exit
         assert (end.istatus == TERM_NO_EXITS).all()
         assert (cols == ncol - 1).all()
