@@ -11,7 +11,6 @@ module PrtModule
   use BndModule, only: BndType, AddBndToList, GetBndFromList
   use DisModule, only: DisType, dis_cr
   use DisvModule, only: DisvType, disv_cr
-  use DisuModule, only: DisuType, disu_cr
   use PrtPrpModule, only: PrtPrpType, prp_create
   use PrtFmiModule, only: PrtFmiType
   use PrtMipModule, only: PrtMipType
@@ -110,7 +109,7 @@ module PrtModule
   !<
   integer(I4B), parameter :: PRT_NBASEPKG = 50
   character(len=LENPACKAGETYPE), dimension(PRT_NBASEPKG) :: PRT_BASEPKG
-  data PRT_BASEPKG/'DIS6 ', 'DISV6', 'DISU6', 'IC6  ', 'MST6 ', & !  5
+  data PRT_BASEPKG/'DIS6 ', 'DISV6', '     ', 'IC6  ', 'MST6 ', & !  5
                   &'ADV6 ', 'DSP6 ', 'SSM6 ', 'MIP6 ', 'CNC6 ', & ! 10
                   &'OC6  ', '     ', 'FMI6 ', '     ', 'IST6 ', & ! 15
                   &'LKT6 ', 'SFT6 ', 'MWT6 ', 'UZT6 ', 'MVT6 ', & ! 20
@@ -1041,10 +1040,10 @@ contains
     ! local
     character(len=LINELENGTH) :: errmsg
 
-    ! Check for DIS(u) and MIP. Stop if not present.
+    ! Check for DIS(V) and MIP. Stop if not present.
     if (indis == 0) then
       write (errmsg, '(1x,a)') &
-        'Discretization (DIS6, DISV6, or DISU6) package not specified.'
+        'Discretization (DIS6 or DISV6) package not specified.'
       call store_error(errmsg)
     end if
     if (this%inmip == 0) then
@@ -1374,9 +1373,6 @@ contains
       case ('DISV6')
         indis = 1
         call disv_cr(this%dis, this%name, mempath, indis, this%iout)
-      case ('DISU6')
-        indis = 1
-        call disu_cr(this%dis, this%name, mempath, indis, this%iout)
       case ('MIP6')
         this%inmip = 1
         mempathmip = mempath
