@@ -34,6 +34,7 @@ module MethodModelModule
     procedure, public :: get_level
     ! cell load utilities
     procedure :: cap_cell_wt_flow
+    procedure :: has_sink_above
     procedure :: load_cell_no_exit_face
     procedure :: load_cell_saturation_status
     procedure :: load_cell_flags
@@ -62,12 +63,13 @@ contains
     level = LEVEL_MODEL
   end function get_level
 
-  !> @brief Prevent non-boundary upwards flow at the water table.
+  !> @brief Ignore spurious upward flow through the water table.
   !!
-  !! Unless the top face is an assigned boundary with outflow,
-  !! cells which contain a water table should not have upward
-  !! flow through the top (i.e., the water table). Prevent it
-  !! by capping the top face flow at zero in these conditions.
+  !! With Newton, a boundary package can remove water from a dry cell,
+  !! drawing it up through the water table in a cell below. Without a
+  !! sink above, upward flow through the water table is solver error,
+  !! which must not carry particles out of the cell, so set it to zero
+  !! unless the top face is an assigned boundary.
   !!
   !! Assumes cell properties and flows are already loaded.
   !<
@@ -77,16 +79,43 @@ contains
     ! local
     integer(I4B) :: itopface
 
-    ! If the cell contains a water table that is not an
-    ! assigned boundary face with upflow, cap flow at 0.
+    if (defn%isatstat /= SATURATION_WATERTABLE) return
     itopface = this%fmi%max_faces ! fmi's lateral face indices are not closed
     if (this%fmi%is_boundary_face(defn%icell, itopface)) return
-    if (defn%isatstat == SATURATION_WATERTABLE) then
-      itopface = defn%npolyverts + 3 ! cell defn's lateral face indices are closed
-      defn%faceflow(itopface) = max(DZERO, defn%faceflow(itopface))
-    end if
+    itopface = defn%npolyverts + 3 ! cell defn's lateral face indices are closed
+    if (defn%faceflow(itopface) >= DZERO) return
+    if (.not. this%has_sink_above(defn%icell)) defn%faceflow(itopface) = DZERO
 
   end subroutine cap_cell_wt_flow
+
+  !> @brief Whether a boundary package removes water from
+  !! any of the dry cells directly above the given cell.
+  function has_sink_above(this, ic) result(has_sink)
+    ! dummy
+    class(MethodModelType), intent(in) :: this
+    integer(I4B), intent(in) :: ic !< node number (reduced)
+    logical(LGP) :: has_sink
+    ! local
+    integer(I4B) :: n, nabove, ipos
+
+    has_sink = .false.
+    n = ic
+    do while (.not. has_sink)
+      nabove = 0
+      associate (con => this%fmi%dis%con)
+        do ipos = con%ia(n) + 1, con%ia(n + 1) - 1
+          if (con%ihc(con%jas(ipos)) == 0 .and. con%ja(ipos) < n) &
+            nabove = con%ja(ipos)
+        end do
+      end associate
+      if (nabove == 0) return
+      if (this%fmi%ibdgwfsat0(nabove) /= 0) return
+      has_sink = this%fmi%SinkFlows(nabove) < DZERO .or. &
+                 any(this%fmi%BoundaryFlows(nabove, :) < DZERO)
+      n = nabove
+    end do
+
+  end function has_sink_above
 
   !> @brief Set flag indicating if the cell has any faces with outflow.
   !! Assumes cell properties and flows are already loaded.

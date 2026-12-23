@@ -8,7 +8,7 @@ module MethodCellModule
                             TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
   use CellExitEventModule, only: CellExitEventType
-  use CellDefnModule, only: CellDefnType, SATURATION_DRY
+  use CellDefnModule, only: CellDefnType, SATURATION_DRY, SATURATION_WATERTABLE
   implicit none
 
   private
@@ -37,7 +37,7 @@ contains
   !! If the particle is not advancing, or if it's not at
   !! a boundary, nothing happens. Otherwise, raise a cell
   !! exit event. Then, if at a net outflow boundary face,
-  !! or top face of a partially saturated cell, terminate.
+  !! or carried up through the water table, terminate.
   !<
   subroutine try_pass(this, particle, nextlevel, advancing, tmax)
     class(MethodCellType), intent(inout) :: this
@@ -71,6 +71,11 @@ contains
       call this%terminate(particle, status=TERM_BOUNDARY)
       return
     end if
+
+    ! carried up through the water table? terminate
+    if (icellface == this%fmi%max_faces .and. &
+        this%cell%defn%isatstat == SATURATION_WATERTABLE) &
+      call this%terminate(particle, status=TERM_BOUNDARY)
 
   end subroutine try_pass
 
