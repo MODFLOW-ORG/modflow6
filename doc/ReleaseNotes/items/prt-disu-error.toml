@@ -1,3 +1,0 @@
-section = "fixes"
-subsection = "model"
-description = "A PRT Model with a DISU Package could crash while reading input. PRT does not support DISU grids, and the simulation now stops with an error saying so."

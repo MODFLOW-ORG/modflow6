@@ -6,6 +6,7 @@ module GeomUtilModule
 
   implicit none
   private
+  public :: segment_overlap, nearest_on_segment, polygon_overlap
   public :: between, point_in_polygon, &
             get_node, get_ijk, get_jk, &
             skew, FrameType, to_frame, from_frame, &
@@ -249,7 +250,7 @@ contains
   end subroutine from_frame
 
   !> @brief Calculate polygon area, with vertices given in CW or CCW order.
-  function area(xv, yv, cw) result(a)
+  pure function area(xv, yv, cw) result(a)
     ! dummy
     real(DP), dimension(:), intent(in) :: xv
     real(DP), dimension(:), intent(in) :: yv
@@ -296,6 +297,163 @@ contains
     e = sqrt(e)
 
   end function polygon_extent
+
+  !> @brief Find the part of an edge that lies along another edge.
+  !!
+  !! Edge 1 runs from a0 to a1 and edge 2 from b0 to b1. The edges must run
+  !! in opposite directions, as shared edges of adjacent polygons do if both
+  !! polygons are listed in the same order. The overlap runs from t0 to t1,
+  !! as fractions of edge 1's length. If the edges do not lie within tol of
+  !! each other over a length greater than tol, t0 and t1 are zero.
+  !<
+  pure subroutine segment_overlap(a0, a1, b0, b1, tol, t0, t1)
+    ! dummy
+    real(DP), intent(in) :: a0(2), a1(2) !< edge 1 start and end
+    real(DP), intent(in) :: b0(2), b1(2) !< edge 2 start and end
+    real(DP), intent(in) :: tol !< distance tolerance
+    real(DP), intent(out) :: t0, t1 !< start and end of the overlap
+    ! local
+    real(DP) :: elen, u(2), s0, s1, d0, d1, c0, c1
+
+    t0 = DZERO
+    t1 = DZERO
+    elen = norm2(a1 - a0)
+    if (elen <= DZERO) return
+
+    ! position of edge 2's ends along edge 1, and distance from its line
+    u = (a1 - a0) / elen
+    s0 = dot_product(b1 - a0, u)
+    s1 = dot_product(b0 - a0, u)
+    if (s1 <= s0) return
+    d0 = u(1) * (b1(2) - a0(2)) - u(2) * (b1(1) - a0(1))
+    d1 = u(1) * (b0(2) - a0(2)) - u(2) * (b0(1) - a0(1))
+
+    c0 = max(s0, DZERO)
+    c1 = min(s1, elen)
+    if (c1 - c0 <= tol) return
+    if (abs(d0 + (d1 - d0) * (c0 - s0) / (s1 - s0)) > tol) return
+    if (abs(d0 + (d1 - d0) * (c1 - s0) / (s1 - s0)) > tol) return
+    t0 = c0 / elen
+    t1 = c1 / elen
+  end subroutine segment_overlap
+
+  !> @brief Find the point on a line segment nearest a given point.
+  pure function nearest_on_segment(p, a, b) result(q)
+    ! dummy
+    real(DP), intent(in) :: p(2) !< point
+    real(DP), intent(in) :: a(2), b(2) !< segment endpoints
+    real(DP) :: q(2)
+    ! local
+    real(DP) :: d2, t
+
+    q = a
+    d2 = dot_product(b - a, b - a)
+    if (d2 <= DZERO) return
+    t = min(max(dot_product(p - a, b - a) / d2, DZERO), DONE)
+    q = a + t * (b - a)
+  end function nearest_on_segment
+
+  !> @brief Calculate the area shared by two polygons.
+  !!
+  !! The polygons need not be convex. Each is treated as a sum of triangles
+  !! joining its first vertex to each edge, with negative area where the
+  !! triangle lies outside the polygon.
+  !<
+  pure function polygon_overlap(poly1, poly2) result(a)
+    ! dummy
+    real(DP), intent(in) :: poly1(:, :) !< polygon 1 vertices, not closed
+    real(DP), intent(in) :: poly2(:, :) !< polygon 2 vertices, not closed
+    real(DP) :: a
+    ! local
+    integer(I4B) :: i, j
+    real(DP) :: tri1(2, 3), tri2(2, 3), s1, s2
+
+    a = DZERO
+    if (maxval(poly1(1, :)) <= minval(poly2(1, :)) .or. &
+        maxval(poly2(1, :)) <= minval(poly1(1, :)) .or. &
+        maxval(poly1(2, :)) <= minval(poly2(2, :)) .or. &
+        maxval(poly2(2, :)) <= minval(poly1(2, :))) return
+    do i = 2, size(poly1, 2) - 1
+      call load_triangle(poly1, i, poly1(:, 1), tri1, s1)
+      if (s1 == DZERO) cycle
+      do j = 2, size(poly2, 2) - 1
+        call load_triangle(poly2, j, poly1(:, 1), tri2, s2)
+        if (s2 == DZERO) cycle
+        a = a + s1 * s2 * triangle_overlap(tri1, tri2)
+      end do
+    end do
+    a = abs(a)
+
+  contains
+
+    !> @brief Load the triangle joining vertices 1, i and i + 1, relative
+    !! to an origin and counterclockwise, and the sign of its area.
+    pure subroutine load_triangle(poly, i, origin, tri, s)
+      real(DP), intent(in) :: poly(:, :)
+      integer(I4B), intent(in) :: i
+      real(DP), intent(in) :: origin(2)
+      real(DP), intent(out) :: tri(2, 3)
+      real(DP), intent(out) :: s
+      real(DP) :: c
+
+      tri(:, 1) = poly(:, 1) - origin
+      tri(:, 2) = poly(:, i) - origin
+      tri(:, 3) = poly(:, i + 1) - origin
+      c = (tri(1, 2) - tri(1, 1)) * (tri(2, 3) - tri(2, 1)) - &
+          (tri(2, 2) - tri(2, 1)) * (tri(1, 3) - tri(1, 1))
+      s = DZERO
+      if (c > DZERO) then
+        s = DONE
+      else if (c < DZERO) then
+        s = -DONE
+        tri(:, 2:3) = tri(:, 3:2:-1)
+      end if
+    end subroutine load_triangle
+
+  end function polygon_overlap
+
+  !> @brief Calculate the area shared by two counterclockwise triangles.
+  !! Triangle 1 is clipped by each edge of triangle 2 in turn.
+  pure function triangle_overlap(tri1, tri2) result(a)
+    ! dummy
+    real(DP), intent(in) :: tri1(2, 3)
+    real(DP), intent(in) :: tri2(2, 3)
+    real(DP) :: a
+    ! local
+    real(DP) :: p(2, 9), q(2, 9), e0(2), e1(2), d0, d1
+    integer(I4B) :: i, j, jn, np, nq
+
+    np = 3
+    p(:, 1:3) = tri1
+    do i = 1, 3
+      e0 = tri2(:, i)
+      e1 = tri2(:, mod(i, 3) + 1)
+      nq = 0
+      do j = 1, np
+        jn = mod(j, np) + 1
+        d0 = (e1(1) - e0(1)) * (p(2, j) - e0(2)) - &
+             (e1(2) - e0(2)) * (p(1, j) - e0(1))
+        d1 = (e1(1) - e0(1)) * (p(2, jn) - e0(2)) - &
+             (e1(2) - e0(2)) * (p(1, jn) - e0(1))
+        if (d0 >= DZERO) then
+          nq = nq + 1
+          q(:, nq) = p(:, j)
+        end if
+        if ((d0 > DZERO .and. d1 < DZERO) .or. &
+            (d0 < DZERO .and. d1 > DZERO)) then
+          nq = nq + 1
+          q(:, nq) = p(:, j) + d0 / (d0 - d1) * (p(:, jn) - p(:, j))
+        end if
+      end do
+      np = nq
+      p(:, 1:np) = q(:, 1:np)
+      if (np < 3) exit
+    end do
+
+    a = DZERO
+    if (np >= 3) a = area(p(1, 1:np), p(2, 1:np), cw=.false.)
+    a = abs(a)
+  end function triangle_overlap
 
   !> @brief Find the lateral face shared by two cells.
   !!

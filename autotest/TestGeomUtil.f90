@@ -4,7 +4,9 @@ module TestGeomUtil
                        to_string, unittest_type
   use GeomUtilModule, only: get_node, get_ijk, get_jk, point_in_polygon, &
                             skew, area, polygon_extent, shared_face, &
-                            FrameType, to_frame, from_frame
+                            FrameType, to_frame, from_frame, &
+                            segment_overlap, nearest_on_segment, &
+                            polygon_overlap
   use ConstantsModule, only: LINELENGTH, DEM7, DPIO180
   use MathUtilModule, only: is_close
   use DisvGeom, only: shared_edge
@@ -37,7 +39,11 @@ contains
                              test_shared_face_large), &
                 new_unittest("transform_roundtrip", &
                              test_transform_roundtrip), &
-                new_unittest("nested_frames", test_nested_frames) &
+                new_unittest("nested_frames", test_nested_frames), &
+                new_unittest("segment_overlap", test_segment_overlap), &
+                new_unittest("nearest_on_segment", &
+                             test_nearest_on_segment), &
+                new_unittest("polygon_overlap", test_polygon_overlap) &
                 ]
   end subroutine collect_geomutil
 
@@ -689,5 +695,106 @@ contains
       end do
     end do
   end subroutine test_nested_frames
+
+  subroutine test_segment_overlap(error)
+    type(error_type), allocatable, intent(out) :: error
+    ! edge 1 is 4 long, rotated, at large coordinates
+    real(DP), parameter :: o(2) = [512345.678_DP, 4123456.789_DP]
+    real(DP), parameter :: u(2) = [0.6_DP, 0.8_DP]
+    real(DP), parameter :: n(2) = [-0.8_DP, 0.6_DP]
+    ! start and end of edge 2 along edge 1, distance from edge 1,
+    ! and expected start and end of the overlap
+    real(DP), parameter :: c(5, 8) = reshape([ &
+                                             4.0, 0.0, 0.0, 0.0, 1.0, &
+                                             3.0, 1.0, 0.0, 0.25, 0.75, &
+                                             9.0, 1.0, 0.0, 0.25, 1.0, &
+                                             9.0, -9.0, 0.0, 0.0, 1.0, &
+                                             ! only touches
+                                             8.0, 4.0, 0.0, 0.0, 0.0, &
+                                             ! apart
+                                             9.0, 5.0, 0.0, 0.0, 0.0, &
+                                             4.0, 0.0, 0.1, 0.0, 0.0, &
+                                             ! same direction
+                                             0.0, 4.0, 0.0, 0.0, 0.0], &
+                                             [5, 8])
+    real(DP) :: t0, t1
+    integer(I4B) :: i
+
+    do i = 1, 8
+      call segment_overlap(o, o + 4.0_DP * u, &
+                           o + c(1, i) * u + c(3, i) * n, &
+                           o + c(2, i) * u + c(3, i) * n, &
+                           1.0e-5_DP, t0, t1)
+      call check(error, is_close(t0, c(4, i), atol=1.0e-6_DP) .and. &
+                 is_close(t1, c(5, i), atol=1.0e-6_DP), &
+                 "segment overlap mismatch, case "//to_string(i))
+      if (allocated(error)) return
+    end do
+  end subroutine test_segment_overlap
+
+  subroutine test_nearest_on_segment(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: a(2) = [0.0_DP, 0.0_DP], b(2) = [4.0_DP, 0.0_DP]
+    real(DP) :: q(2)
+
+    q = nearest_on_segment([1.0_DP, 2.0_DP], a, b)
+    call check(error, all(q == [1.0_DP, 0.0_DP]), "beside segment")
+    if (allocated(error)) return
+    q = nearest_on_segment([7.0_DP, 2.0_DP], a, b)
+    call check(error, all(q == b), "past end")
+    if (allocated(error)) return
+    q = nearest_on_segment([-7.0_DP, 2.0_DP], a, b)
+    call check(error, all(q == a), "before start")
+    if (allocated(error)) return
+    q = nearest_on_segment([1.0_DP, 2.0_DP], a, a)
+    call check(error, all(q == a), "zero length")
+  end subroutine test_nearest_on_segment
+
+  subroutine test_polygon_overlap(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP) :: square(2, 4), part(2, 4), tri(2, 3), ell(2, 6), shift(2)
+
+    square = reshape([0.0_DP, 2.0_DP, 2.0_DP, 2.0_DP, &
+                      2.0_DP, 0.0_DP, 0.0_DP, 0.0_DP], [2, 4])
+    call check(error, is_close(polygon_overlap(square, square), 4.0_DP), &
+               "same polygon")
+    if (allocated(error)) return
+
+    part = square + 1.0_DP
+    call check(error, is_close(polygon_overlap(square, part), 1.0_DP), &
+               "partial overlap")
+    if (allocated(error)) return
+    call check(error, is_close(polygon_overlap(square, part(:, 4:1:-1)), &
+                               1.0_DP), "opposite vertex order")
+    if (allocated(error)) return
+
+    part(1, :) = square(1, :) + 2.0_DP
+    part(2, :) = square(2, :)
+    call check(error, polygon_overlap(square, part) == 0.0_DP, &
+               "shared edge only")
+    if (allocated(error)) return
+
+    tri = reshape([0.0_DP, 0.0_DP, 0.0_DP, 4.0_DP, &
+                   4.0_DP, 0.0_DP], [2, 3])
+    call check(error, is_close(polygon_overlap(square, tri), 4.0_DP), &
+               "square in triangle")
+    if (allocated(error)) return
+
+    ! L-shaped polygon, starting at a vertex that can't see all the others
+    ell = reshape([0.0_DP, 3.0_DP, 1.0_DP, 3.0_DP, 1.0_DP, 1.0_DP, &
+                   3.0_DP, 1.0_DP, 3.0_DP, 0.0_DP, 0.0_DP, 0.0_DP], [2, 6])
+    call check(error, is_close(polygon_overlap(ell, ell), 5.0_DP), &
+               "nonconvex polygon")
+    if (allocated(error)) return
+    call check(error, is_close(polygon_overlap(ell, square), 3.0_DP), &
+               "nonconvex and square")
+    if (allocated(error)) return
+
+    shift = [512345.678_DP, 4123456.789_DP]
+    ell = ell + spread(shift, 2, 6)
+    square = square + spread(shift, 2, 4)
+    call check(error, is_close(polygon_overlap(ell, square), 3.0_DP, &
+                               atol=1.0e-6_DP), "large coordinates")
+  end subroutine test_polygon_overlap
 
 end module TestGeomUtil

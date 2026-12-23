@@ -41,6 +41,7 @@ module CellDefnModule
     real(DP), allocatable, public :: polyvert(:, :) !< vertices for cell polygon
     logical(LGP), allocatable, public :: ispv180(:) !< indicator of 180-degree vertices (.true. = 180-degree angle at vertex)
     integer(I4B), allocatable, public :: facenbr(:) !< neighbors that correspond to faces(/vertices)
+    integer(I4B), allocatable, public :: inputface(:) !< lateral face in the grid input containing each lateral face, if they can differ
     real(DP), allocatable, public :: faceflow(:) !< flows that correspond to faces(/vertices)
     real(DP), public :: distflow !< net distributed flow into cell
   contains
