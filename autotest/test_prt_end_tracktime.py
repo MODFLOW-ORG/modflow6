@@ -15,9 +15,8 @@ EXTEND_TRACKING is off.
     release:  a release at the end of the simulation happens, and all
               particles end there; one after it is skipped, with a
               warning
-    boundary: a release time and a tracking time at the end of a time
-              step belong to that step, and the release replaces one
-              that a period block sets for the start of the next step
+    boundary: release and tracking times just past the end of a time
+              step should occur in that step
     period:   a particle released by a period block at the start of a
               time step reports a tracking time there
 """
@@ -38,10 +37,10 @@ top, botm = 1.0, [0.0]
 porosity = 0.1
 nper, perlen = 10, 0.1
 PERIODDATA = [(perlen, 1, 1.0)] * nper
-TEND = 1.0  # the end of the simulation, as a user would type it
+TEND = 1.0  # the expected end of the simulation
 TRELEASE, STOPTRAVELTIME, TSTOP = 0.35, 0.1, 0.45
 TLATE = np.nextafter(TSTOP, np.inf)
-KPER8, TSTEP8, TSTEP9 = 8, 0.8, 0.9  # ends of periods 8 and 9, as typed
+KPER8, TSTEP8, TSTEP9 = 8, 0.8, 0.9  # expected ends of periods 8 and 9
 CASES = {
     # case: (release times, tracking times, stop travel time, stop time)
     "end": ([0.0], [0.5, TEND, 1.5], None, None),
@@ -196,7 +195,7 @@ def read_lst(test):
 
 
 def check_end(trk, test):
-    # the tracking time at the typed end is reported once, in the last step
+    # the tracking time at the expected end is reported once, in the last step
     at = trk[(trk.ireason == USERTIME) & (trk.t == TEND)]
     assert len(at) == 1, f"tracking time {TEND} reported {len(at)} times:\n{trk}"
     assert at.kper.iloc[0] == nper
@@ -213,12 +212,12 @@ def check_end(trk, test):
 
 
 def check_stoptt(trk, test):
-    # the premise: the computed stop time is just below the typed one
+    # the premise: the computed stop time is just below the expected one
     tstop = TRELEASE + STOPTRAVELTIME
     assert tstop < TSTOP and np.nextafter(tstop, np.inf) == TSTOP
 
-    # the tracking time at the typed stop time is reported once, and the
-    # termination follows at the same time; the later one isn't reported
+    # the tracking time at the expected stop time is reported once, and
+    # the termination follows at the same time; the later one isn't reported
     at = trk[(trk.ireason == USERTIME) & (trk.t == TSTOP)]
     assert len(at) == 1, f"tracking time {TSTOP} reported {len(at)} times:\n{trk}"
     last = trk.iloc[-1]
@@ -234,7 +233,7 @@ def check_cap(trk, test):
 
 
 def check_release(trk, test):
-    # the release at the typed end isn't skipped: the particle is
+    # the release at the expected end isn't skipped: the particle is
     # released and terminated there, in the last time step, with a time
     # step event in between, as for a release exactly at the end
     late = trk[trk.trelease == TEND]
@@ -254,7 +253,7 @@ def check_release(trk, test):
 
 
 def check_boundary(trk, test):
-    # there is one release at the typed end of period 8, in period 8
+    # there is one release at the expected end of period 8, in period 8
     release = trk[(trk.ireason == RELEASE) & (trk.trelease > 0)]
     assert list(release.t) == [TSTEP8], release
     assert list(release.kper) == [KPER8], release
@@ -287,7 +286,7 @@ def check_period(trk, test):
 
 
 def check_output(test, grid, case):
-    # the premise: TDIS's computed ends are just below the typed ends
+    # the premise: TDIS's computed ends are just below the expected ends
     ends = np.add.accumulate([perlen] * nper)
     for kper, t in [(KPER8, TSTEP8), (KPER8 + 1, TSTEP9), (nper, TEND)]:
         assert ends[kper - 1] < t and np.nextafter(ends[kper - 1], np.inf) == t
