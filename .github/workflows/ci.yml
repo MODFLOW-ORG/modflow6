@@ -545,27 +545,17 @@ jobs:
           name: failed-${{ matrix.os }}-${{ env.FC }}-${{ env.FC_V }}
           path: modflow6/autotest/.failed
 
-      - name: Checkout usgslatex
+      - name: Cache TeX Live
         if: runner.os == 'Linux' && !matrix.debug
-        uses: actions/checkout@v7
+        uses: actions/cache@v6
         with:
-          repository: MODFLOW-ORG/usgslatex
-          path: usgslatex
+          path: modflow6/.texlive
+          key: texlive-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('modflow6/distribution/texlive.toml', 'modflow6/distribution/install_texlive.py') }}
 
       - name: Install TeX Live
         if: runner.os == 'Linux' && !matrix.debug
-        run: |
-          sudo apt-get update
-          sudo apt install texlive-science \
-            texlive-latex-extra \
-            texlive-font-utils \
-            texlive-fonts-recommended \
-            texlive-fonts-extra
-
-      - name: Install USGS LaTeX style files and Univers font
-        if: runner.os == 'Linux' && !matrix.debug
-        working-directory: usgslatex/usgsLaTeX
-        run: sudo ./install.sh --all-users
+        working-directory: modflow6
+        run: pixi run -e gcc install-texlive
 
       - name: Test distribution scripts
         if: ${{ !matrix.debug }}

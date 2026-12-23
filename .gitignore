@@ -177,3 +177,6 @@ agent
 subprojects/*/
 subprojects/packagecache/
 subprojects/.wraplock
+
+# TeX Live for the PDF docs, from `pixi run install-texlive`
+.texlive/
