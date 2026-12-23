@@ -31,7 +31,6 @@ module PrtModule
   use MethodDisvModule, only: MethodDisvType, create_method_disv
   use HashTableModule, only: HashTableType, hash_table_cr, hash_table_da
   use ArrayHandlersModule, only: ExpandArray
-  use TimeSelectModule, only: specified_end
 
   implicit none
 
@@ -1092,8 +1091,9 @@ contains
     call create_particle(particle)
     ! Select the tracking times in this time step.
     call this%oc%tracktimes%advance()
-    ! End of the previous time step's tracking times.
-    tstart = specified_end(totimc, this%oc%tracktimes%times)
+    ! Start of the time step. The previous step selected tracking
+    ! times up to and including this.
+    tstart = this%oc%tracktimes%snap(totimc)
     ! End of the time step, or, in the final time step, of the simulation.
     tend = this%step_end(totimc + delt)
     ! Loop over PRP packages and particles within them.
@@ -1154,8 +1154,8 @@ contains
                 if (packobj%stoptraveltime /= huge(1d0) .and. &
                     particle%tstop /= packobj%stoptime) &
                   particle%tstop = min(packobj%stoptime, &
-                                       specified_end(particle%tstop, &
-                                                     this%oc%tracktimes%times))
+                                       this%oc%tracktimes%snap( &
+                                       particle%tstop))
               end if
             end if
           end if
@@ -1204,9 +1204,11 @@ contains
     deallocate (particle)
   end subroutine prt_solve
 
-  !> @brief End of the time step for tracking, the same for every
-  !! particle: the computed end, or a tracking or release time just
-  !! after it.
+  !> @brief Get the time at which tracking ends for this time step,
+  !! the same for all particles.
+  !!
+  !! Snaps the computed end to tracking and release times, so events
+  !! at those times occur in this time step.
   !<
   function step_end(this, tstep) result(t)
     ! dummy
@@ -1217,12 +1219,12 @@ contains
     integer(I4B) :: ip
     class(BndType), pointer :: packobj
 
-    t = specified_end(tstep, this%oc%tracktimes%times)
+    t = this%oc%tracktimes%snap(tstep)
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
       type is (PrtPrpType)
-        t = max(t, specified_end(tstep, packobj%schedule%time_select%times))
+        t = max(t, packobj%schedule%time_select%snap(tstep))
       end select
     end do
   end function step_end
