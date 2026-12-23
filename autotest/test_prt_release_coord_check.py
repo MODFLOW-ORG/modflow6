@@ -2,12 +2,14 @@
 Test coordinate checking functionality for PRT release points.
 
 Tests the COORDINATE_CHECK_METHOD option which can be set to:
-- 'eager' (default): check at release time
+- 'eager' (default): check x and y before tracking, z at release time
 - 'none': skip release coordinate validation
 
-Two test cases:
+Test cases:
 1. checks on ('eager'): Should catch mismatching points/cellids with informative error
-2. no checks ('none'): Should allow mismatches and let tracking proceed. This produces
+2. checks on, no releases ('norel'): Should catch the mismatch even though
+the point never releases a particle
+3. no checks ('none'): Should allow mismatches and let tracking proceed. This produces
 incorrect pathlines where particles jump to the specified cells after reporting initial
 positions at the release coordinates.
 """
@@ -24,6 +26,7 @@ from prt_test_utils import FlopyReadmeCase, get_model_name
 simname = "prtchk"
 cases = [
     f"{simname}_eager",
+    f"{simname}_norel",
     f"{simname}_none",
 ]
 
@@ -79,10 +82,10 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
     prp_track_file = f"{prt_name}.prp.trk"
     prp_track_csv_file = f"{prt_name}.prp.trk.csv"
 
-    if "eager" in name:
-        coordinate_check_method = "eager"
-    else:
+    if "none" in name:
         coordinate_check_method = "none"
+    else:
+        coordinate_check_method = "eager"
 
     flopy.mf6.ModflowPrtprp(
         prt,
@@ -90,7 +93,8 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
         filename=f"{prt_name}_1.prp",
         nreleasepts=len(releasepts),
         packagedata=releasepts,
-        perioddata={0: [("FIRST",)]},
+        # a period block numbered above nper never releases
+        perioddata={1 if "norel" in name else 0: [("FIRST",)]},
         track_filerecord=[prp_track_file],
         trackcsv_filerecord=[prp_track_csv_file],
         coordinate_check_method=coordinate_check_method,
@@ -147,7 +151,7 @@ def build_models(test):
 def check_output(test):
     name = test.name
 
-    if "eager" in name:
+    if "none" not in name:
         buff = test.buffs[1]
         assert any("Error: release point" in l for l in buff)
 
@@ -212,6 +216,6 @@ def test_mf6model(name, function_tmpdir, targets, plot):
         plot=plot_output if plot else None,
         targets=targets,
         compare=None,
-        xfail=[False, "eager" in name],
+        xfail=[False, "none" not in name],
     )
     test.run()
