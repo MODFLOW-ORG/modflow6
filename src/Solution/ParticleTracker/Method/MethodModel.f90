@@ -1,11 +1,21 @@
 module MethodModelModule
-  use KindModule, only: DP, I4B
+  use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, DONE
   use MethodModule, only: MethodType, LEVEL_MODEL
   use ParticleModule, only: ParticleType
   use CellDefnModule, only: CellDefnType, SATURATION_DRY, &
                             SATURATION_WATERTABLE, &
                             SATURATION_SATURATED
+  use CellModule, only: CellType
+  use CellPolyModule, only: CellPolyType
+  use CellRectModule, only: CellRectType
+  use CellRectQuadModule, only: CellRectQuadType
+  use CellUtilModule, only: cell_poly_to_rect, cell_poly_to_quad
+  use MethodCellPollockModule, only: MethodCellPollockType
+  use MethodCellPollockQuadModule, only: MethodCellPollockQuadType
+  use MethodCellTernaryModule, only: MethodCellTernaryType
+  use MethodCellPassToBotModule, only: MethodCellPassToBotType
+  use ArrayHandlersModule, only: ExpandArray
   use ParticleEventModule, only: ParticleEventType
   use MathUtilModule, only: is_close
   use ErrorUtilModule, only: pstop
@@ -14,6 +24,11 @@ module MethodModelModule
   public :: MethodModelType
 
   type, abstract, extends(MethodType) :: MethodModelType
+    ! cell methods, created by the grid types that use them
+    type(MethodCellPollockType), pointer :: method_cell_plck => null()
+    type(MethodCellPollockQuadType), pointer :: method_cell_quad => null()
+    type(MethodCellTernaryType), pointer :: method_cell_tern => null()
+    type(MethodCellPassToBotType), pointer :: method_cell_ptb => null()
   contains
     procedure, public :: assess
     procedure, public :: get_level
@@ -21,6 +36,11 @@ module MethodModelModule
     procedure :: cap_cell_wt_flow
     procedure :: load_cell_no_exit_face
     procedure :: load_cell_saturation_status
+    procedure :: load_cell_flags
+    procedure :: load_cell_flows
+    procedure :: load_cell_boundary_flows
+    procedure :: load_cell_face_flows
+    procedure :: load_cell_method
   end type MethodModelType
 
 contains
@@ -126,5 +146,258 @@ contains
     end if
 
   end subroutine load_cell_saturation_status
+
+  !> @brief Load 180-degree vertex indicator array and set flags
+  !! indicating how cell can be represented. Assumes cell index
+  !! and number of vertices are already loaded.
+  !<
+  subroutine load_cell_flags(this, defn)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(CellDefnType), pointer, intent(inout) :: defn
+    ! local
+    integer(I4B) :: npolyverts
+    integer(I4B) :: m
+    integer(I4B) :: m0
+    integer(I4B) :: m1
+    integer(I4B) :: m2
+    integer(I4B) :: ic
+    integer(I4B) :: num90
+    integer(I4B) :: num180
+    real(DP) :: x0
+    real(DP) :: y0
+    real(DP) :: x1
+    real(DP) :: y1
+    real(DP) :: x2
+    real(DP) :: y2
+    real(DP) :: epsang
+    real(DP) :: s0x
+    real(DP) :: s0y
+    real(DP) :: &
+      s0mag, s2x, s2y, s2mag, sinang, cosang, dotprod
+    logical(LGP) last180
+    logical(LGP) offmid
+
+    ic = defn%icell
+    npolyverts = defn%npolyverts
+
+    if (size(defn%ispv180) < npolyverts + 3) &
+      call ExpandArray(defn%ispv180, npolyverts + 1)
+
+    defn%ispv180(1:npolyverts + 1) = .false.
+    defn%can_be_rect = .false.
+    defn%can_be_quad = .false.
+    epsang = 1d-5
+    num90 = 0
+    num180 = 0
+    last180 = .false.
+    offmid = .false.
+
+    ! assumes non-self-intersecting polygon
+    do m = 1, npolyverts
+      m1 = m
+      if (m1 .eq. 1) then
+        m0 = npolyverts
+        m2 = 2
+      else if (m1 .eq. npolyverts) then
+        m0 = npolyverts - 1
+        m2 = 1
+      else
+        m0 = m1 - 1
+        m2 = m1 + 1
+      end if
+      x0 = defn%polyvert(1, m0)
+      y0 = defn%polyvert(2, m0)
+      x1 = defn%polyvert(1, m1)
+      y1 = defn%polyvert(2, m1)
+      x2 = defn%polyvert(1, m2)
+      y2 = defn%polyvert(2, m2)
+      s0x = x0 - x1
+      s0y = y0 - y1
+      s0mag = dsqrt(s0x * s0x + s0y * s0y)
+      s2x = x2 - x1
+      s2y = y2 - y1
+      s2mag = dsqrt(s2x * s2x + s2y * s2y)
+      sinang = (s0x * s2y - s0y * s2x) / (s0mag * s2mag)
+      cosang = dsqrt(dabs(DONE - (sinang * sinang)))
+      if (dabs(sinang) .lt. epsang) then
+        dotprod = s0x * s2x + s0y * s2y
+        if (dotprod .lt. DZERO) then
+          num180 = num180 + 1
+          last180 = .true.
+          defn%ispv180(m) = .true.
+          if (dabs(s0mag - s2mag) > epsang * (s0mag + s2mag)) &
+            offmid = .true.
+        end if
+      else
+        if (dabs(cosang) .lt. epsang) num90 = num90 + 1
+        last180 = .false.
+      end if
+    end do
+
+    ! List of 180-degree indicators wraps around for convenience
+    defn%ispv180(npolyverts + 1) = defn%ispv180(1)
+
+    ! Set rect/quad flags. A quad cell's sides are each whole
+    ! or divided once at the midpoint.
+    if (num90 .eq. 4) then
+      if (num180 .eq. 0) then
+        defn%can_be_rect = .true.
+      else if (.not. offmid .and. &
+               .not. any(defn%ispv180(1:npolyverts) .and. &
+                         defn%ispv180(2:npolyverts + 1))) then
+        defn%can_be_quad = .true.
+      end if
+    end if
+  end subroutine load_cell_flags
+
+  !> @brief Load flows into the cell definition.
+  !! These include face, boundary and net distributed flows.
+  !! Assumes cell index and number of vertices are already loaded.
+  subroutine load_cell_flows(this, defn)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(CellDefnType), pointer, intent(inout) :: defn
+    ! local
+    integer(I4B) :: nfaces, nslots
+
+    ! expand faceflow array if needed
+    nfaces = defn%npolyverts + 3
+    nslots = size(defn%faceflow)
+    if (nslots < nfaces) call ExpandArray(defn%faceflow, nfaces - nslots)
+
+    ! Load face flows, including boundary flows. As with cell verts,
+    ! the face flow array wraps around. Top and bottom flows make up
+    ! the last two elements, respectively, for size npolyverts + 3.
+    ! If there is no flow through any face, set a no-exit-face flag.
+    defn%faceflow = DZERO
+    call this%load_cell_boundary_flows(defn)
+    call this%load_cell_face_flows(defn)
+    call this%cap_cell_wt_flow(defn)
+    call this%load_cell_no_exit_face(defn)
+
+    ! Add up net distributed flow
+    defn%distflow = this%fmi%SourceFlows(defn%icell) + &
+                    this%fmi%SinkFlows(defn%icell) + &
+                    this%fmi%StorageFlows(defn%icell)
+
+    ! Set weak sink flag
+    if (this%fmi%SinkFlows(defn%icell) .ne. DZERO) then
+      defn%iweaksink = 1
+    else
+      defn%iweaksink = 0
+    end if
+  end subroutine load_cell_flows
+
+  !> @brief Load boundary flows from the grid into a polygonal cell.
+  !! Assumes cell index and number of vertices are already loaded.
+  subroutine load_cell_boundary_flows(this, defn)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(CellDefnType), pointer, intent(inout) :: defn
+
+    ! local
+    integer(I4B) :: ic, iv, npolyverts
+
+    ic = defn%icell
+    npolyverts = defn%npolyverts
+    do iv = 1, npolyverts
+      defn%faceflow(iv) = &
+        defn%faceflow(iv) + &
+        this%fmi%BoundaryFlows(ic, iv)
+    end do
+    defn%faceflow(npolyverts + 1) = defn%faceflow(1)
+    defn%faceflow(npolyverts + 2) = &
+      defn%faceflow(npolyverts + 2) + &
+      this%fmi%BoundaryFlows(ic, this%fmi%max_faces - 1)
+    defn%faceflow(npolyverts + 3) = &
+      defn%faceflow(npolyverts + 3) + &
+      this%fmi%BoundaryFlows(ic, this%fmi%max_faces)
+
+  end subroutine load_cell_boundary_flows
+
+  !> @brief Add intercell flows to the cell definition's face flows.
+  !! Assumes face neighbors are already loaded.
+  subroutine load_cell_face_flows(this, defn)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(CellDefnType), pointer, intent(inout) :: defn
+    ! local
+    integer(I4B) :: m, n, nfaces
+    real(DP) :: q
+
+    nfaces = defn%npolyverts + 3
+    do m = 1, nfaces
+      n = defn%facenbr(m)
+      if (n > 0) then
+        q = this%fmi%gwfflowja(this%fmi%dis%con%ia(defn%icell) + n)
+        defn%faceflow(m) = defn%faceflow(m) + q
+      end if
+    end do
+  end subroutine load_cell_face_flows
+
+  !> @brief Choose and initialize the tracking method for a polygonal cell.
+  !! Assumes the cell definition is already loaded.
+  subroutine load_cell_method(this, cell, particle, submethod)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    type(CellPolyType), pointer, intent(in) :: cell
+    type(ParticleType), pointer, intent(in) :: particle
+    class(MethodType), pointer, intent(inout) :: submethod
+    ! local
+    class(CellType), pointer :: base
+    type(CellRectType), pointer :: rect
+    type(CellRectQuadType), pointer :: quad
+
+    base => cell
+    if (this%fmi%ibdgwfsat0(cell%defn%icell) == 0) then
+      ! Cell is active but dry, so select and initialize pass-to-bottom
+      ! cell method and set cell method pointer
+      call this%method_cell_ptb%init( &
+        fmi=this%fmi, &
+        cell=base, &
+        events=this%events, &
+        tracktimes=this%tracktimes)
+      submethod => this%method_cell_ptb
+    else if (particle%frctrn) then
+      ! Force the ternary method
+      call this%method_cell_tern%init( &
+        fmi=this%fmi, &
+        cell=base, &
+        events=this%events, &
+        tracktimes=this%tracktimes)
+      submethod => this%method_cell_tern
+    else if (cell%defn%can_be_rect) then
+      ! Cell is a rectangle, convert it to a rectangular cell type and
+      ! initialize Pollock's method
+      call cell_poly_to_rect(cell, rect)
+      base => rect
+      call this%method_cell_plck%init( &
+        fmi=this%fmi, &
+        cell=base, &
+        events=this%events, &
+        tracktimes=this%tracktimes)
+      submethod => this%method_cell_plck
+    else if (cell%defn%can_be_quad) then
+      ! Cell is quad-refined, convert to a quad rect cell type and
+      ! initialize the corresponding method
+      call cell_poly_to_quad(cell, quad)
+      base => quad
+      call this%method_cell_quad%init( &
+        fmi=this%fmi, &
+        cell=base, &
+        events=this%events, &
+        tracktimes=this%tracktimes)
+      submethod => this%method_cell_quad
+    else
+      ! Default to the ternary method
+      call this%method_cell_tern%init( &
+        fmi=this%fmi, &
+        cell=base, &
+        events=this%events, &
+        tracktimes=this%tracktimes)
+      submethod => this%method_cell_tern
+    end if
+  end subroutine load_cell_method
 
 end module MethodModelModule
