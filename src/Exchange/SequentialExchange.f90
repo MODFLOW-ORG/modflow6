@@ -37,25 +37,29 @@ contains
 
   !> @brief Set the provider and receiver from their model ids
   !!
-  !! A model that is not on this process is left unassociated.
+  !! A sequential exchange is only created when both models are on this
+  !! process (see exchanges_create in SimulationCreate).
   !<
   subroutine set_models(this, provider_id, receiver_id)
     use ListsModule, only: basemodellist
     use BaseModelModule, only: GetBaseModelFromList
     use SimVariablesModule, only: model_loc_idx
+    use ErrorUtilModule, only: pstop
     class(SequentialExchangeType) :: this !< this exchange
     integer(I4B), intent(in) :: provider_id !< id of the providing model
     integer(I4B), intent(in) :: receiver_id !< id of the receiving model
     ! local
     integer(I4B) :: idx
 
-    this%provider => null()
-    idx = model_loc_idx(provider_id)
-    if (idx > 0) this%provider => GetBaseModelFromList(basemodellist, idx)
+    if (model_loc_idx(provider_id) < 1 .or. model_loc_idx(receiver_id) < 1) then
+      call pstop(1, 'Program error: sequential exchange '//trim(this%name)// &
+                 ' created for a model that is not on this process')
+    end if
 
-    this%receiver => null()
+    idx = model_loc_idx(provider_id)
+    this%provider => GetBaseModelFromList(basemodellist, idx)
     idx = model_loc_idx(receiver_id)
-    if (idx > 0) this%receiver => GetBaseModelFromList(basemodellist, idx)
+    this%receiver => GetBaseModelFromList(basemodellist, idx)
   end subroutine set_models
 
   !> @brief Stop when the provider is not solved before the receiver
@@ -89,8 +93,6 @@ contains
     class(BaseModelType), pointer, intent(in) :: model !< the model to check
     logical(LGP) :: is_connected !< true when data is passed into its solution
 
-    is_connected = .false.
-    if (.not. associated(this%receiver)) return
     is_connected = associated(model, this%receiver)
   end function sqx_connects_model
 
