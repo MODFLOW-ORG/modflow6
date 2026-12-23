@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The PRT Model's release point check could reject a point at a cell vertex, with an error that the point is not in the cell, if rounding put it slightly outside. The check already allows a small tolerance for rounding along cell edges. The same tolerance now applies at vertices."

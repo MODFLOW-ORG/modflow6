@@ -382,6 +382,29 @@ contains
                //"(horizontal edge)")
     if (allocated(error)) return
 
+    ! the same checks near the lowest vertex, where the point is
+    ! below both of the vertex's edges
+    poly(:, 1) = (/xll, yll + 5.0_DP/)
+    poly(:, 2) = (/xll + 5.0_DP, yll + dy/)
+    poly(:, 3) = (/xll + dx, yll + 5.0_DP/)
+    poly(:, 4) = (/xll + 5.0_DP, yll/)
+    xoff = xll + 5.0_DP
+    yoff = yll - 4.0_DP * spacing(yll)
+
+    call check(error,.not. point_in_polygon(xoff, yoff, poly), &
+               "near-vertex point wrongly accepted without tolerance")
+    if (allocated(error)) return
+
+    call check(error, point_in_polygon(xoff, yoff, poly, tol), &
+               "near-vertex point wrongly rejected with tolerance")
+    if (allocated(error)) return
+
+    call check(error, &
+               .not. point_in_polygon(xoff, yll - 0.001_DP, poly, tol), &
+               "clearly-outside point wrongly accepted with tolerance " &
+               //"(vertex)")
+    if (allocated(error)) return
+
     deallocate (poly)
   end subroutine test_point_in_polygon_tol
 
