@@ -1,3 +1,0 @@
-section = "fixes"
-subsection = "model"
-description = "The PRT Model's release point check, enabled by default with COORDINATE_CHECK_METHOD EAGER, checked x and y again at every release, and never checked points that released no particles. The x and y coordinates of every release point are now checked once, before tracking starts, so a point outside its cell is an error even if it never releases. The z coordinate is still checked at each release, since it can depend on heads."
