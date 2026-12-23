@@ -1201,8 +1201,8 @@ contains
 
   !> @brief Get the time at which tracking ends for this time step.
   !!
-  !! Snaps the computed end to tracking and release times, so events
-  !! at those times occur in this time step.
+  !! Snaps the computed end forward to tracking and release times, so
+  !! events at those times occur in this time step.
   !<
   function step_end(this, tstep) result(t)
     ! dummy
