@@ -27,10 +27,8 @@ module MethodDisModule
     procedure, public :: deallocate !< deallocate arrays and scalars
     procedure, public :: load => load_dis !< load the method
     procedure, public :: pass => pass_dis !< pass the particle to the next domain
-    procedure :: get_top !< get cell top elevation
     procedure :: update_flowja !< load intercell mass flows
     procedure :: load_particle !< load particle properties
-    procedure :: load_cell_properties !< load basic cell properties
     procedure :: load_cell_neighbors !< load cell face neighbors
     procedure :: load_cell_defn !< load cell definition from the grid
     procedure :: load_cell !< load cell geometry and flows
@@ -313,19 +311,6 @@ contains
     call this%track(particle, 1, tmax)
   end subroutine apply_dis
 
-  !> @brief Returns a top elevation based on index iatop
-  function get_top(this, iatop) result(top)
-    class(MethodDisType), intent(inout) :: this
-    integer, intent(in) :: iatop
-    double precision :: top
-
-    if (iatop .lt. 0) then
-      top = this%fmi%dis%top(-iatop)
-    else
-      top = this%fmi%dis%bot(iatop)
-    end if
-  end function get_top
-
   !> @brief Loads cell definition from the grid
   subroutine load_cell_defn(this, ic, defn)
     ! dummy
@@ -334,6 +319,9 @@ contains
     type(CellDefnType), pointer, intent(inout) :: defn
 
     call this%load_cell_properties(ic, defn)
+    defn%npolyverts = 4 ! rectangular cell always has 4 vertices
+    defn%can_be_rect = .true.
+    defn%can_be_quad = .false.
     call this%fmi%dis%get_polyverts( &
       defn%icell, &
       defn%polyvert, &
@@ -344,37 +332,6 @@ contains
     call this%load_cell_flows(defn)
 
   end subroutine load_cell_defn
-
-  subroutine load_cell_properties(this, ic, defn)
-    ! dummy
-    class(MethodDisType), intent(inout) :: this
-    integer(I4B), intent(in) :: ic
-    type(CellDefnType), pointer, intent(inout) :: defn
-    ! local
-    integer(I4B) :: irow, icol, ilay, icu
-
-    defn%icell = ic
-    defn%npolyverts = 4 ! rectangular cell always has 4 vertices
-    defn%iatop = get_iatop(this%fmi%dis%get_ncpl(), &
-                           this%fmi%dis%get_nodeuser(ic))
-    defn%top = this%fmi%dis%bot(ic) + &
-               this%fmi%gwfsat(ic) * &
-               (this%fmi%dis%top(ic) - this%fmi%dis%bot(ic))
-    defn%bot = this%fmi%dis%bot(ic)
-    defn%sat = this%fmi%gwfsat(ic)
-    defn%porosity = this%porosity(ic)
-    defn%retfactor = this%retfactor(ic)
-    select type (dis => this%fmi%dis)
-    type is (DisType)
-      icu = dis%get_nodeuser(ic)
-      call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
-      defn%ilay = ilay
-    end select
-    defn%izone = this%izone(ic)
-    defn%can_be_rect = .true.
-    defn%can_be_quad = .false.
-
-  end subroutine load_cell_properties
 
   !> @brief Loads face neighbors to cell definition from the grid.
   !! Assumes cell index and number of vertices are already loaded.

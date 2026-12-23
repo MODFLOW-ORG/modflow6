@@ -33,6 +33,7 @@ module MethodModelModule
     procedure, public :: assess
     procedure, public :: get_level
     ! cell load utilities
+    procedure :: load_cell_properties
     procedure :: cap_cell_wt_flow
     procedure :: has_sink_above
     procedure :: load_cell_no_exit_face
@@ -62,6 +63,26 @@ contains
     integer(I4B) :: level
     level = LEVEL_MODEL
   end function get_level
+
+  !> @brief Load cell properties from the grid, FMI and MIP.
+  !! The cell top is the top of the saturated part of the cell.
+  subroutine load_cell_properties(this, ic, defn)
+    ! dummy
+    class(MethodModelType), intent(inout) :: this
+    integer(I4B), intent(in) :: ic
+    type(CellDefnType), pointer, intent(inout) :: defn
+    ! local
+    real(DP) :: top, bot
+
+    top = this%fmi%dis%top(ic)
+    bot = this%fmi%dis%bot(ic)
+    defn%icell = ic
+    defn%top = bot + this%fmi%gwfsat(ic) * (top - bot)
+    defn%bot = bot
+    defn%porosity = this%porosity(ic)
+    defn%retfactor = this%retfactor(ic)
+    defn%izone = this%izone(ic)
+  end subroutine load_cell_properties
 
   !> @brief Ignore spurious upward flow through the water table.
   !!
