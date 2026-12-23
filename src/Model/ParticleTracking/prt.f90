@@ -1091,8 +1091,6 @@ contains
     call create_particle(particle)
     ! Select the tracking times in this time step.
     call this%oc%tracktimes%advance()
-    ! Start of the time step. The previous step selected tracking
-    ! times up to and including this.
     tstart = this%oc%tracktimes%snap(totimc)
     ! End of the time step, or, in the final time step, of the simulation.
     tend = this%step_end(totimc + delt)
