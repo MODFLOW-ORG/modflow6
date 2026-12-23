@@ -1,10 +1,6 @@
 """
 Test that PRT models are rejected in a parallel simulation when an
 HPC file assigns models to processes.
-
-There are two separate PRT models, each on its own process. They get
-flows from GWF models in the same simulation, or from files. The files
-do not exist, as the simulation stops before it opens them.
 """
 
 from pathlib import Path
