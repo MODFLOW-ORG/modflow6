@@ -23,6 +23,10 @@ module MethodModelModule
   private
   public :: MethodModelType
 
+  !> Upward flow through the water table is ignored up to this
+  !! fraction of the cell's largest other face flow.
+  real(DP), parameter :: WT_FLOW_TOL = 1.0e-3_DP
+
   type, abstract, extends(MethodType) :: MethodModelType
     ! cell methods, created by the grid types that use them
     type(MethodCellPollockType), pointer :: method_cell_plck => null()
@@ -62,12 +66,14 @@ contains
     level = LEVEL_MODEL
   end function get_level
 
-  !> @brief Prevent non-boundary upwards flow at the water table.
+  !> @brief Ignore negligible upward flow through the water table.
   !!
-  !! Unless the top face is an assigned boundary with outflow,
-  !! cells which contain a water table should not have upward
-  !! flow through the top (i.e., the water table). Prevent it
-  !! by capping the top face flow at zero in these conditions.
+  !! With Newton, a boundary package can remove water from a dry cell,
+  !! drawing it up through the water table in a cell below. Otherwise
+  !! any upward flow through the water table is solver error, which
+  !! must not carry particles out of the cell. Set the top face flow
+  !! to zero if it's upward and negligible next to the cell's other
+  !! face flows, unless the top face is an assigned boundary.
   !!
   !! Assumes cell properties and flows are already loaded.
   !<
@@ -76,14 +82,16 @@ contains
     type(CellDefnType), pointer, intent(inout) :: defn
     ! local
     integer(I4B) :: itopface
+    real(DP) :: qmax
 
-    ! If the cell contains a water table that is not an
-    ! assigned boundary face with upflow, cap flow at 0.
     itopface = this%fmi%max_faces ! fmi's lateral face indices are not closed
     if (this%fmi%is_boundary_face(defn%icell, itopface)) return
     if (defn%isatstat == SATURATION_WATERTABLE) then
       itopface = defn%npolyverts + 3 ! cell defn's lateral face indices are closed
-      defn%faceflow(itopface) = max(DZERO, defn%faceflow(itopface))
+      qmax = maxval(abs(defn%faceflow(1:itopface - 1)))
+      if (defn%faceflow(itopface) < DZERO .and. &
+          abs(defn%faceflow(itopface)) <= WT_FLOW_TOL * qmax) &
+        defn%faceflow(itopface) = DZERO
     end if
 
   end subroutine cap_cell_wt_flow
