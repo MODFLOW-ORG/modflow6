@@ -305,8 +305,9 @@ contains
         return
       end if
 
-      call this%load_particle(cell, particle)
+      ! update flows first, while the particle is still on its exit face
       call this%update_flowja(cell, particle)
+      call this%load_particle(cell, particle)
     end select
   end subroutine pass_dis
 

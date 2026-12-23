@@ -3,6 +3,7 @@ import os
 import flopy
 import matplotlib as mpl
 import numpy as np
+from flopy.utils.gridutil import get_disv_kwargs
 
 DEFAULT_EXIT_SOLVE_TOL = 1e-5
 
@@ -35,7 +36,21 @@ class HorizontalCase:
     ]
 
     @staticmethod
-    def get_gwf_sim(name, ws, mf6) -> flopy.mf6.MFSimulation:
+    def add_grid(model, disv=False):
+        """
+        Add a DIS package to the model, or a DISV package with the same cells.
+        """
+        nlay, nrow, ncol = HorizontalCase.nlay, HorizontalCase.nrow, HorizontalCase.ncol
+        if disv:
+            gridprops = get_disv_kwargs(
+                nlay, nrow, ncol, 1.0, 1.0, HorizontalCase.top, HorizontalCase.botm
+            )
+            flopy.mf6.ModflowGwfdisv(model, pname="disv", **gridprops)
+        else:
+            flopy.mf6.ModflowGwfdis(model, pname="dis", nlay=nlay, nrow=nrow, ncol=ncol)
+
+    @staticmethod
+    def get_gwf_sim(name, ws, mf6, disv=False) -> flopy.mf6.MFSimulation:
         """
         Simple GWF simulation on a simple horizontal line grid.
         """
@@ -68,13 +83,7 @@ class HorizontalCase:
         gwf = flopy.mf6.ModflowGwf(sim, modelname=gwfname, save_flows=True)
 
         # create gwf discretization
-        flopy.mf6.modflow.mfgwfdis.ModflowGwfdis(
-            gwf,
-            pname="dis",
-            nlay=HorizontalCase.nlay,
-            nrow=HorizontalCase.nrow,
-            ncol=HorizontalCase.ncol,
-        )
+        HorizontalCase.add_grid(gwf, disv)
 
         # create gwf initial conditions package
         flopy.mf6.modflow.mfgwfic.ModflowGwfic(gwf, pname="ic")
@@ -88,9 +97,10 @@ class HorizontalCase:
         )
 
         # create gwf chd package
+        first, last = ((0, 0), (0, 9)) if disv else ((0, 0, 0), (0, 0, 9))
         spd = {
-            0: [[(0, 0, 0), 1.0, 1.0], [(0, 0, 9), 0.0, 0.0]],
-            1: [[(0, 0, 0), 0.0, 0.0], [(0, 0, 9), 1.0, 2.0]],
+            0: [[first, 1.0, 1.0], [last, 0.0, 0.0]],
+            1: [[first, 0.0, 0.0], [last, 1.0, 2.0]],
         }
         chd = flopy.mf6.ModflowGwfchd(
             gwf,

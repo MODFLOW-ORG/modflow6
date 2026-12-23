@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The PRT Model could report flows of particle mass between cells (FLOW-JA-FACE) on the wrong cell connections, in the binary budget file and the listing file. These flows are now reported on the connections particles cross. Particle tracks and the model budget summary were not affected."

@@ -2,6 +2,7 @@
 Test mass flows between adjacent cell faces in a
 simple horizontal steady-state flow system. The
 grid is a 1x1x10 horizontal line with 10 columns.
+The grid is represented with DIS and with DISV.
 Particles are released from the left-most cell.
 Pathlines are compared against a MODPATH 7 model.
 """
@@ -14,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
+from flopy.mf6.utils import MfGrdFile
 from flopy.mf6.utils.postprocessing import get_structured_faceflows
 from flopy.utils import PathlineFile
 from flopy.utils.binaryfile import HeadFile
@@ -29,10 +31,11 @@ from prt_test_utils import (
 )
 
 simname = "prtffs"
-cases = [simname]
+cases = [simname, f"{simname}v"]
+disv = [False, True]
 
 
-def build_prt_sim(name, gwf_ws, prt_ws, mf6):
+def build_prt_sim(idx, name, gwf_ws, prt_ws, mf6):
     # create simulation
     sim = flopy.mf6.MFSimulation(
         sim_name=name,
@@ -57,13 +60,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
     prt = flopy.mf6.ModflowPrt(sim, modelname=prt_name, save_flows=True)
 
     # create prt discretization
-    flopy.mf6.modflow.mfgwfdis.ModflowGwfdis(
-        prt,
-        pname="dis",
-        nlay=HorizontalCase.nlay,
-        nrow=HorizontalCase.nrow,
-        ncol=HorizontalCase.ncol,
-    )
+    HorizontalCase.add_grid(prt, disv[idx])
 
     # create mip package
     flopy.mf6.ModflowPrtmip(prt, pname="mip", porosity=HorizontalCase.porosity)
@@ -71,7 +68,8 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
     # convert mp7 to prt release points and check against expectation
     partdata = get_partdata(prt.modelgrid, HorizontalCase.releasepts_mp7)
     coords = partdata.to_coords(prt.modelgrid)
-    releasepts = [(i, 0, 0, 0, c[0], c[1], c[2]) for i, c in enumerate(coords)]
+    cellid = (0, 0) if disv[idx] else (0, 0, 0)
+    releasepts = [(i, *cellid, c[0], c[1], c[2]) for i, c in enumerate(coords)]
 
     # create prp package
     prp_track_file = f"{prt_name}.prp.trk"
@@ -159,9 +157,11 @@ def build_mp7_sim(name, ws, mp7, gwf):
 
 
 def build_models(idx, test):
-    gwf_sim = HorizontalCase.get_gwf_sim(test.name, test.workspace, test.targets["mf6"])
+    gwf_sim = HorizontalCase.get_gwf_sim(
+        test.name, test.workspace, test.targets["mf6"], disv=disv[idx]
+    )
     prt_sim = build_prt_sim(
-        test.name, test.workspace, test.workspace / "prt", test.targets["mf6"]
+        idx, test.name, test.workspace, test.workspace / "prt", test.targets["mf6"]
     )
     mp7_sim = build_mp7_sim(
         test.name,
@@ -251,15 +251,23 @@ def check_output(idx, test):
     assert prp_bud.shape == (9,)
     # TERMINATION
     assert term_bud.shape == (1,)
-    frf, fff, flf = get_structured_faceflows(
-        flowja,
-        grb_file=gwf_ws / f"{gwf_name}.dis.grb",
-        verbose=True,
-    )
-    assert not fff.any()
-    assert not flf.any()
-    assert frf.any()
-    assert all(v == 9 for v in frf[:-1])
+    # all 9 particles cross every cell from left to right,
+    # so each cell gains 9 from the left and loses 9 to the right
+    grb_file = gwf_ws / f"{gwf_name}.{'disv' if disv[idx] else 'dis'}.grb"
+    grb = MfGrdFile(grb_file)
+    for n in range(mg.nnodes):
+        for ipos in range(grb.ia[n] + 1, grb.ia[n + 1]):
+            m = grb.ja[ipos]
+            expected = 9 if m < n else -9
+            assert flowja[ipos] == expected, (
+                f"flow to cell {n + 1} from cell {m + 1} "
+                f"is {flowja[ipos]}, expected {expected}"
+            )
+    if not disv[idx]:
+        frf, fff, flf = get_structured_faceflows(flowja, grb_file=grb_file)
+        assert not fff.any()
+        assert not flf.any()
+        assert np.all(frf[0, 0, :-1] == 9)
 
     # check mf6 prt particle track data were written to binary/CSV files
     # and that different formats are equal
