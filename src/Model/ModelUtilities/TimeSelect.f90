@@ -205,8 +205,9 @@ contains
 
   !> @brief Update the selection to the current time step.
   !!
-  !! A time just after the end of a time step, within roundoff,
-  !! belongs to that step, not the next one.
+  !! The end of a time step is a sum of step lengths, so roundoff can
+  !! put it under the expected exact time. A time just after the end of
+  !! a time step, within roundoff, belongs to that step, not the next one.
   !<
   subroutine advance(this)
     ! modules
