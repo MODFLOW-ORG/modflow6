@@ -59,7 +59,7 @@ module PrtPrpModule
     integer(I4B), pointer :: itrkcsv => null() !< CSV track file
     integer(I4B), pointer :: irlstls => null() !< release time file
     integer(I4B), pointer :: iexmeth => null() !< method for iterative solution of particle exit location and time in generalized Pollock's method
-    integer(I4B), pointer :: ichkmeth => null() !< method for checking particle release coordinates are in the specified cells, 0 = none, 1 = eager
+    integer(I4B), pointer :: ichkmeth => null() !< method for checking particle release coordinates are in the specified cells, 0 = none, 1 = eager, 2 = lazy
     integer(I4B), pointer :: icycwin => null() !< cycle detection window size
     real(DP), pointer :: extol => null() !< tolerance for iterative solution of particle exit location and time in generalized Pollock's method
     real(DP), pointer :: rttol => null() !< tolerance for coincident particle release times
@@ -736,6 +736,10 @@ contains
     x = this%rptx(ip)
     y = this%rpty(ip)
 
+    if (this%ichkmeth == 2) then
+      call this%validate_release_point_xy(ip)
+      if (count_errors() > 0) call store_error_filename(this%input_fname)
+    end if
     if (this%ichkmeth > 0) &
       call this%validate_release_point_z(ic, z)
 
@@ -876,8 +880,8 @@ contains
     ! -- local variables
     character(len=LENVARNAME), dimension(3) :: drytrack_method = &
       &[character(len=LENVARNAME) :: 'DROP', 'STOP', 'STAY']
-    character(len=LENVARNAME), dimension(2) :: coorcheck_method = &
-      &[character(len=LENVARNAME) :: 'NONE', 'EAGER']
+    character(len=LENVARNAME), dimension(3) :: coorcheck_method = &
+      &[character(len=LENVARNAME) :: 'NONE', 'EAGER', 'LAZY']
     character(len=LINELENGTH) :: trackfile, trackcsvfile, fname
     type(PrtPrpParamFoundType) :: found
     character(len=*), parameter :: fmtextolwrn = &
@@ -969,7 +973,7 @@ contains
     if (found%ichkmeth) then
       if (this%ichkmeth == 0) then
         write (errmsg, '(a)') 'Unsupported coordinate check method. &
-          &COORDINATE_CHECK_METHOD must be "NONE" or "EAGER"'
+          &COORDINATE_CHECK_METHOD must be "NONE", "EAGER", or "LAZY"'
         call store_error(errmsg)
       else
         ! adjust for method zero based indexing
@@ -1228,9 +1232,11 @@ contains
       this%rpty(rptno) = yrpts(n)
       this%rptz(rptno) = zrpts(n)
 
-      ! Check x and y once, here. Draping moves a point only
-      ! vertically, so the result can't change after this.
-      if (this%ichkmeth > 0) call this%validate_release_point_xy(rptno)
+      ! With the eager method, check x and y once, here. Draping moves
+      ! a point only vertically, so the result can't change after this
+      ! unless the release point is changed through the API. The lazy
+      ! method checks x and y at each release instead.
+      if (this%ichkmeth == 1) call this%validate_release_point_xy(rptno)
 
       ! set default boundname
       write (cno, '(i9.9)') rptno
