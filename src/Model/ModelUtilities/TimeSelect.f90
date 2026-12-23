@@ -325,8 +325,7 @@ contains
   !! roundoff of it, if any.
   !!
   !! A computed time is a floating point sum, which can fall just short
-  !! of the configured time it should equal. One just past it needs no
-  !! snapping: the configured time is already in the time step.
+  !! of the configured time it should equal.
   !<
   pure function snap(this, t) result(ts)
     class(TimeSelectType), intent(in) :: this

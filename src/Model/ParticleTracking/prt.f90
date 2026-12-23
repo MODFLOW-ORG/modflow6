@@ -1204,8 +1204,7 @@ contains
     deallocate (particle)
   end subroutine prt_solve
 
-  !> @brief Get the time at which tracking ends for this time step,
-  !! the same for all particles.
+  !> @brief Get the time at which tracking ends for this time step.
   !!
   !! Snaps the computed end to tracking and release times, so events
   !! at those times occur in this time step.
