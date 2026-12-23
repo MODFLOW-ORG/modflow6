@@ -145,10 +145,9 @@ contains
       return
     end if
 
-    ! Solve for user tracking times in this time step. The model selects
-    ! them before tracking. In the last time step of the simulation the
-    ! selection includes all times after it ends, which particles reach
-    ! only if the 'extend' option is on.
+    ! Solve for user tracking times in this time step. In the last time
+    ! step of the simulation the selection includes all times after it
+    ! ends, which particles reach only if the 'extend' option is on.
     if (this%tracktimes%any()) then
       snap = .not. is_close(texit, t0)
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)
