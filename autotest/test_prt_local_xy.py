@@ -1,9 +1,11 @@
 """
 Test local x and y release point coordinates in the PRT PRP package.
 
-With LOCAL_XY, x and y are scaled to the unit interval within the cell,
-0 at the west and south faces and 1 at the east and north faces. Only
-DIS grids are supported.
+With LOCAL_XY, x and y are scaled to the unit interval across the cell's
+bounding box, 0 at the west and south and 1 at the east and north. On a
+DISV grid the box is then shrunk onto the cell, along lines from the
+cell's centroid, so all points are in the cell. A rectangular cell is
+its own bounding box, with or without a vertex partway along a side.
 
 With LOCAL_XY_OFFSET, x and y are offsets from the cell center, which
 for DISV is the user-specified cell center.
@@ -15,9 +17,8 @@ are reported in model coordinates.
 Release points are checked in model coordinates, by default when the
 points are read, or at each release with the lazy method.
 
-Error cases: both options at once, LOCAL_XY on a DISV grid, local
-coordinates out of range, and an offset which puts the release point
-outside the cell.
+Error cases: both options at once, local coordinates out of range, and
+an offset which puts the release point outside the cell.
 """
 
 import flopy
@@ -32,6 +33,8 @@ cases = [
     "prtlxy_disoff",
     "prtlxy_disoffout",
     "prtlxy_disv",
+    "prtlxy_disvlazy",
+    "prtlxy_disvq",
     "prtlxy_disvoff",
     "prtlxy_both",
     "prtlxy_disrng",
@@ -40,7 +43,6 @@ xfail = {
     "prtlxy_disoffout": "release point (x=",
     "prtlxy_both": "may not both be specified",
     "prtlxy_disrng": "Local y coordinate must fall in the interval [0, 1]",
-    "prtlxy_disv": "LOCAL_XY requires a DIS grid",
 }
 
 top, botm = 1.0, [0.0]
@@ -51,19 +53,42 @@ georef = {"xorigin": 100.0, "yorigin": 200.0, "angrot": 30.0}
 delr = [1.0, 2.0, 4.0]
 delc = [3.0, 5.0]
 
-# DISV, a 10x10 square cut into a pentagon and a triangle, cells clockwise.
-vertices = [
-    (0, 0.0, 0.0),
-    (1, 0.0, 10.0),
-    (2, 6.0, 10.0),
-    (3, 10.0, 4.0),
-    (4, 10.0, 0.0),
-    (5, 10.0, 10.0),
-]
-cells = [[0, 1, 2, 3, 4], [2, 5, 3]]
+# DISV grids, cells clockwise. A 10x10 square cut into a pentagon and a
+# triangle, and a quad-refined grid: a 10x10 square with two 5x5 squares
+# on its east side, which add a vertex partway along the square's east side.
+grids = {
+    "pent": (
+        [
+            (0, 0.0, 0.0),
+            (1, 0.0, 10.0),
+            (2, 6.0, 10.0),
+            (3, 10.0, 4.0),
+            (4, 10.0, 0.0),
+            (5, 10.0, 10.0),
+        ],
+        [[0, 1, 2, 3, 4], [2, 5, 3]],
+    ),
+    "quad": (
+        [
+            (0, 0.0, 0.0),
+            (1, 0.0, 10.0),
+            (2, 10.0, 10.0),
+            (3, 10.0, 5.0),
+            (4, 10.0, 0.0),
+            (5, 15.0, 10.0),
+            (6, 15.0, 5.0),
+            (7, 15.0, 0.0),
+        ],
+        [[0, 1, 2, 3, 4], [2, 5, 6, 3], [3, 6, 7, 4]],
+    ),
+}
 
 
-def cell_center(iverts):
+def get_grid(name):
+    return grids["quad" if name.endswith("q") else "pent"]
+
+
+def cell_center(vertices, iverts):
     """Vertex average, deliberately not the area centroid."""
     return np.mean([vertices[i][1:] for i in iverts], axis=0)
 
@@ -88,12 +113,47 @@ def releases(name):
         return [((0, 1, 2), 3.0, 0.0, None)]
     if name == "prtlxy_disrng":
         return [((0, 1, 2), 0.5, 1.5, None)]
-    if name == "prtlxy_disv":
-        return [((0, 0), 0.5, 0.5, None)]
+    if name in ["prtlxy_disv", "prtlxy_disvlazy"]:
+        # pentagon centroid, and where the line from it to the
+        # box's northeast corner meets the slanted face, 3x + 2y = 38
+        cx, cy = 4.5, 50.5 / 11.0
+        t = (38.0 - 3.0 * cx - 2.0 * cy) / (3.0 * (10.0 - cx) + 2.0 * (10.0 - cy))
+        px, py = cx + t * (10.0 - cx), cy + t * (10.0 - cy)
+        return [
+            # points where the box touches the pentagon don't move
+            ((0, 0), 0.0, 0.0, (0.0, 0.0)),
+            ((0, 0), 0.0, 1.0, (0.0, 10.0)),
+            ((0, 0), 0.6, 1.0, (6.0, 10.0)),
+            ((0, 0), 1.0, 0.4, (10.0, 4.0)),
+            ((0, 0), cx / 10.0, cy / 10.0, (cx, cy)),
+            ((0, 0), 1.0, 1.0, (px, py)),
+            # halfway from the centroid to the corner
+            (
+                (0, 0),
+                (cx + 10.0) / 20,
+                (cy + 10.0) / 20,
+                ((cx + px) / 2, (cy + py) / 2),
+            ),
+            # triangle, centroid (26 / 3, 8), box x [6, 10], y [4, 10]
+            ((0, 1), 0.0, 0.0, (8.0, 7.0)),
+            ((0, 1), 0.5, 0.5, (8.5, 7.75)),
+            ((0, 1), 1.0, 1.0, (10.0, 10.0)),
+        ]
+    if name == "prtlxy_disvq":
+        return [
+            ((0, 0), 0.0, 0.0, (0.0, 0.0)),
+            ((0, 0), 1.0, 1.0, (10.0, 10.0)),
+            ((0, 0), 1.0, 0.75, (10.0, 7.5)),
+            ((0, 0), 0.25, 0.6, (2.5, 6.0)),
+            ((0, 1), 0.5, 0.5, (12.5, 7.5)),
+            ((0, 2), 0.2, 1.0, (11.0, 5.0)),
+        ]
     if name == "prtlxy_disvoff":
+        vertices, cells = get_grid(name)
         pts = [(0, 1.0, -2.0), (1, 0.0, 0.0)]
         return [
-            ((0, ic), x, y, tuple(cell_center(cells[ic]) + (x, y))) for ic, x, y in pts
+            ((0, ic), x, y, tuple(cell_center(vertices, cells[ic]) + (x, y)))
+            for ic, x, y in pts
         ]
 
 
@@ -107,8 +167,10 @@ def build_models(test):
 
     def add_dis(model):
         if disv:
+            vertices, cells = get_grid(name)
             cell2d = [
-                [ic, *cell_center(iv), len(iv), *iv] for ic, iv in enumerate(cells)
+                [ic, *cell_center(vertices, iv), len(iv), *iv]
+                for ic, iv in enumerate(cells)
             ]
             flopy.mf6.ModflowGwfdisv(
                 model,

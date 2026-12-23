@@ -2,7 +2,7 @@ module PrtPrpModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, DEM1, DEM5, DONE, LENFTYPE, LINELENGTH, &
                              LENBOUNDNAME, LENPAKLOC, TABLEFT, TABCENTER, &
-                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7, DHALF
+                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7, DHALF, DTHREE
   use BndModule, only: BndType
   use BndExtModule, only: BndExtType
   use ObsModule, only: DefaultObsIdProcessor
@@ -574,6 +574,7 @@ contains
     real(DP), intent(out) :: x, y !< model coordinates
     ! local
     integer(I4B) :: icu, irow, icol, ilay, icpl
+    real(DP), allocatable :: polyverts(:, :)
 
     x = this%rptx(ip)
     y = this%rpty(ip)
@@ -590,9 +591,14 @@ contains
       x = dis%cellx(icol) + x
       y = dis%celly(irow) + y
     type is (DisvType)
-      call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
-      x = dis%cellxy(1, icpl) + x
-      y = dis%cellxy(2, icpl) + y
+      if (this%localxy) then
+        call dis%get_polyverts(this%rptnode(ip), polyverts)
+        call local_to_polygon(polyverts, x, y)
+      else
+        call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
+        x = dis%cellxy(1, icpl) + x
+        y = dis%cellxy(2, icpl) + y
+      end if
     end select
   end subroutine get_release_xy
 
@@ -811,6 +817,59 @@ contains
     particle%extol = this%extol
   end subroutine initialize_particle
 
+  !> @brief Convert local x and y in the unit square to a point in a polygon.
+  !!
+  !! The unit square is scaled to the polygon's bounding box, then the
+  !! box is shrunk onto the polygon. Each point moves along the line from
+  !! the polygon's centroid, such that the edge of the box moves to the
+  !! edge of the polygon. If the polygon is convex, all points are in it
+  !! and distinct points stay distinct. If it is a rectangle aligned with
+  !! the x and y axes, the points don't move.
+  !<
+  subroutine local_to_polygon(polyverts, x, y)
+    real(DP), intent(in) :: polyverts(:, :) !< polygon vertices
+    real(DP), intent(inout) :: x, y !< local in, model out
+    ! local
+    integer(I4B) :: i, inext, nvert
+    real(DP) :: origin(2), extent(2), centroid(2), d(2), a(2), b(2)
+    real(DP) :: cross, area2, fbox, fpoly
+
+    nvert = size(polyverts, 2)
+    origin = minval(polyverts, dim=2)
+    extent = maxval(polyverts, dim=2) - origin
+
+    ! centroid relative to the box's lower left corner
+    centroid = DZERO
+    area2 = DZERO
+    do i = 1, nvert
+      inext = mod(i, nvert) + 1
+      a = polyverts(:, i) - origin
+      b = polyverts(:, inext) - origin
+      cross = a(1) * b(2) - b(1) * a(2)
+      centroid = centroid + (a + b) * cross
+      area2 = area2 + cross
+    end do
+    centroid = centroid / (DTHREE * area2)
+
+    ! distance from the centroid as a fraction of the
+    ! distance to the edge of the box and the polygon
+    d = (/x, y/) * extent - centroid
+    fbox = max(maxval(d / (extent - centroid)), maxval(-d / centroid))
+    fpoly = DZERO
+    do i = 1, nvert
+      inext = mod(i, nvert) + 1
+      a = polyverts(:, i) - origin
+      b = polyverts(:, inext) - polyverts(:, i)
+      cross = b(1) * (a(2) - centroid(2)) - b(2) * (a(1) - centroid(1))
+      if (cross /= DZERO) &
+        fpoly = max(fpoly, (b(1) * d(2) - b(2) * d(1)) / cross)
+    end do
+    if (fpoly > DZERO) d = d * fbox / fpoly
+
+    x = origin(1) + centroid(1) + d(1)
+    y = origin(2) + centroid(2) + d(2)
+  end subroutine local_to_polygon
+
   !> @brief Read and prepare period data for particle input
   subroutine prp_rp(this)
     ! modules
@@ -1028,15 +1087,15 @@ contains
     if (this%localxy .and. this%localxyoff) &
       call store_error('LOCAL_XY and LOCAL_XY_OFFSET may not both be specified')
 
-    select type (dis => this%dis)
-    type is (DisType)
-    type is (DisvType)
-      if (this%localxy) call store_error('LOCAL_XY requires a DIS grid')
-    class default
-      if (this%localxy) call store_error('LOCAL_XY requires a DIS grid')
-      if (this%localxyoff) &
-        call store_error('LOCAL_XY_OFFSET requires a DIS or DISV grid')
-    end select
+    if (this%localxy .or. this%localxyoff) then
+      select type (dis => this%dis)
+      type is (DisType)
+      type is (DisvType)
+      class default
+        call store_error('LOCAL_XY and LOCAL_XY_OFFSET require a DIS or &
+          &DISV grid')
+      end select
+    end if
 
     if (found%icycwin) then
       if (this%icycwin < 0) &
