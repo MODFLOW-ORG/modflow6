@@ -40,6 +40,7 @@ module MethodModelModule
     ! cell load utilities
     procedure :: load_cell_properties
     procedure :: cap_cell_wt_flow
+    procedure :: has_sink
     procedure :: has_sink_above
     procedure :: load_cell_no_exit_face
     procedure :: load_cell_saturation_status
@@ -187,6 +188,17 @@ contains
 
   end subroutine cap_cell_wt_flow
 
+  !> @brief Whether a boundary package removes water from a cell.
+  function has_sink(this, ic)
+    ! dummy
+    class(MethodModelType), intent(in) :: this
+    integer(I4B), intent(in) :: ic !< node number (reduced)
+    logical(LGP) :: has_sink
+
+    has_sink = this%fmi%SinkFlows(ic) < DZERO .or. &
+               any(this%fmi%BoundaryFlows(ic, :) < DZERO)
+  end function has_sink
+
   !> @brief Whether a boundary package removes water from
   !! any of the dry cells directly above the given cell.
   function has_sink_above(this, ic) result(has_sink)
@@ -209,8 +221,7 @@ contains
       end associate
       if (nabove == 0) return
       if (this%fmi%ibdgwfsat0(nabove) /= 0) return
-      has_sink = this%fmi%SinkFlows(nabove) < DZERO .or. &
-                 any(this%fmi%BoundaryFlows(nabove, :) < DZERO)
+      has_sink = this%has_sink(nabove)
       n = nabove
     end do
 

@@ -11,6 +11,7 @@ module PrtModule
   use BndModule, only: BndType, AddBndToList, GetBndFromList
   use DisModule, only: DisType, dis_cr
   use DisvModule, only: DisvType, disv_cr
+  use DisuModule, only: DisuType, disu_cr
   use PrtPrpModule, only: PrtPrpType, prp_create
   use PrtFmiModule, only: PrtFmiType
   use PrtMipModule, only: PrtMipType
@@ -28,6 +29,7 @@ module PrtModule
   use MethodModule, only: MethodType, LEVEL_FEATURE
   use MethodDisModule, only: MethodDisType, create_method_dis
   use MethodDisvModule, only: MethodDisvType, create_method_disv
+  use MethodDisuModule, only: MethodDisuType, create_method_disu
   use HashTableModule, only: HashTableType, hash_table_cr, hash_table_da
   use ArrayHandlersModule, only: ExpandArray
 
@@ -52,6 +54,8 @@ module PrtModule
     class(MethodType), pointer :: method => null() ! tracking method
     type(MethodDisType), pointer :: method_dis => null() ! DIS tracking method
     type(MethodDisvType), pointer :: method_disv => null() ! DISV tracking method
+    type(MethodDisuType), pointer :: method_disu => null() ! DISU tracking method
+    integer(I4B), pointer :: isumfaceflows => null() ! flag to sum flows on DISU cell faces with several neighbors
     type(ParticleEventDispatcherType), pointer :: events => null() ! event dispatcher
     type(ParticleTracksType), pointer :: tracks ! track output manager
     integer(I4B), pointer :: infmi => null() ! unit number FMI
@@ -108,7 +112,7 @@ module PrtModule
   !<
   integer(I4B), parameter :: PRT_NBASEPKG = 50
   character(len=LENPACKAGETYPE), dimension(PRT_NBASEPKG) :: PRT_BASEPKG
-  data PRT_BASEPKG/'DIS6 ', 'DISV6', '     ', 'IC6  ', 'MST6 ', & !  5
+  data PRT_BASEPKG/'DIS6 ', 'DISV6', 'DISU6', 'IC6  ', 'MST6 ', & !  5
                   &'ADV6 ', 'DSP6 ', 'SSM6 ', 'MIP6 ', 'CNC6 ', & ! 10
                   &'OC6  ', '     ', 'FMI6 ', '     ', 'IST6 ', & ! 15
                   &'LKT6 ', 'SFT6 ', 'MWT6 ', 'UZT6 ', 'MVT6 ', & ! 20
@@ -184,6 +188,9 @@ contains
     call mem_set_value(this%ipakcb, 'SAVE_FLOWS', input_mempath, &
                        found%save_flows)
 
+    call mem_set_value(this%isumfaceflows, 'ISUMFACEFLOWS', input_mempath, &
+                       found%isumfaceflows)
+
     ! Create the list file
     call this%create_lstfile(lst_fname, filename, found%list, &
                              'PARTICLE TRACKING MODEL (PRT)')
@@ -222,6 +229,14 @@ contains
 
     ! Define packages and utility objects
     call this%dis%dis_df()
+    select type (dis => this%dis)
+    type is (DisuType)
+      if (dis%nvert < 1) then
+        call store_error('PRT requires the VERTICES and CELL2D blocks in &
+                         &the DISU Package.')
+        call store_error_filename(dis%input_fname)
+      end if
+    end select
     call this%fmi%fmi_df(this%dis, 1)
     call this%oc%oc_df()
     call this%budget%budget_df(NIUNIT_PRT, 'MASS', 'M')
@@ -340,6 +355,18 @@ contains
         retfactor=this%mip%retfactor, &
         tracktimes=this%oc%tracktimes)
       this%method => this%method_disv
+    type is (DisuType)
+      call this%method_disu%init( &
+        fmi=this%fmi, &
+        events=this%events, &
+        izone=this%mip%izone, &
+        flowja=this%flowja, &
+        porosity=this%mip%porosity, &
+        retfactor=this%mip%retfactor, &
+        tracktimes=this%oc%tracktimes)
+      call this%method_disu%load_grid(this%isumfaceflows > 0, &
+                                      dis%input_fname)
+      this%method => this%method_disu
     end select
 
     ! Subscribe particle track output manager to events
@@ -897,6 +924,8 @@ contains
     deallocate (this%method_dis)
     call this%method_disv%deallocate()
     deallocate (this%method_disv)
+    call this%method_disu%deallocate()
+    deallocate (this%method_disu)
 
     ! Boundary packages
     do ip = 1, this%bndlist%Count()
@@ -914,6 +943,7 @@ contains
     call mem_deallocate(this%inmst)
     call mem_deallocate(this%inmvt)
     call mem_deallocate(this%inoc)
+    call mem_deallocate(this%isumfaceflows)
 
     ! Arrays
     call mem_deallocate(this%masssto)
@@ -947,6 +977,7 @@ contains
     call mem_allocate(this%indsp, 'INDSP', this%memoryPath)
     call mem_allocate(this%inssm, 'INSSM', this%memoryPath)
     call mem_allocate(this%inoc, 'INOC ', this%memoryPath)
+    call mem_allocate(this%isumfaceflows, 'ISUMFACEFLOWS', this%memoryPath)
 
     this%infmi = 0
     this%inmip = 0
@@ -956,6 +987,7 @@ contains
     this%indsp = 0
     this%inssm = 0
     this%inoc = 0
+    this%isumfaceflows = 0
   end subroutine allocate_scalars
 
   !> @brief Allocate arrays
@@ -1039,10 +1071,10 @@ contains
     ! local
     character(len=LINELENGTH) :: errmsg
 
-    ! Check for DIS(V) and MIP. Stop if not present.
+    ! Check for DIS(u) and MIP. Stop if not present.
     if (indis == 0) then
       write (errmsg, '(1x,a)') &
-        'Discretization (DIS6 or DISV6) package not specified.'
+        'Discretization (DIS6, DISV6, or DISU6) package not specified.'
       call store_error(errmsg)
     end if
     if (this%inmip == 0) then
@@ -1364,6 +1396,9 @@ contains
       case ('DISV6')
         indis = 1
         call disv_cr(this%dis, this%name, mempath, indis, this%iout)
+      case ('DISU6')
+        indis = 1
+        call disu_cr(this%dis, this%name, mempath, indis, this%iout)
       case ('MIP6')
         this%inmip = 1
         mempathmip = mempath
@@ -1387,6 +1422,7 @@ contains
     ! Create tracking methods
     call create_method_dis(this%method_dis)
     call create_method_disv(this%method_disv)
+    call create_method_disu(this%method_disu)
 
     ! Create non-boundary packages
     call mip_cr(this%mip, this%name, mempathmip, this%inmip, this%iout, this%dis)

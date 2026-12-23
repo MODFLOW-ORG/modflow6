@@ -15,12 +15,12 @@ import pandas as pd
 import pytest
 from flopy.mf6.utils import get_structured_faceflows
 from flopy.utils import CellBudgetFile, HeadFile, PathlineFile
-from flopy.utils.gridutil import get_disv_kwargs
+from flopy.utils.gridutil import get_disu_kwargs, get_disv_kwargs
 from framework import TestFramework
 from prt_test_utils import get_model_name
 
 simname = "prtup"
-cases = [f"{simname}_{c}" for c in ["dis", "disv", "tern", "face", "noise"]]
+cases = [f"{simname}_{c}" for c in ["dis", "disv", "disu", "tern", "face", "noise"]]
 
 nlay, nrow, ncol = 3, 1, 10
 delr = delc = 10.0
@@ -49,6 +49,8 @@ def is_dis(name):
 
 
 def get_cellid(name, k, j):
+    if name.endswith("disu"):
+        return (k * ncol + j,)
     return (k, 0, j) if is_dis(name) else (k, j)
 
 
@@ -65,6 +67,18 @@ def add_dis(name, model):
             "top": top,
             "botm": botm,
         }
+    elif name.endswith("disu"):
+        cls = flopy.mf6.ModflowGwfdisu if gwf else flopy.mf6.ModflowPrtdisu
+        kwargs = get_disu_kwargs(
+            nlay,
+            nrow,
+            ncol,
+            np.full(ncol, delr),
+            np.full(nrow, delc),
+            top,
+            botm,
+            return_vertices=True,
+        )
     else:
         cls = flopy.mf6.ModflowGwfdisv if gwf else flopy.mf6.ModflowPrtdisv
         kwargs = get_disv_kwargs(nlay, nrow, ncol, delr, delc, top, botm)
@@ -204,7 +218,7 @@ def build_mp7_sim(name, ws, mp7, gwf):
 def build_models(test):
     gwf_sim = build_gwf_sim(test.name, test.workspace / "gwf", test.targets["mf6"])
     prt_sim = build_prt_sim(test.name, test.workspace / "prt", test.targets["mf6"])
-    if "noise" in test.name:
+    if "noise" in test.name or "disu" in test.name:
         return gwf_sim, prt_sim
     mp7_sim = build_mp7_sim(
         test.name, test.workspace / "mp7", test.targets["mp7"], gwf_sim.get_model()
@@ -250,6 +264,9 @@ def check_output(test):
     # at the water table terminates immediately
     assert (np.diff(end.t) < 0).all()
     assert end.t.iloc[-1] == 0.0
+
+    if "disu" in name:
+        return
 
     mp7 = PathlineFile(test.workspace / "mp7" / f"{mp7_name}.mppth").get_alldata()
     mp7 = pd.concat([pd.DataFrame(p).tail(1) for p in mp7])
