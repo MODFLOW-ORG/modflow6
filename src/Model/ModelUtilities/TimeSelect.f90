@@ -323,9 +323,6 @@ contains
 
   !> @brief Snap a time forward to the latest configured time within
   !! roundoff of it, if any.
-  !!
-  !! A computed time is a floating point sum, which can fall just short
-  !! of the configured time it should equal.
   !<
   pure function snap(this, t) result(ts)
     class(TimeSelectType), intent(in) :: this

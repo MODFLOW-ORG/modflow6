@@ -1141,9 +1141,7 @@ contains
                 do i = 1, size(this%oc%tracktimes%times)
                   t = this%oc%tracktimes%times(i)
                   if (t < particle%trelease) cycle
-                  ! Times up to tstart belong to the previous step, which
-                  ! ended before this particle was released, so they must
-                  ! be reported here.
+                  ! Times up to tstart belong to the previous step
                   if (t > max(tstart, particle%trelease)) exit
                   if (t > particle%tstop) exit
                   particle%ttrack = t
