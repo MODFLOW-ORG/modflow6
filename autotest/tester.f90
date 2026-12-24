@@ -43,6 +43,7 @@ program tester
   use TestUzfCellGroup, only: collect_uzfcellgroup
   use TestUzfEtUtil, only: collect_uzfetutil
   use TestXmi, only: collect_xmi
+  use TestXt3d, only: collect_xt3d
 
   implicit none
   integer :: stat, is
@@ -96,7 +97,8 @@ program tester
                new_testsuite("TimeStepSelect", collect_timestepselect), &
                new_testsuite("UzfCellGroup", collect_uzfcellgroup), &
                new_testsuite("UzfEtUtil", collect_uzfetutil), &
-               new_testsuite("Xmi", collect_xmi) &
+               new_testsuite("Xmi", collect_xmi), &
+               new_testsuite("Xt3d", collect_xt3d) &
                ]
 
   call get_argument(1, suite_name)

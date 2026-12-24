@@ -56,7 +56,8 @@ if test_drive.found()
     'TimeSelect',
     'TimeStepSelect',
     'UzfCellGroup',
-    'UzfEtUtil'
+    'UzfEtUtil',
+    'Xt3d'
   ]
 
   test_srcs = files(

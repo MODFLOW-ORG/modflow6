@@ -9,6 +9,7 @@ module Xt3dModule
 
   public Xt3dType
   public :: xt3d_cr
+  public :: hfb_fraction_removed
 
   type Xt3dType
 
@@ -640,11 +641,7 @@ contains
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
     ! -- Apply scale factor to compute "conductances" for hfb correction
-    if (condhfb > DZERO) then
-      term = chat01 / (chat01 + condhfb)
-    else
-      term = -condhfb
-    end if
+    term = hfb_fraction_removed(chat01, condhfb)
     chat01 = -chat01 * term
     chati0 = -chati0 * term
     chat1j = -chat1j * term
@@ -957,11 +954,7 @@ contains
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
     ! -- Apply scale factor to compute "conductances" for hfb correction
-    if (condhfb > DZERO) then
-      term = chat01 / (chat01 + condhfb)
-    else
-      term = -condhfb
-    end if
+    term = hfb_fraction_removed(chat01, condhfb)
     chat01 = -chat01 * term
     chati0 = -chati0 * term
     chat1j = -chat1j * term
@@ -1644,5 +1637,25 @@ contains
     this%rmatck(3, 2) = -c2 * s3
     this%rmatck(3, 3) = c2 * c3
   end subroutine xt3d_fillrmatck
+
+  !> @brief Fraction of the XT3D face coefficients removed by a barrier
+  !!
+  !! A positive condhfb is the barrier conductance, in series with the face
+  !! conductance chat01; zero or less is the negative of a multiplier of the
+  !! face conductance.
+  !<
+  pure function hfb_fraction_removed(chat01, condhfb) result(fraction)
+    ! -- dummy
+    real(DP), intent(in) :: chat01 !< XT3D face conductance
+    real(DP), intent(in) :: condhfb !< barrier conductance, or -multiplier
+    ! -- return
+    real(DP) :: fraction
+    !
+    if (condhfb > DZERO) then
+      fraction = chat01 / (chat01 + condhfb)
+    else
+      fraction = DONE + condhfb
+    end if
+  end function hfb_fraction_removed
 
 end module Xt3dModule
