@@ -1,9 +1,9 @@
 !> @brief Find and track cells with an undetermined dependent variable
 !!
-!! A row or column is controlled when its sum is nonzero, from storage, a
-!! dependent-variable boundary, or a constant value; flow between cells cancels
-!! in a column sum. A group of connected rows with no controlled row, or no
-!! controlled column, has no unique solution.
+!! A row or column sum is nonzero from storage, a dependent-variable boundary,
+!! or a constant value; flow between cells cancels in a column sum. A group of
+!! connected rows with no nonzero row sum, or no nonzero column sum, is not
+!! determined.
 !<
 module IsolatedCellsModule
 
@@ -14,25 +14,25 @@ module IsolatedCellsModule
 
   implicit none
   private
-  public :: row_is_controlled
+  public :: row_sum_is_nonzero
   public :: sum_is_nonzero
   public :: column_sums
   public :: add_remote_terms
   public :: find_groups
-  public :: group_controls
+  public :: flag_groups
   public :: boundary_links
   public :: merge_groups
   public :: IsolatedTrackerType
-  public :: ROW_CONTROL, COLUMN_CONTROL, FULL_CONTROL
+  public :: ROW_DETERMINED, COLUMN_DETERMINED, DETERMINED
 
-  !> a row is controlled when |row sum| exceeds this fraction of its largest
+  !> a sum is nonzero when its magnitude exceeds this fraction of its largest
   !! term; conductance terms alone cancel to a few rounding errors
-  real(DP), parameter :: CONTROL_TOL = 1.0e-12_DP
+  real(DP), parameter :: SUM_TOL = 1.0e-12_DP
 
-  integer(I4B), parameter :: ROW_CONTROL = 1 !< has a controlled row
-  integer(I4B), parameter :: COLUMN_CONTROL = 2 !< has a controlled column
+  integer(I4B), parameter :: ROW_DETERMINED = 1 !< has a nonzero row sum
+  integer(I4B), parameter :: COLUMN_DETERMINED = 2 !< has a nonzero column sum
   !> has both, so the group is determined
-  integer(I4B), parameter :: FULL_CONTROL = ior(ROW_CONTROL, COLUMN_CONTROL)
+  integer(I4B), parameter :: DETERMINED = ior(ROW_DETERMINED, COLUMN_DETERMINED)
 
   !> @brief Record of the cells found with an undetermined dependent variable
   !<
@@ -56,10 +56,10 @@ contains
 
   !> @brief Return 1 if the row sum is nonzero relative to the row's terms
   !<
-  function row_is_controlled(nval, vals) result(row_control)
+  function row_sum_is_nonzero(nval, vals) result(nonzero)
     integer(I4B), intent(in) :: nval !< number of terms in the row
     real(DP), dimension(nval), intent(in) :: vals !< row terms
-    integer(I4B) :: row_control
+    integer(I4B) :: nonzero
     ! -- local
     integer(I4B) :: k
     real(DP) :: rsum, rmax
@@ -70,8 +70,8 @@ contains
       rsum = rsum + vals(k)
       if (abs(vals(k)) > rmax) rmax = abs(vals(k))
     end do
-    row_control = sum_is_nonzero(rsum, rmax)
-  end function row_is_controlled
+    nonzero = sum_is_nonzero(rsum, rmax)
+  end function row_sum_is_nonzero
 
   !> @brief Return 1 if a sum is nonzero relative to its largest term
   !<
@@ -82,7 +82,7 @@ contains
 
     nonzero = 0
     if (vmax > DZERO) then
-      if (abs(vsum) > CONTROL_TOL * vmax) nonzero = 1
+      if (abs(vsum) > SUM_TOL * vmax) nonzero = 1
     end if
   end function sum_is_nonzero
 
@@ -165,29 +165,29 @@ contains
     call groups%destroy()
   end subroutine find_groups
 
-  !> @brief Set the control of each group from the control of its rows
+  !> @brief Set the determined flags of each group from those of its rows
   !!
-  !! group_control is indexed by the group number less the row offset.
+  !! group_determined is indexed by the group number less the row offset.
   !<
-  subroutine group_controls(nrow, roff, igid, control, group_control)
+  subroutine flag_groups(nrow, roff, igid, row_flags, group_determined)
     integer(I4B), intent(in) :: nrow !< number of local rows
     integer(I4B), intent(in) :: roff !< global number of the row before the first
     integer(I4B), dimension(nrow), intent(in) :: igid !< group of each row
     integer(I4B), dimension(nrow), intent(in) :: &
-      control !< ROW_CONTROL and COLUMN_CONTROL of each row
+      row_flags !< ROW_DETERMINED and COLUMN_DETERMINED flags of each row
     integer(I4B), dimension(nrow), intent(inout) :: &
-      group_control !< control of each group
+      group_determined !< determined flags of each group
     ! -- local
     integer(I4B) :: n, m
 
     do n = 1, nrow
-      group_control(n) = 0
+      group_determined(n) = 0
     end do
     do n = 1, nrow
       m = igid(n) - roff
-      group_control(m) = ior(group_control(m), control(n))
+      group_determined(m) = ior(group_determined(m), row_flags(n))
     end do
-  end subroutine group_controls
+  end subroutine flag_groups
 
   !> @brief List the links from local groups to rows on other processes
   !!
@@ -250,9 +250,9 @@ contains
   !> @brief Merge groups linked across processes
   !!
   !! The arrays hold the boundary data from every process. On return,
-  !! group_control of each listed group is the control of its merged group.
+  !! Each listed group takes the flags of its merged group.
   !<
-  subroutine merge_groups(nb, brow, bgid, ng, gid, group_control, nlink, &
+  subroutine merge_groups(nb, brow, bgid, ng, gid, group_determined, nlink, &
                           lgid, lrow)
     integer(I4B), intent(in) :: nb !< number of boundary rows
     integer(I4B), dimension(nb), intent(in) :: brow !< global boundary rows
@@ -260,7 +260,7 @@ contains
     integer(I4B), intent(in) :: ng !< number of groups
     integer(I4B), dimension(ng), intent(in) :: gid !< groups, no duplicates
     integer(I4B), dimension(ng), intent(inout) :: &
-      group_control !< control of each group
+      group_determined !< determined flags of each group
     integer(I4B), intent(in) :: nlink !< number of links
     integer(I4B), dimension(nlink), intent(in) :: lgid !< group on one side
     integer(I4B), dimension(nlink), intent(in) :: lrow !< row on the other side
@@ -289,13 +289,13 @@ contains
       if (ga == 0 .or. gb == 0) cycle
       call groups%join(ga, gb)
     end do
-    ! -- a merged group has the control of all its members
+    ! -- a merged group has the flags of all its members
     do i = 1, ng
       ir = groups%find(i)
-      group_control(ir) = ior(group_control(ir), group_control(i))
+      group_determined(ir) = ior(group_determined(ir), group_determined(i))
     end do
     do i = 1, ng
-      group_control(i) = group_control(groups%find(i))
+      group_determined(i) = group_determined(groups%find(i))
     end do
     call groups%destroy()
     deallocate (gsort, gidx, rsort, ridx)

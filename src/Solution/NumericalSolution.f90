@@ -3031,22 +3031,22 @@ contains
   !! Groups the rows connected by nonzero terms and reports the groups in
   !! which every row or every column sums to zero, which have no storage,
   !! dependent-variable boundary, or constant value. Constant-head, no-flow,
-  !! and rows of models other than GWF are treated as controlled.
+  !! and rows of models other than GWF are treated as determined.
   !<
   subroutine sln_check_isolated(this, kper, kstp)
     ! -- modules
-    use IsolatedCellsModule, only: row_is_controlled, sum_is_nonzero, &
-                                   column_sums, find_groups, group_controls, &
-                                   boundary_links, ROW_CONTROL, &
-                                   COLUMN_CONTROL, FULL_CONTROL
+    use IsolatedCellsModule, only: row_sum_is_nonzero, sum_is_nonzero, &
+                                   column_sums, find_groups, flag_groups, &
+                                   boundary_links, ROW_DETERMINED, &
+                                   COLUMN_DETERMINED, DETERMINED
     ! -- dummy
     class(NumericalSolutionType) :: this !< NumericalSolutionType instance
     integer(I4B), intent(in) :: kper !< stress period
     integer(I4B), intent(in) :: kstp !< time step
     ! -- local
     class(NumericalModelType), pointer :: mp
-    integer(I4B), dimension(:), allocatable :: ia, ja, control, igid
-    integer(I4B), dimension(:), allocatable :: group_control
+    integer(I4B), dimension(:), allocatable :: ia, ja, row_flags, igid
+    integer(I4B), dimension(:), allocatable :: group_determined
     integer(I4B), dimension(:), allocatable :: brow, bgid, lgid, lrow
     real(DP), dimension(:), allocatable :: a, lval, colsum, colmax
     integer(I4B) :: nrow, roff, nnz, n, k, ipos, ipos0, ipos1
@@ -3066,8 +3066,8 @@ contains
       ia(n + 1) = ia(n) + ipos1 - ipos0 + 1
     end do
     nnz = ia(nrow + 1) - 1
-    allocate (ja(nnz), a(nnz), control(nrow), igid(nrow), &
-              group_control(nrow), colsum(nrow), colmax(nrow))
+    allocate (ja(nnz), a(nnz), row_flags(nrow), igid(nrow), &
+              group_determined(nrow), colsum(nrow), colmax(nrow))
     do n = 1, nrow
       ipos0 = this%system_matrix%get_first_col_pos(n + roff)
       ipos1 = this%system_matrix%get_last_col_pos(n + roff)
@@ -3091,33 +3091,33 @@ contains
     call column_sums(nrow, roff, ia, ja, a, colsum, colmax)
     call this%sln_sum_columns(nrow, roff, nlink, lrow, lval, colsum, colmax)
     !
-    ! -- the control of each row and of its column
+    ! -- the determined flags of each row and of its column
     do n = 1, nrow
-      control(n) = 0
-      if (row_is_controlled(ia(n + 1) - ia(n), a(ia(n))) /= 0) &
-        control(n) = ior(control(n), ROW_CONTROL)
+      row_flags(n) = 0
+      if (row_sum_is_nonzero(ia(n + 1) - ia(n), a(ia(n))) /= 0) &
+        row_flags(n) = ior(row_flags(n), ROW_DETERMINED)
       if (sum_is_nonzero(colsum(n), colmax(n)) /= 0) &
-        control(n) = ior(control(n), COLUMN_CONTROL)
-      if (this%active(n) < 1) control(n) = FULL_CONTROL
+        row_flags(n) = ior(row_flags(n), COLUMN_DETERMINED)
+      if (this%active(n) < 1) row_flags(n) = DETERMINED
     end do
     !
-    ! -- rows of models other than GWF are treated as controlled
+    ! -- rows of models other than GWF are treated as determined
     do im = 1, this%modellist%Count()
       mp => GetNumericalModelFromList(this%modellist, im)
       if (mp%macronym == 'GWF') cycle
       call mp%get_mrange(mstart, mend)
       do n = mstart - roff, mend - roff
-        control(n) = FULL_CONTROL
+        row_flags(n) = DETERMINED
       end do
     end do
     !
     ! -- merge groups that cross processes, and report
-    call group_controls(nrow, roff, igid, control, group_control)
-    call this%sln_merge_isolated(nrow, roff, group_control, nbrow, brow, &
+    call flag_groups(nrow, roff, igid, row_flags, group_determined)
+    call this%sln_merge_isolated(nrow, roff, group_determined, nbrow, brow, &
                                  bgid, nlink, lgid, lrow)
-    call this%sln_record_isolated(nrow, roff, igid, group_control, kper, kstp)
+    call this%sln_record_isolated(nrow, roff, igid, group_determined, kper, kstp)
     !
-    deallocate (ia, ja, a, control, igid, group_control, colsum, colmax, &
+    deallocate (ia, ja, a, row_flags, igid, group_determined, colsum, colmax, &
                 brow, bgid, lgid, lrow, lval)
   end subroutine sln_check_isolated
 
@@ -3159,13 +3159,13 @@ contains
 
   !> @brief Merge groups that cross processes (none in a serial solution)
   !<
-  subroutine sln_merge_isolated(this, nrow, roff, group_control, nbrow, &
+  subroutine sln_merge_isolated(this, nrow, roff, group_determined, nbrow, &
                                 brow, bgid, nlink, lgid, lrow)
     class(NumericalSolutionType) :: this !< NumericalSolutionType instance
     integer(I4B), intent(in) :: nrow !< number of local rows
     integer(I4B), intent(in) :: roff !< global number of the row before the first
     integer(I4B), dimension(nrow), intent(inout) :: &
-      group_control !< control of each group
+      group_determined !< determined flags of each group
     integer(I4B), intent(in) :: nbrow !< number of boundary rows
     integer(I4B), dimension(nbrow), intent(in) :: brow !< global boundary rows
     integer(I4B), dimension(nbrow), intent(in) :: bgid !< their groups
@@ -3179,17 +3179,17 @@ contains
   !! A cell is dry when its head is below its bottom. The first time cells
   !! are found, a note is written to the listing file.
   !<
-  subroutine sln_record_isolated(this, nrow, roff, igid, group_control, &
+  subroutine sln_record_isolated(this, nrow, roff, igid, group_determined, &
                                  kper, kstp)
     ! -- modules
-    use IsolatedCellsModule, only: FULL_CONTROL
+    use IsolatedCellsModule, only: DETERMINED
     ! -- dummy
     class(NumericalSolutionType) :: this !< NumericalSolutionType instance
     integer(I4B), intent(in) :: nrow !< number of local rows
     integer(I4B), intent(in) :: roff !< global number of the row before the first
     integer(I4B), dimension(nrow), intent(in) :: igid !< group of each row
     integer(I4B), dimension(nrow), intent(in) :: &
-      group_control !< control of each group
+      group_determined !< determined flags of each group
     integer(I4B), intent(in) :: kper !< stress period
     integer(I4B), intent(in) :: kstp !< time step
     ! -- local
@@ -3208,7 +3208,7 @@ contains
     do n = 1, nrow
       ifound(n) = 0
       idry(n) = 0
-      if (group_control(igid(n) - roff) /= FULL_CONTROL) ifound(n) = 1
+      if (group_determined(igid(n) - roff) /= DETERMINED) ifound(n) = 1
     end do
     do im = 1, this%modellist%Count()
       mp => GetNumericalModelFromList(this%modellist, im)
@@ -3382,7 +3382,7 @@ contains
                        ' dry and later reconnected, and '//trim(cnum(4))// &
                        ' dry and still isolated at the last check. A cell '// &
                        'that is not dry is cut off by the input, or is '// &
-                       'controlled only by a head-dependent boundary with '// &
+                       'connected only to a head-dependent boundary with '// &
                        'no flow at the checked values (for example, a '// &
                        'drain with the head below its elevation) and may '// &
                        'be determined later. See the table of cells with '// &
