@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "advanced"
+description = "Two terms in the Lake (LAK) Package budget were wrong. The CONSTANT term of a constant-stage lake did not include flow to and from other lakes through outlets, so the budget of a constant-stage lake with such an outlet did not close. The STORAGE term of a lake that was made inactive kept the value from the last time step in which the lake was active. Simulated heads and lake stages were not affected."

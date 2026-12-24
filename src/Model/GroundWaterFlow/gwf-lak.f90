@@ -4427,6 +4427,7 @@ contains
     chratout = DZERO
     do n = 1, this%nlakes
       this%chterm(n) = DZERO
+      this%qsto(n) = DZERO
       if (this%iboundpak(n) == 0) cycle
       hlak = this%xnewpak(n)
       call this%lak_calculate_vol(n, hlak, v1)
@@ -4467,6 +4468,12 @@ contains
         !
         ! -- add external outlets
         call this%lak_get_external_outlet(n, rrate)
+        call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
+        !
+        ! -- add outlet flows to and from other lakes
+        call this%lak_get_internal_outlet(n, rrate)
+        call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
+        call this%lak_get_internal_inlet(n, rrate)
         call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
         !
         ! -- add mover terms
