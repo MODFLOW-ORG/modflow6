@@ -1696,6 +1696,15 @@ contains
             'SILL OUTLET', ioutlet, 'REQUIRES THE IMPLICIT OPTION.'
           call store_error(errmsg)
         end if
+        if (this%iforceleg /= 0 .or. (this%iforceleglak > 0 .and. &
+                                      (this%iforceleglak == lakein(n) .or. &
+                                       this%iforceleglak == lakeout(n)))) then
+          write (errmsg, '(a,1x,i0,1x,a)') &
+            'SILL OUTLET', ioutlet, 'CONNECTS A LAKE THAT IS FORCED ONTO '// &
+            'THE SUBSTITUTION SOLVER (DEV_FORCE_LEGACY OR '// &
+            'DEV_FORCE_LEGACY_LAKE).'
+          call store_error(errmsg)
+        end if
       case default
         write (errmsg, '(a,1x,i0,1x,a,a,a)') &
           'UNKNOWN couttype FOR OUTLET ', ioutlet, '(', trim(keyword), ')'
@@ -2810,18 +2819,6 @@ contains
         this%simoutrate(n) = rate
         avail = avail + rate
         outoutf = outoutf + rate
-      else if (this%iouttype(n) == 3 .and. this%lakeout(n) == ilak) then
-        !
-        ! -- the downstream side of a SILL outlet: the flow also depends on the
-        !    stage of this lake, so it is returned here as a function of
-        !    stage (positive into the lake) rather than as a routed inflow.
-        !    simoutrate is only set from the lakein side.
-        rate = DZERO
-        if (this%iboundpak(this%lakein(n)) /= 0) then
-          call this%lak_sill_flow(n, this%xnewpak(this%lakein(n)), stage, rate)
-        end if
-        avail = avail + rate
-        outoutf = outoutf + rate
       end if
     end do
   end subroutine lak_calculate_outlet_outflow
@@ -2886,30 +2883,61 @@ contains
   !! free-flowing weir equation; as the two stages approach each other the
   !! flow decreases smoothly to zero with a finite slope, 2 Qw / H, so the two
   !! lakes behave as one water body with a common stage once both are well
-  !! above the sill. q and its derivatives are continuous.
+  !! above the sill. q and its derivatives are continuous. The derivatives
+  !! of q with respect to h1 and h2 are returned in dq1 and dq2 if present.
   !<
-  subroutine lak_sill_flow(this, n, h1, h2, q)
+  subroutine lak_sill_flow(this, n, h1, h2, q, dq1, dq2)
     ! -- dummy
     class(LakType), intent(inout) :: this
     integer(I4B), intent(in) :: n !< outlet number (a SILL outlet)
     real(DP), intent(in) :: h1 !< stage of lake lakein(n)
     real(DP), intent(in) :: h2 !< stage of lake lakeout(n)
     real(DP), intent(inout) :: q !< flow from lakein(n) to lakeout(n)
+    real(DP), intent(inout), optional :: dq1 !< derivative of q with respect to h1
+    real(DP), intent(inout), optional :: dq2 !< derivative of q with respect to h2
     ! -- local
-    real(DP) :: g, hd, qw, x, f
+    real(DP) :: g, hd, hw, qw, dqw, x, f, df, dqup, dqdn
     !
     q = DZERO
+    if (present(dq1)) dq1 = DZERO
+    if (present(dq2)) dq2 = DZERO
     hd = max(h1, h2) - this%outinvert(n)
     if (hd <= DZERO) return
+    !
+    ! -- free-weir flow at depth hw, limited by DEV_MAXIMUM_OUTLET_DEPTH as for
+    !    a WEIR outlet; dqw is its derivative with respect to hd
+    hw = hd
+    if (this%outdmax > DZERO .and. hw > this%outdmax) hw = this%outdmax
     g = DGRAVITY * this%convlength * this%convtime * this%convtime
-    qw = DTWOTHIRDS * DCD * this%outwidth(n) * hd * sqrt(DTWO * g * hd)
+    qw = DTWOTHIRDS * DCD * this%outwidth(n) * hw * sqrt(DTWO * g * hw)
+    if (hw < hd) then
+      dqw = DZERO
+    else
+      dqw = DCD * this%outwidth(n) * sqrt(DTWO * g * hw)
+    end if
+    !
+    ! -- submergence factor f(x) and its derivative
     x = abs(h1 - h2) / hd
     if (x < DONE) then
       f = x * (DTWO - x)
+      df = DTWO * (DONE - x)
     else
       f = DONE
+      df = DZERO
     end if
     q = sign(qw * f, h1 - h2)
+    !
+    ! -- analytic derivatives of |q| with respect to the upstream (higher) and
+    !    downstream stages, using dx/dhup = (1 - x) / hd and dx/dhdn = -1 / hd
+    dqup = dqw * f + qw * df * (DONE - x) / hd
+    dqdn = -qw * df / hd
+    if (h1 >= h2) then
+      if (present(dq1)) dq1 = dqup
+      if (present(dq2)) dq2 = dqdn
+    else
+      if (present(dq1)) dq1 = -dqdn
+      if (present(dq2)) dq2 = -dqup
+    end if
   end subroutine lak_sill_flow
 
   !> @brief Get the outlet inflow to a lake from another lake
@@ -3447,6 +3475,8 @@ contains
     use InputOutputModule, only: getunit, openfile
     ! -- dummy
     class(LakType), intent(inout) :: this
+    ! -- local
+    integer(I4B) :: n
     ! -- formats
     character(len=*), parameter :: fmtlakbin = &
       "(4x, 'LAK ', 1x, a, 1x, ' WILL BE SAVED TO FILE: ', &
@@ -3498,6 +3528,13 @@ contains
     if (this%imover /= 0) then
       allocate (this%pakmvrobj)
       call this%pakmvrobj%ar(this%noutlets, this%nlakes, this%memoryPath)
+      !
+      ! -- a SILL outlet cannot provide water to a mover: its flow is assembled
+      !    in full on the LAKEOUT row, so water taken by a mover would be
+      !    counted twice
+      do n = 1, this%noutlets
+        if (this%iouttype(n) == 3) this%pakmvrobj%iprmask(n) = 0
+      end do
     end if
   end subroutine lak_ar
 

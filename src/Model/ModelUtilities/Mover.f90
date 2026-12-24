@@ -159,6 +159,15 @@ contains
       end if
       this%qtomvr_ptr => temp_ptr(this%iRchNrSrc)
       !
+      ! -- Check that the provider can provide water to a mover
+      if (pakmovers(ipakloc1)%iprmask(this%iRchNrSrc) == 0) then
+        write (errmsg, '(a,i0,a)') 'Provider ID = ', this%iRchNrSrc, &
+          ' in '//trim(this%mem_path_src)// &
+          ' cannot provide water to a mover (for example, a LAK SILL outlet).'
+        call store_error(trim(errmsg))
+        call store_error_filename(input_fname)
+      end if
+      !
       ! -- Set pointer to QFORMVR array in the provider boundary package
       temp_ptr => pakmovers(ipakloc1)%qformvr
       this%qformvr_ptr => temp_ptr(this%iRchNrSrc)

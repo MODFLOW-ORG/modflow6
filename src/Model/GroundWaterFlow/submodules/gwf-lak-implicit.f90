@@ -53,7 +53,7 @@ contains
   real(DP) :: b0, b1, dbds, avail, sout, csum, deps, adiag
   real(DP) :: dqds, dqdh
   integer(I4B) :: n1, n2
-  real(DP) :: h1, h2, q, q1, q2, dq1, dq2
+  real(DP) :: h1, h2, q, dq1, dq2
   !
   ! -- update simoutrate at the current stages so the routed outlet inflow to
   !    downstream lakes (lak_calculate_outlet_inflow, read in lak_budget_nogwf)
@@ -224,9 +224,10 @@ contains
   !
   ! -- SILL outlets: two-way flow q(h1, h2) from lake n1 to lake n2, linearized
   !    in both stages, so the two lake rows are coupled directly. A row is only
-  !    filled for an active lake solved in the matrix; a constant-stage lake or
-  !    a lake on the legacy solver holds its own row, and its stage enters the
-  !    other row through the off-diagonal term.
+  !    filled for an active lake; a constant-stage lake holds its own row, and
+  !    its stage enters the other row through the off-diagonal term. A lake
+  !    connected by a sill is never on the substitution solver (lak_set_legacy,
+  !    and an input error for DEV_FORCE_LEGACY and DEV_FORCE_LEGACY_LAKE).
   do n = 1, this%noutlets
     if (this%iouttype(n) /= 3) cycle
     n1 = this%lakein(n)
@@ -234,18 +235,14 @@ contains
     if (this%iboundpak(n1) == 0 .or. this%iboundpak(n2) == 0) cycle
     h1 = this%xnewpak(n1)
     h2 = this%xnewpak(n2)
-    call this%lak_sill_flow(n, h1, h2, q)
-    call this%lak_sill_flow(n, h1 + this%delh, h2, q1)
-    call this%lak_sill_flow(n, h1, h2 + this%delh, q2)
-    dq1 = (q1 - q) / this%delh
-    dq2 = (q2 - q) / this%delh
-    if (this%iboundpak(n1) > 0 .and. this%ilegacy(n1) == 0) then
+    call this%lak_sill_flow(n, h1, h2, q, dq1, dq2)
+    if (this%iboundpak(n1) > 0) then
       iloc = this%idxlocnode(n1)
       call matrix_sln%add_value_pos(this%idxdiag(n1), -dq1)
       call matrix_sln%add_value_pos(this%idxsillio(n), -dq2)
       rhs(iloc) = rhs(iloc) - dq1 * h1 - dq2 * h2 + q
     end if
-    if (this%iboundpak(n2) > 0 .and. this%ilegacy(n2) == 0) then
+    if (this%iboundpak(n2) > 0) then
       iloc = this%idxlocnode(n2)
       call matrix_sln%add_value_pos(this%idxdiag(n2), dq2)
       call matrix_sln%add_value_pos(this%idxsilloi(n), dq1)
