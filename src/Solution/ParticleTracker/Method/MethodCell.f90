@@ -143,8 +143,7 @@ contains
 
     if (weak_sink) then
       if (particle%istopweaksink > 0) then
-        ! In backward mode flows are negated, so a weak source
-        ! appears as a weak sink.
+        ! In backward mode the flag marks a weak source
         if (backward) then
           call this%terminate(particle, status=TERM_WEAKSOURCE)
         else

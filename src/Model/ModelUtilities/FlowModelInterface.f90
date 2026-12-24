@@ -794,7 +794,7 @@ contains
   !!
   !! Advance the budget file reader by reading the next chunk
   !! of information for the current time step and stress period.
-  !! In backward mode all flows are negated.
+  !! Flows keep the flow model's signs, also in backward mode.
   !<
   subroutine advance_bfr(this)
     ! -- modules
@@ -809,7 +809,6 @@ contains
     integer(I4B) :: nu, nr
     integer(I4B) :: ip, i, ii
     integer(I4B) :: prev_gwf_kper
-    real(DP) :: qsign
     logical :: readnext
     ! -- format
     character(len=*), parameter :: fmtkstpkper = &
@@ -863,10 +862,6 @@ contains
       ! -- Save GWF kper before reading to verify backward progression
       prev_gwf_kper = this%bfr%header%kper
       !
-      ! -- Flows change sign in backward mode
-      qsign = DONE
-      if (this%bfr%backward) qsign = -DONE
-      !
       ! -- loop through the budget terms for this stress period
       !    i is the counter for gwf flow packages
       ip = 1
@@ -911,16 +906,16 @@ contains
             ! -- bfr%flowja contains only reduced connections so there is
             !    a one-to-one match with this%gwfflowja
             do ipos = 1, size(this%bfr%flowja)
-              this%gwfflowja(ipos) = qsign * this%bfr%flowja(ipos)
+              this%gwfflowja(ipos) = this%bfr%flowja(ipos)
             end do
           case ('DATA-SPDIS')
             do i = 1, h%nlist
               nu = this%bfr%nodesrc(i)
               nr = this%dis%get_nodenumber(nu, 0)
               if (nr <= 0) cycle
-              this%gwfspdis(1, nr) = qsign * this%bfr%auxvar(1, i)
-              this%gwfspdis(2, nr) = qsign * this%bfr%auxvar(2, i)
-              this%gwfspdis(3, nr) = qsign * this%bfr%auxvar(3, i)
+              this%gwfspdis(1, nr) = this%bfr%auxvar(1, i)
+              this%gwfspdis(2, nr) = this%bfr%auxvar(2, i)
+              this%gwfspdis(3, nr) = this%bfr%auxvar(3, i)
             end do
           case ('DATA-SAT')
             do i = 1, h%nlist
@@ -933,13 +928,13 @@ contains
             do nu = 1, this%dis%nodesuser
               nr = this%dis%get_nodenumber(nu, 0)
               if (nr <= 0) cycle
-              this%gwfstrgss(nr) = qsign * this%bfr%flow(nu)
+              this%gwfstrgss(nr) = this%bfr%flow(nu)
             end do
           case ('STO-SY')
             do nu = 1, this%dis%nodesuser
               nr = this%dis%get_nodenumber(nu, 0)
               if (nr <= 0) cycle
-              this%gwfstrgsy(nr) = qsign * this%bfr%flow(nu)
+              this%gwfstrgsy(nr) = this%bfr%flow(nu)
             end do
           case default
             ! Match by package name and budget text
@@ -957,8 +952,6 @@ contains
                   nu = this%gwfpackages(ii)%nodelist(i)
                   nr = this%dis%get_nodenumber(nu, 0)
                   this%gwfpackages(ii)%nodelist(i) = nr
-                  this%gwfpackages(ii)%flow(i) = &
-                    qsign * this%gwfpackages(ii)%flow(i)
                 end do
                 exit
               end if

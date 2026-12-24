@@ -323,12 +323,11 @@ contains
             this%BoundaryFlows(i, icellface) + qbnd
         else if (qbnd .gt. DZERO) then
           this%SourceFlows(i) = this%SourceFlows(i) + qbnd
+          noface = .true.
         else if (qbnd .lt. DZERO) then
           this%SinkFlows(i) = this%SinkFlows(i) + qbnd
-          noface = .true.
         end if
       end do
-      ! Sinks are inflows to the flow model when running backward
       if (backward .and. noface) call this%warn_recharge_without_face(ip)
     end do
 
@@ -415,9 +414,13 @@ contains
     is_boundary = btest(this%BoundaryFaces(ic), bit_pos)
   end function is_boundary_face
 
-  !> @brief Check if a face is an assigned boundary with net outflow.
+  !> @brief Check if a face is an assigned boundary with net outflow,
+  !! or net inflow in backward mode, where a particle leaves the model.
   function is_net_out_boundary_face(this, ic, icellface) &
     result(is_net_out_boundary)
+    ! modules
+    use TdisModule, only: backward
+    ! dummy
     class(PrtFmiType) :: this
     integer(I4B), intent(in) :: ic !< node number (reduced)
     integer(I4B), intent(in) :: icellface !< cell face number
@@ -425,8 +428,11 @@ contains
 
     is_net_out_boundary = .false.
     if (.not. this%is_boundary_face(ic, icellface)) return
-    if (this%BoundaryFlows(ic, icellface) < DZERO) &
-      is_net_out_boundary = .true.
+    if (backward) then
+      is_net_out_boundary = this%BoundaryFlows(ic, icellface) > DZERO
+    else
+      is_net_out_boundary = this%BoundaryFlows(ic, icellface) < DZERO
+    end if
   end function is_net_out_boundary_face
 
   !> @brief Get the cell above a cell, or 0 if there is none.
@@ -450,10 +456,9 @@ contains
 
   !> @brief Find where water entering a cell from above came from.
   !!
-  !! Only for backward mode, where flows are negated. If the cell above
-  !! is dry, take the largest of its inflows: from outside the model,
-  !! from a wet cell beside it, or from the cell above it. In the last
-  !! case repeat for that cell.
+  !! Only for backward mode. If the cell above is dry, take the largest
+  !! of its inflows: from outside the model, from a wet cell beside it,
+  !! or from the cell above it. In the last case repeat for that cell.
   !!
   !! The source is a wet cell, or 0 if water came from outside the model.
   !! The last cell is the one the water passed into from the source: the
@@ -479,12 +484,12 @@ contains
 
       iclast = icabove
       icabove = 0
-      qmax = -this%SinkFlows(iclast) - &
-             sum(min(this%BoundaryFlows(iclast, :), DZERO))
+      qmax = this%SourceFlows(iclast) + &
+             sum(max(this%BoundaryFlows(iclast, :), DZERO))
       associate (con => this%dis%con)
         do ipos = con%ia(iclast) + 1, con%ia(iclast + 1) - 1
           icn = con%ja(ipos)
-          q = -this%gwfflowja(ipos)
+          q = this%gwfflowja(ipos)
           if (q <= qmax) cycle
           if (con%ihc(con%jas(ipos)) == 0) then
             if (icn > iclast) cycle ! below
@@ -503,7 +508,7 @@ contains
 
   !> @brief Mark cells where water entered from outside the model
   !! through the water table, by the flows currently loaded. Only
-  !! for backward mode, where flows are negated.
+  !! for backward mode.
   subroutine mark_recharged(this)
     class(PrtFmiType) :: this
     ! local
@@ -519,7 +524,7 @@ contains
       icabove = this%get_cell_above(ic)
       if (icabove == 0) cycle
       if (this%ibdgwfsat0(icabove) /= 0) cycle
-      if (this%gwfflowja(this%dis%con%getjaindex(ic, icabove)) >= DZERO) cycle
+      if (this%gwfflowja(this%dis%con%getjaindex(ic, icabove)) <= DZERO) cycle
       call this%find_source_above(ic, icsource, iclast)
       if (icsource == 0) this%irecharged(ic) = 1
     end do
