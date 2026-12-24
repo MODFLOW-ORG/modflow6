@@ -180,39 +180,61 @@ def check_output(case, test):
         assert np.allclose(actual, [expected[k] for k in selected])
 
 
-def build_coincident(test):
-    """Release at a time step setting and at a release time on its boundary."""
+# name: whether release times are off by a rounding error
+coincident_cases = {"exact": False, "inexact": True}
+
+
+def get_boundary_times(inexact):
+    """
+    Get the end of each time step, in the order of tracking, optionally
+    earlier by a rounding error, on the side of the step tracked second.
+    """
+    ends = np.array([end for _, end in get_steps().values()])
+    return ends - 2 * np.spacing(ends[0]) if inexact else ends
+
+
+def build_coincident(case, test):
+    """Release at each time step and at release times on step boundaries."""
     mf6 = test.targets["mf6"]
     gwf_ws = test.workspace / "gwf"
     gwf_sim = build_gwf_sim(test.name, gwf_ws, mf6, periods, True)
     prt_sim = build_prt_sim(
-        test.name, gwf_ws, test.workspace / "prt", mf6, {2: [("LAST",)]}
+        test.name, gwf_ws, test.workspace / "prt", mf6, {0: [("ALL",)]}
     )
+    # write release times to full precision
+    prt_sim.simulation_data.float_precision = 17
+    prt_sim.simulation_data.float_characters = 25
+    times = get_boundary_times(coincident_cases[case])
     prp = prt_sim.get_model().prp
-    prp.nreleasetimes = 1
-    prp.releasetimes = [(210.0,)]
+    prp.nreleasetimes = len(times)
+    prp.releasetimes = [(t,) for t in sorted(times)]
     return gwf_sim, prt_sim
 
 
-def check_coincident(test):
+def check_coincident(case, test):
     """
-    The last time step of period 3 ends at 210.0, a release time. One
-    particle is released there, under the time step tracked first,
-    which is the first of period 4.
+    One particle is released on each time step boundary, under the time
+    step tracked first of the two that share it, whether or not the
+    release time is off by a rounding error.
     """
     prt_name = get_model_name(test.name, "prt")
     pls = pd.read_csv(test.workspace / "prt" / f"{prt_name}.trk.csv")
     releases = pls[pls.ireason == REASON_RELEASE]
-    assert list(zip(releases.kper, releases.kstp)) == [(4, 2), (4, 1)]
-    assert list(releases.t) == [250.0, 210.0]
+    # tracking starts at the end of the last step, then
+    # each step tracked ends where the next one starts
+    steps = list(get_steps())
+    expected = [steps[0], *steps[:-1]]
+    assert list(zip(releases.kper, releases.kstp)) == expected
+    assert np.allclose(releases.t, get_boundary_times(False))
 
 
-def test_coincident(function_tmpdir, targets):
+@pytest.mark.parametrize("case", coincident_cases)
+def test_coincident(case, function_tmpdir, targets):
     test = TestFramework(
-        name=f"{simname}_coin",
+        name=f"{simname}c_{case}",
         workspace=function_tmpdir,
-        build=build_coincident,
-        check=check_coincident,
+        build=lambda t: build_coincident(case, t),
+        check=lambda t: check_coincident(case, t),
         targets=targets,
         compare=None,
     )
