@@ -239,20 +239,22 @@ contains
 
   !> @brief Fraction of the face conductance left by a horizontal flow barrier
   !!
-  !! A positive condhfb is the barrier conductance, in series with cond; zero
-  !! or less is the negative of a multiplier of cond.
+  !! barrier is the barrier conductance when the hydraulic characteristic
+  !! (HYDCHR) is positive, and HYDCHR itself when it is zero or less.
   !<
-  pure function hfb_conductance_fraction(cond, condhfb) result(fraction)
+  pure function hfb_conductance_fraction(face_cond, barrier) result(fraction)
     ! -- dummy variables
-    real(DP), intent(in) :: cond !< face conductance without the barrier
-    real(DP), intent(in) :: condhfb !< barrier conductance, or -multiplier
+    real(DP), intent(in) :: face_cond !< face conductance without the barrier
+    real(DP), intent(in) :: barrier !< barrier conductance, or HYDCHR <= 0
     ! -- return
     real(DP) :: fraction
     !
-    if (condhfb > DZERO) then
-      fraction = condhfb / (cond + condhfb)
+    if (barrier > DZERO) then
+      ! -- a barrier conductance in series with the face conductance
+      fraction = barrier / (face_cond + barrier)
     else
-      fraction = -condhfb
+      ! -- HYDCHR is the negative of a multiplier of the face conductance
+      fraction = -barrier
     end if
   end function hfb_conductance_fraction
 

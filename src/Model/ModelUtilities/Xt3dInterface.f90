@@ -603,7 +603,7 @@ contains
     real(DP) :: chat01
     real(DP), dimension(this%nbrmax) :: chati0, chat1j
     real(DP) :: qnm, qnbrs
-    real(DP) :: term
+    real(DP) :: blocked
     !
     ! -- Calculate hfb corrections to xt3d conductance-like coefficients and
     !    put into amat and rhs as appropriate
@@ -640,11 +640,12 @@ contains
                 ck0, nnbr1, inbr1, il10, vc1, vn1, dl1, dl1n, ck1, ar01, ar10, &
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
-    ! -- Apply scale factor to compute "conductances" for hfb correction
-    term = DONE - hfb_conductance_fraction(chat01, condhfb)
-    chat01 = -chat01 * term
-    chati0 = -chati0 * term
-    chat1j = -chat1j * term
+    ! -- The coefficients above are those without the barrier; remove the
+    !    fraction of them that the barrier blocks
+    blocked = DONE - hfb_conductance_fraction(chat01, condhfb)
+    chat01 = -chat01 * blocked
+    chati0 = -chati0 * blocked
+    chat1j = -chat1j * blocked
     !
     ! -- If Newton, compute and save saturated flow, then scale conductance-like
     !    coefficients by the actual area for subsequent amat and rhs assembly.
@@ -910,7 +911,7 @@ contains
     real(DP) :: chat01
     real(DP), dimension(this%nbrmax) :: chati0, chat1j
     real(DP) :: qnm, qnbrs
-    real(DP) :: term
+    real(DP) :: blocked
     !
     ! -- Calculate hfb corrections to xt3d conductance-like coefficients and
     !    put into amat and rhs as appropriate
@@ -953,11 +954,12 @@ contains
                 ck0, nnbr1, inbr1, il10, vc1, vn1, dl1, dl1n, ck1, ar01, ar10, &
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
-    ! -- Apply scale factor to compute "conductances" for hfb correction
-    term = DONE - hfb_conductance_fraction(chat01, condhfb)
-    chat01 = -chat01 * term
-    chati0 = -chati0 * term
-    chat1j = -chat1j * term
+    ! -- The coefficients above are those without the barrier; remove the
+    !    fraction of them that the barrier blocks
+    blocked = DONE - hfb_conductance_fraction(chat01, condhfb)
+    chat01 = -chat01 * blocked
+    chati0 = -chati0 * blocked
+    chat1j = -chat1j * blocked
     !
     ! -- Contribution to flow from primary connection.
     qnm = chat01 * (hnew(m) - hnew(n))

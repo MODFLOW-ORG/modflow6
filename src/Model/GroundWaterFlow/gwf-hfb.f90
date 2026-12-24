@@ -299,6 +299,7 @@ contains
               faarea = fawidth * faheight
             end if
 
+            ! -- barrier conductance, or HYDCHR when it is a multiplier
             if (this%hydchr(ihfb) > DZERO) then
               condhfb = this%hydchr(ihfb) * viscratio * faarea
             else
@@ -832,6 +833,7 @@ contains
           faarea = fawidth * faheight
         end if
 
+        ! -- barrier conductance, or HYDCHR when it is a multiplier
         if (this%hydchr(ihfb) > DZERO) then
           condhfb = this%hydchr(ihfb) * faarea
         else
