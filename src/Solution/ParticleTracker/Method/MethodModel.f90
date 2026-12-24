@@ -33,7 +33,7 @@ module MethodModelModule
   contains
     procedure, public :: assess
     procedure, public :: get_level
-    procedure, public :: pass => pass_model
+    procedure, public :: pass => pass_to_neighbor
     ! cell transfer utilities
     procedure :: update_flowja
     procedure :: load_particle
@@ -90,7 +90,7 @@ contains
   end subroutine load_cell_properties
 
   !> @brief Pass a particle to the next cell, if there is one.
-  subroutine pass_model(this, particle)
+  subroutine pass_to_neighbor(this, particle)
     ! dummy
     class(MethodModelType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
@@ -111,7 +111,7 @@ contains
       call this%update_flowja(ipos)
       call this%load_particle(particle, this%fmi%dis%con%ja(ipos))
     end associate
-  end subroutine pass_model
+  end subroutine pass_to_neighbor
 
   !> @brief Update cell-cell flows of particle mass.
   !! Every particle is currently assigned unit mass.
