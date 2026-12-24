@@ -446,7 +446,7 @@ valid
 reader urword
 optional false
 longname stress period number
-description integer value specifying the stress period number for which the data specified in the PERIOD block apply. IPER must be less than or equal to NPER in the TDIS Package and greater than zero. The IPER value assigned to a stress period block must be greater than the IPER value assigned for the previous PERIOD block. The information specified in the PERIOD block applies only to that stress period.
+description REPLACE iper {}
 
 block period
 name perioddata
