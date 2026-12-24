@@ -1,24 +1,14 @@
 """
 Test local x and y release point coordinates in the PRT PRP package.
 
-With LOCAL_XY, x and y are scaled to the unit interval across the cell's
-bounding box, 0 at the west and south and 1 at the east and north. On a
-DISV grid the box is then shrunk onto the cell, along lines from the
-cell's centroid, so all points are in the cell. A rectangular cell is
-its own bounding box, with or without a vertex partway along a side.
+LOCAL_XY and LOCAL_XY_OFFSET are tested on DIS and DISV grids, with
+rectangular and non-rectangular cells. Grids have an origin and
+rotation, which should not affect release positions.
 
-With LOCAL_XY_OFFSET, x and y are offsets from the cell center, which
-for DISV is the user-specified cell center.
-
-Local coordinates are relative to the cell, so the grid's origin and
-rotation don't affect where particles are released. Release positions
-are reported in model coordinates.
-
-Release points are checked in model coordinates, by default when the
-points are read, or at each release with the lazy method.
-
-Error cases: both options at once, local coordinates out of range, and
-an offset which puts the release point outside the cell.
+Error cases:
+- both options at once
+- local coordinates out of range
+- an offset which puts the release point outside the cell
 """
 
 import flopy
