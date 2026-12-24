@@ -204,6 +204,7 @@ contains
       &[character(len=LENVARNAME) :: 'CHORD-SLOPE', 'MODIFIED-PICARD']
     character(len=LINELENGTH) :: sat_fname, phead_fname
     real(DP), pointer :: kr_smoothing
+    real(DP), pointer :: mualem_l
 
     write (this%iout, '(1x,a)') 'Setting VSF options'
 
@@ -282,6 +283,25 @@ contains
       end if
     end if
     deallocate (kr_smoothing)
+
+    ! DEV_MUALEM_L is applied by the Van Genuchten soil model, which reads
+    ! it again, so the input copy is kept
+    allocate (mualem_l)
+    mualem_l = DHALF
+    call mem_set_value(mualem_l, 'MUALEM_L', this%input_mempath, &
+                       found%mualem_l, release=.false.)
+    if (found%mualem_l) then
+      if (this%soil_model_id /= VANGENUCHTEN .and. &
+          this%soil_model_kr_id /= VANGENUCHTEN) then
+        call store_error('DEV_MUALEM_L only applies to the Van Genuchten &
+          &soil model.')
+      else
+        write (this%iout, '(4x,a,1pg12.5)') &
+          'Van Genuchten-Mualem pore-connectivity exponent L set to ', &
+          mualem_l
+      end if
+    end if
+    deallocate (mualem_l)
 
     ! set fileout for saturation
     call mem_set_value(sat_fname, 'SATURATIONFILE', this%input_mempath, &

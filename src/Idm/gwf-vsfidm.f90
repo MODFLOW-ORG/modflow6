@@ -20,6 +20,7 @@ module GwfVsfInputModule
     logical :: kr_averaging = .false.
     logical :: newton_dsat_max = .false.
     logical :: kr_smoothing = .false.
+    logical :: mualem_l = .false.
     logical :: sat_filerecord = .false.
     logical :: saturation = .false.
     logical :: fileout = .false.
@@ -175,6 +176,25 @@ module GwfVsfInputModule
     'DOUBLE', & ! type
     '', & ! shape
     'width of the relative permeability smoothing interval', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfvsf_mualem_l = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'VSF', & ! subcomponent
+    'OPTIONS', & ! block
+    'DEV_MUALEM_L', & ! tag name
+    'MUALEM_L', & ! fortran variable
+    'DOUBLE', & ! type
+    '', & ! shape
+    'Mualem pore-connectivity exponent', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -554,6 +574,7 @@ module GwfVsfInputModule
     gwfvsf_kr_averaging, &
     gwfvsf_newton_dsat_max, &
     gwfvsf_kr_smoothing, &
+    gwfvsf_mualem_l, &
     gwfvsf_sat_filerecord, &
     gwfvsf_saturation, &
     gwfvsf_fileout, &

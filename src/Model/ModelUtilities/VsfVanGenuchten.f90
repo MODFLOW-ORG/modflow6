@@ -17,6 +17,7 @@ module VsfVanGenuchtenModule
     real(DP), dimension(:), pointer, contiguous :: n => null()
     real(DP), dimension(:), pointer, contiguous :: hae => null() !< air-entry pressure head (<= 0), 0: none
     real(DP), pointer :: delta => null() !< width of the kr smoothing interval below saturation, 0: none
+    real(DP), pointer :: mualem_l => null() !< Mualem pore-connectivity exponent L
     real(DP), dimension(:), pointer, contiguous :: sc => null() !< unscaled effective saturation at the air-entry head
     real(DP), dimension(:), pointer, contiguous :: krscale => null() !< unscaled kr at the air-entry head
     real(DP), dimension(:), pointer, contiguous :: krd => null() !< unscaled kr at -delta
@@ -55,7 +56,9 @@ contains
     call mem_allocate(this%n, this%nodes, 'NVGN', this%mem_path)
     call mem_allocate(this%hae, this%nodes, 'HAEVGN', this%mem_path)
     call mem_allocate(this%delta, 'KRSMOOTHING', this%mem_path)
+    call mem_allocate(this%mualem_l, 'MUALEM_L', this%mem_path)
     this%delta = DZERO
+    this%mualem_l = DHALF
 
     ! load alpha and n
     call mem_set_value(this%alpha, 'ALPHAVGN', this%input_mem_path, &
@@ -79,6 +82,8 @@ contains
                        this%map, found%haevgn)
     call mem_set_value(this%delta, 'KR_SMOOTHING', this%input_mem_path, &
                        found%kr_smoothing)
+    call mem_set_value(this%mualem_l, 'MUALEM_L', this%input_mem_path, &
+                       found%mualem_l)
     if (any(this%hae > DZERO)) then
       call store_error('Van Genuchten air-entry head (HAEVGN) must not be &
         &positive', .false.)
@@ -104,7 +109,7 @@ contains
         m = DONE - DONE / this%n(i)
         f = (DONE - se**(DONE / m))**m
         this%sc(i) = se
-        this%krscale(i) = sqrt(se) * (DONE - f)**2
+        this%krscale(i) = se**this%mualem_l * (DONE - f)**2
       else
         this%sc(i) = DONE
         this%krscale(i) = DONE
@@ -166,7 +171,7 @@ contains
     integer(I4B), intent(in) :: i !< node number
     real(DP) :: kr
     ! local
-    real(DP) :: nv, m, lx, l1x, se, f
+    real(DP) :: nv, m, lx, l1x, f
 
     if (psi >= DZERO) then
       kr = DONE
@@ -176,9 +181,8 @@ contains
     m = DONE - DONE / nv
     lx = nv * log(-this%alpha(i) * psi)
     l1x = log(DONE + exp(lx))
-    se = exp(-m * l1x)
     f = exp(m * (lx - l1x))
-    kr = sqrt(se) * (DONE - f)**2
+    kr = exp(-this%mualem_l * m * l1x) * (DONE - f)**2
 
   end function kr_raw
 
@@ -186,8 +190,8 @@ contains
   !! without regularisation
   !!
   !! With x = (alpha |psi|)^n: se = (1 + x)^-m and
-  !! (1 - se^(1/m))^m = (x / (1 + x))^m, so kr and dkr/dpsi need only
-  !! three exponentials and two logarithms. Close to saturation, where
+  !! (1 - se^(1/m))^m = (x / (1 + x))^m, so kr = se^L (1 - f)^2 and dkr/dpsi
+  !! need only a few exponentials and logarithms. Close to saturation, where
   !! dkr/dpsi becomes singular for n < 2, a central difference is used.
   !<
   subroutine kr_dkr_raw(this, psi, i, kr, dkr)
@@ -197,7 +201,7 @@ contains
     real(DP), intent(out) :: kr !< relative permeability
     real(DP), intent(out) :: dkr !< d(kr)/d(psi)
     ! local
-    real(DP) :: nv, m, a, lx, x, l1x, se, sqse, f, dse
+    real(DP) :: nv, m, a, lx, x, l1x, se, sel, f, dse
 
     if (psi > -DKR_SHIFT) then
       kr = this%kr_raw(psi, i)
@@ -214,11 +218,12 @@ contains
     l1x = log(DONE + x)
     se = exp(-m * l1x)
     f = exp(m * (lx - l1x))
-    sqse = sqrt(se)
-    kr = sqse * (DONE - f)**2
+    sel = exp(-this%mualem_l * m * l1x)
+    kr = sel * (DONE - f)**2
     ! d(se)/d(psi) = m n alpha (alpha |psi|)^(n-1) (1 + x)^-(m+1)
     dse = m * nv * this%alpha(i) * (x / a) * se / (DONE + x)
-    dkr = dse * (DHALF * (DONE - f)**2 + DTWO * (DONE - f) * f / x) / sqse
+    dkr = dse * (this%mualem_l * (DONE - f)**2 + DTWO * (DONE - f) * f / x) &
+          * sel / se
 
   end subroutine kr_dkr_raw
 
@@ -363,6 +368,7 @@ contains
       call mem_deallocate(this%n)
       call mem_deallocate(this%hae)
       call mem_deallocate(this%delta)
+      call mem_deallocate(this%mualem_l)
       call mem_deallocate(this%sc)
       call mem_deallocate(this%krscale)
       call mem_deallocate(this%krd)

@@ -14,6 +14,9 @@ A fourth case uses a steep soil (n = 8) with a wide smoothing interval, for
 which the slope of the Van Genuchten kr at the start of the interval is too
 steep for a monotone cubic. The slope is then capped, so the smoothed kr
 stays monotone and below one.
+
+The last two cases set the Mualem pore-connectivity exponent L with the
+development option DEV_MUALEM_L, without and with an air-entry head.
 """
 
 import flopy
@@ -21,17 +24,26 @@ import numpy as np
 import pytest
 from framework import TestFramework
 
-cases = ["vgns-plain", "vgns-smooth", "vgns-airentry", "vgns-steep"]
-kr_smoothing = [None, 2.0, None, 8.0]
-haevgn = [None, None, -2.0, None]
+cases = [
+    "vgns-plain",
+    "vgns-smooth",
+    "vgns-airentry",
+    "vgns-steep",
+    "vgns-mualeml",
+    "vgns-ae-mualeml",
+]
+kr_smoothing = [None, 2.0, None, 8.0, None, None]
+haevgn = [None, None, -2.0, None, None, -2.0]
+mualem_l = [None, None, None, None, -2.16, -2.16]
 
 # silt loam (Carsel and Parrish, 1988), cm and s; the steep case uses an
 # artificial soil with n = 8, alpha = 0.1 / cm
 ks = 1.25e-4
-alphas = [0.020, 0.020, 0.020, 0.1]
-nvgs = [1.41, 1.41, 1.41, 8.0]
+alphas = [0.020, 0.020, 0.020, 0.1, 0.020, 0.020]
+nvgs = [1.41, 1.41, 1.41, 8.0, 1.41, 1.41]
 porosity, satres = 0.45, 0.067 / 0.45
-kr_targets = [0.7, 0.7, 0.7, 0.9]
+# L matters away from saturation, so the L cases use a lower kr
+kr_targets = [0.7, 0.7, 0.7, 0.9, 0.4, 0.4]
 
 nlay = 100
 delz = 2.0
@@ -46,8 +58,9 @@ def se_vg(psi, idx):
 
 def kr_vg(psi, idx):
     m = 1.0 - 1.0 / nvgs[idx]
+    el = 0.5 if mualem_l[idx] is None else mualem_l[idx]
     se = se_vg(psi, idx)
-    return np.sqrt(se) * (1.0 - (1.0 - se ** (1.0 / m)) ** m) ** 2
+    return se**el * (1.0 - (1.0 - se ** (1.0 / m)) ** m) ** 2
 
 
 def smoothing_slope(idx, cap=True):
@@ -121,6 +134,8 @@ def build_models(idx, test):
         opts["kr_smoothing"] = kr_smoothing[idx]
     if haevgn[idx] is not None:
         opts["haevgn"] = haevgn[idx]
+    if mualem_l[idx] is not None:
+        opts["dev_mualem_l"] = mualem_l[idx]
     flopy.mf6.ModflowGwfvsf(
         gwf,
         ivarsat=1,
@@ -165,8 +180,9 @@ def check_output(idx, test):
     err = np.abs(psi[upper] - expected).max()
     # the steep soil approaches unit gradient slowly (kr close to one), so
     # its tolerance is looser; the capped and uncapped curves give heads
-    # 1.4 cm apart (-5.14 and -6.53 cm)
-    tol = 5.0e-3 if cases[idx] == "vgns-steep" else 1.0e-4
+    # 1.4 cm apart (-5.14 and -6.53 cm). The air-entry case with L = -2.16
+    # also approaches it slowly; its default-L head is 1.4 cm higher
+    tol = 5.0e-3 if cases[idx] in ("vgns-steep", "vgns-ae-mualeml") else 1.0e-4
     assert err < tol, f"pressure head {psi[upper].mean()} != {expected} ({err})"
 
     if haevgn[idx] is not None:
@@ -180,6 +196,20 @@ def check_output(idx, test):
     # the variants must actually differ from the plain curve
     if 0 < idx < 3:
         assert abs(expected - psi_unit_gradient(0)) > 0.1
+    if mualem_l[idx] is not None:
+        # same case with the default L = 0.5
+        mualem_l[idx] = None
+        default = psi_unit_gradient(idx)
+        mualem_l[idx] = -2.16
+        assert abs(expected - default) > 0.1
+
+    # the exponent is echoed in the listing
+    echo = [ln for ln in lst.splitlines() if "pore-connectivity exponent" in ln]
+    if mualem_l[idx] is None:
+        assert not echo
+    else:
+        assert len(echo) == 1
+        assert np.isclose(float(echo[0].split()[-1]), mualem_l[idx])
 
     if cases[idx] == "vgns-steep":
         # the slope cap is active here: without it the cubic overshoots one

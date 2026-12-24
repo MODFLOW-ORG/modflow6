@@ -62,6 +62,15 @@ longname width of the relative permeability smoothing interval
 description real value that sets the width of the pressure-head interval below saturation in which the Van Genuchten relative permeability is replaced by a smooth curve that reaches one at saturation. This removes the steep slope of the relative permeability near saturation for n smaller than 2. For steep curves the slope at the start of the interval is reduced to keep the curve monotone. By default no smoothing is applied.
 
 block options
+name dev_mualem_l
+type double precision
+reader urword
+optional true
+longname Mualem pore-connectivity exponent
+description real value that sets the pore-connectivity exponent L of the Mualem relative permeability in the Van Genuchten soil model. The default is 0.5.
+mf6internal mualem_l
+
+block options
 name sat_filerecord
 type record saturation fileout saturationfile
 shape
