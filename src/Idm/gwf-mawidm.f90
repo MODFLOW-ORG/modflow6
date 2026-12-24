@@ -499,7 +499,7 @@ module GwfMawInputModule
     'KEYWORD', & ! type
     '', & ! shape
     'correct THIEM and CUMULATIVE conductance for partial '// &
-    'penetration', & ! longname
+    'penetration and slant', & ! longname
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
