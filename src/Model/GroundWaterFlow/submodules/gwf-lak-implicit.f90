@@ -6,10 +6,11 @@ contains
   ! -- modules
   use TdisModule, only: delt
   ! -- local
-  real(DP) :: ra, ro, qin, ex, surfin, sa, v0, v1, qout, sf
+  real(DP) :: ra, ro, rr, qin, ex, surfin, sa, v0, v1, qout, sf
   !
   call this%lak_calculate_rainfall(n, stage, ra)
   call this%lak_calculate_runoff(n, ro)
+  call this%lak_calculate_rainfall_runoff(n, stage, rr)
   call this%lak_calculate_inflow(n, qin)
   call this%lak_calculate_external(n, ex)
   call this%lak_calculate_outlet_inflow(n, surfin)
@@ -31,7 +32,7 @@ contains
   ! -- evaporation and withdrawal are losses (positive demand); qout is the
   !    (negative) outlet outflow; surfin is routed inflow from upstream outlets
   !    (lagged at the previous iterate's stage via simoutrate)
-  b = ra + ro + qin + ex + surfin &
+  b = ra + rr + ro + qin + ex + surfin &
       + (qout - this%evaporation(n) * sa - this%withdrawal(n)) * sf
   !
   ! -- transient storage change (v0 - v1)/delt
