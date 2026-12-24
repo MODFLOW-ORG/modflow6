@@ -1,9 +1,8 @@
 module MethodDisvModule
 
-  use KindModule, only: DP, I4B, LGP
+  use KindModule, only: DP, I4B
   use ErrorUtilModule, only: pstop
-  use ConstantsModule, only: DONE
-  use MethodModule, only: MethodType, LEVEL_FEATURE, LEVEL_SUBFEATURE
+  use MethodModule, only: MethodType
   use MethodModelModule, only: MethodModelType
   use MethodCellPollockModule, only: create_method_cell_pollock
   use MethodCellPollockQuadModule, only: create_method_cell_quad
@@ -24,16 +23,11 @@ module MethodDisvModule
 
   type, extends(MethodModelType) :: MethodDisvType
     private
-    type(CellDefnType), pointer :: neighbor => null() !< ptr to a neighbor defn
   contains
     procedure, public :: apply => apply_disv !< apply the DISV tracking method
     procedure, public :: deallocate !< deallocate arrays and scalars
     procedure, public :: load => load_disv !< load the cell method
     procedure, public :: load_cell_defn !< load cell definition from the grid
-    procedure, public :: pass => pass_disv !< pass the particle to the next cell
-    procedure :: map_neighbor !< map a location on the cell face to the shared face of a neighbor
-    procedure :: update_flowja !< update intercell mass flows
-    procedure :: load_particle !< load particle properties
     procedure :: load_cell_polygon !< load cell polygon
     procedure :: load_cell_neighbors !< load cell face neighbors
   end type MethodDisvType
@@ -53,7 +47,6 @@ contains
     method%cell => cell
     method%name = "disv"
     method%delegates = .true.
-    call create_defn(method%neighbor)
 
     ! Create cell methods this method can delegate to
     call create_method_cell_pollock(method%method_cell_plck)
@@ -95,170 +88,6 @@ contains
       call this%load_cell_method(cell, particle, submethod)
     end select
   end subroutine load_disv
-
-  subroutine load_particle(this, cell, particle)
-    ! modules
-    use DisvModule, only: DisvType
-    use ParticleModule, only: TERM_BOUNDARY
-    use ParticleEventModule, only: TERMINATE
-    ! dummy
-    class(MethodDisvType), intent(inout) :: this
-    type(CellPolyType), pointer, intent(inout) :: cell
-    type(ParticleType), pointer, intent(inout) :: particle
-    ! local
-    integer(I4B) :: inface
-    integer(I4B) :: ipos
-    integer(I4B) :: ic
-    integer(I4B) :: icu
-    integer(I4B) :: inbr
-    integer(I4B) :: idiag
-    integer(I4B) :: icpl
-    integer(I4B) :: ilay
-    real(DP) :: z
-
-    select type (dis => this%fmi%dis)
-    type is (DisvType)
-      inface = particle%iboundary(LEVEL_FEATURE)
-      idiag = dis%con%ia(cell%defn%icell)
-      inbr = cell%defn%facenbr(inface)
-      ipos = idiag + inbr
-      ic = dis%con%ja(ipos)
-      icu = dis%get_nodeuser(ic)
-      call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
-
-      particle%itrdomain(LEVEL_FEATURE) = ic
-      particle%icu = icu
-      particle%ilay = ilay
-
-      z = particle%z
-      call this%map_neighbor(cell%defn, inface, z)
-
-      particle%iboundary(LEVEL_FEATURE) = inface
-      particle%itrdomain(LEVEL_SUBFEATURE:) = 0
-      particle%iboundary(LEVEL_SUBFEATURE:) = 0
-      particle%z = z
-    end select
-
-  end subroutine
-
-  subroutine update_flowja(this, cell, particle)
-    ! dummy
-    class(MethodDisvType), intent(inout) :: this
-    type(CellPolyType), pointer, intent(inout) :: cell
-    type(ParticleType), pointer, intent(inout) :: particle
-    ! local
-    integer(I4B) :: inbr
-    integer(I4B) :: idiag
-    integer(I4B) :: ipos
-
-    idiag = this%fmi%dis%con%ia(cell%defn%icell)
-    inbr = cell%defn%facenbr(particle%iboundary(LEVEL_FEATURE))
-    ipos = idiag + inbr
-
-    ! leaving old cell
-    this%flowja(ipos) = this%flowja(ipos) - DONE
-
-    ! entering new cell
-    this%flowja(this%fmi%dis%con%isym(ipos)) &
-      = this%flowja(this%fmi%dis%con%isym(ipos)) + DONE
-
-  end subroutine update_flowja
-
-  !> @brief Pass a particle to the next cell, if there is one
-  subroutine pass_disv(this, particle)
-    use ParticleModule, only: TERM_BOUNDARY
-    use ParticleEventModule, only: TERMINATE
-    ! dummy
-    class(MethodDisvType), intent(inout) :: this
-    type(ParticleType), pointer, intent(inout) :: particle
-    ! local
-    type(CellPolyType), pointer :: cell
-    integer(I4B) :: iface
-    logical(LGP) :: no_neighbors
-
-    select type (c => this%cell)
-    type is (CellPolyType)
-      cell => c
-      iface = particle%iboundary(LEVEL_FEATURE)
-      no_neighbors = cell%defn%facenbr(iface) == 0
-
-      ! todo AMP: reconsider when multiple models supported
-      if (no_neighbors) then
-        call this%terminate(particle, status=TERM_BOUNDARY)
-        return
-      end if
-
-      ! update flows first, while the particle is still on its exit face
-      call this%update_flowja(cell, particle)
-      call this%load_particle(cell, particle)
-    end select
-  end subroutine pass_disv
-
-  !> @brief Map location on cell face to shared cell face of neighbor
-  subroutine map_neighbor(this, defn, inface, z)
-    ! dummy
-    class(MethodDisvType), intent(inout) :: this
-    type(CellDefnType), pointer, intent(inout) :: defn
-    integer(I4B), intent(inout) :: inface
-    double precision, intent(inout) :: z
-    ! local
-    integer(I4B) :: icin
-    integer(I4B) :: npolyvertsin
-    integer(I4B) :: ic
-    integer(I4B) :: npolyverts
-    integer(I4B) :: inbr
-    integer(I4B) :: inbrnbr
-    integer(I4B) :: j
-    integer(I4B) :: m
-    real(DP) :: zrel
-    real(DP) :: topfrom
-    real(DP) :: botfrom
-    real(DP) :: top
-    real(DP) :: bot
-    real(DP) :: sat
-
-    ! Map to shared cell face of neighbor
-    inbr = defn%facenbr(inface)
-    if (inbr .eq. 0) then
-      ! Exterior face; no neighbor to map to
-      ! todo AMP: reconsider when multiple models allowed
-      inface = -1
-    else
-      ! Load definition for neighbor cell (neighbor with shared face)
-      icin = defn%icell
-      j = this%fmi%dis%con%ia(icin)
-      ic = this%fmi%dis%con%ja(j + inbr)
-      call this%load_cell_defn(ic, this%neighbor)
-
-      npolyvertsin = defn%npolyverts
-      npolyverts = this%neighbor%npolyverts
-      if (inface .eq. npolyvertsin + 2) then
-        ! Exits through bot, enters through top
-        inface = npolyverts + 3
-      else if (inface .eq. npolyvertsin + 3) then
-        ! Exits through top, enters through bot
-        inface = npolyverts + 2
-      else
-        ! Exits and enters through shared polygon face
-        j = this%fmi%dis%con%ia(ic)
-        do m = 1, npolyverts + 3
-          inbrnbr = this%neighbor%facenbr(m)
-          if (this%fmi%dis%con%ja(j + inbrnbr) .eq. icin) then
-            inface = m
-            exit
-          end if
-        end do
-        ! Map z between cells
-        topfrom = defn%top
-        botfrom = defn%bot
-        zrel = (z - botfrom) / (topfrom - botfrom)
-        top = this%fmi%dis%top(ic)
-        bot = this%fmi%dis%bot(ic)
-        sat = this%fmi%gwfsat(ic)
-        z = bot + zrel * sat * (top - bot)
-      end if
-    end if
-  end subroutine map_neighbor
 
   !> @brief Apply the DISV tracking method to a particle.
   subroutine apply_disv(this, particle, tmax)
