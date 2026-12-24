@@ -2,7 +2,7 @@ module Xt3dModule
 
   use KindModule, only: DP, I4B
   use ConstantsModule, only: DZERO, DHALF, DONE, LENMEMPATH
-  use HGeoUtilModule, only: hfb_fraction_removed
+  use HGeoUtilModule, only: hfb_conductance_fraction
   use BaseDisModule, only: DisBaseType
   use MemoryHelperModule, only: create_mem_path
   use MatrixBaseModule
@@ -641,7 +641,7 @@ contains
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
     ! -- Apply scale factor to compute "conductances" for hfb correction
-    term = hfb_fraction_removed(chat01, condhfb)
+    term = DONE - hfb_conductance_fraction(chat01, condhfb)
     chat01 = -chat01 * term
     chati0 = -chati0 * term
     chat1j = -chat1j * term
@@ -954,7 +954,7 @@ contains
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
     ! -- Apply scale factor to compute "conductances" for hfb correction
-    term = hfb_fraction_removed(chat01, condhfb)
+    term = DONE - hfb_conductance_fraction(chat01, condhfb)
     chat01 = -chat01 * term
     chati0 = -chati0 * term
     chat1j = -chat1j * term

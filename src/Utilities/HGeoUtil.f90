@@ -8,7 +8,7 @@ module HGeoUtilModule
   implicit none
   private
   public :: hyeff, pseudo_skin, slant_skin
-  public :: hfb_conductance, hfb_fraction_removed
+  public :: hfb_conductance_fraction
 
 contains
 
@@ -237,31 +237,12 @@ contains
              DTWO * alpha * sqrt(gamma) / (DONE + DONE / gamma))
   end function slant_skin
 
-  !> @brief Face conductance with a horizontal flow barrier
+  !> @brief Fraction of the face conductance left by a horizontal flow barrier
   !!
   !! A positive condhfb is the barrier conductance, in series with cond; zero
   !! or less is the negative of a multiplier of cond.
   !<
-  pure function hfb_conductance(cond, condhfb) result(c)
-    ! -- dummy variables
-    real(DP), intent(in) :: cond !< face conductance without the barrier
-    real(DP), intent(in) :: condhfb !< barrier conductance, or -multiplier
-    ! -- return
-    real(DP) :: c
-    !
-    if (condhfb > DZERO) then
-      c = cond * condhfb / (cond + condhfb)
-    else
-      c = -cond * condhfb
-    end if
-  end function hfb_conductance
-
-  !> @brief Fraction of the face conductance removed by a horizontal flow
-  !! barrier
-  !!
-  !! cond * (1 - fraction) is hfb_conductance(cond, condhfb).
-  !<
-  pure function hfb_fraction_removed(cond, condhfb) result(fraction)
+  pure function hfb_conductance_fraction(cond, condhfb) result(fraction)
     ! -- dummy variables
     real(DP), intent(in) :: cond !< face conductance without the barrier
     real(DP), intent(in) :: condhfb !< barrier conductance, or -multiplier
@@ -269,11 +250,11 @@ contains
     real(DP) :: fraction
     !
     if (condhfb > DZERO) then
-      fraction = cond / (cond + condhfb)
+      fraction = condhfb / (cond + condhfb)
     else
-      fraction = DONE + condhfb
+      fraction = -condhfb
     end if
-  end function hfb_fraction_removed
+  end function hfb_conductance_fraction
 
   !> @brief Ratio K0(z) / K1(z) of the modified Bessel functions
   !!
