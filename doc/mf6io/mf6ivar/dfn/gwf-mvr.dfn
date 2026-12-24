@@ -28,6 +28,7 @@ description keyword to indicate that all package names will be preceded by the m
 
 block options
 name budget_filerecord
+mf6internal budfilerec
 type record budget fileout budgetfile
 shape
 reader urword
@@ -72,6 +73,7 @@ description name of the output file to write budget information.
 
 block options
 name budgetcsv_filerecord
+mf6internal budcsvfilerec
 type record budgetcsv fileout budgetcsvfile
 shape
 reader urword
@@ -107,6 +109,7 @@ description name of the comma-separated value (CSV) output file to write budget 
 
 block dimensions
 name maxmvr
+mf6internal maxbound
 type integer
 reader urword
 optional false

@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "internal"
+description = "The Water Mover (MVR) Package could crash or stop with an unclear error when its PACKAGES or PERIOD block named a package or model that does not exist or does not support the mover, or when an exchange mover's provider ID was out of range. It now stops with an input error."
