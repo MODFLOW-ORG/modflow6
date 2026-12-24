@@ -1523,7 +1523,8 @@ contains
       do k = 1, nlay
         istop = istart + nrow * ncol - 1
         call ulaprufw(ncol, nrow, step_number(), period_number(), k, iout, &
-                dtemp(istart:istop), aname, cdatafmp, nvaluesp, nwidthp, editdesc)
+                      dtemp(istart:istop), aname, cdatafmp, nvaluesp, &
+                      nwidthp, editdesc)
         istart = istop + 1
       end do
     end if
@@ -1540,7 +1541,8 @@ contains
           step_number(), period_number()
         ifirst = 0
         call ulasav(dtemp(istart:istop), aname, step_number(), &
-                 period_number(), io_pertim(), io_totim(), ncol, nrow, k, idataun)
+                    period_number(), io_pertim(), io_totim(), ncol, nrow, &
+                    k, idataun)
         istart = istop + 1
       end do
     elseif (idataun < 0) then
@@ -1578,8 +1580,8 @@ contains
     !
     ! -- Use ubdsv06 to write list header
     call ubdsv06(step_number(), period_number(), text, textmodel, &
-      textpackage, dstmodel, dstpackage, ibdchn, naux, auxtxt, ncol, nrow, nlay, &
-                 nlist, iout, delt, io_pertim(), io_totim())
+                 textpackage, dstmodel, dstpackage, ibdchn, naux, auxtxt, &
+                 ncol, nrow, nlay, nlist, iout, delt, io_pertim(), io_totim())
     !
   end subroutine record_srcdst_list_header
 
