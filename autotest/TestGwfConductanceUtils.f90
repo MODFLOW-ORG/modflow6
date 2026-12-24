@@ -12,8 +12,9 @@ module TestGwfConductanceUtils
   private
   public :: collect_gwfconductanceutils
 
-  ! -- two cells used by most tests: n from 0 to 10 and m from 4 to 12, so a
-  !    staggered connection overlaps from 4 to 10
+  ! -- two cells used by most tests, with their top, bottom, and saturated
+  !    fraction: n from 0 to 10 and m from 4 to 12, so a staggered connection
+  !    overlaps from 4 to 10
   real(DP), parameter :: TOPN = 10.0_DP
   real(DP), parameter :: BOTN = 0.0_DP
   real(DP), parameter :: TOPM = 12.0_DP
@@ -166,20 +167,20 @@ contains
   subroutine test_condmean(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: cl = 5.0_DP !< distance from each center to the face
-    real(DP), parameter :: width = 10.0_DP
+    real(DP), parameter :: width = 20.0_DP !< twice cl1 + cl2, so the ratio shows
     real(DP), parameter :: ln4 = log(4.0_DP)
     real(DP) :: cond
     !
-    ! -- harmonic mean, equal cells: K b W / (cl1 + cl2) = 2 * 10 * 10 / 10
+    ! -- harmonic mean, equal cells: K b W / (cl1 + cl2) = 2 * 10 * 20 / 10
     cond = condmean(2.0_DP, 2.0_DP, 10.0_DP, 10.0_DP, cl, cl, width, &
                     CCOND_HMEAN)
-    call check(error, is_close(cond, 20.0_DP), "harmonic, equal cells")
+    call check(error, is_close(cond, 40.0_DP), "harmonic, equal cells")
     if (allocated(error)) return
     !
-    ! -- harmonic mean of transmissivities 10 and 40: 10 * 400 / 250
+    ! -- harmonic mean of transmissivities 10 and 40: 20 * 400 / 250
     cond = condmean(DONE, 4.0_DP, 10.0_DP, 10.0_DP, cl, cl, width, &
                     CCOND_HMEAN)
-    call check(error, is_close(cond, 16.0_DP), "harmonic")
+    call check(error, is_close(cond, 32.0_DP), "harmonic")
     if (allocated(error)) return
     !
     ! -- a zero transmissivity gives no conductance
@@ -188,54 +189,57 @@ contains
     call check(error, is_close(cond, DZERO), "harmonic, zero K")
     if (allocated(error)) return
     !
-    ! -- logarithmic mean of transmissivities 10 and 40: 30 / ln 4
+    ! -- logarithmic mean of transmissivities 10 and 40, 30 / ln 4, times
+    !    20 / 10
     cond = condmean(DONE, 4.0_DP, 10.0_DP, 10.0_DP, cl, cl, width, &
                     CCOND_LMEAN)
-    call check(error, is_close(cond, 30.0_DP / ln4), "logarithmic")
+    call check(error, is_close(cond, 60.0_DP / ln4), "logarithmic")
     if (allocated(error)) return
     !
-    ! -- nearly equal transmissivities use the arithmetic mean
+    ! -- nearly equal transmissivities use the arithmetic mean, 10.005, times
+    !    20 / 10
     cond = condmean(DONE, 1.001_DP, 10.0_DP, 10.0_DP, cl, cl, width, &
                     CCOND_LMEAN)
-    call check(error, is_close(cond, 10.005_DP), "logarithmic, near equal")
+    call check(error, is_close(cond, 20.01_DP), "logarithmic, near equal")
     if (allocated(error)) return
     !
-    ! -- logarithmic-mean K (3 / ln 4) and mean thickness 15
+    ! -- logarithmic-mean K (3 / ln 4) and mean thickness 15, times 20 / 10
     cond = condmean(DONE, 4.0_DP, 10.0_DP, 20.0_DP, cl, cl, width, &
                     CCOND_AMTLMK)
-    call check(error, is_close(cond, 15.0_DP * 3.0_DP / ln4), &
+    call check(error, is_close(cond, 30.0_DP * 3.0_DP / ln4), &
                "arithmetic thickness, logarithmic K")
     if (allocated(error)) return
     !
-    ! -- harmonic-mean K (4 / 25) and mean thickness 15: 0.16 * 15 * 10
+    ! -- harmonic-mean K (4 / 25) and mean thickness 15: 0.16 * 15 * 20
     cond = condmean(DONE, 4.0_DP, 10.0_DP, 20.0_DP, cl, cl, width, &
                     CCOND_AMTHMK)
-    call check(error, is_close(cond, 24.0_DP), &
+    call check(error, is_close(cond, 48.0_DP), &
                "arithmetic thickness, harmonic K")
     if (allocated(error)) return
     !
     ! -- unequal distances to the face (2 and 8): harmonic mean of
-    !    transmissivities 10 and 40, 10 * 400 / (10 * 8 + 40 * 2)
+    !    transmissivities 10 and 40, 20 * 400 / (10 * 8 + 40 * 2)
     cond = condmean(DONE, 4.0_DP, 10.0_DP, 10.0_DP, 2.0_DP, 8.0_DP, width, &
                     CCOND_HMEAN)
-    call check(error, is_close(cond, 25.0_DP), "harmonic, unequal distances")
+    call check(error, is_close(cond, 50.0_DP), "harmonic, unequal distances")
     if (allocated(error)) return
     !
     ! -- unequal distances: harmonic-mean K 4 / (1 * 8 + 4 * 2) and mean
-    !    thickness 15, 0.25 * 15 * 10
+    !    thickness 15, 0.25 * 15 * 20
     cond = condmean(DONE, 4.0_DP, 10.0_DP, 20.0_DP, 2.0_DP, 8.0_DP, width, &
                     CCOND_AMTHMK)
-    call check(error, is_close(cond, 37.5_DP), &
+    call check(error, is_close(cond, 75.0_DP), &
                "arithmetic thickness, harmonic K, unequal distances")
     if (allocated(error)) return
     !
     ! -- the larger transmissivity first gives the same logarithmic mean
     cond = condmean(4.0_DP, DONE, 10.0_DP, 10.0_DP, cl, cl, width, &
                     CCOND_LMEAN)
-    call check(error, is_close(cond, 30.0_DP / ln4), "logarithmic, K1 > K2")
+    call check(error, is_close(cond, 60.0_DP / ln4), "logarithmic, K1 > K2")
     if (allocated(error)) return
     !
-    ! -- a zero K gives no conductance with the other three methods
+    ! -- a zero K gives no conductance with the other three methods; for the
+    !    harmonic-mean K, both are zero so that the denominator is zero too
     cond = condmean(DONE, DZERO, 10.0_DP, 10.0_DP, cl, cl, width, &
                     CCOND_LMEAN)
     call check(error, is_close(cond, DZERO), "logarithmic, zero K")
@@ -285,10 +289,21 @@ contains
     call check(error, is_close(cond, 6.0_DP), "upstream weighted")
     if (allocated(error)) return
     !
+    ! -- upstream weighting, m upstream: 0.6 * 7.5
+    cond = hcond(1, 1, 1, 1, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hm, hn, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
+    call check(error, is_close(cond, 4.5_DP), "upstream weighted, m upstream")
+    if (allocated(error)) return
+    !
     ! -- equal heads use the larger saturation, here cell m's: 0.8 * 7.5
     cond = hcond(1, 1, 1, 1, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hn, &
                  SATM, SATN, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, 6.0_DP), "upstream weighted, equal heads")
+    if (allocated(error)) return
+    cond = hcond(1, 1, 1, 1, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hn, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
+    call check(error, is_close(cond, 6.0_DP), &
+               "upstream weighted, equal heads, larger saturation first")
     if (allocated(error)) return
     !
     ! -- saturated thicknesses 8 and 4.8: harmonic mean of transmissivities
@@ -302,6 +317,21 @@ contains
     cond = hcond(1, 1, 1, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
                  SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, 12.0_DP), "one convertible cell")
+    if (allocated(error)) return
+    !
+    ! -- K 1 and 4 and distances 2 and 8: transmissivities 8 and 19.2,
+    !    10 * 8 * 19.2 / (8 * 8 + 19.2 * 2)
+    cond = hcond(1, 1, 1, 1, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, DONE, 4.0_DP, TOPN, TOPM, BOTN, BOTM, 2.0_DP, &
+                 8.0_DP, width)
+    call check(error, is_close(cond, 15.0_DP), "unequal K and distances")
+    if (allocated(error)) return
+    !
+    ! -- arithmetic-mean thickness and harmonic-mean K: 2 * 2 / (2 * 5 + 2 * 5)
+    !    times the mean thickness 6.4 and the width 10
+    cond = hcond(1, 1, 1, 1, 0, C3D_HORIZONTAL, CCOND_AMTHMK, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
+    call check(error, is_close(cond, 12.8_DP), "convertible, another mean")
     if (allocated(error)) return
     !
     ! -- staggered: thicknesses 4 and 4.8 within the overlap, transmissivities
@@ -324,6 +354,8 @@ contains
     real(DP), parameter :: botl = 0.0_DP
     real(DP) :: cond
     !
+    ! -- the head in the lower cell is chosen to reach each branch, not to be
+    !    consistent with the water table in the upper cell
     cond = vcond(0, 1, 1, 1, 0, 1, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
                  2.0_DP, 0.5_DP, DONE, topu, topl, botu, botl, area)
     call check(error, is_close(cond, DZERO), "inactive cell")
@@ -379,6 +411,25 @@ contains
     cond = vcond(1, 1, 1, 1, 0, 1, 1, condsat, 5.0_DP, 4.0_DP, DONE, &
                  2.0_DP, DZERO, 0.5_DP, topu, topl, botu, botl, area)
     call check(error, is_close(cond, DZERO), "dewatered, no resistance")
+    if (allocated(error)) return
+    !
+    ! -- one convertible cell is enough to recalculate the conductance
+    cond = vcond(1, 1, 0, 1, 0, 1, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
+                 2.0_DP, 0.5_DP, 0.5_DP, topu, topl, botu, botl, area)
+    call check(error, is_close(cond, 40.0_DP), "one convertible cell")
+    if (allocated(error)) return
+    !
+    ! -- upper cell full, lower cell not: recalculated with both taken as full,
+    !    100 / (5 / 2 / 1 + 5 / 2 / 2)
+    cond = vcond(1, 1, 1, 1, 0, 1, 0, condsat, 11.0_DP, 4.0_DP, DONE, &
+                 2.0_DP, DONE, 0.8_DP, topu, topl, botu, botl, area)
+    call check(error, is_close(cond, 80.0_DP / 3.0_DP), "only the upper full")
+    if (allocated(error)) return
+    !
+    ! -- a lower cell 8 thick, from -3 to 5: 100 / (0.5 * 5 / 2 / 1 + 8 / 2 / 2)
+    cond = vcond(1, 1, 1, 1, 0, 1, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
+                 2.0_DP, 0.5_DP, 0.5_DP, topu, topl, botu, -3.0_DP, area)
+    call check(error, is_close(cond, 400.0_DP / 13.0_DP), "unequal thicknesses")
   end subroutine test_vcond
 
 end module TestGwfConductanceUtils
