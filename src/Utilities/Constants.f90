@@ -212,7 +212,7 @@ module ConstantsModule
   !> @brief enumerator that defines the check for cells with undetermined heads
   !<
   ENUM, BIND(C)
-    ENUMERATOR :: ISOCHK_START = 0 !< check the first assembly of the simulation
+    ENUMERATOR :: ISOCHK_NONE = 0 !< do not check
     ENUMERATOR :: ISOCHK_TSTEP = 1 !< check the first outer iteration of every time step
     ENUMERATOR :: ISOCHK_OUTER = 2 !< check every outer iteration
   END ENUM

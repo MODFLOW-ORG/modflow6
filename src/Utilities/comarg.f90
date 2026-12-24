@@ -301,8 +301,6 @@ contains
       &' -s        --silent         All STDOUT to mfsim.stdout.',/,"// &
       "' -ci [str] --check-isolated Check for GWF cells with an',/,&
       &'                            undetermined head.',/,&
-      &'                            Without -ci, only the first assembly is',/,&
-      &'                            checked.',/,&
       &'                            str=first First outer iteration of every',/,&
       &'                                      time step (default for -ci).',/,&
       &'                            str=all   Every outer iteration.',/,"// &
@@ -311,14 +309,14 @@ contains
       &'                            <str>=debug   Enhanced output to STDOUT.',/,&
       &' -m <str>  --mode <str>     MODFLOW 6 simulation mode based on <str>.',/,&
       &'                            <str>=validate Check model input for',/,&
-      &'                                           errors and check the',/,&
-      &'                                           starting heads of each',/,&
-      &'                                           stress period for GWF',/,&
-      &'                                           cells with an',/,&
-      &'                                           undetermined head, but',/,&
-      &'                                           do not solve matrix',/,&
-      &'                                           equations or write',/,&
-      &'                                           solution output.',/,"// &
+      &'                                           errors, and with -ci',/,&
+      &'                                           check the starting',/,&
+      &'                                           heads of each stress',/,&
+      &'                                           period for GWF cells',/,&
+      &'                                           with an undetermined',/,&
+      &'                                           head, but do not solve',/,&
+      &'                                           matrix equations or',/,&
+      &'                                           write solution output.',/,"// &
       "'                                                                    ',/,&
       &'Bug reporting and contributions are welcome from the community. ',/,&
       &'Questions can be asked on the issues page[1]. Before creating a new',/,&

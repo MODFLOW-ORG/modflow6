@@ -7,24 +7,23 @@ Each steady-state model is 1 layer by 3 rows by 10 columns with a constant
 head in the first column. Setting IDOMAIN to 0 in column 5 cuts off columns 6
 to 10. A group is undetermined when all its rows or all its columns sum to
 zero; the Newton and PERCHED terms leave nonzero row sums, so only the column
-sums find those groups. The first assembly is checked by default, the first
-outer iteration of every time step with the -ci command-line option, every
-outer iteration with -ci ALL, and the starting heads of every stress period
-with -m validate.
+sums find those groups. The check is off by default. The -ci command-line
+option checks the first outer iteration of every time step, -ci ALL every
+outer iteration, and -ci with -m validate the starting heads of every stress
+period. Cases use -ci unless stated otherwise.
 
 Cases:
   - iso_island      : the cut-off cells have no boundary, so one warning
                       counts them and a table lists them as cut off by the
                       input.
   - iso_ghb         : the cut-off cells have a GHB; no warning.
-  - iso_later       : the cut-off cells have a GHB in stress period 1 only, so
-                      the check of the first assembly finds nothing; no
+  - iso_island_off  : as iso_island without -ci, so nothing is checked; no
                       warning.
-  - iso_later_ci    : as iso_later with -ci, so the cells are found in stress
-                      period 2.
-  - iso_later_all   : as iso_later with -ci ALL; the cells are found in stress
-                      period 2.
-  - iso_later_val   : as iso_later with -m validate; the cells are found in
+  - iso_later_ci    : the cut-off cells have a GHB in stress period 1 only, so
+                      the cells are found in stress period 2.
+  - iso_later_all   : as iso_later_ci with -ci ALL; the cells are found in
+                      stress period 2.
+  - iso_later_val   : as iso_later_ci with -m validate; the cells are found in
                       stress period 2 without solving.
   - iso_later_gwt   : as iso_later_val with a GWT model coupled in memory and a
                       GHB source in SSM; the GWT solution is not assembled.
@@ -37,6 +36,8 @@ Cases:
                       warning.
   - iso_island_nwt  : as iso_island with Newton, convertible cells, and sloped
                       starting heads; the warning counts the 15 cells.
+  - iso_nwt_val     : as iso_island_nwt with -m validate, which adds the
+                      Newton terms before the check; the same 15 cells.
   - iso_ghb_nwt     : as iso_ghb with Newton; no warning.
   - iso_island_pch  : as iso_island in two convertible layers with PERCHED and
                       the lower layer partly saturated; the warning counts the
@@ -44,6 +45,9 @@ Cases:
   - iso_ghb_pch     : as iso_ghb with PERCHED in two layers; no warning.
   - iso_x_island_nwt: as iso_x_island with Newton, convertible cells, and
                       sloped starting heads; the warning counts all 21 cells.
+  - iso_single      : IDOMAIN leaves one cell with no active neighbor; the
+                      warning counts the one cell.
+  - iso_single_val  : as iso_single with -m validate.
 """
 
 import re
@@ -56,7 +60,7 @@ from framework import TestFramework
 cases = [
     "iso_island",
     "iso_ghb",
-    "iso_later",
+    "iso_island_off",
     "iso_later_ci",
     "iso_later_all",
     "iso_later_val",
@@ -68,12 +72,16 @@ cases = [
     "iso_island_pch",
     "iso_ghb_pch",
     "iso_x_island_nwt",
+    "iso_nwt_val",
+    "iso_single",
+    "iso_single_val",
 ]
 nrow = 3
 strt = 1.0
 WARNING = "had no storage, dependent-variable boundary, or constant value"
-VALIDATE = [["-m", "validate"]]
-CARGS = {"ci": [["-ci"]], "all": [["-ci", "ALL"]], "val": VALIDATE, "gwt": VALIDATE}
+CI = [["-ci"]]
+VALIDATE = [["-m", "validate", "-ci"]]
+CARGS = {"off": None, "all": [["-ci", "ALL"]], "val": VALIDATE, "gwt": VALIDATE}
 SKIPPED = 'mode="validation" -- Skipping matrix assembly and solution.'
 ASSEMBLED = 'mode="validation" -- Assembled at the starting heads'
 
@@ -160,9 +168,16 @@ def build_models(idx, test):
     else:
         ncol = 10
         idomain = [[1] * ncol for _ in range(nrow)]
-        for row in idomain:
-            row[4] = 0
-        newton = name.endswith("_nwt")
+        if name.startswith("iso_single"):
+            # -- cell (1, 1, 10) has no active neighbor
+            for row in idomain:
+                row[8] = 0
+            for row in idomain[1:]:
+                row[9] = 0
+        else:
+            for row in idomain:
+                row[4] = 0
+        newton = "_nwt" in name
         perched = name.endswith("_pch")
         ghb = None
         if name.startswith("iso_ghb"):
@@ -221,7 +236,7 @@ def warning_text(workspace):
 def check_output(idx, test):
     name = cases[idx]
     text = warning_text(test.workspace)
-    if name in ("iso_later", "iso_x_connected") or name.startswith("iso_ghb"):
+    if name in ("iso_island_off", "iso_x_connected") or name.startswith("iso_ghb"):
         assert WARNING not in text, f"unexpected warning for {name}"
         return
     # -- one warning for the simulation, and a table row for each cell
@@ -231,8 +246,11 @@ def check_output(idx, test):
         assert f"15 cell(s) in solution SLN_1 (model(s) {model})" in text
         assert "15 not dry," in text
         assert f"{model} (1,1,6) INPUT NOT RECHECKED 1 1 1 1 1 1" in text
-    elif name == "iso_island_nwt":
+    elif name in ("iso_island_nwt", "iso_nwt_val"):
         assert f"15 cell(s) in solution SLN_1 (model(s) {model})" in text
+    elif name.startswith("iso_single"):
+        assert f"1 cell(s) in solution SLN_1 (model(s) {model})" in text
+        assert f"{model} (1,1,10) INPUT NOT RECHECKED 1 1 1 1 1 1" in text
     elif name == "iso_island_pch":
         assert f"30 cell(s) in solution SLN_1 (model(s) {model})" in text
     elif name.startswith("iso_later"):
@@ -261,6 +279,6 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         targets=targets,
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
-        cargs=CARGS.get(name.rsplit("_", 1)[-1]),
+        cargs=CARGS.get(name.rsplit("_", 1)[-1], CI),
     )
     test.run()

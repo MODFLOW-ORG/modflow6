@@ -8,8 +8,8 @@ module NumericalSolutionModule
   use ConstantsModule, only: LINELENGTH, LENSOLUTIONNAME, LENPAKLOC, DPREC, &
                              DZERO, DEM20, DEM15, DEM3, DEM2, DEM1, DHALF, &
                              DONETHIRD, DONE, DTHREE, TABLEFT, TABRIGHT, &
-                             MNORMAL, MVALIDATE, ISOCHK_TSTEP, ISOCHK_OUTER, &
-                             LENMEMPATH, LENMODELNAME
+                             MNORMAL, MVALIDATE, ISOCHK_NONE, ISOCHK_TSTEP, &
+                             ISOCHK_OUTER, LENMEMPATH, LENMODELNAME
   use MemoryHelperModule, only: create_mem_path
   use TableModule, only: TableType, table_cr
   Use MessageModule, only: write_message
@@ -393,7 +393,7 @@ contains
     this%icsvinnerout = 0
     this%nitermax = 0
     this%convnmod = 0
-    this%icheckisolated = 1
+    this%icheckisolated = 0
     this%iallowptc = PTC_ON
     this%iptcopt = 0
     this%iptcout = 0
@@ -1060,12 +1060,16 @@ contains
     select case (isim_mode)
     case (MVALIDATE)
       line = 'mode="validation" -- Skipping matrix assembly and solution.'
-      ! -- assemble at the starting heads of each stress period and check;
-      !    other models are not checked, and transport flows are not
-      !    available without a flow solution
-      if (kstp == 1 .and. this%sln_has_gwf()) then
+      ! -- with -ci, assemble at the starting heads of each stress period,
+      !    with the Newton terms, and check; other models are not checked,
+      !    and transport flows are not available without a flow solution
+      if (icheck_isolated /= ISOCHK_NONE .and. kstp == 1 .and. &
+          this%sln_has_gwf()) then
         call this%sln_buildsystem(1, inewton=1)
-        call this%sln_set_fixed_rows()
+        do im = 1, this%modellist%Count()
+          mp => GetNumericalModelFromList(this%modellist, im)
+          call mp%model_nr(1, this%system_matrix, 1)
+        end do
         call this%sln_check_isolated(kper, kstp)
         line = 'mode="validation" -- Assembled at the starting '// &
                'heads to check for cells with an undetermined head; '// &
@@ -2211,16 +2215,16 @@ contains
       this%xtemp(ieq) = this%x(ieq)
     end do
     !
-    ! -- set the rows of constant-head and no-flow cells and small diagonals
-    call this%sln_set_fixed_rows()
-    !
-    ! -- check the assembled system, with the constant-head and no-flow rows
-    !    set and before PTC is added, for groups of cells whose heads are not
-    !    determined; the first assembly, or more often with -ci
+    ! -- with -ci, check the assembled system for groups of cells whose heads
+    !    are not determined, before small diagonals are replaced and PTC is
+    !    added
     if (this%icheckisolated == 1) then
       call this%sln_check_isolated(kper, kstp)
       if (icheck_isolated /= ISOCHK_OUTER) this%icheckisolated = 0
     end if
+    !
+    ! -- set the rows of constant-head and no-flow cells and small diagonals
+    call this%sln_set_fixed_rows()
     !
     ! -- pseudo transient continuation
     !
@@ -3071,6 +3075,11 @@ contains
       do ipos = ipos0, ipos1
         ja(k) = this%system_matrix%get_column(ipos)
         a(k) = this%system_matrix%get_value_pos(ipos)
+        ! -- a constant-head or no-flow row is the identity
+        if (this%active(n) < 1) then
+          a(k) = DZERO
+          if (ja(k) == n + roff) a(k) = DONE
+        end if
         k = k + 1
       end do
     end do
