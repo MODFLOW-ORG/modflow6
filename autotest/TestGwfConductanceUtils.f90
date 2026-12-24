@@ -89,6 +89,12 @@ contains
     thk = thksatnm(1, 1, 1, 1, 1, C3D_HORIZONTAL, 8.0_DP, 8.0_DP, SATN, SATM, &
                    TOPN, TOPM, BOTN, BOTM)
     call check(error, is_close(thk, 8.0_DP), "equal heads")
+    if (allocated(error)) return
+    !
+    ! -- equal heads, cell m thicker: the larger of 0.6 * 10 and 0.8 * 8
+    thk = thksatnm(1, 1, 1, 1, 1, C3D_HORIZONTAL, 8.0_DP, 8.0_DP, SATM, SATN, &
+                   TOPN, TOPM, BOTN, BOTM)
+    call check(error, is_close(thk, 6.4_DP), "equal heads, cell m thicker")
   end subroutine test_thksatnm_upstream
 
   !> @brief Convertible cells without upstream weighting
@@ -118,6 +124,11 @@ contains
     ! -- full: the overlap, 10 - 4
     thk = staggered_thkfrac(TOPN, BOTN, DONE, TOPM, BOTM)
     call check(error, is_close(thk, 6.0_DP), "full cell")
+    if (allocated(error)) return
+    !
+    ! -- full cell m: water level 12 is cut at the top of the overlap, 10 - 4
+    thk = staggered_thkfrac(TOPM, BOTM, DONE, TOPN, BOTN)
+    call check(error, is_close(thk, 6.0_DP), "full cell above the overlap")
     if (allocated(error)) return
     !
     ! -- water level 8: 8 - 4
@@ -201,6 +212,43 @@ contains
                     CCOND_AMTHMK)
     call check(error, is_close(cond, 24.0_DP), &
                "arithmetic thickness, harmonic K")
+    if (allocated(error)) return
+    !
+    ! -- unequal distances to the face (2 and 8): harmonic mean of
+    !    transmissivities 10 and 40, 10 * 400 / (10 * 8 + 40 * 2)
+    cond = condmean(DONE, 4.0_DP, 10.0_DP, 10.0_DP, 2.0_DP, 8.0_DP, width, &
+                    CCOND_HMEAN)
+    call check(error, is_close(cond, 25.0_DP), "harmonic, unequal distances")
+    if (allocated(error)) return
+    !
+    ! -- unequal distances: harmonic-mean K 4 / (1 * 8 + 4 * 2) and mean
+    !    thickness 15, 0.25 * 15 * 10
+    cond = condmean(DONE, 4.0_DP, 10.0_DP, 20.0_DP, 2.0_DP, 8.0_DP, width, &
+                    CCOND_AMTHMK)
+    call check(error, is_close(cond, 37.5_DP), &
+               "arithmetic thickness, harmonic K, unequal distances")
+    if (allocated(error)) return
+    !
+    ! -- the larger transmissivity first gives the same logarithmic mean
+    cond = condmean(4.0_DP, DONE, 10.0_DP, 10.0_DP, cl, cl, width, &
+                    CCOND_LMEAN)
+    call check(error, is_close(cond, 30.0_DP / ln4), "logarithmic, K1 > K2")
+    if (allocated(error)) return
+    !
+    ! -- a zero K gives no conductance with the other three methods
+    cond = condmean(DONE, DZERO, 10.0_DP, 10.0_DP, cl, cl, width, &
+                    CCOND_LMEAN)
+    call check(error, is_close(cond, DZERO), "logarithmic, zero K")
+    if (allocated(error)) return
+    cond = condmean(DONE, DZERO, 10.0_DP, 10.0_DP, cl, cl, width, &
+                    CCOND_AMTLMK)
+    call check(error, is_close(cond, DZERO), &
+               "arithmetic thickness, logarithmic K, zero K")
+    if (allocated(error)) return
+    cond = condmean(DZERO, DZERO, 10.0_DP, 10.0_DP, cl, cl, width, &
+                    CCOND_AMTHMK)
+    call check(error, is_close(cond, DZERO), &
+               "arithmetic thickness, harmonic K, zero K")
   end subroutine test_condmean
 
   !> @brief Horizontal conductance for inactive, confined, upstream-weighted,
@@ -208,40 +256,59 @@ contains
   subroutine test_hcond(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: condsat = 7.5_DP
+    real(DP), parameter :: hk = 2.0_DP !< K of both cells
+    real(DP), parameter :: cl = 5.0_DP !< distance from each center to the face
+    real(DP), parameter :: width = 10.0_DP
+    real(DP), parameter :: hn = 8.0_DP
+    real(DP), parameter :: hm = 6.0_DP
     real(DP) :: cond
     !
-    cond = hcond(0, 1, 0, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, &
-                 8.0_DP, 6.0_DP, SATN, SATM, 2.0_DP, 2.0_DP, &
-                 TOPN, TOPM, BOTN, BOTM, 5.0_DP, 5.0_DP, 10.0_DP)
+    cond = hcond(0, 1, 0, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, DZERO), "inactive cell")
     if (allocated(error)) return
     !
-    cond = hcond(1, 1, 0, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, &
-                 8.0_DP, 6.0_DP, SATN, SATM, 2.0_DP, 2.0_DP, &
-                 TOPN, TOPM, BOTN, BOTM, 5.0_DP, 5.0_DP, 10.0_DP)
+    cond = hcond(1, 1, 0, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, condsat), "confined")
     if (allocated(error)) return
     !
+    ! -- upstream weighting does not apply to confined cells
+    cond = hcond(1, 1, 0, 0, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
+    call check(error, is_close(cond, condsat), "confined, upstream weighting")
+    if (allocated(error)) return
+    !
     ! -- upstream weighting, n upstream: 0.8 * 7.5
-    cond = hcond(1, 1, 1, 1, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, &
-                 8.0_DP, 6.0_DP, SATN, SATM, 2.0_DP, 2.0_DP, &
-                 TOPN, TOPM, BOTN, BOTM, 5.0_DP, 5.0_DP, 10.0_DP)
+    cond = hcond(1, 1, 1, 1, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, 6.0_DP), "upstream weighted")
     if (allocated(error)) return
     !
     ! -- equal heads use the larger saturation, here cell m's: 0.8 * 7.5
-    cond = hcond(1, 1, 1, 1, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, &
-                 8.0_DP, 8.0_DP, SATM, SATN, 2.0_DP, 2.0_DP, &
-                 TOPN, TOPM, BOTN, BOTM, 5.0_DP, 5.0_DP, 10.0_DP)
+    cond = hcond(1, 1, 1, 1, 1, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hn, &
+                 SATM, SATN, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, 6.0_DP), "upstream weighted, equal heads")
     if (allocated(error)) return
     !
-    ! -- saturated thicknesses 8 and 4.8, K 2: harmonic mean of 16 and 9.6,
-    !    10 * 16 * 9.6 / (16 * 5 + 9.6 * 5)
-    cond = hcond(1, 1, 1, 1, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, &
-                 8.0_DP, 6.0_DP, SATN, SATM, 2.0_DP, 2.0_DP, &
-                 TOPN, TOPM, BOTN, BOTM, 5.0_DP, 5.0_DP, 10.0_DP)
+    ! -- saturated thicknesses 8 and 4.8: harmonic mean of transmissivities
+    !    16 and 9.6, 10 * 16 * 9.6 / (16 * 5 + 9.6 * 5)
+    cond = hcond(1, 1, 1, 1, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, 12.0_DP), "convertible")
+    if (allocated(error)) return
+    !
+    ! -- one convertible cell is enough to use the saturated thicknesses
+    cond = hcond(1, 1, 1, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
+    call check(error, is_close(cond, 12.0_DP), "one convertible cell")
+    if (allocated(error)) return
+    !
+    ! -- staggered: thicknesses 4 and 4.8 within the overlap, transmissivities
+    !    8 and 9.6, 10 * 8 * 9.6 / (8 * 5 + 9.6 * 5)
+    cond = hcond(1, 1, 1, 1, 0, C3D_STAGGERED, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
+    call check(error, is_close(cond, 96.0_DP / 11.0_DP), "convertible staggered")
   end subroutine test_hcond
 
   !> @brief Vertical conductance for inactive, constant, saturated, and
@@ -274,8 +341,8 @@ contains
     call check(error, is_close(cond, condsat), "both cells full")
     if (allocated(error)) return
     !
-    ! -- upper cell half full; the lower cell is taken as full:
-    !    100 / (0.5 * 5 / 2 / 1 + 5 / 2 / 2)
+    ! -- upper cell half full; the saturation of 0.5 given for the lower cell
+    !    is replaced by one: 100 / (0.5 * 5 / 2 / 1 + 5 / 2 / 2)
     cond = vcond(1, 1, 1, 1, 0, 1, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
                  2.0_DP, 0.5_DP, 0.5_DP, topu, topl, botu, botl, area)
     call check(error, is_close(cond, 40.0_DP), "upper cell half full")
@@ -286,6 +353,32 @@ contains
     cond = vcond(1, 1, 1, 1, 0, 1, 1, condsat, 7.5_DP, 4.0_DP, DONE, &
                  2.0_DP, 0.5_DP, 0.5_DP, topu, topl, botu, botl, area)
     call check(error, is_close(cond, 80.0_DP), "dewatered")
+    if (allocated(error)) return
+    !
+    ! -- cell m inactive
+    cond = vcond(1, 0, 1, 1, 0, 1, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
+                 2.0_DP, 0.5_DP, DONE, topu, topl, botu, botl, area)
+    call check(error, is_close(cond, DZERO), "cell m inactive")
+    if (allocated(error)) return
+    !
+    ! -- cell n below cell m, the same two cells: 100 / (5 / 2 / 2 + 0.5 * 5 /
+    !    2 / 1)
+    cond = vcond(1, 1, 1, 1, 0, 1, 0, condsat, 4.0_DP, 7.5_DP, 2.0_DP, &
+                 DONE, 0.5_DP, 0.5_DP, topl, topu, botl, botu, area)
+    call check(error, is_close(cond, 40.0_DP), "cell n below")
+    if (allocated(error)) return
+    !
+    ! -- cell n below, DEWATERED: 100 / (0.5 * 5 / 2 / 1)
+    cond = vcond(1, 1, 1, 1, 0, 1, 1, condsat, 4.0_DP, 7.5_DP, 2.0_DP, &
+                 DONE, 0.5_DP, 0.5_DP, topl, topu, botl, botu, area)
+    call check(error, is_close(cond, 80.0_DP), "cell n below, dewatered")
+    if (allocated(error)) return
+    !
+    ! -- DEWATERED with an empty upper cell and a lower cell that is not full
+    !    has no resistance to divide by, and gives no conductance
+    cond = vcond(1, 1, 1, 1, 0, 1, 1, condsat, 5.0_DP, 4.0_DP, DONE, &
+                 2.0_DP, DZERO, 0.5_DP, topu, topl, botu, botl, area)
+    call check(error, is_close(cond, DZERO), "dewatered, no resistance")
   end subroutine test_vcond
 
 end module TestGwfConductanceUtils
