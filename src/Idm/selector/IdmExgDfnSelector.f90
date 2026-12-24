@@ -210,6 +210,8 @@ contains
       developmode = exg_gwfprt_developmode
     case ('OLFGWF')
       developmode = exg_olfgwf_developmode
+    case ('PRTPRT')
+      developmode = exg_prtprt_developmode
     case default
       call store_error('Idm selector subcomponent not found; '//&
                        &'component="EXG"'//&

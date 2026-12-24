@@ -10,6 +10,7 @@ module ExgPrtprtInputModule
   public ExgPrtprtParamFoundType
   public exg_prtprt_multi_package
   public exg_prtprt_is_advanced
+  public exg_prtprt_developmode
   public exg_prtprt_subpackages
 
   type ExgPrtprtParamFoundType
@@ -29,6 +30,7 @@ module ExgPrtprtInputModule
 
   logical :: exg_prtprt_multi_package = .true.
   logical :: exg_prtprt_is_advanced = .false.
+  logical :: exg_prtprt_developmode = .false.
 
   character(len=16), parameter :: &
     exg_prtprt_subpackages(*) = &
@@ -50,6 +52,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -69,6 +72,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -88,6 +92,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -107,6 +112,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -126,6 +132,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -145,6 +152,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -164,6 +172,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -183,6 +192,7 @@ module ExgPrtprtInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -202,6 +212,7 @@ module ExgPrtprtInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -221,6 +232,7 @@ module ExgPrtprtInputModule
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -240,6 +252,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -259,6 +272,7 @@ module ExgPrtprtInputModule
     .false., & ! required
     .false., & ! developmode
     .true., & ! multi-record
+    .false., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries
@@ -295,6 +309,7 @@ module ExgPrtprtInputModule
     .true., & ! required
     .false., & ! developmode
     .false., & ! multi-record
+    .true., & ! tagged
     .false., & ! preserve case
     .false., & ! layered
     .false. & ! timeseries

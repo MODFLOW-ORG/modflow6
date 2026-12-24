@@ -5,7 +5,7 @@ module MethodCellModule
   use MathUtilModule, only: is_close
   use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE
   use ParticleModule, only: ParticleType, ParticleExitType, ACTIVE, &
-                            TERM_NO_EXITS, TERM_NO_EXITS_SUB
+                            TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
   use CellExitEventModule, only: CellExitEventType
   use CellDefnModule, only: CellDefnType, SATURATION_DRY, SATURATION_WATERTABLE
@@ -68,6 +68,7 @@ contains
     ic = particle%itrdomain(LEVEL_FEATURE)
     if (this%fmi%is_net_out_boundary_face(ic, icellface)) then
       call this%modelexit(particle)
+      return
     end if
 
     ! carried up through the water table? terminate
