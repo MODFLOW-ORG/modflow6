@@ -283,13 +283,9 @@ contains
   !! which must not carry particles out of the cell, so set it to zero
   !! unless the top face is an assigned boundary.
   !!
-  !! In backward mode flows are negated, so ignore downward flow.
-  !!
   !! Assumes cell properties and flows are already loaded.
   !<
   subroutine cap_cell_wt_flow(this, defn)
-    ! modules
-    use TdisModule, only: backward
     class(MethodModelType), intent(inout) :: this
     type(CellDefnType), pointer, intent(inout) :: defn
     ! local
@@ -299,10 +295,6 @@ contains
     itopface = this%fmi%max_faces ! fmi's lateral face indices are not closed
     if (this%fmi%is_boundary_face(defn%icell, itopface)) return
     itopface = defn%npolyverts + 3 ! cell defn's lateral face indices are closed
-    if (backward) then
-      defn%faceflow(itopface) = min(DZERO, defn%faceflow(itopface))
-      return
-    end if
     if (defn%faceflow(itopface) >= DZERO) return
     if (.not. this%has_sink_above(defn%icell)) defn%faceflow(itopface) = DZERO
 
@@ -502,8 +494,12 @@ contains
 
   !> @brief Load flows into the cell definition.
   !! These include face, boundary and net distributed flows.
+  !! In backward mode, reverse them once the rule for flow
+  !! through the water table is applied.
   !! Assumes cell index and number of vertices are already loaded.
   subroutine load_cell_flows(this, defn)
+    ! modules
+    use TdisModule, only: backward
     ! dummy
     class(MethodModelType), intent(inout) :: this
     type(CellDefnType), pointer, intent(inout) :: defn
@@ -523,18 +519,21 @@ contains
     call this%load_cell_boundary_flows(defn)
     call this%load_cell_face_flows(defn)
     call this%cap_cell_wt_flow(defn)
+    if (backward) defn%faceflow = -defn%faceflow
     call this%load_cell_no_exit_face(defn)
 
     ! Add up net distributed flow
     defn%distflow = this%fmi%SourceFlows(defn%icell) + &
                     this%fmi%SinkFlows(defn%icell) + &
                     this%fmi%StorageFlows(defn%icell)
+    if (backward) defn%distflow = -defn%distflow
 
-    ! Set weak sink flag
-    if (this%fmi%SinkFlows(defn%icell) .ne. DZERO) then
-      defn%iweaksink = 1
+    ! Set weak sink flag, or weak source if backward
+    defn%iweaksink = 0
+    if (backward) then
+      if (this%fmi%SourceFlows(defn%icell) .ne. DZERO) defn%iweaksink = 1
     else
-      defn%iweaksink = 0
+      if (this%fmi%SinkFlows(defn%icell) .ne. DZERO) defn%iweaksink = 1
     end if
   end subroutine load_cell_flows
 
