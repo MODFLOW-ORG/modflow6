@@ -15,7 +15,7 @@ module GwfModule
   use GwfVscModule, only: GwfVscType
   use GwfHfbModule, only: GwfHfbType
   use GwfStoModule, only: GwfStoType
-  use StorageProviderModule, only: StorageProviderType
+  use GwfCellPropertiesModule, only: GwfCellPropertiesType
   use GwfCsubModule, only: GwfCsubType
   use GwfMvrModule, only: GwfMvrType
   use BudgetModule, only: BudgetType
@@ -42,7 +42,7 @@ module GwfModule
     type(GwfBuyType), pointer :: buy => null() ! buoyancy package
     type(GwfVscType), pointer :: vsc => null() ! viscosity package
     type(GwfStoType), pointer :: sto => null() ! storage package
-    class(StorageProviderType), pointer :: storage_provider => null() ! STO volumes
+    type(GwfCellPropertiesType), pointer :: cellprops => null() ! cell properties offered to packages
     type(GwfCsubType), pointer :: csub => null() ! subsidence package
     type(GwfOcType), pointer :: oc => null() ! output control package
     type(GhostNodeType), pointer :: gnc => null() ! ghost node correction package
@@ -88,6 +88,7 @@ module GwfModule
     procedure :: get_iasym => gwf_get_iasym
     ! -- private
     procedure :: allocate_scalars
+    procedure, private :: create_cellprops
     procedure :: package_create
     procedure :: ftype_check
     procedure :: gwf_ot_obs
@@ -208,6 +209,9 @@ contains
     !
     ! -- create model packages
     call this%create_packages()
+    !
+    ! -- cell properties offered to the packages
+    call this%create_cellprops()
   end subroutine gwf_cr
 
   !> @brief Define packages of the model
@@ -246,6 +250,7 @@ contains
     ! -- Define packages and assign iout for time series managers
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
+      call packobj%set_cellprops(this%cellprops)
       call packobj%bnd_df(this%neq, this%dis)
     end do
     !
@@ -317,8 +322,6 @@ contains
   !!
   !<
   subroutine gwf_ar(this)
-    ! -- modules
-    use StoStorageProviderModule, only: create_sto_storage_provider
     ! -- dummy
     class(GwfModelType) :: this
     ! -- locals
@@ -333,10 +336,7 @@ contains
     if (this%inbuy > 0) call this%buy%buy_ar(this%npf, this%ibound)
     if (this%inhfb > 0) call this%hfb%hfb_ar(this%ibound, this%xt3d, this%dis, &
                                              this%invsc, this%vsc)
-    if (this%insto > 0) then
-      call this%sto%sto_ar(this%dis, this%ibound)
-      call create_sto_storage_provider(this%storage_provider, this%sto)
-    end if
+    if (this%insto > 0) call this%sto%sto_ar(this%dis, this%ibound)
     if (this%incsub > 0) call this%csub%csub_ar(this%dis, this%ibound)
     if (this%inmvr > 0) call this%mvr%mvr_ar()
     if (this%inobs > 0) call this%obs%gwf_obs_ar(this%ic, this%x, this%flowja)
@@ -1104,8 +1104,9 @@ contains
     call this%buy%buy_da()
     call this%vsc%vsc_da()
     call this%gnc%gnc_da()
-    if (associated(this%storage_provider)) then
-      deallocate (this%storage_provider)
+    if (associated(this%cellprops)) then
+      call this%cellprops%destroy()
+      deallocate (this%cellprops)
     end if
     call this%sto%sto_da()
     call this%csub%csub_da()
@@ -1444,6 +1445,27 @@ contains
       deallocate (bndpkgs)
     end if
   end subroutine create_bndpkgs
+
+  !> @brief Create the cell properties the model offers to its packages
+  !!
+  !! NPF and STO exist once the packages are created, and the providers only
+  !! read their data when asked, so the slots can be filled here, before any
+  !! package has read its input.
+  !<
+  subroutine create_cellprops(this)
+    ! -- modules
+    use NpfConductivityProviderModule, only: create_npf_conductivity_provider
+    use StoStorageProviderModule, only: create_sto_storage_provider
+    ! -- dummy
+    class(GwfModelType) :: this
+    !
+    allocate (this%cellprops)
+    call create_npf_conductivity_provider(this%cellprops%conductivity, &
+                                          this%npf)
+    if (this%insto > 0) then
+      call create_sto_storage_provider(this%cellprops%storage, this%sto)
+    end if
+  end subroutine create_cellprops
 
   !> @brief Source package info and begin to process
   !<

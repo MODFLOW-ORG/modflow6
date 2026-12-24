@@ -17,6 +17,7 @@ module BndModule
   use SimModule, only: count_errors, store_error, &
                        store_error_filename
   use NumericalPackageModule, only: NumericalPackageType
+  use ModelCellPropertiesModule, only: ModelCellPropertiesType
   use ObsModule, only: ObsType, obs_cr
   use TdisModule, only: delt, totimc
   use ObserveModule, only: ObserveType
@@ -105,6 +106,7 @@ module BndModule
     real(DP), dimension(:), pointer, contiguous :: flowja => null() !< model intercell flows
     integer(I4B), dimension(:), pointer, contiguous :: icelltype => null() !< pointer to icelltype array in NPF
     character(len=LENMEMPATH) :: ictMemPath = '' !< memory path to the icelltype data (for GWF this is in NPF)
+    class(ModelCellPropertiesType), pointer :: cellprops => null() !< cell properties of the model; null if it offers none
     !
     ! -- table objects
     type(TableType), pointer :: inputtab => null() !< input table object
@@ -145,6 +147,7 @@ module BndModule
     procedure :: bnd_cq_simrate
     procedure :: bnd_cq_simtomvr
     procedure :: set_pointers
+    procedure :: set_cellprops
     procedure :: define_listlabel
     procedure :: copy_boundname
     procedure, private :: pak_setup_outputtab
@@ -868,6 +871,7 @@ contains
     call mem_deallocate(this%auxname, 'AUXNAME', this%memoryPath)
     call mem_deallocate(this%auxname_cst, 'AUXNAME_CST', this%memoryPath)
     nullify (this%icelltype)
+    nullify (this%cellprops)
     !
     ! -- pakmvrobj
     if (this%imover /= 0) then
@@ -1145,6 +1149,18 @@ contains
     this%xold => xold
     this%flowja => flowja
   end subroutine set_pointers
+
+  !> @brief Give the package the cell properties of its model
+  !!
+  !! Stores the pointer only; a package reads the properties when it uses
+  !! them. A package can override this to take what it needs.
+  !<
+  subroutine set_cellprops(this, cellprops)
+    class(BndType) :: this !< BndType object
+    class(ModelCellPropertiesType), target, intent(in) :: cellprops !< cell properties of the model
+    !
+    this%cellprops => cellprops
+  end subroutine set_cellprops
 
   !> @brief Read additional options for package
   !!
