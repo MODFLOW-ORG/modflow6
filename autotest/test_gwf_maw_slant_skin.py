@@ -1,8 +1,9 @@
 """
-Test the SLANT_SKIN option of the multi-aquifer well package.
+Test the slant skin of the multi-aquifer well package, which PARTIAL_PENETRATION
+turns on for non-vertical connections with NON_VERTICAL_WELLS.
 
 A well pumps from the center cell of one confined layer with constant heads on
-its edges. With the option, the saturated conductance of a non-vertical THIEM
+its edges. With the options, the saturated conductance of a non-vertical THIEM
 connection is 1 / (Thiem + Sg / (2 pi Kh b)), where Sg is the slant pseudo-skin
 of Besson (1990) for the thickness and length of the well's run of slanted
 connections, and a CUMULATIVE connection adds the skin loss divided by L / dz.
@@ -19,14 +20,13 @@ Cases:
   - slant_cumul  : CUMULATIVE at 60 degrees, Kz = Kh / 10.
   - slant_layers : slant_aniso with the layer split into four; each connection
                    has its share, b / 20 m, of the slant_aniso conductance.
-  - slant_none   : THIEM at 60 degrees without the option; the conductance is
-                   scaled by L / dz.
+  - slant_none   : THIEM at 60 degrees without PARTIAL_PENETRATION; the
+                   conductance is scaled by L / dz.
   - slant_k22    : THIEM at 60 degrees, K22 = K11 / 4; a warning is written.
   - slant_short  : a connection length less than the cell thickness is an
                    error (xfail).
   - slant_negative: a run much longer than the cell is wide gives a negative
                    conductance, which is an error (xfail).
-  - slant_nonvert: SLANT_SKIN without NON_VERTICAL_WELLS is an error (xfail).
 """
 
 import os
@@ -47,7 +47,6 @@ cases = [
     "slant_k22",
     "slant_short",
     "slant_negative",
-    "slant_nonvert",
 ]
 
 # grid: one 20 m confined layer; the well is in the center cell
@@ -75,7 +74,6 @@ props = {
     "slant_k22": (10.0, 2.5, 1.0, "THIEM", 60.0, None),
     "slant_short": (10.0, 10.0, 1.0, "THIEM", 45.0, 0.5 * thick),
     "slant_negative": (10.0, 10.0, 10.0, "THIEM", 45.0, 12.0 * thick),
-    "slant_nonvert": (10.0, 10.0, 1.0, "THIEM", 0.0, None),
 }
 
 # layers of the layered case
@@ -174,11 +172,11 @@ def build_models(idx, test):
         perioddata.append([1, "rate", rate / 10.0])
     maw = flopy.mf6.ModflowGwfmaw(
         gwf,
-        non_vertical_wells=name != "slant_nonvert",
-        slant_skin=name != "slant_none",
+        non_vertical_wells=True,
+        partial_penetration=name != "slant_none",
         packagedata=packagedata,
         connectiondata=connectiondata,
-        angledata=None if name == "slant_nonvert" else angledata,
+        angledata=angledata,
         perioddata={0: perioddata},
     )
     nwell = len(packagedata)
@@ -215,11 +213,6 @@ def check_output(idx, test):
             r"connection 1\. The negative slant skin exceeds the other losses",
             text,
         ), "missing error: negative conductance from the slant skin"
-        return
-    if name == "slant_nonvert":
-        assert "The SLANT_SKIN option requires the NON_VERTICAL_WELLS option" in text, (
-            "missing error: SLANT_SKIN without NON_VERTICAL_WELLS"
-        )
         return
 
     warned = re.search(r"The slant skin of (\d+) non-vertical connections", text)
@@ -266,6 +259,6 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         build=lambda t: build_models(idx, t),
         check=lambda t: check_output(idx, t),
         targets=targets,
-        xfail=name in ("slant_short", "slant_negative", "slant_nonvert"),
+        xfail=name in ("slant_short", "slant_negative"),
     )
     test.run()

@@ -149,7 +149,7 @@ module MawModule
     integer(I4B), pointer :: ieffradopt => NULL()
     integer(I4B), pointer :: inonvert => NULL() !< flag indicating that non-vertical (slanted) well connections are simulated
     integer(I4B), pointer :: ipartpen => NULL() !< flag for the partial penetration correction
-    integer(I4B), pointer :: islantskin => NULL() !< flag for the slant skin of non-vertical connections
+    integer(I4B), pointer :: islantskin => NULL() !< slant skin flag (PARTIAL_PENETRATION with NON_VERTICAL_WELLS)
     integer(I4B), pointer :: ioutredflowcsv => NULL() !< unit number for CSV output file containing MAWs with reduced extraction/injection rates
     real(DP), pointer :: satomega => null()
     !
@@ -830,14 +830,9 @@ contains
         'PARTIAL PENETRATION CORRECTION FOR THIEM CONNECTIONS ENABLED'
     end if
     !
-    ! -- SLANT_SKIN
-    call get_isize('ISLANTSKIN', this%input_mempath, isize)
-    if (isize > 0) then
-      if (this%inonvert == 0) then
-        call store_error('The SLANT_SKIN option requires the '// &
-                         'NON_VERTICAL_WELLS option.')
-        call store_error_filename(this%input_fname)
-      end if
+    ! -- slant skin of non-vertical connections, with PARTIAL_PENETRATION
+    !    and NON_VERTICAL_WELLS
+    if (this%ipartpen /= 0 .and. this%inonvert /= 0) then
       this%islantskin = 1
       write (this%iout, '(4x,a)') &
         'SLANT SKIN FOR NON-VERTICAL THIEM AND CUMULATIVE CONNECTIONS ENABLED'
@@ -1874,8 +1869,9 @@ contains
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
             'The connection length of maw well', n, 'connection', j, '(', &
             this%connlen(jpos), ') is less than the vertical screen extent (', &
-            dz, '). The SLANT_SKIN option requires a connection length of '// &
-            'at least the vertical screen extent.'
+            dz, '). With PARTIAL_PENETRATION, a non-vertical connection '// &
+            'requires a connection length of at least the vertical screen '// &
+            'extent.'
           call store_error(errmsg)
         end if
         !
@@ -4988,7 +4984,7 @@ contains
         ') for maw well', i, 'connection', j, '.', 'The negative slant', &
         'skin exceeds the other losses, because the cell is small compared', &
         'with the length of the run of slanted connections. Consider larger', &
-        'cells or removing the SLANT_SKIN option.'
+        'cells or removing the PARTIAL_PENETRATION option.'
       call store_error(errmsg)
     else if (c < DZERO .and. iTcontrastErr == 0) then
       write (errmsg, '(a,g0,a,1x,i0,1x,a,1x,i0,a,4(1x,a))') &
