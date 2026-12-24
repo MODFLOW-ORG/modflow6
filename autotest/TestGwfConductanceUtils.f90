@@ -167,7 +167,7 @@ contains
   subroutine test_condmean(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: cl = 5.0_DP !< distance from each center to the face
-    real(DP), parameter :: width = 20.0_DP !< twice cl1 + cl2, so the ratio shows
+    real(DP), parameter :: width = 20.0_DP !< twice (cl1 + cl2), so the ratio shows
     real(DP), parameter :: ln4 = log(4.0_DP)
     real(DP) :: cond
     !
@@ -236,6 +236,18 @@ contains
     cond = condmean(4.0_DP, DONE, 10.0_DP, 10.0_DP, cl, cl, width, &
                     CCOND_LMEAN)
     call check(error, is_close(cond, 60.0_DP / ln4), "logarithmic, K1 > K2")
+    if (allocated(error)) return
+    !
+    ! -- unequal distances (2 and 8) with the same sum give the same values
+    cond = condmean(DONE, 4.0_DP, 10.0_DP, 10.0_DP, 2.0_DP, 8.0_DP, width, &
+                    CCOND_LMEAN)
+    call check(error, is_close(cond, 60.0_DP / ln4), &
+               "logarithmic, unequal distances")
+    if (allocated(error)) return
+    cond = condmean(DONE, 4.0_DP, 10.0_DP, 20.0_DP, 2.0_DP, 8.0_DP, width, &
+                    CCOND_AMTLMK)
+    call check(error, is_close(cond, 30.0_DP * 3.0_DP / ln4), &
+               "arithmetic thickness, logarithmic K, unequal distances")
     if (allocated(error)) return
     !
     ! -- a zero K gives no conductance with the other three methods; for the
@@ -339,6 +351,15 @@ contains
     cond = hcond(1, 1, 1, 1, 0, C3D_STAGGERED, CCOND_HMEAN, condsat, hn, hm, &
                  SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, 96.0_DP / 11.0_DP), "convertible staggered")
+    if (allocated(error)) return
+    !
+    ! -- staggered with K 1 and 4 and distances 3 and 7: transmissivities 4 and
+    !    19.2, 10 * 4 * 19.2 / (4 * 7 + 19.2 * 3)
+    cond = hcond(1, 1, 1, 1, 0, C3D_STAGGERED, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, DONE, 4.0_DP, TOPN, TOPM, BOTN, BOTM, 3.0_DP, &
+                 7.0_DP, width)
+    call check(error, is_close(cond, 768.0_DP / 85.6_DP), &
+               "convertible staggered, unequal K and distances")
   end subroutine test_hcond
 
   !> @brief Vertical conductance for inactive, constant, saturated, and
@@ -430,6 +451,17 @@ contains
     cond = vcond(1, 1, 1, 1, 0, 1, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
                  2.0_DP, 0.5_DP, 0.5_DP, topu, topl, botu, -3.0_DP, area)
     call check(error, is_close(cond, 400.0_DP / 13.0_DP), "unequal thicknesses")
+    if (allocated(error)) return
+    !
+    ! -- lower cell full, upper cell half full: recalculated,
+    !    100 / (0.5 * 5 / 2 / 1 + 5 / 2 / 2), with or without DEWATERED
+    cond = vcond(1, 1, 1, 1, 0, 1, 0, condsat, 7.5_DP, 6.0_DP, DONE, &
+                 2.0_DP, 0.5_DP, DONE, topu, topl, botu, botl, area)
+    call check(error, is_close(cond, 40.0_DP), "only the lower full")
+    if (allocated(error)) return
+    cond = vcond(1, 1, 1, 1, 0, 1, 1, condsat, 7.5_DP, 6.0_DP, DONE, &
+                 2.0_DP, 0.5_DP, DONE, topu, topl, botu, botl, area)
+    call check(error, is_close(cond, 40.0_DP), "only the lower full, dewatered")
   end subroutine test_vcond
 
 end module TestGwfConductanceUtils
