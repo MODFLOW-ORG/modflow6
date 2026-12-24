@@ -205,7 +205,7 @@ def build_models(idx, test):
         ("stage2", "STAGE", (1,)),
         ("sill", "OUTLET", (0,)),
     ]
-    lak.obs.initialize(continuous={(f"{name}.lak.obs", "binary"): obs})
+    lak.obs.initialize(continuous={(f"{name}.lak.obs.bin", "binary"): obs})
     # the transport case saves budgets every third step, in both models
     budrec = [("BUDGET", "FREQUENCY", 3)] if transport else [("BUDGET", "ALL")]
     flopy.mf6.ModflowGwfoc(gwf, budget_filerecord=f"{name}.cbc", saverecord=budrec)
@@ -250,7 +250,7 @@ def build_transport(sim, gwf, lak, idomain):
         budget_filerecord="gwt.lkt.bud",
     )
     obs = [("c1", "CONCENTRATION", (0,)), ("c2", "CONCENTRATION", (1,))]
-    lkt.obs.initialize(continuous={("gwt.lkt.obs", "binary"): obs})
+    lkt.obs.initialize(continuous={("gwt.lkt.obs.bin", "binary"): obs})
     flopy.mf6.ModflowGwtoc(
         gwt, budget_filerecord="gwt.cbc", saverecord=[("BUDGET", "FREQUENCY", 3)]
     )
@@ -261,7 +261,7 @@ def build_transport(sim, gwf, lak, idomain):
 
 def check_transport(name, test):
     # concentration of each lake at the end of every time step
-    c = flopy.utils.Mf6Obs(test.workspace / "gwt.lkt.obs", isBinary=True).get_data()
+    c = flopy.utils.Mf6Obs(test.workspace / "gwt.lkt.obs.bin", isBinary=True).get_data()
     conc = {t: (c1, c2) for t, c1, c2 in zip(c["totim"], c["C1"], c["C2"])}
     lakbud = flopy.utils.CellBudgetFile(test.workspace / f"{name}.lak.bud")
     lktbud = flopy.utils.CellBudgetFile(test.workspace / "gwt.lkt.bud")
@@ -303,7 +303,7 @@ def check_output(idx, test):
         check_transport(name, test)
         return
 
-    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.lak.obs", isBinary=True)
+    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.lak.obs.bin", isBinary=True)
     d = obs.get_data()
     active = d["STAGE1"] < 1e29  # the lakes are inactive in the first period
     h1, h2, q = d["STAGE1"][active], d["STAGE2"][active], d["SILL"][active]

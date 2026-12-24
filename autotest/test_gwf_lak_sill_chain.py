@@ -187,7 +187,7 @@ def build_models(idx, test):
     )
     obs = [(f"stage{n + 1}", "STAGE", (n,)) for n in lakes]
     obs += [(f"sill{n + 1}", "OUTLET", (n,)) for n in range(len(sills))]
-    lak.obs.initialize(continuous={(f"{name}.lak.obs", "binary"): obs})
+    lak.obs.initialize(continuous={(f"{name}.lak.obs.bin", "binary"): obs})
     flopy.mf6.ModflowGwfoc(
         gwf,
         budget_filerecord=f"{name}.cbc",
@@ -198,7 +198,7 @@ def build_models(idx, test):
 
 def check_output(idx, test):
     name = cases[idx]
-    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.lak.obs", isBinary=True)
+    obs = flopy.utils.Mf6Obs(test.workspace / f"{name}.lak.obs.bin", isBinary=True)
     d = obs.get_data()
     active = d["STAGE1"] < 1e29  # the lakes are inactive in the first period
     d = d[active]
