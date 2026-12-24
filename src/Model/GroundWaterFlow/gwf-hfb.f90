@@ -61,6 +61,8 @@ module GwfHfbModule
     procedure, private :: check_data
     procedure, private :: condsat_reset
     procedure, private :: condsat_modify
+    procedure, private :: face_area
+    procedure, private :: barrier_conductance
 
   end type GwfHfbType
 
@@ -178,7 +180,7 @@ contains
   !<
   subroutine hfb_fc(this, kiter, matrix_sln, idxglo, rhs, hnew)
     ! -- modules
-    use ConstantsModule, only: DHALF, DZERO, DONE
+    use ConstantsModule, only: DONE
     ! -- dummy
     class(GwfHfbType) :: this
     integer(I4B) :: kiter
@@ -193,8 +195,7 @@ contains
     integer(I4B) :: idiag, isymcon
     integer(I4B) :: ixt3d
     real(DP) :: cond, condhfb, aterm
-    real(DP) :: fawidth, faheight, faarea
-    real(DP) :: topn, topm, botn, botm
+    real(DP) :: faarea
     real(DP) :: viscratio
     !
     ! -- initialize variables
@@ -218,40 +219,13 @@ contains
         if (this%ivsc /= 0) then
           call this%vsc%get_visc_ratio(n, m, hnew(n), hnew(m), viscratio)
         end if
-        ! -- Compute scale factor for hfb correction
-        if (this%hydchr(ihfb) > DZERO) then
-          if (this%inewton == 0) then
-            ipos = this%idxloc(ihfb)
-            topn = this%top(n)
-            topm = this%top(m)
-            botn = this%bot(n)
-            botm = this%bot(m)
-            if (this%icelltype(n) == 1) then
-              if (hnew(n) < topn) topn = hnew(n)
-            end if
-            if (this%icelltype(m) == 1) then
-              if (hnew(m) < topm) topm = hnew(m)
-            end if
-            if (this%ihc(this%jas(ipos)) == 2) then
-              faheight = min(topn, topm) - max(botn, botm)
-            else
-              faheight = DHALF * ((topn - botn) + (topm - botm))
-            end if
-
-            if (this%ihc(this%jas(ipos)) == 0) then
-              faarea = this%hwva(this%jas(ipos))
-            else
-              fawidth = this%hwva(this%jas(ipos))
-              faarea = fawidth * faheight
-            end if
-
-            condhfb = this%hydchr(ihfb) * viscratio * faarea
-          else
-            condhfb = this%hydchr(ihfb) * viscratio
-          end if
+        ! -- With Newton, XT3D applies the face area itself
+        if (this%inewton == 0) then
+          faarea = this%face_area(ihfb, n, m, hnew)
         else
-          condhfb = this%hydchr(ihfb)
+          faarea = DONE
         end if
+        condhfb = this%barrier_conductance(ihfb, viscratio, faarea)
         ! -- Make hfb corrections for xt3d
         call this%xt3d%xt3d_fhfb(kiter, nodes, nja, matrix_sln, idxglo, &
                                  rhs, hnew, n, m, condhfb)
@@ -276,35 +250,8 @@ contains
               this%ivsc /= 0) then
             !
             ! -- Calculate hfb conductance
-            topn = this%top(n)
-            topm = this%top(m)
-            botn = this%bot(n)
-            botm = this%bot(m)
-            if (this%icelltype(n) == 1) then
-              if (hnew(n) < topn) topn = hnew(n)
-            end if
-            if (this%icelltype(m) == 1) then
-              if (hnew(m) < topm) topm = hnew(m)
-            end if
-            if (this%ihc(this%jas(ipos)) == 2) then
-              faheight = min(topn, topm) - max(botn, botm)
-            else
-              faheight = DHALF * ((topn - botn) + (topm - botm))
-            end if
-
-            if (this%ihc(this%jas(ipos)) == 0) then
-              faarea = this%hwva(this%jas(ipos))
-            else
-              fawidth = this%hwva(this%jas(ipos))
-              faarea = fawidth * faheight
-            end if
-
-            ! -- barrier conductance, or HYDCHR when it is a multiplier
-            if (this%hydchr(ihfb) > DZERO) then
-              condhfb = this%hydchr(ihfb) * viscratio * faarea
-            else
-              condhfb = this%hydchr(ihfb)
-            end if
+            faarea = this%face_area(ihfb, n, m, hnew)
+            condhfb = this%barrier_conductance(ihfb, viscratio, faarea)
             cond = aterm * hfb_conductance_fraction(aterm, condhfb)
             !
             ! -- Save cond for budget calculation
@@ -335,7 +282,7 @@ contains
   !<
   subroutine hfb_cq(this, hnew, flowja)
     ! -- modules
-    use ConstantsModule, only: DHALF, DZERO, DONE
+    use ConstantsModule, only: DONE
     ! -- dummy
     class(GwfHfbType) :: this
     real(DP), intent(inout), dimension(:) :: hnew
@@ -347,8 +294,6 @@ contains
     real(DP) :: cond
     integer(I4B) :: ixt3d
     real(DP) :: condhfb
-    real(DP) :: fawidth, faheight, faarea
-    real(DP) :: topn, topm, botn, botm
     real(DP) :: viscratio
     !
     ! -- initialize viscratio
@@ -372,40 +317,12 @@ contains
           call this%vsc%get_visc_ratio(n, m, hnew(n), hnew(m), viscratio)
         end if
         !
-        ! -- Compute scale factor for hfb correction
-        if (this%hydchr(ihfb) > DZERO) then
-          if (this%inewton == 0) then
-            ipos = this%idxloc(ihfb)
-            topn = this%top(n)
-            topm = this%top(m)
-            botn = this%bot(n)
-            botm = this%bot(m)
-            if (this%icelltype(n) == 1) then
-              if (hnew(n) < topn) topn = hnew(n)
-            end if
-            if (this%icelltype(m) == 1) then
-              if (hnew(m) < topm) topm = hnew(m)
-            end if
-            if (this%ihc(this%jas(ipos)) == 2) then
-              faheight = min(topn, topm) - max(botn, botm)
-            else
-              faheight = DHALF * ((topn - botn) + (topm - botm))
-            end if
-
-            if (this%ihc(this%jas(ipos)) == 0) then
-              faarea = this%hwva(this%jas(ipos))
-            else
-              fawidth = this%hwva(this%jas(ipos))
-              faarea = fawidth * faheight
-            end if
-
-            fawidth = this%hwva(this%jas(ipos))
-            condhfb = this%hydchr(ihfb) * viscratio * faarea
-          else
-            condhfb = this%hydchr(ihfb)
-          end if
+        ! -- With Newton, XT3D applies the face area itself
+        if (this%inewton == 0) then
+          condhfb = this%barrier_conductance(ihfb, viscratio, &
+                                             this%face_area(ihfb, n, m, hnew))
         else
-          condhfb = this%hydchr(ihfb)
+          condhfb = this%barrier_conductance(ihfb, DONE, DONE)
         end if
         ! -- Make hfb corrections for xt3d
         call this%xt3d%xt3d_flowjahfb(n, m, hnew, flowja, condhfb)
@@ -795,15 +712,13 @@ contains
   !<
   subroutine condsat_modify(this)
     ! -- modules
-    use ConstantsModule, only: DHALF, DZERO
+    use ConstantsModule, only: DONE
     ! -- dummy
     class(GwfHfbType) :: this
     ! -- local
     integer(I4B) :: ihfb, n, m
     integer(I4B) :: ipos
     real(DP) :: cond, condhfb
-    real(DP) :: fawidth, faheight, faarea
-    real(DP) :: topn, topm, botn, botm
     !
     do ihfb = 1, this%nhfb
       ipos = this%idxloc(ihfb)
@@ -816,33 +731,81 @@ contains
           (this%icelltype(n) == 0 .and. this%icelltype(m) == 0)) then
         !
         ! -- Calculate hfb conductance
-        topn = this%top(n)
-        topm = this%top(m)
-        botn = this%bot(n)
-        botm = this%bot(m)
-        if (this%ihc(this%jas(ipos)) == 2) then
-          faheight = min(topn, topm) - max(botn, botm)
-        else
-          faheight = DHALF * ((topn - botn) + (topm - botm))
-        end if
-
-        if (this%ihc(this%jas(ipos)) == 0) then
-          faarea = this%hwva(this%jas(ipos))
-        else
-          fawidth = this%hwva(this%jas(ipos))
-          faarea = fawidth * faheight
-        end if
-
-        ! -- barrier conductance, or HYDCHR when it is a multiplier
-        if (this%hydchr(ihfb) > DZERO) then
-          condhfb = this%hydchr(ihfb) * faarea
-        else
-          condhfb = this%hydchr(ihfb)
-        end if
+        condhfb = this%barrier_conductance(ihfb, DONE, &
+                                           this%face_area(ihfb, n, m))
         cond = cond * hfb_conductance_fraction(cond, condhfb)
         this%condsat(this%jas(ipos)) = cond
       end if
     end do
   end subroutine condsat_modify
+
+  !> @brief Area of the cell face that a barrier lies on
+  !!
+  !! The saturated thickness uses the heads of convertible cells when hnew
+  !! is present, and the full cell thicknesses otherwise.
+  !<
+  function face_area(this, ihfb, n, m, hnew) result(faarea)
+    ! -- modules
+    use ConstantsModule, only: DHALF
+    ! -- dummy
+    class(GwfHfbType) :: this
+    integer(I4B), intent(in) :: ihfb !< barrier number
+    integer(I4B), intent(in) :: n !< first cell
+    integer(I4B), intent(in) :: m !< second cell
+    real(DP), dimension(:), intent(in), optional :: hnew !< heads
+    ! -- return
+    real(DP) :: faarea
+    ! -- local
+    integer(I4B) :: ipos
+    real(DP) :: faheight
+    real(DP) :: topn, topm, botn, botm
+    !
+    ipos = this%idxloc(ihfb)
+    topn = this%top(n)
+    topm = this%top(m)
+    botn = this%bot(n)
+    botm = this%bot(m)
+    if (present(hnew)) then
+      if (this%icelltype(n) == 1) then
+        if (hnew(n) < topn) topn = hnew(n)
+      end if
+      if (this%icelltype(m) == 1) then
+        if (hnew(m) < topm) topm = hnew(m)
+      end if
+    end if
+    if (this%ihc(this%jas(ipos)) == 2) then
+      faheight = min(topn, topm) - max(botn, botm)
+    else
+      faheight = DHALF * ((topn - botn) + (topm - botm))
+    end if
+    if (this%ihc(this%jas(ipos)) == 0) then
+      faarea = this%hwva(this%jas(ipos))
+    else
+      faarea = this%hwva(this%jas(ipos)) * faheight
+    end if
+  end function face_area
+
+  !> @brief Barrier conductance, or HYDCHR when it is a multiplier
+  !!
+  !! A positive hydraulic characteristic (HYDCHR) is multiplied by the
+  !! viscosity ratio and the face area; zero or less is returned as is.
+  !<
+  function barrier_conductance(this, ihfb, viscratio, faarea) result(barrier)
+    ! -- modules
+    use ConstantsModule, only: DZERO
+    ! -- dummy
+    class(GwfHfbType) :: this
+    integer(I4B), intent(in) :: ihfb !< barrier number
+    real(DP), intent(in) :: viscratio !< viscosity ratio
+    real(DP), intent(in) :: faarea !< face area
+    ! -- return
+    real(DP) :: barrier
+    !
+    if (this%hydchr(ihfb) > DZERO) then
+      barrier = this%hydchr(ihfb) * viscratio * faarea
+    else
+      barrier = this%hydchr(ihfb)
+    end if
+  end function barrier_conductance
 
 end module GwfHfbModule

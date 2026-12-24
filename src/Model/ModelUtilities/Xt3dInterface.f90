@@ -603,7 +603,7 @@ contains
     real(DP) :: chat01
     real(DP), dimension(this%nbrmax) :: chati0, chat1j
     real(DP) :: qnm, qnbrs
-    real(DP) :: blocked
+    real(DP) :: fraction_change
     !
     ! -- Calculate hfb corrections to xt3d conductance-like coefficients and
     !    put into amat and rhs as appropriate
@@ -640,12 +640,12 @@ contains
                 ck0, nnbr1, inbr1, il10, vc1, vn1, dl1, dl1n, ck1, ar01, ar10, &
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
-    ! -- The coefficients above are those without the barrier; remove the
-    !    fraction of them that the barrier blocks
-    blocked = DONE - hfb_conductance_fraction(chat01, condhfb)
-    chat01 = -chat01 * blocked
-    chati0 = -chati0 * blocked
-    chat1j = -chat1j * blocked
+    ! -- The coefficients above are those without the barrier; add the change
+    !    the barrier makes, (fraction left - 1) times each coefficient
+    fraction_change = hfb_conductance_fraction(chat01, condhfb) - DONE
+    chat01 = chat01 * fraction_change
+    chati0 = chati0 * fraction_change
+    chat1j = chat1j * fraction_change
     !
     ! -- If Newton, compute and save saturated flow, then scale conductance-like
     !    coefficients by the actual area for subsequent amat and rhs assembly.
@@ -911,7 +911,7 @@ contains
     real(DP) :: chat01
     real(DP), dimension(this%nbrmax) :: chati0, chat1j
     real(DP) :: qnm, qnbrs
-    real(DP) :: blocked
+    real(DP) :: fraction_change
     !
     ! -- Calculate hfb corrections to xt3d conductance-like coefficients and
     !    put into amat and rhs as appropriate
@@ -954,12 +954,12 @@ contains
                 ck0, nnbr1, inbr1, il10, vc1, vn1, dl1, dl1n, ck1, ar01, ar10, &
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
-    ! -- The coefficients above are those without the barrier; remove the
-    !    fraction of them that the barrier blocks
-    blocked = DONE - hfb_conductance_fraction(chat01, condhfb)
-    chat01 = -chat01 * blocked
-    chati0 = -chati0 * blocked
-    chat1j = -chat1j * blocked
+    ! -- The coefficients above are those without the barrier; add the change
+    !    the barrier makes, (fraction left - 1) times each coefficient
+    fraction_change = hfb_conductance_fraction(chat01, condhfb) - DONE
+    chat01 = chat01 * fraction_change
+    chati0 = chati0 * fraction_change
+    chat1j = chat1j * fraction_change
     !
     ! -- Contribution to flow from primary connection.
     qnm = chat01 * (hnew(m) - hnew(n))
