@@ -4,7 +4,7 @@ module CellDefnModule
 
   private
   public :: CellDefnType
-  public :: create_defn, get_iatop
+  public :: create_defn
   public :: SATURATION_DRY, SATURATION_WATERTABLE, SATURATION_SATURATED
 
   !> @brief Cell saturation status.
@@ -30,14 +30,11 @@ module CellDefnModule
     integer(I4B), public :: npolyverts !< number of vertices for cell polygon
     real(DP), public :: porosity !< cell porosity
     real(DP), public :: retfactor !< cell retardation factor
-    integer(I4B), public :: ilay !< layer number
     integer(I4B), public :: izone !< cell zone number
     integer(I4B), public :: iweaksink !< weak sink indicator
     integer(I4B), public :: inoexitface !< no exit face indicator
-    integer(I4B), public :: iatop !< index of cell top in grid's top/bot arrays (<0 => top array)
     integer(I4B), public :: isatstat !< saturation status. 0 = dry, 1 = contains a water table, 2 = fully saturated w/ no water table
-    real(DP), public :: top, bot !< top and bottom elevations of cell
-    real(DP), public :: sat !< cell saturation
+    real(DP), public :: top, bot !< top (saturated) and bottom elevations of cell
     real(DP), allocatable, public :: polyvert(:, :) !< vertices for cell polygon
     logical(LGP), allocatable, public :: ispv180(:) !< indicator of 180-degree vertices (.true. = 180-degree angle at vertex)
     integer(I4B), allocatable, public :: facenbr(:) !< neighbors that correspond to faces(/vertices)
@@ -63,19 +60,6 @@ contains
     allocate (cellDefn%facenbr(7))
     allocate (cellDefn%faceflow(7))
   end subroutine create_defn
-
-  !> @brief Get the index corresponding to top elevation of a cell in the grid.
-  !! This is -1 if the cell is in the top layer and 1 otherwise.
-  function get_iatop(ncpl, icu) result(iatop)
-    integer(I4B), intent(in) :: ncpl, icu
-    integer(I4B) :: iatop
-
-    if (icu .le. ncpl) then
-      iatop = -1
-    else
-      iatop = 1
-    end if
-  end function get_iatop
 
   !> @brief Return 180-degree indicator for a vertex
   function get_ispv180(this, m) result(ispv180)

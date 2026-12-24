@@ -34,7 +34,6 @@ module MethodDisvModule
     procedure :: map_neighbor !< map a location on the cell face to the shared face of a neighbor
     procedure :: update_flowja !< update intercell mass flows
     procedure :: load_particle !< load particle properties
-    procedure :: load_cell_properties !< load cell properties
     procedure :: load_cell_polygon !< load cell polygon
     procedure :: load_cell_neighbors !< load cell face neighbors
   end type MethodDisvType
@@ -284,40 +283,6 @@ contains
     call this%load_cell_flags(defn)
     call this%load_cell_flows(defn)
   end subroutine load_cell_defn
-
-  !> @brief Loads cell properties to cell definition from the grid.
-  subroutine load_cell_properties(this, ic, defn)
-    ! dummy
-    class(MethodDisvType), intent(inout) :: this
-    integer(I4B), intent(in) :: ic
-    type(CellDefnType), pointer, intent(inout) :: defn
-    ! local
-    real(DP) :: top
-    real(DP) :: bot
-    real(DP) :: sat
-    integer(I4B) :: icu, icpl, ilay
-
-    defn%icell = ic
-    defn%iatop = get_iatop(this%fmi%dis%get_ncpl(), &
-                           this%fmi%dis%get_nodeuser(ic))
-    top = this%fmi%dis%top(ic)
-    bot = this%fmi%dis%bot(ic)
-    sat = this%fmi%gwfsat(ic)
-    top = bot + sat * (top - bot)
-    defn%top = top
-    defn%bot = bot
-    defn%sat = sat
-    defn%porosity = this%porosity(ic)
-    defn%retfactor = this%retfactor(ic)
-    defn%izone = this%izone(ic)
-    select type (dis => this%fmi%dis)
-    type is (DisvType)
-      icu = dis%get_nodeuser(ic)
-      call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
-      defn%ilay = ilay
-    end select
-
-  end subroutine load_cell_properties
 
   subroutine load_cell_polygon(this, defn)
     ! dummy
