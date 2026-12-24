@@ -48,6 +48,24 @@ description indicates that ``zrpt'' defines the local z coordinate of the releas
 mf6internal localz
 
 block options
+name local_xy
+type keyword
+reader urword
+optional true
+longname whether to use local x and y coordinates
+description indicates that ``xrpt'' and ``yrpt'' define the local x and y coordinates of the release point within the cell. Coordinates are scaled to the unit interval across the cell's bounding box, with value of 0 at the west and south and 1 at the east and north. For DISV grids, points are then moved toward the cell centroid as needed for the edge of the bounding box to fall on the edge of the cell, so that all points are within a convex cell. Points in rectangular cells aligned with the model's x and y axes do not move. May not be combined with LOCAL\_XY\_OFFSET. Only supported for DIS and DISV grids.
+mf6internal localxy
+
+block options
+name local_xy_offset
+type keyword
+reader urword
+optional true
+longname whether to use local x and y offsets
+description indicates that ``xrpt'' and ``yrpt'' define the x and y offsets of the release point from the cell center, in model length units. For DISV grids, the cell center is the one specified in the DISV Package. May not be combined with LOCAL\_XY. Only supported for DIS and DISV grids.
+mf6internal localxyoff
+
+block options
 name extend_tracking
 type keyword
 reader urword

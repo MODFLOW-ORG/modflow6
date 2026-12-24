@@ -2,7 +2,7 @@ module PrtPrpModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, DEM1, DEM5, DONE, LENFTYPE, LINELENGTH, &
                              LENBOUNDNAME, LENPAKLOC, TABLEFT, TABCENTER, &
-                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7
+                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7, DHALF, DTHREE
   use BndModule, only: BndType
   use BndExtModule, only: BndExtType
   use ObsModule, only: DefaultObsIdProcessor
@@ -51,6 +51,8 @@ module PrtPrpModule
     logical(LGP), pointer :: frctrn => null() !< force ternary solution for quad grids
     logical(LGP), pointer :: drape => null() !< whether to drape particle to topmost active cell
     logical(LGP), pointer :: localz => null() !< compute z coordinates local to the release cell
+    logical(LGP), pointer :: localxy => null() !< compute x and y coordinates local to the release cell
+    logical(LGP), pointer :: localxyoff => null() !< x and y coordinates are offsets from the release cell center
     integer(I4B), pointer :: istopweaksink => null() !< weak sink option: 0 = no stop, 1 = stop
     integer(I4B), pointer :: istopzone => null() !< optional stop zone number: 0 = no stop zone
     integer(I4B), pointer :: idrymeth => null() !< dry tracking method: 0 = drop, 1 = stop, 2 = stay
@@ -105,6 +107,7 @@ module PrtPrpModule
     procedure :: prp_check_releases
     procedure :: release
     procedure :: log_release
+    procedure :: get_release_xy
     procedure :: validate_release_point_xy
     procedure :: validate_release_point_z
     procedure :: initialize_particle
@@ -211,6 +214,8 @@ contains
 
     ! Deallocate scalars
     call mem_deallocate(this%localz)
+    call mem_deallocate(this%localxy)
+    call mem_deallocate(this%localxyoff)
     call mem_deallocate(this%extend)
     call mem_deallocate(this%offset)
     call mem_deallocate(this%stoptime)
@@ -309,6 +314,8 @@ contains
 
     ! Allocate scalars for this type
     call mem_allocate(this%localz, 'LOCALZ', this%memoryPath)
+    call mem_allocate(this%localxy, 'LOCALXY', this%memoryPath)
+    call mem_allocate(this%localxyoff, 'LOCALXYOFF', this%memoryPath)
     call mem_allocate(this%extend, 'EXTEND', this%memoryPath)
     call mem_allocate(this%offset, 'OFFSET', this%memoryPath)
     call mem_allocate(this%stoptime, 'STOPTIME', this%memoryPath)
@@ -334,6 +341,8 @@ contains
 
     ! Set values
     this%localz = .false.
+    this%localxy = .false.
+    this%localxyoff = .false.
     this%extend = .false.
     this%offset = DZERO
     this%stoptime = huge(1d0)
@@ -554,6 +563,45 @@ contains
     end if
   end subroutine log_release
 
+  !> @brief Get a release point's x and y in model coordinates.
+  !!
+  !! Release points are stored as given in the input. Local x and
+  !! y are relative to the cell specified for the release point.
+  !<
+  subroutine get_release_xy(this, ip, x, y)
+    class(PrtPrpType), intent(inout) :: this !< this instance
+    integer(I4B), intent(in) :: ip !< release point index
+    real(DP), intent(out) :: x, y !< model coordinates
+    ! local
+    integer(I4B) :: icu, irow, icol, ilay, icpl
+    real(DP), allocatable :: polyverts(:, :)
+
+    x = this%rptx(ip)
+    y = this%rpty(ip)
+    if (.not. (this%localxy .or. this%localxyoff)) return
+
+    icu = this%dis%get_nodeuser(this%rptnode(ip))
+    select type (dis => this%dis)
+    type is (DisType)
+      call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
+      if (this%localxy) then
+        x = (x - DHALF) * dis%delr(icol)
+        y = (y - DHALF) * dis%delc(irow)
+      end if
+      x = dis%cellx(icol) + x
+      y = dis%celly(irow) + y
+    type is (DisvType)
+      if (this%localxy) then
+        call dis%get_polyverts(this%rptnode(ip), polyverts)
+        call local_to_polygon(polyverts, x, y)
+      else
+        call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
+        x = dis%cellxy(1, icpl) + x
+        y = dis%cellxy(2, icpl) + y
+      end if
+    end select
+  end subroutine get_release_xy
+
   !> @brief Verify that the release point is in its cell horizontally.
   !!
   !! Store an error if the release point's x and y lie outside the
@@ -575,8 +623,7 @@ contains
     real(DP) :: cellsize, tol
 
     ic = this%rptnode(ip)
-    x = this%rptx(ip)
-    y = this%rpty(ip)
+    call this%get_release_xy(ip, x, y)
     call this%fmi%dis%get_polyverts(ic, polyverts)
     ! The point-in-polygon tolerance applies to a cross product, the
     ! edge length times the distance from the edge, so it is squared.
@@ -733,8 +780,7 @@ contains
       z = this%rptz(ip)
     end if
 
-    x = this%rptx(ip)
-    y = this%rpty(ip)
+    call this%get_release_xy(ip, x, y)
 
     if (this%ichkmeth == 2) then
       call this%validate_release_point_xy(ip)
@@ -770,6 +816,59 @@ contains
     particle%icycwin = this%icycwin
     particle%extol = this%extol
   end subroutine initialize_particle
+
+  !> @brief Convert local x and y in the unit square to a point in a polygon.
+  !!
+  !! The unit square is scaled to the polygon's bounding box, then the
+  !! box is shrunk onto the polygon. Each point moves along the line from
+  !! the polygon's centroid, such that the edge of the box moves to the
+  !! edge of the polygon. If the polygon is convex, all points are in it
+  !! and distinct points stay distinct. If it is a rectangle aligned with
+  !! the x and y axes, the points don't move.
+  !<
+  subroutine local_to_polygon(polyverts, x, y)
+    real(DP), intent(in) :: polyverts(:, :) !< polygon vertices
+    real(DP), intent(inout) :: x, y !< local in, model out
+    ! local
+    integer(I4B) :: i, inext, nvert
+    real(DP) :: origin(2), extent(2), centroid(2), d(2), a(2), b(2)
+    real(DP) :: cross, area2, fbox, fpoly
+
+    nvert = size(polyverts, 2)
+    origin = minval(polyverts, dim=2)
+    extent = maxval(polyverts, dim=2) - origin
+
+    ! centroid relative to the box's lower left corner
+    centroid = DZERO
+    area2 = DZERO
+    do i = 1, nvert
+      inext = mod(i, nvert) + 1
+      a = polyverts(:, i) - origin
+      b = polyverts(:, inext) - origin
+      cross = a(1) * b(2) - b(1) * a(2)
+      centroid = centroid + (a + b) * cross
+      area2 = area2 + cross
+    end do
+    centroid = centroid / (DTHREE * area2)
+
+    ! distance from the centroid as a fraction of the
+    ! distance to the edge of the box and the polygon
+    d = (/x, y/) * extent - centroid
+    fbox = max(maxval(d / (extent - centroid)), maxval(-d / centroid))
+    fpoly = DZERO
+    do i = 1, nvert
+      inext = mod(i, nvert) + 1
+      a = polyverts(:, i) - origin
+      b = polyverts(:, inext) - polyverts(:, i)
+      cross = b(1) * (a(2) - centroid(2)) - b(2) * (a(1) - centroid(1))
+      if (cross /= DZERO) &
+        fpoly = max(fpoly, (b(1) * d(2) - b(2) * d(1)) / cross)
+    end do
+    if (fpoly > DZERO) d = d * fbox / fpoly
+
+    x = origin(1) + centroid(1) + d(1)
+    y = origin(2) + centroid(2) + d(2)
+  end subroutine local_to_polygon
 
   !> @brief Read and prepare period data for particle input
   subroutine prp_rp(this)
@@ -914,6 +1013,10 @@ contains
                        found%trackcsvfile)
     call mem_set_value(this%localz, 'LOCALZ', this%input_mempath, &
                        found%localz)
+    call mem_set_value(this%localxy, 'LOCALXY', this%input_mempath, &
+                       found%localxy)
+    call mem_set_value(this%localxyoff, 'LOCALXYOFF', this%input_mempath, &
+                       found%localxyoff)
     call mem_set_value(this%extend, 'EXTEND', this%input_mempath, &
                        found%extend)
     call mem_set_value(this%extol, 'EXTOL', this%input_mempath, &
@@ -979,6 +1082,19 @@ contains
         ! adjust for method zero based indexing
         this%ichkmeth = this%ichkmeth - 1
       end if
+    end if
+
+    if (this%localxy .and. this%localxyoff) &
+      call store_error('LOCAL_XY and LOCAL_XY_OFFSET may not both be specified')
+
+    if (this%localxy .or. this%localxyoff) then
+      select type (dis => this%dis)
+      type is (DisType)
+      type is (DisvType)
+      class default
+        call store_error('LOCAL_XY and LOCAL_XY_OFFSET require a DIS or &
+          &DISV grid')
+      end select
     end if
 
     if (found%icycwin) then
@@ -1225,6 +1341,17 @@ contains
       if (this%localz .and. (zrpts(n) < 0 .or. zrpts(n) > 1)) then
         call store_error('Local z coordinate must fall in the interval [0, 1]')
         cycle
+      end if
+
+      if (this%localxy) then
+        if (xrpts(n) < DZERO .or. xrpts(n) > DONE) then
+          call store_error('Local x coordinate must fall in the interval [0, 1]')
+          cycle
+        end if
+        if (yrpts(n) < DZERO .or. yrpts(n) > DONE) then
+          call store_error('Local y coordinate must fall in the interval [0, 1]')
+          cycle
+        end if
       end if
 
       ! set coordinates
