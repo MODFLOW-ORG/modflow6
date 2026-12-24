@@ -4,7 +4,8 @@ module TestHGeoUtil
   use testdrive, only: check, error_type, new_unittest, test_failed, &
                        to_string, unittest_type
   use MathUtilModule, only: is_close
-  use HGeoUtilModule, only: pseudo_skin, slant_skin
+  use HGeoUtilModule, only: pseudo_skin, slant_skin, hfb_conductance, &
+                            hfb_fraction_removed
   implicit none
   private
   public :: collect_hgeoutil
@@ -34,7 +35,10 @@ contains
                              test_slant_skin_besson_simulated), &
                 new_unittest("slant_skin_cinco", test_slant_skin_cinco), &
                 new_unittest("slant_skin_anisotropic", &
-                             test_slant_skin_anisotropic) &
+                             test_slant_skin_anisotropic), &
+                new_unittest("hfb_conductance", test_hfb_conductance), &
+                new_unittest("hfb_multiplier", test_hfb_multiplier), &
+                new_unittest("hfb_consistent", test_hfb_consistent) &
                 ]
   end subroutine collect_hgeoutil
 
@@ -422,5 +426,61 @@ contains
       end do
     end do
   end subroutine test_slant_skin_anisotropic
+
+  !> @brief A barrier conductance in series with the face conductance
+  subroutine test_hfb_conductance(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: cond = 2.0_DP
+    !
+    ! -- equal conductances halve the face conductance
+    call check(error, is_close(hfb_conductance(cond, cond), cond / DTWO), &
+               "equal conductances should halve the face conductance")
+    if (allocated(error)) return
+    call check(error, is_close(hfb_fraction_removed(cond, cond), DONE / DTWO), &
+               "equal conductances should remove half")
+  end subroutine test_hfb_conductance
+
+  !> @brief A multiplier m (condhfb = -m) leaves the fraction m of the face
+  subroutine test_hfb_multiplier(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: cond = 3.0_DP
+    real(DP), dimension(4), parameter :: multipliers = &
+                                         [DZERO, 0.1_DP, 0.9_DP, DONE]
+    integer(I4B) :: i
+    !
+    do i = 1, size(multipliers)
+      call check(error, &
+                 is_close(hfb_conductance(cond, -multipliers(i)), &
+                          cond * multipliers(i)), &
+                 "a multiplier should leave that fraction of the face")
+      if (allocated(error)) return
+      call check(error, &
+                 is_close(DONE - hfb_fraction_removed(cond, -multipliers(i)), &
+                          multipliers(i)), &
+                 "a multiplier should remove the rest of the face")
+      if (allocated(error)) return
+    end do
+  end subroutine test_hfb_multiplier
+
+  !> @brief The standard and XT3D forms of a barrier agree
+  subroutine test_hfb_consistent(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: cond = 1.5_DP
+    real(DP), dimension(7), parameter :: condhfbs = &
+                                         [10.0_DP, DONE, 1.0e-3_DP, DZERO, &
+                                          -0.1_DP, -0.9_DP, -DONE]
+    real(DP) :: remaining
+    integer(I4B) :: i
+    !
+    do i = 1, size(condhfbs)
+      remaining = cond * (DONE - hfb_fraction_removed(cond, condhfbs(i)))
+      call check(error, &
+                 is_close(remaining, hfb_conductance(cond, condhfbs(i)), &
+                          atol=1.0e-14_DP), &
+                 "barrier conductance and fraction removed disagree for "// &
+                 to_string(condhfbs(i)))
+      if (allocated(error)) return
+    end do
+  end subroutine test_hfb_consistent
 
 end module TestHGeoUtil

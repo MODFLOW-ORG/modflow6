@@ -5,6 +5,7 @@ module GwfHfbModule
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error, count_errors, store_error_filename
   use Xt3dModule, only: Xt3dType
+  use HGeoUtilModule, only: hfb_conductance
   use GwfVscModule, only: GwfVscType
   use NumericalPackageModule, only: NumericalPackageType
   use BaseDisModule, only: DisBaseType
@@ -300,10 +301,10 @@ contains
 
             if (this%hydchr(ihfb) > DZERO) then
               condhfb = this%hydchr(ihfb) * viscratio * faarea
-              cond = aterm * condhfb / (aterm + condhfb)
             else
-              cond = -aterm * this%hydchr(ihfb)
+              condhfb = this%hydchr(ihfb)
             end if
+            cond = hfb_conductance(aterm, condhfb)
             !
             ! -- Save cond for budget calculation
             this%condsav(ihfb) = cond
@@ -833,10 +834,10 @@ contains
 
         if (this%hydchr(ihfb) > DZERO) then
           condhfb = this%hydchr(ihfb) * faarea
-          cond = cond * condhfb / (cond + condhfb)
         else
-          cond = -cond * this%hydchr(ihfb)
+          condhfb = this%hydchr(ihfb)
         end if
+        cond = hfb_conductance(cond, condhfb)
         this%condsat(this%jas(ipos)) = cond
       end if
     end do
