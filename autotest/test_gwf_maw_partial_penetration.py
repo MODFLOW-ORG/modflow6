@@ -1,5 +1,5 @@
 """
-Test the PARTIAL_PENETRATION option of the multi-aquifer well package.
+Test the SCREEN_GEOMETRY option of the multi-aquifer well package.
 
 A well pumps from the center cell of one confined layer with constant heads on
 its edges. With the option, the saturated conductance of a partly screened
@@ -221,7 +221,7 @@ def build_models(idx, test):
         perioddata.append([1, "rate", rate / 10.0])
     maw = flopy.mf6.ModflowGwfmaw(
         gwf,
-        partial_penetration=True,
+        screen_geometry=True,
         flow_correction=name == "mawpp_fcorr",
         packagedata=packagedata,
         connectiondata=connectiondata,
@@ -258,7 +258,7 @@ def build_skin(sim, gwf, name):
         perioddata.append([ifno, "rate", rate / 10.0])
     flopy.mf6.ModflowGwfmaw(
         gwf,
-        partial_penetration=True,
+        screen_geometry=True,
         packagedata=packagedata,
         connectiondata=connectiondata,
         perioddata={0: perioddata},
@@ -314,7 +314,7 @@ def build_errors(sim, gwf):
     perioddata.append([ifno, "rate", rate])
     flopy.mf6.ModflowGwfmaw(
         gwf,
-        partial_penetration=True,
+        screen_geometry=True,
         non_vertical_wells=True,
         packagedata=packagedata,
         connectiondata=connectiondata,
