@@ -294,6 +294,7 @@ contains
     real(DP) :: cond
     integer(I4B) :: ixt3d
     real(DP) :: condhfb
+    real(DP) :: faarea
     real(DP) :: viscratio
     !
     ! -- initialize viscratio
@@ -319,8 +320,8 @@ contains
         !
         ! -- With Newton, XT3D applies the face area itself
         if (this%inewton == 0) then
-          condhfb = this%barrier_conductance(ihfb, viscratio, &
-                                             this%face_area(ihfb, n, m, hnew))
+          faarea = this%face_area(ihfb, n, m, hnew)
+          condhfb = this%barrier_conductance(ihfb, viscratio, faarea)
         else
           condhfb = this%barrier_conductance(ihfb, DONE, DONE)
         end if
@@ -719,6 +720,7 @@ contains
     integer(I4B) :: ihfb, n, m
     integer(I4B) :: ipos
     real(DP) :: cond, condhfb
+    real(DP) :: faarea
     !
     do ihfb = 1, this%nhfb
       ipos = this%idxloc(ihfb)
@@ -731,8 +733,8 @@ contains
           (this%icelltype(n) == 0 .and. this%icelltype(m) == 0)) then
         !
         ! -- Calculate hfb conductance
-        condhfb = this%barrier_conductance(ihfb, DONE, &
-                                           this%face_area(ihfb, n, m))
+        faarea = this%face_area(ihfb, n, m)
+        condhfb = this%barrier_conductance(ihfb, DONE, faarea)
         cond = cond * hfb_conductance_fraction(cond, condhfb)
         this%condsat(this%jas(ipos)) = cond
       end if
