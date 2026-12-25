@@ -17,6 +17,8 @@ Cases:
   - hfb-xt3d-aniso  : 4 by 6 grid with rotated anisotropy and XT3D only; a
                       multiplier of 1 gives the heads without a barrier, and
                       a multiplier of 0 gives no flow across the barrier.
+  - hfb-xt3d-aniso-newton : as hfb-xt3d-aniso, with convertible cells and
+                      Newton.
 """
 
 import flopy
@@ -30,12 +32,13 @@ cases = [
     "hfb-xt3d-unconf",
     "hfb-xt3d-newton",
     "hfb-xt3d-aniso",
+    "hfb-xt3d-aniso-newton",
 ]
 
 ncol = 10
 k = 1.0
 hydchrs = [1.0, 1e-3, 0.0, -0.1, -0.9, -1.0]
-hydchrs_unconf = [1e-2, -0.5, 0.0]
+hydchrs_unconf = [1e-2, -0.3, 0.0]
 
 # -- anisotropic grid; the barrier is between columns 3 and 4 in every row
 nrow_aniso = 4
@@ -79,19 +82,34 @@ def build_row(sim, name, hydchr, xt3d, unconfined):
     )
 
 
-def build_aniso(sim, name, hydchr):
-    gwf = flopy.mf6.ModflowGwf(sim, modelname=name, save_flows=True)
+def build_aniso(sim, name, hydchr, newton):
+    gwf = flopy.mf6.ModflowGwf(
+        sim,
+        modelname=name,
+        save_flows=True,
+        newtonoptions="NEWTON" if newton else None,
+    )
+    if newton:
+        # -- heads of 0.8 and 0.3 leave the cells partly saturated
+        icelltype, strt, hleft, hright = 1, 0.6, 0.8, 0.3
+    else:
+        icelltype, strt, hleft, hright = 0, 0.5, 1.0, 0.0
     flopy.mf6.ModflowGwfdis(
         gwf, nrow=nrow_aniso, ncol=ncol_aniso, top=1.0, botm=0.0, nogrb=True
     )
     flopy.mf6.ModflowGwfnpf(
-        gwf, k=k, k22=k22_aniso, angle1=angle1_aniso, xt3doptions=True
+        gwf,
+        k=k,
+        k22=k22_aniso,
+        angle1=angle1_aniso,
+        icelltype=icelltype,
+        xt3doptions=True,
     )
-    flopy.mf6.ModflowGwfic(gwf, strt=0.5)
+    flopy.mf6.ModflowGwfic(gwf, strt=strt)
     chd = []
     for i in range(nrow_aniso):
-        chd.append([(0, i, 0), 1.0])
-        chd.append([(0, i, ncol_aniso - 1), 0.0])
+        chd.append([(0, i, 0), hleft])
+        chd.append([(0, i, ncol_aniso - 1), hright])
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd)
     if hydchr is not None:
         hfb = []
@@ -118,10 +136,11 @@ def build_models(idx, test):
         linear_acceleration="bicgstab",
     )
     names = []
-    if name == "hfb-xt3d-aniso":
+    if name.startswith("hfb-xt3d-aniso"):
+        newton = name == "hfb-xt3d-aniso-newton"
         for i, hydchr in enumerate(hydchrs_aniso):
             names.append(f"a{i}")
-            build_aniso(sim, names[-1], hydchr)
+            build_aniso(sim, names[-1], hydchr, newton)
     else:
         xt3d = [True, "rhs"] if name == "hfb-xt3d-rhs" else True
         unconfined = name in ("hfb-xt3d-unconf", "hfb-xt3d-newton")
@@ -212,7 +231,7 @@ def ja_position(n, m):
 
 def check_output(idx, test):
     name = cases[idx]
-    if name == "hfb-xt3d-aniso":
+    if name.startswith("hfb-xt3d-aniso"):
         check_aniso(test)
     else:
         check_row(name, test)
