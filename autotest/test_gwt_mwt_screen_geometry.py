@@ -37,6 +37,11 @@ rate = 200.0
 cinject = 1.0
 screens = {0: (0.0, -20.0), 2: (-24.0, -28.0)}
 
+# bounds of the checks: the largest ratio of the flow to the lower aquifer to
+# the flow to the upper one, and the relative tolerance of the mass flows
+flow_ratio_max = 0.5
+mass_rtol = 1e-8
+
 
 def build_models(idx, test):
     name = cases[idx]
@@ -137,15 +142,18 @@ def check_output(idx, test):
     q1 = qmaw["Q1"][-1]
     q2 = qmaw["Q2"][-1]
     assert q1 < 0.0 and q2 < 0.0, f"MAW connection flows {q1}, {q2}"
-    assert abs(q2) < 0.5 * abs(q1), f"MAW flow to the lower aquifer {q2}, upper {q1}"
+    assert abs(q2) < flow_ratio_max * abs(q1), (
+        f"MAW flow to the lower aquifer {q2}, upper {q1}"
+    )
     for icon in range(len(screens)):
         q = qmaw[f"Q{icon + 1}"][-1]
         m = qmwt[f"M{icon + 1}"][-1]
-        assert np.isclose(m, q * cwell, rtol=1e-8), (
+        assert np.isclose(m, q * cwell, rtol=mass_rtol), (
             f"connection {icon + 1} mass flow {m}, expected {q * cwell}"
         )
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(
