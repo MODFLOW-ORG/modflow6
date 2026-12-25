@@ -1,5 +1,5 @@
 """
-Test the slant skin of the multi-aquifer well package, which PARTIAL_PENETRATION
+Test the slant skin of the multi-aquifer well package, which SCREEN_GEOMETRY
 turns on for non-vertical connections with NON_VERTICAL_WELLS.
 
 A well pumps from the center cell of one confined layer with constant heads on
@@ -20,7 +20,7 @@ Cases:
   - slant_cumul  : CUMULATIVE at 60 degrees, Kz = Kh / 10.
   - slant_layers : slant_aniso with the layer split into four; each connection
                    has its share, b / 20 m, of the slant_aniso conductance.
-  - slant_none   : THIEM at 60 degrees without PARTIAL_PENETRATION; the
+  - slant_none   : THIEM at 60 degrees without SCREEN_GEOMETRY; the
                    conductance is scaled by L / dz.
   - slant_k22    : THIEM at 60 degrees, K22 = K11 / 4; a warning is written.
   - slant_short  : a connection length less than the cell thickness is an
@@ -173,7 +173,7 @@ def build_models(idx, test):
     maw = flopy.mf6.ModflowGwfmaw(
         gwf,
         non_vertical_wells=True,
-        partial_penetration=name != "slant_none",
+        screen_geometry=name != "slant_none",
         packagedata=packagedata,
         connectiondata=connectiondata,
         angledata=angledata,

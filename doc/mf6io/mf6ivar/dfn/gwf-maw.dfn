@@ -194,13 +194,13 @@ longname activate non-vertical well connections
 description keyword that activates support for non-vertical (slanted) multi-aquifer well connections.  When this option is specified, an ANGLEDATA block can be used to assign a tilt angle (deviation from vertical) to individual multi-aquifer well connections.  The saturated conductance for a connection listed in the ANGLEDATA block is scaled by the in-cell screen length, which is calculated from the screen top, screen bottom, and tilt angle (or specified directly), instead of the vertical screen thickness.  By default, all multi-aquifer well connections are assumed to be vertical.  The tilt angle and connection length scale the conductance for a single connection only and do not route flow through intervening cells; a well that passes through more than one cell (a slanted well or a horizontal lateral) must have a separate connection to each cell that it penetrates.  For a connection that uses the SPECIFIED conductance equation, the saturated conductance is used unchanged (the length correction is not applied because the conductance is provided by the user), but the screen top and bottom are honored so that the connection saturation is calculated over the correct interval rather than over the full cell.
 
 block options
-name partial_penetration
+name screen_geometry
 type keyword
 reader urword
 optional true
-mf6internal ipartpen
+mf6internal iscreengeom
 developmode true
-longname correct THIEM and CUMULATIVE conductance for partial penetration and slant
+longname account for the screen geometry of THIEM and CUMULATIVE connections
 description keyword that keeps the screen top and bottom of connections that use the THIEM or CUMULATIVE conductance equation and adds the steady partial penetration loss of Yildiz and Cinar (1997) for a connection whose screen covers only part of the connected cell.  A partly screened connection must be in a confined (ICELLTYPE = 0) cell, must be vertical, and must not continue into a vertically adjacent cell connected to the same well.  With CUMULATIVE, the skin loss of a partly screened connection is calculated over the screen, and a skin hydraulic conductivity greater than the horizontal hydraulic conductivity of the cell is an error.  The SPECIFIED and SKIN conductance equations cannot be used for a partly screened connection.  Connections that use the MEAN conductance equation are not affected.  With the NON\_VERTICAL\_WELLS option, a non-vertical THIEM or CUMULATIVE connection whose screen fills the cell uses the slant skin of Besson (1990), calculated for each run of consecutive slanted connections of a well whose screens meet, instead of the scaling by the in-cell screen length.
 
 block options

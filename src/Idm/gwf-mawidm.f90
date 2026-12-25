@@ -33,7 +33,7 @@ module GwfMawInputModule
     logical :: no_well_storage = .false.
     logical :: flow_correction = .false.
     logical :: inonvert = .false.
-    logical :: ipartpen = .false.
+    logical :: iscreengeom = .false.
     logical :: flowing_wells = .false.
     logical :: shutdown_theta = .false.
     logical :: shutdown_kappa = .false.
@@ -489,17 +489,17 @@ module GwfMawInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
-    gwfmaw_ipartpen = InputParamDefinitionType &
+    gwfmaw_iscreengeom = InputParamDefinitionType &
     ( &
     'GWF', & ! component
     'MAW', & ! subcomponent
     'OPTIONS', & ! block
-    'PARTIAL_PENETRATION', & ! tag name
-    'IPARTPEN', & ! fortran variable
+    'SCREEN_GEOMETRY', & ! tag name
+    'ISCREENGEOM', & ! fortran variable
     'KEYWORD', & ! type
     '', & ! shape
-    'correct THIEM and CUMULATIVE conductance for partial '// &
-    'penetration and slant', & ! longname
+    'account for the screen geometry of THIEM and CUMULATIVE '// &
+    'connections', & ! longname
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
@@ -1771,7 +1771,7 @@ module GwfMawInputModule
     gwfmaw_no_well_storage, &
     gwfmaw_flow_correction, &
     gwfmaw_inonvert, &
-    gwfmaw_ipartpen, &
+    gwfmaw_iscreengeom, &
     gwfmaw_flowing_wells, &
     gwfmaw_shutdown_theta, &
     gwfmaw_shutdown_kappa, &

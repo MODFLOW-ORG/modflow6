@@ -148,8 +148,8 @@ module MawModule
     integer(I4B), pointer :: ishutoffcnt => NULL()
     integer(I4B), pointer :: ieffradopt => NULL()
     integer(I4B), pointer :: inonvert => NULL() !< flag indicating that non-vertical (slanted) well connections are simulated
-    integer(I4B), pointer :: ipartpen => NULL() !< flag for the partial penetration correction
-    integer(I4B), pointer :: islantskin => NULL() !< slant skin flag (PARTIAL_PENETRATION with NON_VERTICAL_WELLS)
+    integer(I4B), pointer :: iscreengeom => NULL() !< screen geometry flag (partial penetration and slant skin)
+    integer(I4B), pointer :: islantskin => NULL() !< slant skin flag (SCREEN_GEOMETRY with NON_VERTICAL_WELLS)
     integer(I4B), pointer :: ioutredflowcsv => NULL() !< unit number for CSV output file containing MAWs with reduced extraction/injection rates
     real(DP), pointer :: satomega => null()
     !
@@ -398,7 +398,7 @@ contains
     call mem_allocate(this%ishutoffcnt, 'ISHUTOFFCNT', this%memoryPath)
     call mem_allocate(this%ieffradopt, 'IEFFRADOPT', this%memoryPath)
     call mem_allocate(this%inonvert, 'INONVERT', this%memoryPath)
-    call mem_allocate(this%ipartpen, 'IPARTPEN', this%memoryPath)
+    call mem_allocate(this%iscreengeom, 'ISCREENGEOM', this%memoryPath)
     call mem_allocate(this%islantskin, 'ISLANTSKIN', this%memoryPath)
     call mem_allocate(this%ioutredflowcsv, 'IOUTREDFLOWCSV', this%memoryPath) !for writing reduced MAW flows to csv file
     call mem_allocate(this%satomega, 'SATOMEGA', this%memoryPath)
@@ -420,7 +420,7 @@ contains
     this%imawissopt = 0
     this%ieffradopt = 0
     this%inonvert = 0
-    this%ipartpen = 0
+    this%iscreengeom = 0
     this%islantskin = 0
     this%ioutredflowcsv = 0
     this%satomega = DZERO
@@ -822,17 +822,17 @@ contains
         'NON-VERTICAL (SLANTED) WELL CONNECTIONS ENABLED'
     end if
     !
-    ! -- PARTIAL_PENETRATION
-    call get_isize('IPARTPEN', this%input_mempath, isize)
+    ! -- SCREEN_GEOMETRY
+    call get_isize('ISCREENGEOM', this%input_mempath, isize)
     if (isize > 0) then
-      this%ipartpen = 1
+      this%iscreengeom = 1
       write (this%iout, '(4x,a)') &
-        'PARTIAL PENETRATION CORRECTION FOR THIEM CONNECTIONS ENABLED'
+        'SCREEN GEOMETRY OF THIEM AND CUMULATIVE CONNECTIONS ENABLED'
     end if
     !
-    ! -- slant skin of non-vertical connections, with PARTIAL_PENETRATION
+    ! -- slant skin of non-vertical connections, with SCREEN_GEOMETRY
     !    and NON_VERTICAL_WELLS
-    if (this%ipartpen /= 0 .and. this%inonvert /= 0) then
+    if (this%iscreengeom /= 0 .and. this%inonvert /= 0) then
       this%islantskin = 1
       write (this%iout, '(4x,a)') &
         'SLANT SKIN FOR NON-VERTICAL THIEM AND CUMULATIVE CONNECTIONS ENABLED'
@@ -1206,7 +1206,7 @@ contains
       ! -- top of screen; retain user value before clipping for non-vertical SPECIFIED connections
       this%usrtopscrn(jpos) = scrn_top(n)
       rval = scrn_top(n)
-      if (this%ieqn(imaw) /= CONDEQN_MEAN .and. this%ipartpen == 0) then
+      if (this%ieqn(imaw) /= CONDEQN_MEAN .and. this%iscreengeom == 0) then
         rval = topnn
       else
         if (rval > topnn) then
@@ -1219,7 +1219,7 @@ contains
       ! -- bottom of screen; retain user value before clipping for non-vertical SPECIFIED connections
       this%usrbotscrn(jpos) = scrn_bot(n)
       rval = scrn_bot(n)
-      if (this%ieqn(imaw) /= CONDEQN_MEAN .and. this%ipartpen == 0) then
+      if (this%ieqn(imaw) /= CONDEQN_MEAN .and. this%iscreengeom == 0) then
         rval = botnn
       else
         if (rval < botnn) then
@@ -1758,7 +1758,7 @@ contains
         if (leakyneighbor) nleakwarn = nleakwarn + 1
         !
         if (unsupported) then
-          errmsg = trim(errmsg)//'. The PARTIAL_PENETRATION option '// &
+          errmsg = trim(errmsg)//'. The SCREEN_GEOMETRY option '// &
                    'requires the THIEM or CUMULATIVE conductance equation, '// &
                    'a vertical connection, a confined cell, and no screen '// &
                    'through the top or bottom of the cell. Split the layer '// &
@@ -1778,7 +1778,7 @@ contains
               'connection', j, 'in cell ', trim(adjustl(nodestr)), ' (', &
               this%hk(jpos), ') is greater than the horizontal hydraulic '// &
               'conductivity of the cell (', sqrtk11k22, '). The '// &
-              'PARTIAL_PENETRATION option does not support a negative skin '// &
+              'SCREEN_GEOMETRY option does not support a negative skin '// &
               'on a partly screened connection.'
             call store_error(errmsg)
           else if (this%hk(jpos) < sqrtk11k22 .and. &
@@ -1869,7 +1869,7 @@ contains
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
             'The connection length of maw well', n, 'connection', j, '(', &
             this%connlen(jpos), ') is less than the vertical screen extent (', &
-            dz, '). With PARTIAL_PENETRATION, a non-vertical connection '// &
+            dz, '). With SCREEN_GEOMETRY, a non-vertical connection '// &
             'requires a connection length of at least the vertical screen '// &
             'extent.'
           call store_error(errmsg)
@@ -2308,7 +2308,7 @@ contains
     !
     ! -- qa data
     call this%maw_check_attributes()
-    if (this%ipartpen /= 0) then
+    if (this%iscreengeom /= 0) then
       call this%maw_check_partial_penetration()
     end if
     if (this%islantskin /= 0) then
@@ -4217,7 +4217,7 @@ contains
     call mem_deallocate(this%ishutoffcnt)
     call mem_deallocate(this%ieffradopt)
     call mem_deallocate(this%inonvert)
-    call mem_deallocate(this%ipartpen)
+    call mem_deallocate(this%iscreengeom)
     call mem_deallocate(this%islantskin)
     call mem_deallocate(this%ioutredflowcsv)
     call mem_deallocate(this%satomega)
@@ -4878,7 +4878,7 @@ contains
     !
     ! -- partial penetration loss for a partly screened THIEM or CUMULATIVE
     !    connection
-    if (this%ipartpen /= 0 .and. &
+    if (this%iscreengeom /= 0 .and. &
         (this%ieqn(i) == CONDEQN_THIEM .or. &
          this%ieqn(i) == CONDEQN_CUMULATIVE)) then
       lc3 = maw_partial_penetration_term(gwftop, gwfbot, topw, botw, &
@@ -4921,7 +4921,7 @@ contains
     ! -- skin and cumulative Thiem and skin equations
     if (this%ieqn(i) == CONDEQN_SKIN .or. this%ieqn(i) == CONDEQN_CUMULATIVE) then
       hks = this%hk(jpos)
-      if (tthkw * hks > DZERO .and. this%ipartpen /= 0 .and. &
+      if (tthkw * hks > DZERO .and. this%iscreengeom /= 0 .and. &
           this%ieqn(i) == CONDEQN_CUMULATIVE .and. &
           (topw < gwftop .or. botw > gwfbot)) then
         !
@@ -4984,7 +4984,7 @@ contains
         ') for maw well', i, 'connection', j, '.', 'The negative slant', &
         'skin exceeds the other losses, because the cell is small compared', &
         'with the length of the run of slanted connections. Consider larger', &
-        'cells or removing the PARTIAL_PENETRATION option.'
+        'cells or removing the SCREEN_GEOMETRY option.'
       call store_error(errmsg)
     else if (c < DZERO .and. iTcontrastErr == 0) then
       write (errmsg, '(a,g0,a,1x,i0,1x,a,1x,i0,a,4(1x,a))') &
