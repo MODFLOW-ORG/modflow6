@@ -603,6 +603,7 @@ contains
     real(DP) :: chat01
     real(DP), dimension(this%nbrmax) :: chati0, chat1j
     real(DP) :: qnm, qnbrs
+    real(DP) :: qsat_nohfb
     real(DP) :: fraction_change
     !
     ! -- Calculate hfb corrections to xt3d conductance-like coefficients and
@@ -659,17 +660,15 @@ contains
       call this%xt3d_qnbrs(nodes, m, n, nnbr1, inbr1, chat1j, hnew, qnbrs)
       qnm = qnm - qnbrs
       ! -- Multiply by saturated area and add correction to qsat.
-      !    xt3d_fc selected the upstream cell from qsat before this
-      !    correction was added. That is consistent only because the HFB
-      !    correction reduces the magnitude of the flow and cannot reverse
-      !    its sign; a future correction that could change the sign of
-      !    qsat would require the upstream cell to be selected after all
-      !    corrections are applied.
       call this%xt3d_areas(nodes, n, m, jjs01, .true., ar01, ar10, hnew)
-      this%qsat(ii01) = this%qsat(ii01) + qnm * ar01
-      ! -- Scale coefficients by actual area.
+      qsat_nohfb = this%qsat(ii01)
+      this%qsat(ii01) = qsat_nohfb + qnm * ar01
+      ! -- Scale coefficients by actual area. Use the upstream cell xt3d_fc
+      !    selected from the flow without the barrier, so the correction
+      !    cancels the coefficients exactly when the barrier blocks the face
+      !    and the corrected flow is zero.
       call this%xt3d_areas(nodes, n, m, jjs01, .false., ar01, ar10, hnew, &
-                           this%qsat(ii01))
+                           qsat_nohfb)
       chat01 = chat01 * ar01
       chati0 = chati0 * ar01
       chat1j = chat1j * ar01
