@@ -11,6 +11,7 @@ program tester
   use TestFeatureFlags, only: collect_feature_flags
   use TestGeomUtil, only: collect_geomutil
   use TestGridFileReader, only: collect_gridfilereader
+  use TestGwfConductanceUtils, only: collect_gwfconductanceutils
   use TestGwfSfrCommon, only: collect_gwfsfrcommon
   use TestGwfStorageUtils, only: collect_gwfstorageutils
   use TestHashTable, only: collect_hashtable
@@ -60,6 +61,8 @@ program tester
                new_testsuite("FeatureFlags", collect_feature_flags), &
                new_testsuite("GeomUtil", collect_geomutil), &
                new_testsuite("GridFileReader", collect_gridfilereader), &
+               new_testsuite("GwfConductanceUtils", &
+                             collect_gwfconductanceutils), &
                new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
                new_testsuite("GwfStorageUtils", collect_gwfstorageutils), &
                new_testsuite("HashTable", collect_hashtable), &

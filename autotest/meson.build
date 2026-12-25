@@ -26,6 +26,7 @@ if test_drive.found()
     'FeatureFlags',
     'GeomUtil',
     'GridFileReader',
+    'GwfConductanceUtils',
     'GwfSfrCommon',
     'GwfStorageUtils',
     'HashTable',
