@@ -429,7 +429,8 @@ contains
   subroutine test_hfb_series(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: cond = 2.0_DP
-    real(DP), dimension(3), parameter :: condhfbs = [10.0_DP, DONE, 1.0e-3_DP]
+    real(DP), dimension(4), parameter :: condhfbs = &
+                                         [1.0e6_DP, 10.0_DP, DONE, 1.0e-3_DP]
     real(DP) :: series
     integer(I4B) :: i
     !
