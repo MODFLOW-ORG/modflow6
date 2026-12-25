@@ -1659,8 +1659,6 @@ contains
   !!
   !! A partly screened connection must use THIEM or CUMULATIVE, be vertical,
   !! be in a confined cell, and not continue into an adjacent connected cell.
-  !! Warn when an active cell above or below can pass water through the face
-  !! the correction treats as no flow.
   !<
   subroutine maw_check_partial_penetration(this)
     ! -- dummy
@@ -1675,7 +1673,6 @@ contains
     integer(I4B) :: node
     integer(I4B) :: m
     integer(I4B) :: ipos
-    integer(I4B) :: nleakwarn
     integer(I4B) :: nskinwarn
     real(DP) :: k11
     real(DP) :: k22
@@ -1684,14 +1681,12 @@ contains
     real(DP) :: screen_fraction
     real(DP) :: skin_radius_max
     logical(LGP) :: openface
-    logical(LGP) :: leakyneighbor
     logical(LGP) :: unsupported
     character(len=30) :: nodestr
     !
     call mem_setptr(ithickstart, 'ITHICKSTARTFLAG', &
                     create_mem_path(this%name_model, 'NPF'))
     !
-    nleakwarn = 0
     nskinwarn = 0
     skin_radius_max = maw_skin_radius_limit(this%dis%lenuni)
     do n = 1, this%nmawwells
@@ -1724,7 +1719,6 @@ contains
         end if
         !
         ! -- faces shared with cells above and below
-        leakyneighbor = .false.
         do ipos = this%dis%con%ia(node) + 1, this%dis%con%ia(node + 1) - 1
           if (this%dis%con%ihc(this%dis%con%jas(ipos)) /= 0) cycle
           m = this%dis%con%ja(ipos)
@@ -1744,18 +1738,13 @@ contains
                          this%topscrn(jjpos) >= this%dis%top(m)
             end if
           end do
-          if (openface) then
-            ! -- keep a reason found above
-            if (.not. unsupported) then
-              errmsg = trim(errmsg)//' continues into an adjacent cell '// &
-                       'connected to the well'
-              unsupported = .true.
-            end if
-          else
-            leakyneighbor = .true.
+          ! -- keep a reason found above
+          if (openface .and. .not. unsupported) then
+            errmsg = trim(errmsg)//' continues into an adjacent cell '// &
+                     'connected to the well'
+            unsupported = .true.
           end if
         end do
-        if (leakyneighbor) nleakwarn = nleakwarn + 1
         !
         if (unsupported) then
           errmsg = trim(errmsg)//'. The SCREEN_GEOMETRY option '// &
@@ -1806,18 +1795,6 @@ contains
         nint(SKINRADIUSMAXFT), ' ft (', SKINRADIUSMAXFT * FT2M, ' m; meters '// &
         'are assumed when LENGTH_UNITS is not specified). The skin loss of '// &
         'those connections is approximate.'
-      call store_warning(warnmsg)
-    end if
-    !
-    if (nleakwarn > 0) then
-      write (warnmsg, '(a,1x,i0,1x,a,1x,a,1x,a)') &
-        'The partial penetration correction of', nleakwarn, &
-        'connections in multi-aquifer well package', trim(this%packName), &
-        'assumes no flow through the top and bottom of the connected cell, '// &
-        'but an active cell above or below can pass water through them. '// &
-        'The correction is accurate only when those cells are much less '// &
-        'permeable. Otherwise split the layer so that the screen fills '// &
-        'the cell.'
       call store_warning(warnmsg)
     end if
     !

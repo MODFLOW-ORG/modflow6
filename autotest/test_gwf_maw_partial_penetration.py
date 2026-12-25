@@ -21,8 +21,8 @@ Cases:
                    which the option does not change.
   - mawpp_fcorr  : FLOW_CORRECTION with a constant well head below the kept
                    screen bottom; the flow uses the screen bottom.
-  - mawpp_warn   : partial screen below an active cell that is not connected
-                   to the well; a warning is written.
+  - mawpp_layer  : partial screen below an active cell that is not connected
+                   to the well; the conductance is the same as in one layer.
   - mawpp_skinm  : CUMULATIVE wells with 10 percent of the cell screened, a
                    7 m skin radius, a 25 m skin radius, and neither, in
                    meters; three are counted in the skin warning.
@@ -54,7 +54,7 @@ cases = [
     "mawpp_cumul",
     "mawpp_full",
     "mawpp_fcorr",
-    "mawpp_warn",
+    "mawpp_layer",
     "mawpp_skinm",
     "mawpp_skinf",
     "mawpp_skinu",
@@ -103,8 +103,8 @@ hks_high = 20.0
 # constant well head of the flow correction case, below the screen bottom
 hfcorr = -6.0
 
-# warning case: an unconnected 10 m layer above the screened layer
-warn_botm = [-10.0, -30.0]
+# layered case: an unconnected 10 m layer above the screened layer
+layer_botm = [-10.0, -30.0]
 
 # error case: (conductance equation, layer, screen top, screen bottom) of each
 # well, and the cell type of the layer-2 cell of each well
@@ -191,10 +191,10 @@ def build_models(idx, test):
     if name in skin_units:
         return build_skin(sim, gwf, name)
 
-    if name == "mawpp_warn":
+    if name == "mawpp_layer":
         k11, k22, k33 = 10.0, 10.0, 1.0
         scrn = (-10.0, -14.0)
-        botm, lay = warn_botm, 1
+        botm, lay = layer_botm, 1
     else:
         k11, k22, k33, *scrn = props[name]
         botm, lay = [bot], 0
@@ -276,7 +276,7 @@ def build_errors(sim, gwf):
         delr=delr,
         delc=delr,
         top=top,
-        botm=warn_botm,
+        botm=layer_botm,
     )
     flopy.mf6.ModflowGwfic(gwf, strt=hbound)
     # the cell of the fifth well is convertible and that of the sixth uses
@@ -289,27 +289,27 @@ def build_errors(sim, gwf):
 
     packagedata, connectiondata, perioddata = [], [], []
     for ifno, (condeqn, lay, stop, sbot) in enumerate(errwells):
-        packagedata.append([ifno, radius, warn_botm[-1], hbound, condeqn, 1])
+        packagedata.append([ifno, radius, layer_botm[-1], hbound, condeqn, 1])
         k = hks_high if condeqn == "CUMULATIVE" else hks
         connectiondata.append([ifno, 0, (lay, 1, ifno + 1), stop, sbot, k, sradius])
         perioddata.append([ifno, "rate", rate])
     # a full screen in layer 1 that continues into a partial screen in layer 2
     ifno = len(errwells)
-    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 2])
-    connectiondata.append([ifno, 0, (0, 3, 3), top, warn_botm[0], hks, sradius])
-    connectiondata.append([ifno, 1, (1, 3, 3), warn_botm[0], -14.0, hks, sradius])
+    packagedata.append([ifno, radius, layer_botm[-1], hbound, "THIEM", 2])
+    connectiondata.append([ifno, 0, (0, 3, 3), top, layer_botm[0], hks, sradius])
+    connectiondata.append([ifno, 1, (1, 3, 3), layer_botm[0], -14.0, hks, sradius])
     perioddata.append([ifno, "rate", rate])
     # a partial screen in layer 1 that continues into a full screen in layer 2
     ifno += 1
-    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 2])
-    connectiondata.append([ifno, 0, (0, 5, 5), -6.0, warn_botm[0], hks, sradius])
+    packagedata.append([ifno, radius, layer_botm[-1], hbound, "THIEM", 2])
+    connectiondata.append([ifno, 0, (0, 5, 5), -6.0, layer_botm[0], hks, sradius])
     connectiondata.append(
-        [ifno, 1, (1, 5, 5), warn_botm[0], warn_botm[1], hks, sradius]
+        [ifno, 1, (1, 5, 5), layer_botm[0], layer_botm[1], hks, sradius]
     )
     perioddata.append([ifno, "rate", rate])
     # a screen above the top of its cell
     ifno += 1
-    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 1])
+    packagedata.append([ifno, radius, layer_botm[-1], hbound, "THIEM", 1])
     connectiondata.append([ifno, 0, (1, 7, 7), -2.0, -6.0, hks, sradius])
     perioddata.append([ifno, "rate", rate])
     flopy.mf6.ModflowGwfmaw(
@@ -333,8 +333,6 @@ def list_text(ws):
 def check_output(idx, test):
     name = cases[idx]
     text = list_text(test.workspace)
-    warned = re.search(r"The partial penetration correction of (\d+) connections", text)
-
     if name == "mawpp_errors":
         assert len(re.findall("partly screened connection of maw well", text)) == len(
             errmsgs
@@ -366,14 +364,12 @@ def check_output(idx, test):
         return
     assert skin is None, "unexpected skin warning"
 
-    if name == "mawpp_warn":
-        assert warned is not None and int(warned.group(1)) == 1, "no warning"
+    if name == "mawpp_layer":
         k11, k22, k33, stop, sbot = 10.0, 10.0, 1.0, -10.0, -14.0
         # the screened layer is 20 m thick, as in the other cases, so the
         # screen is shifted up 10 m to the elevations of the one-layer grid
         c = thiem_conductance(k11, k22, k33, stop + 10.0, sbot + 10.0)
     else:
-        assert warned is None, "unexpected partial penetration warning"
         c = thiem_conductance(*props[name], cumulative=name == "mawpp_cumul")
 
     ws = test.workspace
