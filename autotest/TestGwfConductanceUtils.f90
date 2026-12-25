@@ -49,6 +49,10 @@ contains
                    TOPN, TOPM, BOTN, BOTM)
     call check(error, is_close(thk, DZERO), "inactive cell")
     if (allocated(error)) return
+    thk = thksatnm(1, 0, 0, 0, 0, C3D_HORIZONTAL, DZERO, DZERO, DONE, DONE, &
+                   TOPN, TOPM, BOTN, BOTM)
+    call check(error, is_close(thk, DZERO), "cell m inactive")
+    if (allocated(error)) return
     !
     ! -- the mean of the two cell thicknesses, (10 + 8) / 2
     thk = thksatnm(1, 1, 0, 0, 0, C3D_HORIZONTAL, DZERO, DZERO, DONE, DONE, &
@@ -107,6 +111,12 @@ contains
     thk = thksatnm(1, 1, 1, 1, 0, C3D_HORIZONTAL, DZERO, DZERO, SATN, SATM, &
                    TOPN, TOPM, BOTN, BOTM)
     call check(error, is_close(thk, 6.4_DP), "convertible horizontal")
+    if (allocated(error)) return
+    !
+    ! -- one convertible cell is enough to use the saturated thicknesses
+    thk = thksatnm(1, 1, 1, 0, 0, C3D_HORIZONTAL, DZERO, DZERO, SATN, SATM, &
+                   TOPN, TOPM, BOTN, BOTM)
+    call check(error, is_close(thk, 6.4_DP), "one convertible cell")
     if (allocated(error)) return
     !
     ! -- staggered: water levels 8 and 8.8 above the sill bottom at 4,
@@ -283,6 +293,10 @@ contains
                  SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
     call check(error, is_close(cond, DZERO), "inactive cell")
     if (allocated(error)) return
+    cond = hcond(1, 0, 0, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
+                 SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
+    call check(error, is_close(cond, DZERO), "cell m inactive")
+    if (allocated(error)) return
     !
     cond = hcond(1, 1, 0, 0, 0, C3D_HORIZONTAL, CCOND_HMEAN, condsat, hn, hm, &
                  SATN, SATM, hk, hk, TOPN, TOPM, BOTN, BOTM, cl, cl, width)
@@ -386,6 +400,12 @@ contains
     cond = vcond(1, 1, 1, 1, 0, 0, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
                  2.0_DP, 0.5_DP, DONE, topu, topl, botu, botl, area)
     call check(error, is_close(cond, condsat), "constant")
+    if (allocated(error)) return
+    !
+    ! -- two confined cells keep the saturated conductance
+    cond = vcond(1, 1, 0, 0, 0, 1, 0, condsat, 7.5_DP, 4.0_DP, DONE, &
+                 2.0_DP, 0.5_DP, DONE, topu, topl, botu, botl, area)
+    call check(error, is_close(cond, condsat), "both cells confined")
     if (allocated(error)) return
     !
     ! -- both cells full
