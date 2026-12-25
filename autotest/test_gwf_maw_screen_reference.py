@@ -8,7 +8,7 @@ unit and the option. The reference splits each unit into thin layers and
 connects the well to the screened layers only, with the rings starting at the
 well radius and a SPECIFIED conductance of 2 pi K dz / ln(r0 / rw), where r0
 is the radius of the inner node. A third model has one layer per unit without
-the option. All three share the rings, so they differ only in the vertical
+the option. All three share the outer rings, so they differ only in the vertical
 treatment.
 
 The series averages the head over a uniform-flux screen, while the reference
@@ -108,16 +108,29 @@ setups = {
 skins = {"single-skin": (1.0, 0.3)}
 r_inner_skin = 1.0
 
+# bounds of the checks: the drawdown with the option above the reference, as
+# a fraction, and the largest drawdown without it; the flow to the lower
+# aquifer with the option below the reference, as a fraction, and the
+# smallest flow without it; and the well head difference (m)
+drawdown_excess_max = 0.03
+drawdown_plain_max = 0.7
+flow_deficit_max = 0.02
+flow_plain_min = 1.5
+head_difference_max = 0.02
+
+# index of the partly screened lower aquifer in the two-aquifer cases
+ilower = 2
+
 # models in each simulation: (name, reference, option)
 models = [("fine", True, False), ("coarse", False, True), ("plain", False, False)]
 
 
 def ring_faces(r_in):
     """Face radii of the rings, geometric from r_in to r_outer."""
-    nring = int(np.ceil(np.log(r_outer / r_in) / np.log(growth)))
+    nintervals = int(np.ceil(np.log(r_outer / r_in) / np.log(growth)))
     faces = []
-    for i in range(nring + 1):
-        faces.append(r_in * (r_outer / r_in) ** (i / nring))
+    for i in range(nintervals + 1):
+        faces.append(r_in * (r_outer / r_in) ** (i / nintervals))
     return faces
 
 
@@ -157,7 +170,7 @@ def layering(units, fine):
     return zfaces, unit_of_layer
 
 
-def connections(units, screens, zfaces, unit_of_layer, fine):
+def connections(screens, zfaces, unit_of_layer, fine):
     """
     Return (layer, unit, screen top, screen bottom) of each connection. The
     reference connects the layers inside a screen over their full thickness.
@@ -234,7 +247,7 @@ def add_model(sim, name, case, fine, option):
     zfaces, unit_of_layer = layering(units, fine)
     nring = len(faces)
     nlay = len(zfaces) - 1
-    conns = connections(units, screens, zfaces, unit_of_layer, fine)
+    conns = connections(screens, zfaces, unit_of_layer, fine)
     screened = [c[0] for c in conns]
 
     gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
@@ -246,6 +259,7 @@ def add_model(sim, name, case, fine, option):
     for lay in range(nlay):
         _, _, kh_unit, kz_unit, _ = units[unit_of_layer[lay]]
         for i in range(nring):
+            # the filter zone ring is isotropic
             if fine and skin is not None and i == 0 and lay in screened:
                 k.append(skin[0])
                 k33.append(skin[0])
@@ -320,7 +334,7 @@ def well_results(ws, name, setup, fine):
     """Return the well head and the flow from the well to each unit."""
     units, screens, _, _ = setup
     zfaces, unit_of_layer = layering(units, fine)
-    conns = connections(units, screens, zfaces, unit_of_layer, fine)
+    conns = connections(screens, zfaces, unit_of_layer, fine)
     obs = flopy.utils.Mf6Obs(ws / f"{name}.maw.obs.bin", isBinary=True)
     data = obs.get_data()
     flows = np.zeros(len(units))
@@ -343,20 +357,23 @@ def check_output(idx, test):
         # one layer without the option gives much less
         sf, sc, sp = h0 - hf, h0 - hc, h0 - hp
         ratio = (sc - sf) / sf
-        assert 0.0 < ratio < 0.03, f"drawdown: reference {sf}, option {sc}"
-        assert sp < 0.7 * sf, f"drawdown: reference {sf}, no option {sp}"
+        assert 0.0 < ratio < drawdown_excess_max, (
+            f"drawdown: reference {sf}, option {sc}"
+        )
+        assert sp < drawdown_plain_max * sf, f"drawdown: reference {sf}, no option {sp}"
     else:
         # the flow to the partly screened lower aquifer is a little low with
         # the option, and much too high without it
-        ilow = 2
-        error = (qc[ilow] - qf[ilow]) / abs(qf[ilow])
-        assert -0.02 < error < 0.0, (
-            f"lower aquifer flow: reference {qf[ilow]}, option {qc[ilow]}"
+        error = (qc[ilower] - qf[ilower]) / abs(qf[ilower])
+        assert -flow_deficit_max < error < 0.0, (
+            f"lower aquifer flow: reference {qf[ilower]}, option {qc[ilower]}"
         )
-        assert abs(qp[ilow]) > 1.5 * abs(qf[ilow]), (
-            f"lower aquifer flow: reference {qf[ilow]}, no option {qp[ilow]}"
+        assert abs(qp[ilower]) > flow_plain_min * abs(qf[ilower]), (
+            f"lower aquifer flow: reference {qf[ilower]}, no option {qp[ilower]}"
         )
-        assert abs(hc - hf) < 0.02, f"well head: reference {hf}, option {hc}"
+        assert abs(hc - hf) < head_difference_max, (
+            f"well head: reference {hf}, option {hc}"
+        )
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))
