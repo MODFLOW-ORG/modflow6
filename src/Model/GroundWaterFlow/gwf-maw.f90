@@ -1657,10 +1657,10 @@ contains
 
   !> @brief Check connections for the partial penetration correction
   !!
-  !! A partly screened connection must use THIEM, be vertical, be in a
-  !! confined cell, and not continue into an adjacent connected cell. Warn
-  !! when an active cell above or below can pass water through the face the
-  !! correction treats as no flow.
+  !! A partly screened connection must use THIEM or CUMULATIVE, be vertical,
+  !! be in a confined cell, and not continue into an adjacent connected cell.
+  !! Warn when an active cell above or below can pass water through the face
+  !! the correction treats as no flow.
   !<
   subroutine maw_check_partial_penetration(this)
     ! -- dummy
