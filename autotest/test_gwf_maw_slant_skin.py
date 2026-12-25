@@ -23,6 +23,9 @@ Cases:
   - slant_none   : THIEM at 60 degrees without SCREEN_GEOMETRY; the
                    conductance is scaled by L / dz.
   - slant_k22    : THIEM at 60 degrees, K22 = K11 / 4; a warning is written.
+  - slant_angle2 : THIEM at 60 degrees, ANGLE2 of 10 degrees; a warning is
+                   written and the conductance is unchanged.
+  - slant_angle3 : the same with ANGLE3 of 10 degrees.
   - slant_short  : a connection length less than the cell thickness is an
                    error (xfail).
   - slant_negative: a run much longer than the cell is wide gives a negative
@@ -45,6 +48,8 @@ cases = [
     "slant_layers",
     "slant_none",
     "slant_k22",
+    "slant_angle2",
+    "slant_angle3",
     "slant_short",
     "slant_negative",
 ]
@@ -72,12 +77,17 @@ props = {
     "slant_layers": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
     "slant_none": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
     "slant_k22": (10.0, 2.5, 1.0, "THIEM", 60.0, None),
+    "slant_angle2": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
+    "slant_angle3": (10.0, 10.0, 1.0, "THIEM", 60.0, None),
     "slant_short": (10.0, 10.0, 1.0, "THIEM", 45.0, 0.5 * thick),
     "slant_negative": (10.0, 10.0, 10.0, "THIEM", 45.0, 12.0 * thick),
 }
 
 # layers of the layered case
 nlay_layers = 4
+
+# tilt of the conductivity ellipsoid (ANGLE2, ANGLE3) in the tilted cases
+tilts = {"slant_angle2": (10.0, 0.0), "slant_angle3": (0.0, 10.0)}
 
 
 def slant_skin(h, lw, rw, kh, kv):
@@ -142,7 +152,21 @@ def build_models(idx, test):
         gwf, nlay=nlay, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=botm
     )
     flopy.mf6.ModflowGwfic(gwf, strt=hbound)
-    flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=k11, k22=k22, k33=k33)
+    # NPF requires ANGLE1 with ANGLE2 and ANGLE3
+    angle1, angle2, angle3 = None, None, None
+    if name in tilts:
+        angle1 = 0.0
+        angle2, angle3 = tilts[name]
+    flopy.mf6.ModflowGwfnpf(
+        gwf,
+        icelltype=0,
+        k=k11,
+        k22=k22,
+        k33=k33,
+        angle1=angle1,
+        angle2=angle2,
+        angle3=angle3,
+    )
     chd = [
         [(k, i, j), hbound]
         for k in range(nlay)
@@ -216,7 +240,7 @@ def check_output(idx, test):
         return
 
     warned = re.search(r"The slant skin of (\d+) non-vertical connections", text)
-    if name == "slant_k22":
+    if name in ("slant_k22", "slant_angle2", "slant_angle3"):
         assert warned is not None and int(warned.group(1)) == 1, "no warning"
     else:
         assert warned is None, "unexpected slant skin warning"
