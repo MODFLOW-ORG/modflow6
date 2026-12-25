@@ -192,6 +192,9 @@ module LakModule
     integer(I4B), dimension(:), pointer, contiguous :: idxsymdglo => null() !< position of gwf-row diagonal (per connection)
     integer(I4B), dimension(:), pointer, contiguous :: idxsymoffdglo => null() !< position of gwf-row -> lake column (per connection)
     integer(I4B), dimension(:), pointer, contiguous :: idxcellid => null() !< cell the matrix positions were found for (per connection)
+    integer(I4B), dimension(:), pointer, contiguous :: idxsillio => null() !< position of lakein-row -> lakeout column (per outlet, SILL only)
+    integer(I4B), dimension(:), pointer, contiguous :: idxsilloi => null() !< position of lakeout-row -> lakein column (per outlet, SILL only)
+    integer(I4B), pointer :: nsill => null() !< number of SILL outlets
     !
     ! -- lake connection data
     integer(I4B), dimension(:), pointer, contiguous :: imap => null()
@@ -362,6 +365,7 @@ module LakModule
     procedure, private :: lak_calculate_evaporation
     procedure, private :: lak_calculate_outlet_inflow
     procedure, private :: lak_calculate_outlet_outflow
+    procedure, private :: lak_sill_flow
     procedure, private :: lak_get_internal_inlet
     procedure, private :: lak_get_internal_outlet
     procedure, private :: lak_get_external_outlet
@@ -394,7 +398,8 @@ module LakModule
     !! couples the lake to the cell but not the reverse), so the coefficient
     !! matrix is asymmetric and the BICGSTAB linear acceleration is required.
     !! Lake-to-lake outlet routing is lagged one outer iteration through
-    !! simoutrate. A constant-stage lake holds its row at the specified stage; an
+    !! simoutrate, except for SILL outlets, whose two-way flow is linearized in
+    !! the stages of both lakes and couples the two lake rows directly. A constant-stage lake holds its row at the specified stage; an
     !! inactive lake is disconnected from the aquifer. A lake row whose diagonal
     !! is still (near) zero (no wet connections and no storage) is kept solvable
     !! with a small diagonal term that holds the stage at its current value and
@@ -525,6 +530,7 @@ contains
     call mem_allocate(this%ipakcsv, 'IPAKCSV', this%memoryPath)
     call mem_allocate(this%nlakes, 'NLAKES', this%memoryPath)
     call mem_allocate(this%noutlets, 'NOUTLETS', this%memoryPath)
+    call mem_allocate(this%nsill, 'NSILL', this%memoryPath)
     call mem_allocate(this%ntables, 'NTABLES', this%memoryPath)
     call mem_allocate(this%convlength, 'CONVLENGTH', this%memoryPath)
     call mem_allocate(this%convtime, 'CONVTIME', this%memoryPath)
@@ -552,6 +558,7 @@ contains
     this%ipakcsv = 0
     this%nlakes = 0
     this%noutlets = 0
+    this%nsill = 0
     this%ntables = 0
     this%convlength = DONE
     this%convtime = DONE
@@ -1675,6 +1682,29 @@ contains
         this%iouttype(ioutlet) = 1
       case ('WEIR')
         this%iouttype(ioutlet) = 2
+      case ('SILL')
+        this%iouttype(ioutlet) = 3
+        this%nsill = this%nsill + 1
+        if (lakeout(n) < 1 .or. lakeout(n) == lakein(n)) then
+          write (errmsg, '(a,1x,i0,1x,a)') &
+            'SILL OUTLET', ioutlet, 'MUST CONNECT TWO DIFFERENT LAKES '// &
+            '(lakeout > 0 and lakeout /= lakein).'
+          call store_error(errmsg)
+        end if
+        if (this%iimplicit == 0) then
+          write (errmsg, '(a,1x,i0,1x,a)') &
+            'SILL OUTLET', ioutlet, 'REQUIRES THE IMPLICIT OPTION.'
+          call store_error(errmsg)
+        end if
+        if (this%iforceleg /= 0 .or. (this%iforceleglak > 0 .and. &
+                                      (this%iforceleglak == lakein(n) .or. &
+                                       this%iforceleglak == lakeout(n)))) then
+          write (errmsg, '(a,1x,i0,1x,a)') &
+            'SILL OUTLET', ioutlet, 'CONNECTS A LAKE THAT IS FORCED ONTO '// &
+            'THE SUBSTITUTION SOLVER (DEV_FORCE_LEGACY OR '// &
+            'DEV_FORCE_LEGACY_LAKE).'
+          call store_error(errmsg)
+        end if
       case default
         write (errmsg, '(a,1x,i0,1x,a,a,a)') &
           'UNKNOWN couttype FOR OUTLET ', ioutlet, '(', trim(keyword), ')'
@@ -2704,16 +2734,21 @@ contains
 
   !> @brief Calculate the outlet inflow to a lake
   !<
-  subroutine lak_calculate_outlet_inflow(this, ilak, outinf)
+  subroutine lak_calculate_outlet_inflow(this, ilak, outinf, skip_sill)
     ! -- dummy
     class(LakType), intent(inout) :: this
     integer(I4B), intent(in) :: ilak
     real(DP), intent(inout) :: outinf
+    logical(LGP), intent(in), optional :: skip_sill !< leave out SILL outlets
     ! -- local
     integer(I4B) :: n
+    logical(LGP) :: lskip
     !
+    lskip = .false.
+    if (present(skip_sill)) lskip = skip_sill
     outinf = DZERO
     do n = 1, this%noutlets
+      if (lskip .and. this%iouttype(n) == 3) cycle
       if (this%lakeout(n) == ilak) then
         outinf = outinf - this%simoutrate(n)
         if (this%imover == 1) then
@@ -2773,6 +2808,13 @@ contains
             rate = -DTWOTHIRDS * DCD * this%outwidth(n) * d * &
                    sqrt(DTWO * g * d)
           end if
+          ! sill: two-way flow driven by the stages of both lakes
+        case (3)
+          if (this%iboundpak(this%lakeout(n)) /= 0) then
+            call this%lak_sill_flow(n, stage, this%xnewpak(this%lakeout(n)), &
+                                    rate)
+            rate = -rate
+          end if
         end select
         this%simoutrate(n) = rate
         avail = avail + rate
@@ -2802,6 +2844,8 @@ contains
     qout = DZERO
     do n = 1, this%noutlets
       if (this%lakein(n) /= ilak) cycle
+      ! -- SILL outlets are assembled as a lake-to-lake coupling instead
+      if (this%iouttype(n) == 3) cycle
       rate = DZERO
       d = stage - this%outinvert(n)
       if (this%outdmax > DZERO .and. d > this%outdmax) d = this%outdmax
@@ -2825,6 +2869,76 @@ contains
       qout = qout + rate
     end do
   end subroutine lak_outlet_outflow_rate
+
+  !> @brief Flow across a SILL outlet between two lakes
+  !!
+  !! Returns the flow q from lake lakein (stage h1) to lake lakeout (stage
+  !! h2); q is negative when water moves from lakeout to lakein. With
+  !! H = max(h1, h2) - zsill the depth over the sill and x = (h1 - h2) / H,
+  !!
+  !!   q = sign(x) * Qw(H) * f(|x|),  Qw(H) = 2/3 Cd W sqrt(2 g) H^(3/2),
+  !!   f(s) = s (2 - s) for s < 1, and f(s) = 1 otherwise.
+  !!
+  !! When the downstream stage is at or below the sill (|x| >= 1) this is the
+  !! free-flowing weir equation; as the two stages approach each other the
+  !! flow decreases smoothly to zero with a finite slope, 2 Qw / H, so the two
+  !! lakes behave as one water body with a common stage once both are well
+  !! above the sill. q and its derivatives are continuous. The derivatives
+  !! of q with respect to h1 and h2 are returned in dq1 and dq2 if present.
+  !<
+  subroutine lak_sill_flow(this, n, h1, h2, q, dq1, dq2)
+    ! -- dummy
+    class(LakType), intent(inout) :: this
+    integer(I4B), intent(in) :: n !< outlet number (a SILL outlet)
+    real(DP), intent(in) :: h1 !< stage of lake lakein(n)
+    real(DP), intent(in) :: h2 !< stage of lake lakeout(n)
+    real(DP), intent(inout) :: q !< flow from lakein(n) to lakeout(n)
+    real(DP), intent(inout), optional :: dq1 !< derivative of q with respect to h1
+    real(DP), intent(inout), optional :: dq2 !< derivative of q with respect to h2
+    ! -- local
+    real(DP) :: g, hd, hw, qw, dqw, x, f, df, dqup, dqdn
+    !
+    q = DZERO
+    if (present(dq1)) dq1 = DZERO
+    if (present(dq2)) dq2 = DZERO
+    hd = max(h1, h2) - this%outinvert(n)
+    if (hd <= DZERO) return
+    !
+    ! -- free-weir flow at depth hw, limited by DEV_MAXIMUM_OUTLET_DEPTH as for
+    !    a WEIR outlet; dqw is its derivative with respect to hd
+    hw = hd
+    if (this%outdmax > DZERO .and. hw > this%outdmax) hw = this%outdmax
+    g = DGRAVITY * this%convlength * this%convtime * this%convtime
+    qw = DTWOTHIRDS * DCD * this%outwidth(n) * hw * sqrt(DTWO * g * hw)
+    if (hw < hd) then
+      dqw = DZERO
+    else
+      dqw = DCD * this%outwidth(n) * sqrt(DTWO * g * hw)
+    end if
+    !
+    ! -- submergence factor f(x) and its derivative
+    x = abs(h1 - h2) / hd
+    if (x < DONE) then
+      f = x * (DTWO - x)
+      df = DTWO * (DONE - x)
+    else
+      f = DONE
+      df = DZERO
+    end if
+    q = sign(qw * f, h1 - h2)
+    !
+    ! -- analytic derivatives of |q| with respect to the upstream (higher) and
+    !    downstream stages, using dx/dhup = (1 - x) / hd and dx/dhdn = -1 / hd
+    dqup = dqw * f + qw * df * (DONE - x) / hd
+    dqdn = -qw * df / hd
+    if (h1 >= h2) then
+      if (present(dq1)) dq1 = dqup
+      if (present(dq2)) dq2 = dqdn
+    else
+      if (present(dq1)) dq1 = -dqdn
+      if (present(dq2)) dq2 = -dqup
+    end if
+  end subroutine lak_sill_flow
 
   !> @brief Get the outlet inflow to a lake from another lake
   !<
@@ -3361,6 +3475,8 @@ contains
     use InputOutputModule, only: getunit, openfile
     ! -- dummy
     class(LakType), intent(inout) :: this
+    ! -- local
+    integer(I4B) :: n
     ! -- formats
     character(len=*), parameter :: fmtlakbin = &
       "(4x, 'LAK ', 1x, a, 1x, ' WILL BE SAVED TO FILE: ', &
@@ -3412,6 +3528,13 @@ contains
     if (this%imover /= 0) then
       allocate (this%pakmvrobj)
       call this%pakmvrobj%ar(this%noutlets, this%nlakes, this%memoryPath)
+      !
+      ! -- a SILL outlet cannot provide water to a mover: its flow is assembled
+      !    in full on the LAKEOUT row, so water taken by a mover would be
+      !    counted twice
+      do n = 1, this%noutlets
+        if (this%iouttype(n) == 3) this%pakmvrobj%iprmask(n) = 0
+      end do
     end if
   end subroutine lak_ar
 
@@ -4341,6 +4464,7 @@ contains
     chratout = DZERO
     do n = 1, this%nlakes
       this%chterm(n) = DZERO
+      this%qsto(n) = DZERO
       if (this%iboundpak(n) == 0) cycle
       hlak = this%xnewpak(n)
       call this%lak_calculate_vol(n, hlak, v1)
@@ -4381,6 +4505,12 @@ contains
         !
         ! -- add external outlets
         call this%lak_get_external_outlet(n, rrate)
+        call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
+        !
+        ! -- add outlet flows to and from other lakes
+        call this%lak_get_internal_outlet(n, rrate)
+        call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
+        call this%lak_get_internal_inlet(n, rrate)
         call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
         !
         ! -- add mover terms
@@ -4616,6 +4746,7 @@ contains
     if (allocated(this%pakcsvfile)) deallocate (this%pakcsvfile)
     call mem_deallocate(this%nlakes)
     call mem_deallocate(this%noutlets)
+    call mem_deallocate(this%nsill)
     call mem_deallocate(this%ntables)
     call mem_deallocate(this%convlength)
     call mem_deallocate(this%convtime)
@@ -4686,6 +4817,8 @@ contains
     call mem_deallocate(this%idxsymdglo)
     call mem_deallocate(this%idxsymoffdglo)
     call mem_deallocate(this%idxcellid)
+    call mem_deallocate(this%idxsillio)
+    call mem_deallocate(this%idxsilloi)
     !
     ! -- lake iteration variables
     call mem_deallocate(this%iseepc)
@@ -4817,6 +4950,15 @@ contains
         call sparse%addconnection(jglo, nglo, 1)
       end do
     end do
+    !
+    ! -- a SILL outlet couples the rows of the two lakes it connects
+    do n = 1, this%noutlets
+      if (this%iouttype(n) /= 3) cycle
+      nglo = moffset + this%dis%nodes + this%ioffset + this%lakein(n)
+      jglo = moffset + this%dis%nodes + this%ioffset + this%lakeout(n)
+      call sparse%addconnection(nglo, jglo, 1)
+      call sparse%addconnection(jglo, nglo, 1)
+    end do
   end subroutine lak_ac
 
   !> @brief Find the matrix position of each lake row and connection
@@ -4848,6 +4990,8 @@ contains
       call mem_allocate(this%idxsymdglo, 0, 'IDXSYMDGLO', this%memoryPath)
       call mem_allocate(this%idxsymoffdglo, 0, 'IDXSYMOFFDGLO', this%memoryPath)
       call mem_allocate(this%idxcellid, 0, 'IDXCELLID', this%memoryPath)
+      call mem_allocate(this%idxsillio, 0, 'IDXSILLIO', this%memoryPath)
+      call mem_allocate(this%idxsilloi, 0, 'IDXSILLOI', this%memoryPath)
       return
     end if
     call mem_allocate(this%idxlocnode, this%nlakes, 'IDXLOCNODE', &
@@ -4888,6 +5032,21 @@ contains
         this%idxsymoffdglo(ipos) = matrix_sln%get_position(iglo, jglo)
         ipos = ipos + 1
       end do
+    end do
+    !
+    ! -- lake-to-lake positions of the SILL outlets
+    call mem_allocate(this%idxsillio, this%noutlets, 'IDXSILLIO', &
+                      this%memoryPath)
+    call mem_allocate(this%idxsilloi, this%noutlets, 'IDXSILLOI', &
+                      this%memoryPath)
+    do n = 1, this%noutlets
+      this%idxsillio(n) = 0
+      this%idxsilloi(n) = 0
+      if (this%iouttype(n) /= 3) cycle
+      iglo = moffset + this%dis%nodes + this%ioffset + this%lakein(n)
+      jglo = moffset + this%dis%nodes + this%ioffset + this%lakeout(n)
+      this%idxsillio(n) = matrix_sln%get_position(iglo, jglo)
+      this%idxsilloi(n) = matrix_sln%get_position(jglo, iglo)
     end do
   end subroutine lak_mc
 
@@ -5525,7 +5684,8 @@ contains
     !
     ! -- sum up inflows from mover inflows
     do n = 1, this%nlakes
-      call this%lak_calculate_outlet_inflow(n, this%surfin(n))
+      call this%lak_calculate_outlet_inflow(n, this%surfin(n), &
+                                            skip_sill=.true.)
     end do
     !
     ! -- sum up overland runoff, inflows, and external flows into lake
@@ -5544,7 +5704,8 @@ contains
     !
     ! -- sum up inflows from upstream outlets
     do n = 1, this%nlakes
-      call this%lak_calculate_outlet_inflow(n, outinf)
+      call this%lak_calculate_outlet_inflow(n, outinf, &
+                                            skip_sill=.true.)
       this%flwin(n) = this%flwin(n) + outinf
     end do
     !
@@ -5692,7 +5853,8 @@ contains
                                            this%surfout(n))
     !
     ! -- update the surface inflow values
-    call this%lak_calculate_outlet_inflow(n, this%surfin(n))
+    call this%lak_calculate_outlet_inflow(n, this%surfin(n), &
+                                          skip_sill=.true.)
     !
     !
     if (ncnv == 1) then
@@ -6081,7 +6243,8 @@ contains
     call this%lak_calculate_outlet_outflow(n, hlak, avail, sout)
     !
     ! -- update the surface inflow values
-    call this%lak_calculate_outlet_inflow(n, sin)
+    call this%lak_calculate_outlet_inflow(n, sin, &
+                                          skip_sill=.true.)
     !
     ! -- calculate residual
     resid = ra + ev + wr + ro + qinf + ex + sin + sout + seep
