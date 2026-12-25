@@ -21,8 +21,9 @@ Cases:
                    which the option does not change.
   - mawpp_fcorr  : FLOW_CORRECTION with a constant well head below the kept
                    screen bottom; the flow uses the screen bottom.
-  - mawpp_layer  : partial screen below an active cell that is not connected
-                   to the well; the conductance is the same as in one layer.
+  - mawpp_layer  : partial screen below a more permeable active cell that is
+                   not connected to the well; the conductance is the same as
+                   in one layer.
   - mawpp_skinm  : CUMULATIVE wells with 10 percent of the cell screened, a
                    7 m skin radius, a 25 m skin radius, and neither, in
                    meters; three are counted in the skin warning.
@@ -103,8 +104,11 @@ hks_high = 20.0
 # constant well head of the flow correction case, below the screen bottom
 hfcorr = -6.0
 
-# layered case: an unconnected 10 m layer above the screened layer
+# layered case: an unconnected 10 m layer above the screened layer, and the
+# ratio of its hydraulic conductivity to that of the screened layer, so that
+# using the wrong cell's K would change the conductance
 layer_botm = [-10.0, -30.0]
+layer_k_ratio = 100.0
 
 # error case: (conductance equation, layer, screen top, screen bottom) of each
 # well, and the cell type of the layer-2 cell of each well
@@ -203,7 +207,16 @@ def build_models(idx, test):
         gwf, nlay=nlay, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=botm
     )
     flopy.mf6.ModflowGwfic(gwf, strt=hbound)
-    flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=k11, k22=k22, k33=k33)
+    kfactor = [1.0] * nlay
+    if name == "mawpp_layer":
+        kfactor[0] = layer_k_ratio
+    flopy.mf6.ModflowGwfnpf(
+        gwf,
+        icelltype=0,
+        k=[k11 * f for f in kfactor],
+        k22=[k22 * f for f in kfactor],
+        k33=[k33 * f for f in kfactor],
+    )
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd_edges(range(nlay)))
 
     wellcell = (lay, iwell, iwell)
