@@ -2,6 +2,7 @@ module Xt3dModule
 
   use KindModule, only: DP, I4B
   use ConstantsModule, only: DZERO, DHALF, DONE, LENMEMPATH
+  use HGeoUtilModule, only: hfb_conductance_fraction
   use BaseDisModule, only: DisBaseType
   use MemoryHelperModule, only: create_mem_path
   use MatrixBaseModule
@@ -602,7 +603,8 @@ contains
     real(DP) :: chat01
     real(DP), dimension(this%nbrmax) :: chati0, chat1j
     real(DP) :: qnm, qnbrs
-    real(DP) :: term
+    real(DP) :: qsat_nohfb
+    real(DP) :: fraction_change
     !
     ! -- Calculate hfb corrections to xt3d conductance-like coefficients and
     !    put into amat and rhs as appropriate
@@ -639,15 +641,12 @@ contains
                 ck0, nnbr1, inbr1, il10, vc1, vn1, dl1, dl1n, ck1, ar01, ar10, &
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
-    ! -- Apply scale factor to compute "conductances" for hfb correction
-    if (condhfb > DZERO) then
-      term = chat01 / (chat01 + condhfb)
-    else
-      term = -condhfb
-    end if
-    chat01 = -chat01 * term
-    chati0 = -chati0 * term
-    chat1j = -chat1j * term
+    ! -- The coefficients above are those without the barrier; add the change
+    !    the barrier makes, (fraction left - 1) times each coefficient
+    fraction_change = hfb_conductance_fraction(chat01, condhfb) - DONE
+    chat01 = chat01 * fraction_change
+    chati0 = chati0 * fraction_change
+    chat1j = chat1j * fraction_change
     !
     ! -- If Newton, compute and save saturated flow, then scale conductance-like
     !    coefficients by the actual area for subsequent amat and rhs assembly.
@@ -661,17 +660,15 @@ contains
       call this%xt3d_qnbrs(nodes, m, n, nnbr1, inbr1, chat1j, hnew, qnbrs)
       qnm = qnm - qnbrs
       ! -- Multiply by saturated area and add correction to qsat.
-      !    xt3d_fc selected the upstream cell from qsat before this
-      !    correction was added. That is consistent only because the HFB
-      !    correction reduces the magnitude of the flow and cannot reverse
-      !    its sign; a future correction that could change the sign of
-      !    qsat would require the upstream cell to be selected after all
-      !    corrections are applied.
       call this%xt3d_areas(nodes, n, m, jjs01, .true., ar01, ar10, hnew)
-      this%qsat(ii01) = this%qsat(ii01) + qnm * ar01
-      ! -- Scale coefficients by actual area.
+      qsat_nohfb = this%qsat(ii01)
+      this%qsat(ii01) = qsat_nohfb + qnm * ar01
+      ! -- Scale coefficients by actual area. Use the upstream cell xt3d_fc
+      !    selected from the flow without the barrier, so the correction
+      !    cancels the coefficients exactly when the barrier blocks the face
+      !    and the corrected flow is zero.
       call this%xt3d_areas(nodes, n, m, jjs01, .false., ar01, ar10, hnew, &
-                           this%qsat(ii01))
+                           qsat_nohfb)
       chat01 = chat01 * ar01
       chati0 = chati0 * ar01
       chat1j = chat1j * ar01
@@ -913,7 +910,7 @@ contains
     real(DP) :: chat01
     real(DP), dimension(this%nbrmax) :: chati0, chat1j
     real(DP) :: qnm, qnbrs
-    real(DP) :: term
+    real(DP) :: fraction_change
     !
     ! -- Calculate hfb corrections to xt3d conductance-like coefficients and
     !    put into amat and rhs as appropriate
@@ -956,15 +953,12 @@ contains
                 ck0, nnbr1, inbr1, il10, vc1, vn1, dl1, dl1n, ck1, ar01, ar10, &
                 this%vcthresh, allhc0, allhc1, chat01, chati0, chat1j)
     !
-    ! -- Apply scale factor to compute "conductances" for hfb correction
-    if (condhfb > DZERO) then
-      term = chat01 / (chat01 + condhfb)
-    else
-      term = -condhfb
-    end if
-    chat01 = -chat01 * term
-    chati0 = -chati0 * term
-    chat1j = -chat1j * term
+    ! -- The coefficients above are those without the barrier; add the change
+    !    the barrier makes, (fraction left - 1) times each coefficient
+    fraction_change = hfb_conductance_fraction(chat01, condhfb) - DONE
+    chat01 = chat01 * fraction_change
+    chati0 = chati0 * fraction_change
+    chat1j = chat1j * fraction_change
     !
     ! -- Contribution to flow from primary connection.
     qnm = chat01 * (hnew(m) - hnew(n))
