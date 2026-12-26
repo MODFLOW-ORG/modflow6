@@ -40,6 +40,9 @@ contains
   !! or carried up through the water table, terminate.
   !<
   subroutine try_pass(this, particle, nextlevel, advancing, tmax)
+    ! modules
+    use TdisModule, only: backward
+    ! dummy
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     logical(LGP) :: advancing
@@ -72,8 +75,10 @@ contains
       return
     end if
 
-    ! carried up through the water table? terminate
-    if (icellface == this%fmi%max_faces .and. &
+    ! carried up through the water table? terminate. backward,
+    ! continue to where the water came from (see leave_water).
+    if (.not. backward .and. &
+        icellface == this%fmi%max_faces .and. &
         this%cell%defn%isatstat == SATURATION_WATERTABLE) &
       call this%terminate(particle, status=TERM_BOUNDARY)
 
@@ -88,9 +93,10 @@ contains
   !<
   subroutine assess(this, particle, cell_defn, tmax)
     ! modules
-    use TdisModule, only: endofsimulation
-    use ParticleModule, only: TERM_WEAKSINK, TERM_NO_EXITS, &
-                              TERM_STOPZONE, TERM_INACTIVE
+    use TdisModule, only: backward, endofsimulation, totimc
+    use ParticleModule, only: TERM_WEAKSINK, TERM_WEAKSOURCE, &
+                              TERM_NO_EXITS, TERM_STOPZONE, &
+                              TERM_INACTIVE
     use ParticleEventModule, only: TERMINATE, TIMESTEP, WEAKSINK, USERTIME
     ! dummy
     class(MethodCellType), intent(inout) :: this
@@ -117,6 +123,19 @@ contains
       return
     end if
 
+    ! In backward mode the water table can fall past a particle
+    ! between time steps. No forward path leads to such a particle.
+    ! If recharge reached the water table in the step just tracked,
+    ! consider the particle to have entered with it.
+    if (backward .and. (dry_cell .or. dry_particle)) then
+      if (this%fmi%irecharged(cell_defn%icell) == 1 .and. &
+          particle%trelease < totimc .and. &
+          is_close(particle%ttrack, totimc)) then
+        call this%terminate(particle, status=TERM_BOUNDARY)
+        return
+      end if
+    end if
+
     if (no_exit_face .and. .not. dry_cell) then
       call this%terminate(particle, status=TERM_NO_EXITS)
       return
@@ -124,7 +143,12 @@ contains
 
     if (weak_sink) then
       if (particle%istopweaksink > 0) then
-        call this%terminate(particle, status=TERM_WEAKSINK)
+        ! In backward mode the flag marks a weak source
+        if (backward) then
+          call this%terminate(particle, status=TERM_WEAKSOURCE)
+        else
+          call this%terminate(particle, status=TERM_WEAKSINK)
+        end if
         return
       else
         call this%weaksink(particle)

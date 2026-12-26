@@ -1,0 +1,3 @@
+section = "features"
+subsection = "model"
+description = "The PRT Model can now track particles backward in time, to find where water came from and when it entered the model. Backward tracking uses the binary budget and head files from a completed GWF simulation and is activated with the new BACKWARD option in the Temporal Discretization (TDIS) Package. The PRT simulation must list the same stress periods as the GWF simulation, which are then solved in reverse, and can contain only PRT Models. Times in PRT input and output are times in the GWF simulation, and decrease as particles are tracked. Adaptive time stepping is not supported. See the MODFLOW 6 input and output guide for details."

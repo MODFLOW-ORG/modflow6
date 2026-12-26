@@ -16,6 +16,7 @@ module SimTdisInputModule
   type SimTdisParamFoundType
     logical :: time_units = .false.
     logical :: start_date_time = .false.
+    logical :: backward = .false.
     logical :: ats_filerecord = .false.
     logical :: ats6 = .false.
     logical :: filein = .false.
@@ -67,6 +68,26 @@ module SimTdisInputModule
     'STRING', & ! type
     '', & ! shape
     'starting date and time', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    simtdis_backward = InputParamDefinitionType &
+    ( &
+    'SIM', & ! component
+    'TDIS', & ! subcomponent
+    'OPTIONS', & ! block
+    'BACKWARD', & ! tag name
+    'BACKWARD', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'run backward in time', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -241,6 +262,7 @@ module SimTdisInputModule
     [ &
     simtdis_time_units, &
     simtdis_start_date_time, &
+    simtdis_backward, &
     simtdis_ats_filerecord, &
     simtdis_ats6, &
     simtdis_filein, &

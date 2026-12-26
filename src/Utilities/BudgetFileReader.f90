@@ -118,6 +118,8 @@ contains
     if (iout > 0) &
       write (iout, '(a, i0, a)') 'Detected ', this%nbudterms, &
       ' unique flow terms in budget file.'
+    !
+    if (this%backward) call this%build_index()
   end subroutine initialize
 
   !< @brief read header only
@@ -206,6 +208,19 @@ contains
       iout_opt = iout
     else
       iout_opt = 0
+    end if
+    !
+    ! Handle indexed backward traversal
+    if (this%indexed .and. this%backward) then
+      ! Move to previous record
+      this%current_index = this%current_index - 1
+      if (this%current_index < 1) then
+        success = .false.
+        this%endoffile = .true.
+        return
+      end if
+      ! Seek to the record position
+      call this%seek_to_index(this%current_index)
     end if
     !
     call this%read_header(success, iout_opt)
@@ -306,6 +321,17 @@ contains
     allocate (BudgetFileHeaderType :: this%headernext)
     this%header%pos = 1
     this%headernext%pos = 1
+
+    ! Reset index position based on direction
+    if (this%indexed) then
+      if (this%backward) then
+        this%current_index = this%nrecords + 1
+      else
+        this%current_index = 0
+      end if
+    else
+      this%current_index = 0
+    end if
   end subroutine rewind
 
 end module BudgetFileReaderModule

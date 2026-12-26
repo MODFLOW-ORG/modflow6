@@ -242,6 +242,9 @@ contains
     call mem_setptr(mfnames, 'MFNAME', input_mempath)
     call mem_setptr(mnames, 'MNAME', input_mempath)
     !
+    ! -- check that the models support the simulation's time direction
+    call check_model_types(mtypes, mnames)
+    !
     ! -- allocate global arrays
     nr_models_glob = size(mnames)
     allocate (model_names(nr_models_glob))
@@ -873,5 +876,29 @@ contains
       call store_error(errmsg, terminate)
     end if
   end subroutine check_model_name
+
+  !> @brief Check that a backward simulation has only PRT models
+  !<
+  subroutine check_model_types(mtypes, mnames)
+    ! -- modules
+    use TdisModule, only: backward
+    ! -- dummy
+    type(CharacterStringType), dimension(:), intent(in) :: mtypes !< model types
+    type(CharacterStringType), dimension(:), intent(in) :: mnames !< model names
+    ! -- local
+    integer(I4B) :: n
+    character(len=LINELENGTH) :: model_type, model_name, errmsg
+
+    if (.not. backward) return
+    do n = 1, size(mtypes)
+      model_type = mtypes(n)
+      if (model_type == 'PRT6') cycle
+      model_name = mnames(n)
+      write (errmsg, '(5a)') &
+        "A simulation that runs backward can contain only PRT models. &
+        &Model '", trim(model_name), "' has type ", trim(model_type), "."
+      call store_error(errmsg, terminate=.true.)
+    end do
+  end subroutine check_model_types
 
 end module SimulationCreateModule
