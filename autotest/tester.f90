@@ -8,6 +8,7 @@ program tester
   use TestBmi, only: collect_bmi
   use TestBudget, only: collect_budget
   use TestCompactionUtil, only: collect_compactionutil
+  use TestDisjointSet, only: collect_disjointset
   use TestFeatureFlags, only: collect_feature_flags
   use TestGeomUtil, only: collect_geomutil
   use TestGridFileReader, only: collect_gridfilereader
@@ -18,6 +19,7 @@ program tester
   use TestHGeoUtil, only: collect_hgeoutil
   use TestImsLinear, only: collect_imslinear
   use TestInputOutput, only: collect_inputoutput
+  use TestIsolatedCells, only: collect_isolatedcells
   use TestKeyValueList, only: collect_keyvaluelist
   use TestLinearAlgebraUtils, only: collect_linearalgebrautils
   use TestList, only: collect_list
@@ -35,6 +37,7 @@ program tester
   use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
   use TestSim, only: collect_sim
   use TestSmoothing, only: collect_smoothing
+  use TestSort, only: collect_sort
   use TestStorageProvider, only: collect_storageprovider
   use TestSVD, only: collect_svd
   use TestSwfUtils, only: collect_swfutils
@@ -58,6 +61,7 @@ program tester
                new_testsuite("Bmi", collect_bmi), &
                new_testsuite("Budget", collect_budget), &
                new_testsuite("CompactionUtil", collect_compactionutil), &
+               new_testsuite("DisjointSet", collect_disjointset), &
                new_testsuite("FeatureFlags", collect_feature_flags), &
                new_testsuite("GeomUtil", collect_geomutil), &
                new_testsuite("GridFileReader", collect_gridfilereader), &
@@ -69,6 +73,7 @@ program tester
                new_testsuite("HGeoUtil", collect_hgeoutil), &
                new_testsuite("ImsLinear", collect_imslinear), &
                new_testsuite("InputOutput", collect_inputoutput), &
+               new_testsuite("IsolatedCells", collect_isolatedcells), &
                new_testsuite("KeyValueList", collect_keyvaluelist), &
                new_testsuite("LinearAlgebraUtils", &
                              collect_linearalgebrautils), &
@@ -89,6 +94,7 @@ program tester
                              collect_sfrcrosssectionutils), &
                new_testsuite("Sim", collect_sim), &
                new_testsuite("Smoothing", collect_smoothing), &
+               new_testsuite("Sort", collect_sort), &
                new_testsuite("StorageProvider", collect_storageprovider), &
                new_testsuite("SVD", collect_svd), &
                new_testsuite("SwfUtils", collect_swfutils), &
