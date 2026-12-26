@@ -5055,10 +5055,10 @@ contains
   !!     j       : connection number for well n
   !!     icflow  : flag indicating that flow should be corrected
   !!     cmaw    : maw-gwf conducance
-  !!     cterm   : correction term for flow to dry cell
-  !!     term    : xxx
+  !!     cterm   : correction term for flow below the screen bottom
+  !!     term    : conductance, or the Newton term of the upstream head
   !!     flow    : calculated flow for this connection, positive into well
-  !!     term2   : xxx
+  !!     term2   : Newton term of the downstream head
   !<
   subroutine maw_calculate_conn_terms(this, n, j, icflow, cmaw, cterm, term, &
                                       flow, term2)
@@ -5080,14 +5080,16 @@ contains
     real(DP) :: hmaw
     real(DP) :: hgwf
     real(DP) :: hups
-    real(DP) :: hdowns
     real(DP) :: sat
     real(DP) :: tmaw
     real(DP) :: bmaw
     real(DP) :: en
-    real(DP) :: hbar
+    real(DP) :: hgwfbar
+    real(DP) :: hmawbar
     real(DP) :: drterm
-    real(DP) :: dhbarterm
+    real(DP) :: dhgwfbar
+    real(DP) :: dhmawbar
+    real(DP) :: dqsat
     real(DP) :: vscratio
     !
     ! -- initialize terms
@@ -5157,35 +5159,30 @@ contains
         correct_flow = .TRUE.
       end if
       !
-      ! -- if flow should be corrected because hgwf or hmaw is below bottom
-      !    then calculate correction term (cterm)
+      ! -- if flow should be corrected because hgwf or hmaw is below bottom,
+      !    limit both heads to en, so there is no flow when both are below it
+      hgwfbar = sQuadratic0sp(hgwf, en, this%satomega)
+      hmawbar = sQuadratic0sp(hmaw, en, this%satomega)
       if (correct_flow) then
         icflow = 1
-        hdowns = min(hmaw, hgwf)
-        hbar = sQuadratic0sp(hdowns, en, this%satomega)
-        if (hgwf > hmaw) then
-          cterm = cmaw * (hmaw - hbar)
-        else
-          cterm = cmaw * (hbar - hgwf)
-        end if
+        cterm = cmaw * ((hgwfbar - hgwf) - (hmawbar - hmaw))
       end if
       !
       ! -- if newton formulation then calculate newton terms
       if (inewton /= 0) then
+        dhgwfbar = sQuadratic0spDerivative(hgwf, en, this%satomega)
+        dhmawbar = sQuadratic0spDerivative(hmaw, en, this%satomega)
+        dqsat = drterm * this%satcond(jpos) * vscratio * (hgwfbar - hmawbar)
         !
         ! -- maw is upstream
         if (hmaw > hgwf) then
-          hbar = sQuadratic0sp(hgwf, en, this%satomega)
-          term = drterm * this%satcond(jpos) * vscratio * (hbar - hmaw)
-          dhbarterm = sQuadratic0spDerivative(hgwf, en, this%satomega)
-          term2 = cmaw * (dhbarterm - DONE)
+          term = dqsat + cmaw * (DONE - dhmawbar)
+          term2 = cmaw * (dhgwfbar - DONE)
           !
           ! -- gwf is upstream
         else
-          hbar = sQuadratic0sp(hmaw, en, this%satomega)
-          term = -drterm * this%satcond(jpos) * vscratio * (hgwf - hbar)
-          dhbarterm = sQuadratic0spDerivative(hmaw, en, this%satomega)
-          term2 = cmaw * (DONE - dhbarterm)
+          term = dqsat + cmaw * (dhgwfbar - DONE)
+          term2 = cmaw * (DONE - dhmawbar)
         end if
       end if
     else
