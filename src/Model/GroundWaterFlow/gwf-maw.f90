@@ -5054,7 +5054,7 @@ contains
   !!     n       : maw well number
   !!     j       : connection number for well n
   !!     icflow  : flag indicating that flow should be corrected
-  !!     cmaw    : maw-gwf conducance
+  !!     cmaw    : maw-gwf conductance
   !!     cterm   : correction term for flow below the screen bottom
   !!     term    : conductance, or the Newton term of the upstream head
   !!     flow    : calculated flow for this connection, positive into well
@@ -5146,10 +5146,15 @@ contains
       term = cmaw
     end if
     !
+    ! -- newton term of an uncorrected flow
+    if (inewton /= 0) then
+      term = drterm * this%satcond(jpos) * vscratio * (hgwf - hmaw)
+    end if
+    !
     ! -- calculate correction term if flow_correction option specified
     if (this%correct_flow) then
       !
-      ! -- set bmaw, determine en, and set correct_flow flag
+      ! -- determine en and set correct_flow flag
       en = max(bmaw, this%dis%bot(igwfnode))
       correct_flow = .FALSE.
       if (hmaw < en) then
@@ -5184,14 +5189,6 @@ contains
             term2 = cmaw * (DONE - dhmawbar)
           end if
         end if
-      else if (inewton /= 0) then
-        term = drterm * this%satcond(jpos) * vscratio * (hgwf - hmaw)
-      end if
-    else
-      !
-      ! -- flow is not corrected, so calculate term for newton formulation
-      if (inewton /= 0) then
-        term = drterm * this%satcond(jpos) * vscratio * (hgwf - hmaw)
       end if
     end if
     !
