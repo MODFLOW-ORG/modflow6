@@ -5161,29 +5161,31 @@ contains
       !
       ! -- if flow should be corrected because hgwf or hmaw is below bottom,
       !    limit both heads to en, so there is no flow when both are below it
-      hgwfbar = sQuadratic0sp(hgwf, en, this%satomega)
-      hmawbar = sQuadratic0sp(hmaw, en, this%satomega)
       if (correct_flow) then
         icflow = 1
+        hgwfbar = sQuadratic0sp(hgwf, en, this%satomega)
+        hmawbar = sQuadratic0sp(hmaw, en, this%satomega)
         cterm = cmaw * ((hgwfbar - hgwf) - (hmawbar - hmaw))
-      end if
-      !
-      ! -- if newton formulation then calculate newton terms
-      if (inewton /= 0) then
-        dhgwfbar = sQuadratic0spDerivative(hgwf, en, this%satomega)
-        dhmawbar = sQuadratic0spDerivative(hmaw, en, this%satomega)
-        dqsat = drterm * this%satcond(jpos) * vscratio * (hgwfbar - hmawbar)
         !
-        ! -- maw is upstream
-        if (hmaw > hgwf) then
-          term = dqsat + cmaw * (DONE - dhmawbar)
-          term2 = cmaw * (dhgwfbar - DONE)
+        ! -- if newton formulation then calculate newton terms
+        if (inewton /= 0) then
+          dhgwfbar = sQuadratic0spDerivative(hgwf, en, this%satomega)
+          dhmawbar = sQuadratic0spDerivative(hmaw, en, this%satomega)
+          dqsat = drterm * this%satcond(jpos) * vscratio * (hgwfbar - hmawbar)
           !
-          ! -- gwf is upstream
-        else
-          term = dqsat + cmaw * (dhgwfbar - DONE)
-          term2 = cmaw * (DONE - dhmawbar)
+          ! -- maw is upstream
+          if (hmaw > hgwf) then
+            term = dqsat + cmaw * (DONE - dhmawbar)
+            term2 = cmaw * (dhgwfbar - DONE)
+            !
+            ! -- gwf is upstream
+          else
+            term = dqsat + cmaw * (dhgwfbar - DONE)
+            term2 = cmaw * (DONE - dhmawbar)
+          end if
         end if
+      else if (inewton /= 0) then
+        term = drterm * this%satcond(jpos) * vscratio * (hgwf - hmaw)
       end if
     else
       !
