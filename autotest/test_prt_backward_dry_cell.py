@@ -8,14 +8,16 @@ cell at different heights land at the same point, so a backward particle
 can't tell which path it is on, but it should follow one of them.
 
 Layer 1 is dry. Recharge enters it near the right end, and crosses two dry
-layers to the water table.
+layers to the water table. A well injects water into the cell containing the
+water table there, making it a weak source.
 
 - A particle tracked forward through the dry cell, then back, should reach
   the left end, where the water entered. Tracked forward from there, it
   should return to the same point.
 - A particle that reaches the water table partway across the dry column
   should also reach the left end.
-- A particle that came from the recharge should end at the water table.
+- A particle that came from the recharge should end at the water table, and
+  report passing through the weak source once, before it terminates.
 - With DRY_TRACKING_METHOD STOP, the first two should end at the water table.
 """
 
@@ -36,12 +38,13 @@ top, botm = 30.0, [20.0, 10.0, 0.0]
 porosity = 0.1
 h0, h1 = 14.0, 4.0
 jrch, N = 17, 0.001
+qwel = 0.001
 
 # forward release point, near the water table, and travel time
 start = (15.0, 0.3, 13.5)
 duration = 360.0
 
-DROPPED = 6
+TERMINATE, WEAKSINK, DROPPED = 3, 4, 6
 BOUNDARY, NO_EXIT, INACTIVE, TIMEOUT = 2, 5, 7, 10
 
 
@@ -111,6 +114,7 @@ def build_gwf_sim(name, ws, mf6):
         auxiliary=["iflowface"],
         stress_period_data=[[cellid(name, 0, jrch), N, -1]],
     )
+    flopy.mf6.ModflowGwfwel(gwf, stress_period_data=[[cellid(name, 2, jrch), qwel]])
     flopy.mf6.ModflowGwfoc(
         gwf,
         head_filerecord=f"{gwf_name}.hds",
@@ -226,6 +230,8 @@ def check_output(idx, test):
     assert origin.istatus == BOUNDARY
     assert origin.ilay == 3
     assert jrch * delr < origin.x < (jrch + 1) * delr
+    assert origin.ireason == TERMINATE
+    assert (backs[2].ireason == WEAKSINK).sum() == 1
 
     # forward from the first origin
     origin = backs[0].iloc[-1]
