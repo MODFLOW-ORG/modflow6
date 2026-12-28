@@ -446,6 +446,7 @@ contains
 
     call this%gweInterfaceModel%model_cq(icnvg, isuppress_output)
     call this%setFlowToExchange()
+    call this%setFlowToModel()
 
     ! add exchange flows to each model's flowja diagonal
     if (this%owns_exchange) then
