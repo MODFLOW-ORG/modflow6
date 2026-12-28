@@ -9,7 +9,7 @@ import pytest
 from framework import TestFramework
 
 cases = ["fmi-gap-bud", "fmi-gap-hds"]
-errors = ["TIME DISCRETIZATION IN BUDGET FILE", "PERIOD NUMBER IN HEAD FILE"]
+errors = ["TIME DISCRETIZATION IN BUDGET FILE", "TIME DISCRETIZATION IN HEAD FILE"]
 saved_in_gap = [("HEAD", "ALL"), ("BUDGET", "ALL")]
 nlay, nrow, ncol = 1, 1, 5
 top, botm = 1.0, 0.0

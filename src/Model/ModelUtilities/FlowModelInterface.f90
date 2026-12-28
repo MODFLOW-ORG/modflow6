@@ -65,7 +65,7 @@ module FlowModelInterfaceModule
     procedure :: allocate_gwfpackages
     procedure :: allocate_scalars
     procedure :: check_backward_period
-    procedure :: check_backward_time
+    procedure :: check_record_time
     procedure :: check_bfr_cells
     procedure :: check_grid_connections
     procedure :: model_string
@@ -80,6 +80,7 @@ module FlowModelInterfaceModule
     procedure :: initialize_gwfterms_from_bfr
     procedure :: initialize_gwfterms_from_gwfbndlist
     procedure :: initialize_hfr
+    procedure :: single_step
     procedure :: single_steady_step
     procedure :: source_options
     procedure :: source_packagedata
@@ -823,9 +824,8 @@ contains
     integer(I4B) :: n
     integer(I4B) :: ipos
     integer(I4B) :: nu, nr
-    integer(I4B) :: i
-    integer(I4B) :: prev_gwf_kper
-    logical :: readnext, bad_tdis
+    integer(I4B) :: ip, i
+    logical :: readnext
     ! -- format
     character(len=*), parameter :: fmtkstpkper = &
                  "(1x,/1x,'FMI READING BUDGET TERMS &
@@ -835,27 +835,22 @@ contains
       &FOR KSTP ', i0, ' AND KPER ',        &
       &i0, ' TO BUDGET FILE TERMS FROM &
       &KSTP ', i0, ' AND KPER ', i0)"
-    character(len=*), parameter :: fmtbadtdis = &
-      "(4x, 'TIME DISCRETIZATION IN BUDGET FILE &
-      &IS INCOMPATIBLE WITH TIME DISCRETIZATION IN COUPLED MODEL. &
-      &IF THERE IS MORE THAN ONE TIME STEP IN THE BUDGET FILE FOR A &
-      &GIVEN STRESS PERIOD, BUDGET FILE TIME STEPS MUST MATCH THE &
-      &COUPLED MODEL TIME STEPS ONE-FOR-ONE IN THAT STRESS PERIOD.')"
     !
-    ! -- If the latest record read from the budget file is from a stress
-    ! -- period with only one time step, reuse that record if still in the
-    ! -- same stress period or at the end of the file.
-    readnext = should_read_next(this%bfr, 'BUDGET', this%iubud)
+    ! -- Reuse the last record read, or read the next one
+    readnext = .not. reuse_record(this%bfr)
+    if (readnext .and. kstp * kper > 1 .and. this%bfr%endoffile) then
+      write (errmsg, '(4x,a)') 'REACHED END OF GWF BUDGET &
+        &FILE BEFORE READING SUFFICIENT BUDGET INFORMATION FOR THIS &
+        &SIMULATION.'
+      call store_error(errmsg)
+      call store_error_unit(this%iubud)
+    end if
     !
     ! -- Read the next record
     if (readnext) then
       !
       ! -- Write the current time step and stress period
       write (this%iout, fmtkstpkper) tdis_io_kstp(), tdis_io_kper()
-      !
-      ! -- Save GWF kper before reading to verify backward progression
-      prev_gwf_kper = this%bfr%header%kper
-      bad_tdis = .false.
       !
       ! -- loop through the budget terms for this stress period
       do n = 1, size(this%gwfstrgcsub)
@@ -869,24 +864,8 @@ contains
           call store_error_unit(this%iubud)
         end if
         !
-        ! -- Forward mode: GWF period and step must match the model's.
-        ! -- Backward mode: checked once after reading the step's records.
-        if (.not. this%bfr%backward) then
-          if (kper /= this%bfr%header%kper) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iubud)
-          end if
-          if (this%bfr%header%kstp > 1 .and. (kstp /= this%bfr%header%kstp)) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iubud)
-          end if
-        else if (.not. backward_record_matches(this%bfr%header%kper, &
-                                               this%bfr%header%kstp, &
-                                               prev_gwf_kper)) then
-          bad_tdis = .true.
-        end if
+        if (.not. this%single_step()) &
+          call this%check_record_time(this%bfr%header, 'BUDGET', this%iubud)
         !
         ! -- parse based on the type of data, and compress all user node
         !    numbers into reduced node numbers
@@ -961,32 +940,16 @@ contains
         end select
       end do
 
-      if (this%bfr%backward) then
-        if (bad_tdis) then
-          write (errmsg, fmtbadtdis)
-          call store_error(errmsg)
-          call store_error_unit(this%iubud)
-        end if
-        call this%check_backward_time(this%bfr%header, 'BUDGET', this%iubud)
-      end if
+      ! If the files hold only one time step, any time will do if it is
+      ! steady, which is not known until its storage flows are loaded.
+      if (this%single_step()) &
+        call this%check_record_time(this%bfr%header, 'BUDGET', this%iubud)
 
-      ! If this is the final time step, make sure no records for this
-      ! period are being skipped. In forward mode the current period is
-      ! kper; in backward mode it is the GWF period just read (header%kper).
+      ! If this is the final time step, make sure no records
+      ! for this period are being skipped in the budget file.
       if (endofsimulation .and. .not. this%bfr%endoffile) then
-        if (.not. this%bfr%backward) then
-          if (this%bfr%headernext%kper == kper) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iubud)
-          end if
-        else
-          if (this%bfr%headernext%kper == this%bfr%header%kper) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iubud)
-          end if
-        end if
+        if (this%bfr%headernext%kper == tdis_io_kper()) &
+          call store_tdis_error('BUDGET', this%iubud)
       end if
     else
       if (this%bfr%backward .and. kstp == 1) &
@@ -1041,9 +1004,8 @@ contains
     class(FlowModelInterfaceType) :: this
     integer(I4B) :: nu, nr, i, n, ilay
     integer(I4B) :: ncpl
-    integer(I4B) :: prev_gwf_kper
     real(DP) :: val
-    logical :: readnext, bad_tdis
+    logical :: readnext
     logical :: success
     character(len=*), parameter :: fmtkstpkper = &
                          "(1x,/1x,'FMI READING HEAD FOR &
@@ -1051,27 +1013,22 @@ contains
     character(len=*), parameter :: fmthdskstpkper = &
       "(1x,/1x, 'FMI SETTING HEAD FOR KSTP ', i0, ' AND KPER ',        &
       &i0, ' TO BINARY FILE HEADS FROM KSTP ', i0, ' AND KPER ', i0)"
-    character(len=*), parameter :: fmtbadtdis = &
-      "(4x, 'TIME DISCRETIZATION IN HEAD FILE &
-      &IS INCOMPATIBLE WITH TIME DISCRETIZATION IN COUPLED MODEL. &
-      &IF THERE IS MORE THAN ONE TIME STEP IN THE HEAD FILE FOR A &
-      &GIVEN STRESS PERIOD, HEAD FILE TIME STEPS MUST MATCH THE &
-      &COUPLED MODEL TIME STEPS ONE-FOR-ONE IN THAT STRESS PERIOD.')"
     !
-    ! -- If the latest record read from the head file is from a stress
-    ! -- period with only one time step, reuse that record if still in the
-    ! -- same stress period or at the end of the file.
-    readnext = should_read_next(this%hfr, 'HEAD', this%iuhds)
+    ! -- Reuse the last record read, or read the next one
+    readnext = .not. reuse_record(this%hfr)
+    if (readnext .and. kstp * kper > 1 .and. this%hfr%endoffile) then
+      write (errmsg, '(4x,a)') 'REACHED END OF GWF HEAD &
+        &FILE BEFORE READING SUFFICIENT HEAD INFORMATION FOR THIS &
+        &SIMULATION.'
+      call store_error(errmsg)
+      call store_error_unit(this%iuhds)
+    end if
     !
     ! -- Read the next record
     if (readnext) then
       !
       ! -- write to list file that heads are being read
       write (this%iout, fmtkstpkper) tdis_io_kstp(), tdis_io_kper()
-      !
-      ! -- Save GWF kper before reading to verify backward progression
-      prev_gwf_kper = this%hfr%header%kper
-      bad_tdis = .false.
       !
       ! -- loop through the layered heads for this time step
       do n = 1, this%hfr%nlay
@@ -1084,24 +1041,7 @@ contains
           call store_error_unit(this%iuhds)
         end if
         !
-        ! -- Forward mode: GWF period and step must match the model's.
-        ! -- Backward mode: checked once after reading the step's records.
-        if (.not. this%hfr%backward) then
-          if (kper /= this%hfr%header%kper) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iuhds)
-          end if
-          if (this%hfr%header%kstp > 1 .and. (kstp /= this%hfr%header%kstp)) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iuhds)
-          end if
-        else if (.not. backward_record_matches(this%hfr%header%kper, &
-                                               this%hfr%header%kstp, &
-                                               prev_gwf_kper)) then
-          bad_tdis = .true.
-        end if
+        call this%check_record_time(this%hfr%header, 'HEAD', this%iuhds)
         !
         ! -- get the layer from the record header, since
         !    layers are read in reverse in backward mode
@@ -1128,32 +1068,11 @@ contains
         end do
       end do
 
-      if (this%hfr%backward) then
-        if (bad_tdis) then
-          write (errmsg, fmtbadtdis)
-          call store_error(errmsg)
-          call store_error_unit(this%iuhds)
-        end if
-        call this%check_backward_time(this%hfr%header, 'HEAD', this%iuhds)
-      end if
-
-      ! If this is the final time step, make sure no records for this
-      ! period are being skipped. In forward mode the current period is
-      ! kper; in backward mode it is the GWF period just read (header%kper).
+      ! If this is the final time step, make sure no records
+      ! for this period are being skipped in the head file.
       if (endofsimulation .and. .not. this%hfr%endoffile) then
-        if (.not. this%hfr%backward) then
-          if (this%hfr%headernext%kper == kper) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iuhds)
-          end if
-        else
-          if (this%hfr%headernext%kper == this%hfr%header%kper) then
-            write (errmsg, fmtbadtdis)
-            call store_error(errmsg)
-            call store_error_unit(this%iuhds)
-          end if
-        end if
+        if (this%hfr%headernext%kper == tdis_io_kper()) &
+          call store_tdis_error('HEAD', this%iuhds)
       end if
     else
       if (this%hfr%backward .and. kstp == 1) &
@@ -1163,84 +1082,46 @@ contains
     end if
   end subroutine advance_hfr
 
-  !> @brief Decide whether to read a new step's records from a binary file.
+  !> @brief Return true if the last record read applies to this time step
   !!
-  !! If the latest record read is from a stress period with only one time
-  !! step, reuse it if the running model is still in that stress period or
-  !! if that record is the last one in the file. In backward mode the file
-  !! is traversed in reverse, so the period boundary condition is
-  !! headernext%kper == header%kper - 1.
+  !! A flow model period with one time step can cover several of this
+  !! model's, so keep its record until the period ends, or to the end of
+  !! the simulation if there is no next record.
   !<
-  function should_read_next(reader, filetype, iunit) result(readnext)
-    use TdisModule, only: kstp, kper
+  function reuse_record(reader) result(reuse)
+    use TdisModule, only: kstp, kper, tdis_io_kper, backward
     use BinaryFileReaderModule, only: BinaryFileReaderType
-    class(BinaryFileReaderType), intent(in) :: reader
-    character(len=*), intent(in) :: filetype
-    integer(I4B), intent(in) :: iunit
-    logical(LGP) :: readnext
-
-    readnext = .true.
-    if (kstp * kper > 1) then
-      if (reader%header%kstp == 1) then
-        if (reader%endoffile) then
-          readnext = .false.
-        else if (.not. reader%backward .and. &
-                 reader%header%kper == kper .and. &
-                 reader%headernext%kper == kper + 1) then
-          readnext = .false.
-        else if (reader%backward .and. kstp > 1 .and. &
-                 reader%headernext%kper == reader%header%kper - 1) then
-          readnext = .false.
-        end if
-      else if (reader%endoffile .and. .not. reader%backward) then
-        write (errmsg, '(4x,a,a,a,a,a)') 'REACHED END OF GWF ', filetype, &
-          ' FILE BEFORE READING SUFFICIENT ', filetype, &
-          ' INFORMATION FOR THIS SIMULATION.'
-        call store_error(errmsg)
-        call store_error_unit(iunit)
-      end if
-    end if
-  end function should_read_next
-
-  !> @brief Check a record read in backward mode against the model time step.
-  !!
-  !! Model period kper, step kstp pairs with the GWF period one below the
-  !! previously read record's at kstp == 1, the same period at kstp > 1,
-  !! and, when the file has more than one step in the period, GWF step
-  !! nstp(kper) - kstp + 1.
-  !<
-  function backward_record_matches(hdr_kper, hdr_kstp, prev_kper) &
-    result(matches)
-    use TdisModule, only: kstp, kper, nstp
-    integer(I4B), intent(in) :: hdr_kper !< period of the record just read
-    integer(I4B), intent(in) :: hdr_kstp !< step of the record just read
-    integer(I4B), intent(in) :: prev_kper !< period of the previous record
-    logical(LGP) :: matches
-
-    matches = .true.
-    if (kstp == 1) then
-      if (kper > 1 .and. hdr_kper /= prev_kper - 1) matches = .false.
+    class(BinaryFileReaderType), intent(in) :: reader !< budget or head file reader
+    logical(LGP) :: reuse
+    ! -- local
+    integer(I4B) :: next_period
+    !
+    reuse = .false.
+    if (kstp * kper == 1) return
+    if (reader%header%kstp /= 1) return
+    if (reader%endoffile) then
+      reuse = .true.
     else
-      if (hdr_kper /= prev_kper) matches = .false.
+      next_period = tdis_io_kper() + merge(-1, 1, backward)
+      reuse = reader%headernext%kper == next_period
+      ! In backward mode a missing period is checked when a record is reused
+      if (.not. backward .and. reader%header%kper /= kper) reuse = .false.
     end if
-    if (hdr_kstp > 1 .or. kstp > 1) then
-      if (hdr_kstp /= nstp(kper) - kstp + 1) matches = .false.
-    end if
-  end function backward_record_matches
+  end function reuse_record
 
-  !> @brief Check the time of a record read in backward mode
+  !> @brief Check the time of a record against the current time step
   !!
-  !! The first record read must be from the last stress period, so that
-  !! period numbers are the same as the flow model's.
+  !! The record must have the period number of the current time step, and
+  !! the step number too, unless the flow model has one step in the period.
   !!
-  !! The flow model step must end at the time in its stress period where
-  !! the model's step starts, counting back from the end of the period.
-  !! When one flow model step covers several model steps, the record is
-  !! read in the first, so this compares the period lengths.
+  !! In backward mode the time in the stress period must also match. When
+  !! one flow model step covers several model steps, the record is read in
+  !! the first, so this compares the period lengths. Any time will do if
+  !! the flow is the same at all times.
   !<
-  subroutine check_backward_time(this, header, filetype, iunit)
-    use TdisModule, only: kper, nper, delt, pertim, perlen, &
-                          tdis_io_kper, tdis_io_kstp
+  subroutine check_record_time(this, header, filetype, iunit)
+    use TdisModule, only: kstp, kper, nper, perlen, backward, &
+                          tdis_io_kper, tdis_io_kstp, tdis_io_pertim
     use BinaryFileReaderModule, only: BinaryFileHeaderType
     use MathUtilModule, only: is_close
     class(FlowModelInterfaceType) :: this
@@ -1249,7 +1130,7 @@ contains
     integer(I4B), intent(in) :: iunit !< file unit number
     ! -- local
     real(DP), parameter :: rtol = 1.0e-5_DP !< fraction of the period length
-    real(DP) :: expected
+    logical(LGP) :: steady
     ! -- formats
     character(len=*), parameter :: fmtnpererr = &
       "('The number of stress periods is ', i0, ', but the last stress period &
@@ -1266,21 +1147,46 @@ contains
       &model has a single steady-state time step. To track past the start of &
       &the flow simulation, use EXTEND_TRACKING.')"
     !
-    if (kper == 1 .and. header%kper /= nper) then
-      if (this%single_steady_step()) return
-      write (errmsg, fmtnpererr) nper, filetype, header%kper
-      call store_error(errmsg)
-      call store_error_unit(iunit)
-    end if
+    steady = .false.
+    if (backward) steady = this%single_steady_step()
     !
-    expected = perlen(kper) - (pertim - delt)
-    if (is_close(expected, header%pertim, atol=rtol * perlen(kper))) return
-    if (this%single_steady_step()) return
-    write (errmsg, fmttimeerr) tdis_io_kper(), tdis_io_kstp(), expected, &
+    if (header%kper /= tdis_io_kper() .and. .not. steady) then
+      if (backward .and. kstp * kper == 1) then
+        write (errmsg, fmtnpererr) nper, filetype, header%kper
+        call store_error(errmsg)
+        call store_error_unit(iunit)
+      end if
+      call store_tdis_error(filetype, iunit)
+    end if
+    if (header%kstp > 1 .and. header%kstp /= tdis_io_kstp()) &
+      call store_tdis_error(filetype, iunit)
+    !
+    if (steady .or. .not. backward) return
+    if (is_close(tdis_io_pertim(), header%pertim, &
+                 atol=rtol * perlen(kper))) return
+    write (errmsg, fmttimeerr) tdis_io_kper(), tdis_io_kstp(), tdis_io_pertim(), &
       header%kper, header%kstp, filetype, header%pertim
     call store_error(errmsg)
     call store_error_unit(iunit)
-  end subroutine check_backward_time
+  end subroutine check_record_time
+
+  !> @brief Store an error for incompatible time discretization, and stop
+  !<
+  subroutine store_tdis_error(filetype, iunit)
+    character(len=*), intent(in) :: filetype !< type of file, for messages
+    integer(I4B), intent(in) :: iunit !< file unit number
+    ! -- formats
+    character(len=*), parameter :: fmtbadtdis = &
+      "(4x, 'TIME DISCRETIZATION IN ', a, ' FILE &
+      &IS INCOMPATIBLE WITH TIME DISCRETIZATION IN COUPLED MODEL. &
+      &IF THERE IS MORE THAN ONE TIME STEP IN THE ', a, ' FILE FOR A &
+      &GIVEN STRESS PERIOD, ', a, ' FILE TIME STEPS MUST MATCH THE &
+      &COUPLED MODEL TIME STEPS ONE-FOR-ONE IN THAT STRESS PERIOD.')"
+    !
+    write (errmsg, fmtbadtdis) filetype, filetype, filetype
+    call store_error(errmsg)
+    call store_error_unit(iunit)
+  end subroutine store_tdis_error
 
   !> @brief Check a stress period with no records left to read in backward mode
   !<
@@ -1291,8 +1197,8 @@ contains
     integer(I4B), intent(in) :: iunit !< file unit number
     ! -- formats
     character(len=*), parameter :: fmtpererr = &
-      "('The simulation has more stress periods than the GWF ', a, ' file. &
-      &There is nothing to read for period ', i0, '.')"
+      "('The GWF ', a, ' file has no records for stress period ', &
+      &i0, '.')"
     !
     if (this%single_steady_step()) return
     write (errmsg, fmtpererr) filetype, tdis_io_kper()
@@ -1300,19 +1206,30 @@ contains
     call store_error_unit(iunit)
   end subroutine check_backward_period
 
+  !> @brief Return true if the flow model files hold only one time step
+  !!
+  !! Always false in forward mode, where the files are not indexed.
+  !<
+  function single_step(this) result(single)
+    class(FlowModelInterfaceType) :: this
+    logical(LGP) :: single
+    !
+    single = this%bfr%backward .and. this%bfr%nrecords == this%bfr%nbudterms
+    if (this%iuhds /= 0) &
+      single = single .and. this%hfr%nrecords == this%hfr%nlay
+  end function single_step
+
   !> @brief Return true if the flow model files hold one steady time step
   !!
   !! The flow is then the same at all times, so the model's stress periods
-  !! and time steps need not match the flow model's. Only for backward mode,
-  !! where the files are indexed.
+  !! and time steps need not match the flow model's. The time step's storage
+  !! flows must be loaded first.
   !<
   function single_steady_step(this) result(steady)
     class(FlowModelInterfaceType) :: this
     logical(LGP) :: steady
     !
-    steady = this%bfr%nrecords == this%bfr%nbudterms
-    if (this%iuhds /= 0) &
-      steady = steady .and. this%hfr%nrecords == this%hfr%nlay
+    steady = this%single_step()
     if (.not. steady) return
     if (this%igwfstrgss /= 0) then
       if (any(this%gwfstrgss /= DZERO)) steady = .false.
