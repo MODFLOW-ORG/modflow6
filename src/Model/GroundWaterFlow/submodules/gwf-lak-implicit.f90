@@ -61,7 +61,7 @@ contains
   !    outlet outflow sink itself is linearized per lake in lak_budget_nogwf.
   if (this%noutlets > 0) then
     do n = 1, this%nlakes
-      if (this%iboundpak(n) < 1) cycle
+      if (this%iboundpak(n) /= LAKE_ACTIVE) cycle
       avail = DEP20
       call this%lak_calculate_outlet_outflow(n, this%xnewpak(n), avail, sout)
     end do
@@ -71,12 +71,12 @@ contains
   !    to test that assembly against the legacy formulation)
   if (this%iforceleg /= 0) then
     do n = 1, this%nlakes
-      if (this%iboundpak(n) > 0) this%ilegacy(n) = 1
+      if (this%iboundpak(n) == LAKE_ACTIVE) this%ilegacy(n) = 1
     end do
   end if
   n = this%iforceleglak
   if (n > 0) then
-    if (this%iboundpak(n) > 0) this%ilegacy(n) = 1
+    if (this%iboundpak(n) == LAKE_ACTIVE) this%ilegacy(n) = 1
   end if
   !
   ! -- solve the stage of any lake assigned to the legacy solver against the
@@ -108,7 +108,7 @@ contains
   do n = 1, this%nlakes
     iloc = this%idxlocnode(n)
     hlak = this%xnewpak(n)
-    if (this%ilegacy(n) /= 0 .and. this%iboundpak(n) > 0) then
+    if (this%ilegacy(n) /= 0 .and. this%iboundpak(n) == LAKE_ACTIVE) then
       !
       ! -- legacy-solved lake: its stage was solved by substitution above. Hold the
       !    lake row at that stage (unit diagonal) and add the resulting
@@ -124,7 +124,7 @@ contains
                                       this%hcof(j))
         rhs(igwfnode) = rhs(igwfnode) + this%rhs(j)
       end do
-    else if (this%iboundpak(n) > 0) then
+    else if (this%iboundpak(n) == LAKE_ACTIVE) then
       !
       ! -- active lake: linearize the non-seepage budget B(stage) about the
       !    current stage with a finite difference. dB/dstage goes on the
@@ -188,7 +188,7 @@ contains
         call matrix_sln%add_value_pos(this%idxdiag(n), -deps)
         rhs(iloc) = rhs(iloc) - deps * hlak
       end if
-    else if (this%iboundpak(n) < 0) then
+    else if (this%iboundpak(n) == LAKE_CONSTANT) then
       !
       ! -- constant-stage lake: hold the lake row at the specified stage and
       !    add the seepage to the gwf cells as a constant exchange evaluated at
@@ -207,7 +207,7 @@ contains
       end do
     else
       !
-      ! -- inactive lake (iboundpak == 0): the lake is absent and exchanges no
+      ! -- inactive lake: the lake is absent and exchanges no
       !    water with the aquifer. Disconnect the lake row (its global ibound
       !    is 0, so the solver drops the equation) with a unit diagonal and add
       !    NO seepage to the gwf cells. Only advance ipos to keep the
@@ -229,20 +229,21 @@ contains
   !    connected by a sill is never on the substitution solver (lak_set_legacy,
   !    and an input error for DEV_FORCE_LEGACY and DEV_FORCE_LEGACY_LAKE).
   do n = 1, this%noutlets
-    if (this%iouttype(n) /= 3) cycle
+    if (this%iouttype(n) /= OUTLET_SILL) cycle
     n1 = this%lakein(n)
     n2 = this%lakeout(n)
-    if (this%iboundpak(n1) == 0 .or. this%iboundpak(n2) == 0) cycle
+    if (this%iboundpak(n1) == LAKE_INACTIVE .or. &
+        this%iboundpak(n2) == LAKE_INACTIVE) cycle
     h1 = this%xnewpak(n1)
     h2 = this%xnewpak(n2)
     call this%lak_sill_flow(n, h1, h2, q, dq1, dq2)
-    if (this%iboundpak(n1) > 0) then
+    if (this%iboundpak(n1) == LAKE_ACTIVE) then
       iloc = this%idxlocnode(n1)
       call matrix_sln%add_value_pos(this%idxdiag(n1), -dq1)
       call matrix_sln%add_value_pos(this%idxsillio(n), -dq2)
       rhs(iloc) = rhs(iloc) - dq1 * h1 - dq2 * h2 + q
     end if
-    if (this%iboundpak(n2) > 0) then
+    if (this%iboundpak(n2) == LAKE_ACTIVE) then
       iloc = this%idxlocnode(n2)
       call matrix_sln%add_value_pos(this%idxdiag(n2), dq2)
       call matrix_sln%add_value_pos(this%idxsilloi(n), dq1)
@@ -311,7 +312,7 @@ contains
   ! -- only evaluate while the model has not converged
   if (icnvgmod /= 0) return
   do n = 1, this%nlakes
-    if (this%iboundpak(n) < 1) cycle
+    if (this%iboundpak(n) /= LAKE_ACTIVE) cycle
     !
     ! -- stage change over this outer iteration and the largest change in the
     !    connected-cell heads, then advance the snapshot
@@ -331,7 +332,7 @@ contains
     !    for the stiff coupling of a sill
     if (this%nsill > 0) then
       do j = 1, this%noutlets
-        if (this%iouttype(j) /= 3) cycle
+        if (this%iouttype(j) /= OUTLET_SILL) cycle
         if (this%lakein(j) == n .or. this%lakeout(j) == n) exit
       end do
       if (j <= this%noutlets) cycle
