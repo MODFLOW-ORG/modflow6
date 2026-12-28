@@ -24,8 +24,6 @@ EXCLUDE = [
     "test205_gwtbuy-henrytidal",
     # todo reinstate after 6.9.0 release (embedded lake bottom fix)
     "test045_lake4ss_nr_embedded",
-    # todo reinstate after 6.9.0 release (CHD rate includes exchange flow)
-    "test001i_gwf-gwf",
     # todo reinstate after resolving convergence failure
     "test014_NWTP3Low_dev",
     # todo reinstate after updating models, they use the
@@ -55,6 +53,8 @@ EXCLUDE_REGRESSION = {
     # bit-identical with gfortran but differs with ifort in the Windows
     # extended build
     "test016_Keating_disu_250_xt3d": "6.8.2",
+    # CHD rate now includes exchange flow, so the CHD budget differs from 6.8.x
+    "test001i_gwf-gwf": "6.8.2",
 }
 # models to force original regression comparison
 # (otherwise enabled with --original-regression)
