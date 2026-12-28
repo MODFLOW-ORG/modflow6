@@ -257,7 +257,13 @@ def check_output(test):
         assert np.allclose(end[c], mp7[m], rtol=1e-4), f"{c}\n{end}\n{mp7}"
 
 
-@pytest.mark.parametrize("name", cases)
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(c, marks=pytest.mark.developmode) if c.endswith("_tern") else c
+        for c in cases
+    ],
+)
 def test_mf6model(name, function_tmpdir, targets):
     test = TestFramework(
         name=name,
