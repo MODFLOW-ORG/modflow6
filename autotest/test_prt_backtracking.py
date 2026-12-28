@@ -13,6 +13,7 @@ import flopy
 import flopy.utils.binaryfile as bf
 import matplotlib.cm as cm
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import pytest
 from framework import TestFramework
@@ -190,7 +191,6 @@ def build_models(idx, test):
         for i in range(9)
     ]
 
-    prp_track_file = f"{prt_name}.prp.trk"
     prp_track_csv_file = f"{prt_name}.prp.trk.csv"
     flopy.mf6.ModflowPrtprp(
         prt,
@@ -199,7 +199,6 @@ def build_models(idx, test):
         nreleasepts=len(releasepts),
         packagedata=releasepts,
         perioddata={0: ["LAST"]},
-        track_filerecord=[prp_track_file],
         trackcsv_filerecord=[prp_track_csv_file],
         stop_at_weak_sink=False,
         exit_solve_tolerance=1e-5,
@@ -211,11 +210,9 @@ def build_models(idx, test):
         prt,
         pname="oc",
         budget_filerecord=[prt_budgetfile],
-        track_filerecord=[f"{prt_name}.trk"],
         trackcsv_filerecord=[f"{prt_name}.trk.csv"],
         printrecord=[("BUDGET", "ALL")],
         saverecord=[("BUDGET", "ALL")],
-        dev_dump_event_trace=True,
     )
 
     ems = flopy.mf6.ModflowEms(
@@ -228,22 +225,17 @@ def build_models(idx, test):
     return gwf_sim, prt_sim
 
 
-def check_output(idx, test, snapshot):
+def check_output(idx, test):
     name = test.name
-    gwf_ws = test.workspace / "gwf"
     prt_ws = test.workspace / "prt"
-    gwf_name = get_model_name(name, "gwf")
     prt_name = get_model_name(name, "prt")
-    gwf_sim = test.sims[0]
-    prt_sim = test.sims[1]
-    gwf = gwf_sim.get_model(gwf_name)
-    prt = prt_sim.get_model(prt_name)
-    mg = prt.modelgrid
 
     if name in errors:
         lst = " ".join((prt_ws / "mfsim.lst").read_text().split())
         for text in errors[name]:
             assert text in lst, f"expected: {text}"
+        if name.endswith(("_g2p3", "_g3p2")):
+            assert lst.count("TIME DISCRETIZATION IN BUDGET FILE") == 1
         return
 
     prt_track_csv_file = prt_ws / f"{prt_name}.prp.trk.csv"
@@ -252,7 +244,43 @@ def check_output(idx, test, snapshot):
     pls = pd.read_csv(prt_track_csv_file)
     assert len(pls) > 0
 
-    assert snapshot == pls.drop("name", axis=1).round(1).to_records(index=False)
+    prt_nper, prt_nstp = (1, 1) if idx == 0 else case_tdis[idx][2:]
+    expected_steps = [(p, prt_nstp) for p in range(prt_nper, 0, -1)]
+    expected_releases = [p * FlopyReadmeCase.perlen for p in range(prt_nper, 0, -1)]
+
+    releases = pls[pls.ireason == 0]
+    assert len(releases) == 9 * prt_nper
+    assert sorted(releases.irpt.unique()) == list(range(1, 10))
+    assert list(dict.fromkeys(zip(releases.kper, releases.kstp))) == expected_steps
+    assert np.allclose(list(dict.fromkeys(releases.trelease)), expected_releases)
+
+    ends = pls[pls.ireason == 3]
+    assert len(ends) == 9 * prt_nper
+    assert (ends.icell == 1).all()
+    assert (ends.istatus == 5).all()
+    assert ((ends.x >= 0.0) & (ends.x <= 1.0)).all()
+    assert ((ends.y >= 9.0) & (ends.y <= 10.0)).all()
+    assert np.allclose(ends.z, 0.5)
+
+    # Steady flow: each particle tracks monotonically backward along the same path
+    # regardless of release time, period count, or time-step subdivision.
+    for (_, _), trk in pls.groupby(["irpt", "trelease"]):
+        assert (np.diff(trk.t) <= 1e-12).all()
+        assert trk.iloc[0].icell == 100
+        assert trk.iloc[-1].icell == 1
+
+    # Symmetry across the diagonal (irpt 1..9 mirrors 9..1) and steady travel time
+    ends = ends.assign(travel=ends.trelease - ends.t)
+    for trel, grp in ends.groupby("trelease"):
+        grp = grp.set_index("irpt").sort_index()
+        assert np.allclose(grp.travel.values, grp.travel.values[::-1], rtol=1e-4)
+        assert np.allclose(grp.loc[5, ["x", "y"]].values, [1.0, 9.0], atol=1e-3)
+        assert np.isclose(grp.loc[5, "travel"], 21.8, atol=0.2)
+        assert np.isclose(grp.loc[1, "travel"], 42.7, atol=0.2)
+    if prt_nper > 1:
+        g1, g2 = [g.set_index("irpt").sort_index() for _, g in ends.groupby("trelease")]
+        assert np.allclose(g1.travel, g2.travel, rtol=1e-5)
+        assert np.allclose(g1[["x", "y", "z"]], g2[["x", "y", "z"]], atol=1e-5)
 
 
 def plot_output(idx, test):
@@ -309,12 +337,12 @@ def plot_output(idx, test):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("idx, name", enumerate(cases))
-def test_mf6model(idx, name, function_tmpdir, targets, plot, snapshot):
+def test_mf6model(idx, name, function_tmpdir, targets, plot):
     test = TestFramework(
         name=name,
         workspace=function_tmpdir,
         build=lambda t: build_models(idx, t),
-        check=lambda t: check_output(idx, t, snapshot),
+        check=lambda t: check_output(idx, t),
         plot=lambda t: plot_output(idx, t) if plot else None,
         targets=targets,
         compare=None,

@@ -33,7 +33,7 @@ from framework import TestFramework
 from prt_test_utils import get_model_name
 
 simname = "prtbkwt"
-cases = [f"{simname}{s}" for s in ("dry", "disv", "wet", "rch", "gap", "lat")]
+cases = [f"{simname}{s}" for s in ("dry", "disv", "wet", "rch", "gap", "gap2", "lat")]
 
 nlay, nrow, ncol = 2, 1, 20
 delr, delc = 10.0, 1.0
@@ -50,18 +50,20 @@ perlen = 10000.0
 # k33 in layer 1 for the perched case, and the layer 1 thickness it gives
 k33_perched = 0.02
 
-# transient cases: the water table rises from b0 to b1
-b0, b1 = 2.0, 8.0
+# transient cases: the water table rises from b0 to b1 (or b1_ml across layers)
+b0, b1, b1_ml = 2.0, 8.0, 15.0
 rise_time = (b1 - b0) * porosity / N
+rise_time_ml = (b1_ml - b0) * porosity / N
 nstp = 60
 ztransient = np.arange(0.25, b1, 0.5)
+zmultilayer = [0.5, 1.5, 3.0, 6.0, 9.0, 11.0, 13.5]
 
 DROPPED = 6
 BOUNDARY, NO_EXIT, TIMEOUT = 2, 5, 10
 
 
 def is_transient(name):
-    return name[-3:] in ("rch", "gap", "lat")
+    return name.endswith(("rch", "gap", "gap2", "lat"))
 
 
 def is_disv(name):
@@ -94,12 +96,19 @@ def add_dis(model, name):
 
 
 def periods(name):
+    if name.endswith("gap2"):
+        return [(rise_time_ml, 1, 1.0)] * 2
     if name.endswith("gap"):
         return [(rise_time, 1, 1.0)] * 2
     return [(rise_time, nstp, 1.0)] if is_transient(name) else [(perlen, 1, 1.0)]
 
 
 def releasepts(name):
+    if name.endswith("gap2"):
+        return [
+            [i, cellid(name, 0 if z > botm[0] else 1, 15), x0, 0.5, z]
+            for i, z in enumerate(zmultilayer)
+        ]
     if is_transient(name):
         return [[i, cellid(name, 1, 15), x0, 0.5, z] for i, z in enumerate(ztransient)]
     return [[0, cellid(name, 1, 15), x0, 0.5, z0]]
@@ -154,7 +163,7 @@ def build_gwf_sim(name, ws, mf6):
             gwf,
             auxiliary=["iflowface"],
             stress_period_data={
-                int(name.endswith("gap")): [
+                int(name.endswith(("gap", "gap2"))): [
                     [cellid(name, 0, j), N, -1] for j in range(ncol)
                 ]
             },
@@ -200,7 +209,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
         trackcsv_filerecord=[f"{prt_name}.trk.csv"],
         track_release=True,
         track_terminate=True,
-        track_dropped=True,
+        track_watertable=True,
     )
     ems = flopy.mf6.ModflowEms(sim, filename=f"{prt_name}.ems")
     sim.register_solution_package(ems, [prt_name])
@@ -277,6 +286,18 @@ def check_output(idx, test):
         assert np.allclose(ends.travel[entered], t_end[entered], rtol=1e-3)
         assert (ends.istatus[~entered] != BOUNDARY).all()
         assert len(drops[drops.irpt.isin(ends.index[gap])]) == 0
+    elif name.endswith("gap2"):
+        assert np.all(heads[0, 0] < botm[0]), "layer 1 should be dry in step 1"
+        assert np.allclose(heads[0, 1], b0, atol=1e-3)
+        assert np.allclose(heads[-1, 0], b1_ml, atol=1e-3)
+        # Particles in layer 2 left above b0 when the water table jumps down
+        # from layer 1 to layer 2 must terminate at BOUNDARY without dropping.
+        lay2_gap = ends[(ends.ilay == 2) & (ends.istatus == BOUNDARY)]
+        assert len(lay2_gap) >= 2
+        assert np.allclose(lay2_gap.t, rise_time_ml, rtol=1e-3)
+        assert len(drops[drops.irpt.isin(lay2_gap.index)]) == 0
+        # Deep particles that stay below b0 do not terminate at BOUNDARY
+        assert ends.loc[1].istatus == NO_EXIT
     else:
         assert np.allclose(heads[-1, 1], b1, atol=1e-2)
         assert not (ends.istatus == BOUNDARY).any()

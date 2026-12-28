@@ -53,6 +53,12 @@ cases = {
         [0.0] * 3,
         TERM_TIMEOUT,
     ),
+    "rt_dec": (
+        as_rows([total, 210.0, 95.7]),
+        [95.7, 210.0, total],
+        [0.0] * 3,
+        TERM_TIMEOUT,
+    ),
     # from the end of the simulation, where tracking starts
     "freq": (
         {"release_time_frequency": 60.0, "nreleasetimes": None, "releasetimes": None},
@@ -61,8 +67,23 @@ cases = {
         TERM_TIMEOUT,
     ),
     "track": ({}, [total], [0.0], TERM_TIMEOUT),
+    "tt_dec": ({}, [total], [0.0], TERM_TIMEOUT),
     # times outside the flow simulation are skipped
     "skip": (as_rows([-5.0, 95.7, total + 10.0]), [95.7], [0.0], TERM_TIMEOUT),
+    # deprecated TRACK_DROPPED still accepted with warning
+    "drop_dep": ({}, [total], [0.0], TERM_TIMEOUT),
+    # ordering errors
+    "rt_bad": (as_rows([95.7, total, 210.0]), [], [], None),
+    "tt_bad": ({}, [], [], None),
+    "rt_fwd": (as_rows([total, 210.0, 95.7]), [], [], None),
+    "tt_fwd": ({}, [], [], None),
+}
+
+expected_errors = {
+    "rt_bad": "RELEASETIMES block entries must strictly increase or strictly decrease",
+    "tt_bad": "TRACKTIMES must strictly increase or strictly decrease",
+    "rt_fwd": "RELEASETIMES block entries must strictly increase",
+    "tt_fwd": "TRACKTIMES must strictly increase",
 }
 
 skipped = {
@@ -70,7 +91,10 @@ skipped = {
         "Skipping negative release time (t=-5.0",
         "Skipping release time falling after the end of the simulation "
         f"(t={total + 10.0}",
-    ]
+    ],
+    "drop_dep": [
+        "TRACK_DROPPED is deprecated in MODFLOW 6.9.0",
+    ],
 }
 
 
@@ -90,15 +114,28 @@ def build_models(case, test):
     prp = prt.get_package("prp")
     for name, value in cases[case][0].items():
         setattr(prp, name, value)
+    if case.endswith("_fwd"):
+        sim.tdis.backward = False
     if case == "zone":
         izone = np.zeros((1, 1, ncol), dtype=int)
         izone[0, 0, zone_column] = 1
         prt.get_package("mip").izone = izone
-    if case == "track":
+    if case in ("track", "tt_dec", "tt_bad", "tt_fwd"):
         oc = prt.get_package("oc")
         oc.track_usertime = True
-        oc.ntracktimes = len(tracktimes)
-        oc.tracktimes = [(t,) for t in tracktimes]
+        if case == "track":
+            times = tracktimes
+        elif case in ("tt_dec", "tt_fwd"):
+            times = list(reversed(tracktimes))
+        else:
+            times = [0.1, 210.0, 150.0]
+        oc.ntracktimes = len(times)
+        oc.tracktimes = [(t,) for t in times]
+    if case == "drop_dep":
+        oc = prt.get_package("oc")
+        oc.track_release = True
+        oc.track_terminate = True
+        oc.track_dropped = True
     return build_gwf_sim(test.name, gwf_ws, mf6, periods, True), sim
 
 
@@ -106,10 +143,13 @@ def check_output(case, test):
     _, trelease, tend, status = cases[case]
     name = get_model_name(test.name, "prt")
     lst = " ".join((test.workspace / "prt" / "mfsim.lst").read_text().split())
+    if case in expected_errors:
+        assert expected_errors[case] in lst
+        return
     for warning in skipped.get(case, []):
         assert warning in lst
     pls = pd.read_csv(test.workspace / "prt" / f"{name}.trk.csv")
-    if case == "track":
+    if case in ("track", "tt_dec"):
         assert sorted(pls.t) == tracktimes
         assert (pls.ireason == REASON_USERTIME).all()
     else:
@@ -131,5 +171,6 @@ def test_mf6model(case, function_tmpdir, targets):
         check=lambda t: check_output(case, t),
         targets=targets,
         compare=None,
+        xfail=[False, case in expected_errors],
     )
     test.run()

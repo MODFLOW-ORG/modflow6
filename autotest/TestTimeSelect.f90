@@ -13,6 +13,7 @@ contains
     type(unittest_type), allocatable, intent(out) :: testsuite(:)
     testsuite = [ &
                 new_unittest("is_increasing", test_is_increasing), &
+                new_unittest("is_decreasing", test_is_decreasing), &
                 new_unittest("select", test_select), &
                 new_unittest("extend_and_sort", &
                              test_extend_and_sort), &
@@ -39,6 +40,26 @@ contains
     ! decreasing
     ts%times = (/2.0_DP, 1.0_DP, 0.0_DP/)
     call check(error,.not. ts%increasing())
+  end subroutine
+
+  subroutine test_is_decreasing(error)
+    type(error_type), allocatable, intent(out) :: error
+    type(TimeSelectType) :: ts
+
+    call ts%init()
+    call ts%expand(3)
+
+    ! decreasing
+    ts%times = (/2.0_DP, 1.0_DP, 0.0_DP/)
+    call check(error, ts%decreasing())
+
+    ! not strictly decreasing (duplicates)
+    ts%times = (/2.0_DP, 2.0_DP, 0.0_DP/)
+    call check(error,.not. ts%decreasing())
+
+    ! increasing
+    ts%times = (/0.0_DP, 1.0_DP, 2.0_DP/)
+    call check(error,.not. ts%decreasing())
   end subroutine
 
   subroutine test_select(error)

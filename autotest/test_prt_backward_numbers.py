@@ -130,6 +130,7 @@ def build_models(case, test):
     prt_sim = build_prt_sim(test.name, gwf_ws, prt_ws, mf6, cases[case])
     if case == "open":
         prt = prt_sim.get_model()
+        prt.prp.packagedata.store_as_external_file("rpts.txt")
         prt.prp.perioddata.store_as_external_file("prp.txt")
         prt.oc.saverecord.store_as_external_file("oc.txt")
     return gwf_sim, prt_sim

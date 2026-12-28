@@ -32,17 +32,18 @@ reverse = two[::-1]
 length_error = "does not match the time discretization of the flow model"
 number_error = "must have the same number of stress periods as the flow model"
 
-# name: (flow model periods, storage, PRT periods, expected error)
+# name: (flow model periods, storage mode, PRT periods, expected error)
 cases = {
-    "same": (two, True, two, None),
-    "rev": (two, True, reverse, length_error),
-    "revns": (two, False, reverse, length_error),
-    "mult": (two, True, [(100.0, 4, 1 / 1.5), (50.0, 4, 1 / 1.5)], length_error),
-    "extra": (two, True, [(100.0, 1, 1.0), *two], number_error),
-    "fewer": (two, True, two[1:], number_error),
-    "split": (two_single, True, [(100.0, 2, 1.0), (50.0, 3, 1.2)], None),
-    "onelen": (one, True, [(200.0, 1, 1.0)], length_error),
-    "steady": (one, False, [(300.0, 1, 1.0), (200.0, 2, 1.5)], None),
+    "same": (two, "transient", two, None),
+    "rev": (two, "transient", reverse, length_error),
+    "revns": (two, None, reverse, length_error),
+    "mult": (two, "transient", [(100.0, 4, 1 / 1.5), (50.0, 4, 1 / 1.5)], length_error),
+    "extra": (two, "transient", [(100.0, 1, 1.0), *two], number_error),
+    "fewer": (two, "transient", two[1:], number_error),
+    "split": (two_single, "transient", [(100.0, 2, 1.0), (50.0, 3, 1.2)], None),
+    "onelen": (one, "transient", [(200.0, 1, 1.0)], length_error),
+    "steady": (one, None, [(300.0, 1, 1.0), (200.0, 2, 1.5)], None),
+    "stysto": (one, "steady", [(300.0, 1, 1.0), (200.0, 2, 1.5)], None),
 }
 
 
@@ -59,7 +60,10 @@ def build_gwf_sim(name, ws, mf6, periods, storage):
     flopy.mf6.ModflowGwfnpf(gwf, save_specific_discharge=True, save_saturation=True)
     if storage:
         # small enough for the flow to be uniform within each time step
-        flopy.mf6.ModflowGwfsto(gwf, ss=1e-12, transient={0: True})
+        if storage == "steady":
+            flopy.mf6.ModflowGwfsto(gwf, ss=1e-12, steady_state={0: True})
+        else:
+            flopy.mf6.ModflowGwfsto(gwf, ss=1e-12, transient={0: True})
     flopy.mf6.ModflowGwfchd(
         gwf,
         stress_period_data={
@@ -126,7 +130,8 @@ def check_output(case, test):
     gwf_periods, _, prt_periods, error = cases[case]
     if error:
         lst = " ".join((prt_ws / "mfsim.lst").read_text().split())
-        assert error in lst
+        assert lst.count(error) == 1
+        assert "EXTEND_TRACKING" in lst
         return
 
     pls = pd.read_csv(prt_ws / f"{get_model_name(test.name, 'prt')}.trk.csv")

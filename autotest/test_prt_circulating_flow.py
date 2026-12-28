@@ -10,6 +10,7 @@ Cases run Pollock's method on a DIS grid and a DISV grid, and the
 ternary method on the DISV grid.
 """
 
+import re
 from pathlib import Path
 
 import flopy
@@ -39,8 +40,8 @@ RELEASE, EXIT, TERMINATE = 0, 1, 3
 TERM_NO_EXITS_SUB, TERM_TIMEOUT = 9, 10
 
 
-def tdis(sim, perlen=1.0):
-    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(perlen, 1, 1.0)])
+def tdis(sim, perlen=1.0, backward=False):
+    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(perlen, 1, 1.0)], backward=backward)
 
 
 def add_dis(model, grid):
@@ -122,9 +123,9 @@ def circulate(ws, grid):
     bud.write_bytes(bytes(b))
 
 
-def build_prt(ws, gwf_ws, mf6, grid, method, xy, perlen):
+def build_prt(ws, gwf_ws, mf6, grid, method, xy, perlen, backward=False):
     sim = flopy.mf6.MFSimulation(sim_name="prt", exe_name=mf6, sim_ws=ws)
-    tdis(sim, perlen)
+    tdis(sim, perlen, backward=backward)
     prt = flopy.mf6.ModflowPrt(sim, modelname="prt")
     add_dis(prt, grid)
     flopy.mf6.ModflowPrtmip(prt, porosity=0.1)
@@ -137,7 +138,7 @@ def build_prt(ws, gwf_ws, mf6, grid, method, xy, perlen):
         nreleasepts=1,
         packagedata=[[0, cellid, x, y, 0.5]],
         nreleasetimes=1,
-        releasetimes=[(0.0,)],
+        releasetimes=[(perlen if backward else 0.0,)],
         dev_forceternary=method == "ternary",
     )
     flopy.mf6.ModflowPrtoc(prt, pname="oc", trackcsv_filerecord=["prt.trk.csv"])
@@ -154,13 +155,22 @@ def build_prt(ws, gwf_ws, mf6, grid, method, xy, perlen):
     return sim
 
 
-def build_models(test, grid, method, xy=CENTER, perlen=1.0):
+def build_models(test, grid, method, xy=CENTER, perlen=1.0, backward=False):
     """Run GWF and overwrite its face flows, then build PRT."""
     mf6 = test.targets["mf6"]
     gwf_ws = test.workspace / "gwf"
     run_gwf(gwf_ws, mf6, grid)
     circulate(gwf_ws, grid)
-    return build_prt(test.workspace / "prt", gwf_ws, mf6, grid, method, xy, perlen)
+    return build_prt(
+        test.workspace / "prt",
+        gwf_ws,
+        mf6,
+        grid,
+        method,
+        xy,
+        perlen,
+        backward=backward,
+    )
 
 
 def load_output(test):
@@ -232,6 +242,32 @@ def test_circulating_orbit(grid, method, perlen, function_tmpdir, targets):
         workspace=function_tmpdir,
         build=lambda t: build_models(t, grid, method, xy=(0.5, 1.5), perlen=perlen),
         check=lambda t: check_orbit(t, perlen),
+        targets=targets,
+        compare=None,
+    )
+    test.run()
+
+
+def check_orbit_backward(test, perlen):
+    trk, lst = load_output(test)
+    last = trk.iloc[-1]
+    assert last.ireason == TERMINATE and last.istatus == TERM_NO_EXITS_SUB, trk
+    assert last.t > perlen - 2 * LAP
+    flat = " ".join(lst.split())
+    m = re.search(r"Terminated with status 9 at time ([0-9.eE+-]+)\.", flat)
+    assert m is not None, flat
+    assert np.isclose(float(m.group(1)), last.t, rtol=1e-5)
+
+
+def test_circulating_orbit_backward(function_tmpdir, targets):
+    perlen = 1e3
+    test = TestFramework(
+        name="dis-pollock-backward",
+        workspace=function_tmpdir,
+        build=lambda t: build_models(
+            t, "dis", "pollock", xy=(0.5, 1.5), perlen=perlen, backward=True
+        ),
+        check=lambda t: check_orbit_backward(t, perlen),
         targets=targets,
         compare=None,
     )

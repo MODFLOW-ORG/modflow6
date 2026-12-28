@@ -30,12 +30,28 @@ left, right = 2, 11  # release columns
 
 WEAK_SINK, WEAK_SOURCE, NO_EXITS = 3, 4, 5
 
-# name: (backward, stop at weak sink)
+# name: (backward, stop_at_weak_sink, stop_at_weak_source, track_weaksource, error)
 cases = {
-    "bwd_stop": (True, True),
-    "bwd_pass": (True, False),
-    "fwd_stop": (False, True),
-    "fwd_pass": (False, False),
+    "bwd_stop": (True, True, False, False, None),
+    "bwd_src": (True, False, True, False, None),
+    "bwd_pass": (True, False, False, False, None),
+    "bwd_tsrc": (True, False, False, True, None),
+    "fwd_stop": (False, True, False, False, None),
+    "fwd_pass": (False, False, False, False, None),
+    "fwd_src": (
+        False,
+        False,
+        True,
+        False,
+        "STOP_AT_WEAK_SOURCE can only be specified in a backward tracking simulation",
+    ),
+    "fwd_tsrc": (
+        False,
+        False,
+        False,
+        True,
+        "TRACK_WEAKSOURCE can only be specified in a backward tracking simulation",
+    ),
 }
 
 
@@ -73,7 +89,9 @@ def build_gwf_sim(name, ws, mf6):
     return sim
 
 
-def build_prt_sim(name, gwf_ws, prt_ws, mf6, backward, stop):
+def build_prt_sim(
+    name, gwf_ws, prt_ws, mf6, backward, stop_sink, stop_src, track_weaksource
+):
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=prt_ws)
     flopy.mf6.ModflowTdis(sim, backward=backward, perioddata=[(perlen, 1, 1.0)])
     gwf_name = get_model_name(name, "gwf")
@@ -100,9 +118,14 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, backward, stop):
         nreleasetimes=1,
         releasetimes=[(perlen if backward else 0.0,)],
         exit_solve_tolerance=1e-5,
-        stop_at_weak_sink=stop,
+        stop_at_weak_sink=stop_sink,
+        stop_at_weak_source=stop_src,
     )
-    flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=[f"{prt_name}.trk.csv"])
+    flopy.mf6.ModflowPrtoc(
+        prt,
+        trackcsv_filerecord=[f"{prt_name}.trk.csv"],
+        track_weaksource=track_weaksource,
+    )
     ems = flopy.mf6.ModflowEms(sim, filename=f"{prt_name}.ems")
     sim.register_solution_package(ems, [prt_name])
     return sim
@@ -112,14 +135,30 @@ def build_models(case, test):
     mf6 = test.targets["mf6"]
     gwf_ws = test.workspace / "gwf"
     prt_ws = test.workspace / "prt"
+    backward, stop_sink, stop_src, track_weaksource, _ = cases[case]
     return (
         build_gwf_sim(test.name, gwf_ws, mf6),
-        build_prt_sim(test.name, gwf_ws, prt_ws, mf6, *cases[case]),
+        build_prt_sim(
+            test.name,
+            gwf_ws,
+            prt_ws,
+            mf6,
+            backward,
+            stop_sink,
+            stop_src,
+            track_weaksource,
+        ),
     )
 
 
 def check_output(case, test):
-    backward, stop = cases[case]
+    backward, stop_sink, stop_src, track_weaksource, error = cases[case]
+    if error:
+        lst = " ".join((test.workspace / "prt" / "mfsim.lst").read_text().split())
+        assert error in lst
+        return
+
+    stop = stop_sink or stop_src
     trk = test.workspace / "prt" / f"{get_model_name(test.name, 'prt')}.trk.csv"
     pls = pd.read_csv(trk)
 
@@ -129,6 +168,12 @@ def check_output(case, test):
     else:
         meets, misses = 1, 2
         well, status, last = extraction, WEAK_SINK, ncol
+
+    if track_weaksource:
+        # Only weak-source events should be reported when track_weaksource alone is set
+        assert (pls.ireason == get_ireason_code("WEAKSINK")).all()
+        assert list(zip(pls.irpt, pls.icell)) == [(meets, well)]
+        return
 
     ends = pls.groupby("irpt").last()
     assert tuple(ends.loc[misses, ["icell", "istatus"]]) == (last, NO_EXITS)
@@ -149,5 +194,6 @@ def test_mf6model(case, function_tmpdir, targets):
         check=lambda t: check_output(case, t),
         targets=targets,
         compare=None,
+        xfail=[False, cases[case][-1] is not None],
     )
     test.run()
