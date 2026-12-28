@@ -31,6 +31,12 @@ DOCS_PATH = PROJ_ROOT_PATH / "doc"
 MF6IO_PATH = DOCS_PATH / "mf6io"
 MF6IVAR_PATH = MF6IO_PATH / "mf6ivar"
 RELEASE_NOTES_PATH = DOCS_PATH / "ReleaseNotes"
+TEXLIVE_BIN_PATH = next(
+    (PROJ_ROOT_PATH / ".texlive" / "texlive" / "bin").glob("*"), None
+)
+if TEXLIVE_BIN_PATH:
+    # TeX Live from `pixi run install-texlive`
+    environ["PATH"] = f"{TEXLIVE_BIN_PATH}{os.pathsep}{environ['PATH']}"
 TEX_PATHS = {
     "develop": [
         MF6IO_PATH / "mf6io.tex",
