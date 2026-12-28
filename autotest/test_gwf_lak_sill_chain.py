@@ -78,16 +78,25 @@ def build_models(idx, test):
     name = cases[idx]
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name="mf6", sim_ws=test.workspace)
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=len(periods), perioddata=periods)
-    # MODERATE (no backtracking): backtracking scales the whole Newton update
-    # by the residual norm, which the stiff coupling of the sills dominates
+    # the solver settings are explicit and do not rely on a COMPLEXITY option
     flopy.mf6.ModflowIms(
         sim,
-        complexity="MODERATE",
         outer_dvclose=1e-6,
-        inner_dvclose=1e-8,
         outer_maximum=200,
-        inner_maximum=300,
+        under_relaxation="DBD",
+        under_relaxation_theta=0.8,
+        under_relaxation_kappa=0.1,
+        under_relaxation_gamma=0.0,
+        under_relaxation_momentum=0.0,
+        backtracking_number=0,
         linear_acceleration="BICGSTAB",
+        inner_dvclose=1e-8,
+        inner_maximum=300,
+        rcloserecord=[1e-6, "strict"],
+        relaxation_factor=0.0,
+        preconditioner_levels=0,
+        preconditioner_drop_tolerance=0.0,
+        number_orthogonalizations=0,
     )
     gwf = flopy.mf6.ModflowGwf(
         sim, modelname=name, newtonoptions="NEWTON UNDER_RELAXATION"

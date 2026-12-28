@@ -87,16 +87,29 @@ def build_models(idx, test):
 
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name="mf6", sim_ws=test.workspace)
     flopy.mf6.ModflowTdis(sim, time_units="DAYS", nper=len(pers), perioddata=pers)
-    # MODERATE (no backtracking): backtracking scales the whole Newton update
-    # by the residual norm, which the stiff coupling of the sill dominates
+    # the solver settings are explicit; backtracking is not needed, and is on in
+    # one case to check that the sill coupling also converges with it
     flopy.mf6.ModflowIms(
         sim,
-        complexity="MODERATE",
         outer_dvclose=1e-6,
-        inner_dvclose=1e-8,
         outer_maximum=200,
-        inner_maximum=300,
+        under_relaxation="DBD",
+        under_relaxation_theta=0.8,
+        under_relaxation_kappa=0.1,
+        under_relaxation_gamma=0.0,
+        under_relaxation_momentum=0.0,
+        backtracking_number=20 if name == "lak-sill" else 0,
+        backtracking_tolerance=1.05,
+        backtracking_reduction_factor=0.1,
+        backtracking_residual_limit=0.002,
         linear_acceleration="BICGSTAB",
+        inner_dvclose=1e-8,
+        inner_maximum=300,
+        rcloserecord=[1e-6, "strict"],
+        relaxation_factor=0.0,
+        preconditioner_levels=0,
+        preconditioner_drop_tolerance=0.0,
+        number_orthogonalizations=0,
     )
     gwf = flopy.mf6.ModflowGwf(
         sim, modelname=name, newtonoptions="NEWTON UNDER_RELAXATION"
@@ -221,8 +234,17 @@ def build_transport(sim, gwf, lak, idomain):
         sim,
         filename="gwt.ims",
         outer_dvclose=1e-8,
-        inner_dvclose=1e-10,
+        outer_maximum=25,
+        under_relaxation="NONE",
+        backtracking_number=0,
         linear_acceleration="BICGSTAB",
+        inner_dvclose=1e-10,
+        inner_maximum=100,
+        rcloserecord=[1e-8, "strict"],
+        relaxation_factor=0.0,
+        preconditioner_levels=0,
+        preconditioner_drop_tolerance=0.0,
+        number_orthogonalizations=0,
     )
     sim.register_ims_package(ims, [gwt.name])
     flopy.mf6.ModflowGwtdis(
