@@ -133,11 +133,8 @@ contains
   end subroutine pass_to_neighbor
 
   !> @brief Check if a particle leaving a cell through the given
-  !! face leaves the water through the water table. This is only
-  !! possible in backward mode.
+  !! face leaves the water through the water table.
   function at_water_table(this, defn, iface)
-    ! modules
-    use TdisModule, only: backward
     ! dummy
     class(MethodModelType), intent(inout) :: this
     type(CellDefnType), intent(in) :: defn
@@ -145,12 +142,14 @@ contains
     ! return
     logical(LGP) :: at_water_table
 
-    at_water_table = backward .and. &
-                     iface == defn%npolyverts + 3 .and. &
+    at_water_table = iface == defn%npolyverts + 3 .and. &
                      defn%isatstat == SATURATION_WATERTABLE
   end function at_water_table
 
   !> @brief Move a particle out of the water through the water table.
+  !!
+  !! In forward mode, the particle is carried up by flow to a boundary
+  !! package in a dry cell, and terminates.
   !!
   !! In backward mode, a particle reaches the water table where it
   !! entered the water. If the water came from outside the model, the
@@ -165,6 +164,8 @@ contains
   !!     not known.
   !<
   subroutine leave_water(this, particle)
+    ! modules
+    use TdisModule, only: backward
     ! dummy
     class(MethodModelType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
@@ -172,6 +173,11 @@ contains
     type(CellDefnType), pointer :: defn
     integer(I4B) :: ic, icnext, icsource, iclast, inbr, m
     real(DP) :: f, v(2), d(2)
+
+    if (.not. backward) then
+      call this%terminate(particle, status=TERM_BOUNDARY)
+      return
+    end if
 
     defn => this%cell%defn
     call this%fmi%find_source_above(defn%icell, icsource, iclast)
