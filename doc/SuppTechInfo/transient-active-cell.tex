@@ -1,4 +1,4 @@
-Excavation and backfill change the part of an aquifer that holds water. A mine pit is excavated in lifts, and the material removed no longer stores or transmits water. A pit or a trench is later backfilled with material whose properties differ from those of the aquifer. An embankment or a landfill adds material above the original land surface. The Transient Active Cell (TAC) Package represents these changes by making model cells inactive and active again during a simulation.
+Excavation and backfill change the part of an aquifer that holds water. An open-pit mine is excavated from the land surface in lifts, and a tunnel or an underground mine advances through the aquifer in segments. The material removed no longer stores or transmits water. A pit, a trench, or a mined opening can later be backfilled with material whose properties differ from those of the aquifer. An embankment or a landfill adds material above the original land surface. The Transient Active Cell (TAC) Package represents these changes by making model cells inactive and active again during a simulation.
 
 The TAC Package is a package of the Groundwater Flow (GWF) Model \citep{modflow6gwf}. This chapter describes cell status, the effects of a change in status on the GWF Model, the limitations of the package, and the steps to set up a model that uses it. An example simulates a pit that is excavated, partly backfilled, and then filled by two lakes that coalesce. The package cannot yet be used with the Groundwater Transport (GWT), Groundwater Energy (GWE), or Particle Tracking (PRT) Models.
 
@@ -6,11 +6,11 @@ The TAC Package is a package of the Groundwater Flow (GWF) Model \citep{modflow6
 
 The status of each cell is active or inactive. The ISTATUS array gives the status at the start of a simulation. A cell that is added later, such as a cell of material placed above the original land surface, is made inactive at the start. An entry in a PERIOD block changes the status of a cell from the start of that stress period, and the status holds until a later entry changes it.
 
-The TAC Package changes which cells are active; it does not change the grid. A cell keeps its top and bottom elevations, so excavation and backfill are represented in increments of whole cells. The vertical and horizontal resolution of the grid determines how closely the shape of an excavation is represented.
+The TAC Package changes which cells are active; it does not change the grid. A cell keeps its top and bottom elevations, so excavation and backfill are represented in increments of whole cells. The vertical and horizontal resolution of the grid determines how closely the shape of an excavation is represented. The cells made inactive can be at any depth, with active cells above and below them, as for a tunnel.
 
 \subsection{Groundwater Flow (GWF) Model}
 
-An inactive cell does not take part in the flow calculation. It exchanges no water with the cells around it, its head is reported as HNOFLO, and its saturation is zero. A reactivated cell has the hydraulic properties assigned to it in the GWF Model. The properties of backfill are assigned with the Time-Varying Hydraulic Conductivity (TVK) and Time-Varying Storage (TVS) Utilities (Chapter~\ref{ch:tvk-tvs}) in the stress period the backfill is placed.
+An inactive cell does not take part in the flow calculation. It exchanges no water with the cells around it, its head is reported as HNOFLO, and its saturation is zero. Groundwater flows around an underground excavation, not through it. A reactivated cell has the hydraulic properties assigned to it in the GWF Model. The properties of backfill are assigned with the Time-Varying Hydraulic Conductivity (TVK) and Time-Varying Storage (TVS) Utilities (Chapter~\ref{ch:tvk-tvs}) in the stress period the backfill is placed.
 
 \subsubsection{Reactivation Heads}
 
@@ -44,14 +44,14 @@ Equation~\ref{eqn:tacvolume} is written for a convertible cell with a head betwe
 
 The reference elevation depends on the cell type. For a convertible cell, it is the middle of the saturated thickness, $z_b + S_F b / 2$, so a convertible cell holds no water when its head is at its bottom. For a confined cell, which has no specific yield term, it is the middle of the cell, or the top of the cell with the SS\_CONFINED\_ONLY option. The volume of a confined cell is negative when its head is below the reference elevation.
 
-The volumes are reported in a TAC water account, separate from the model budget. The model budget contains the flows between active cells and their boundaries. An inactive cell has no storage term in the budget to balance a term for the water removed. The unbalanced term would appear as an error in the percent discrepancy. The water held in the active cells of a model is calculated instead as
+The volumes are reported in a TAC budget, separate from the model budget. The model budget contains the flows between active cells and their boundaries. An inactive cell has no storage term in the budget to balance a term for the water removed. The unbalanced term would appear as an error in the percent discrepancy. The water held in the active cells of a model is calculated instead as
 \begin{equation}
 	\label{eqn:tacaccount}
 	W(t) = W(0) + \sum \left( Q_{sto} \, \Delta t \right) + \sum V_{added} - \sum V_{removed}
 \end{equation}
 \noindent where $W(t)$ is the water held in the active cells at time $t$ (L$^3$), $W(0)$ is the water held at the start (L$^3$), $Q_{sto}$ is the net rate at which water is taken into storage (L$^3$T$^{-1}$), $\Delta t$ is the length of a time step (T), and $V_{added}$ and $V_{removed}$ are the volumes added by reactivation and removed by deactivation (L$^3$). The sums are over the time steps to time $t$.
 
-Equation~\ref{eqn:tacaccount} applies to transient stress periods. A steady-state stress period does not simulate storage, so the account reports no water for a status change in it, and equation~\ref{eqn:tacaccount} does not hold across that change. The account also reports no water for a model without the STO Package, for a cell listed by a Constant-Head (CHD) Package, and for a cell reactivated dry. The account is printed in the listing file after the model budget and gives the volumes for the time step and the cumulative volumes. The volumes for each cell changed in a time step are written to the budget file.
+Equation~\ref{eqn:tacaccount} applies to transient stress periods. A steady-state stress period does not simulate storage, so the TAC budget reports no water for a status change in it, and equation~\ref{eqn:tacaccount} does not hold across that change. The TAC budget also reports no water for a model without the STO Package, for a cell listed by a Constant-Head (CHD) Package, and for a cell reactivated dry. The TAC budget is printed in the listing file before the model budget, in the same format. It gives the cumulative volumes and the rates for the time step, the volumes divided by the length of the time step. The water added is not expected to equal the water removed, so the percent discrepancy of the TAC budget is not a measure of model error. The volumes for each cell changed in a time step are written to the budget file.
 
 \subsubsection{Interaction with Other Packages}
 
@@ -59,7 +59,7 @@ A change in cell status affects the other packages of the GWF Model as follows:
 \begin{itemize}
 \item \textbf{Constant heads.} A cell that a CHD Package lists in a stress period cannot be made inactive in that stress period. A CHD Package cannot list a cell the TAC Package holds inactive. A cell made active in the stress period a CHD Package starts listing it is assigned the specified head.
 \item \textbf{Rewetting.} The rewetting option of the Node Property Flow (NPF) Package does not activate a cell the TAC Package holds inactive, within a model or across a GWF-GWF exchange.
-\item \textbf{Recharge and evapotranspiration.} Recharge (RCH) and evapotranspiration (EVT) applied to the highest active cell are applied to a lower cell when the cells above are made inactive. Recharge then reaches the floor of an excavation. They are applied to the upper cells again when those cells are reactivated. The land-surface elevation of the EVT Package does not change.
+\item \textbf{Recharge and evapotranspiration.} Recharge (RCH) and evapotranspiration (EVT) applied to the highest active cell are applied to a lower cell when the cells above are made inactive. Recharge then reaches the floor of an open excavation. They are applied to the upper cells again when those cells are reactivated. An underground excavation does not change where recharge and evapotranspiration are applied, because the cells above it are active. The land-surface elevation of the EVT Package does not change.
 \item \textbf{Streams.} A reach of the Streamflow Routing (SFR) Package connected to a cell that is made inactive exchanges water with the highest active cell below it.
 \item \textbf{Lakes.} The user specifies the connections of a Lake (LAK) Package lake to model cells. When the cell of a vertical connection is inactive, the connection is applied to the highest active cell below it. The lake can then exchange water with the floor of an excavation. The bottom elevation and bathymetry of the lake do not change from those specified. A horizontal connection to a cell the TAC Package holds inactive has no flow. An inactive lake does not intercept recharge or evapotranspiration, which are applied to the cells beneath its vertical connections.
 \item \textbf{Multi-aquifer wells.} A connection of a Multi-Aquifer Well (MAW) Package well to a cell the TAC Package holds inactive has no flow. An active well with no other active connection is an error, so the status of such a well must be set to inactive.
@@ -73,10 +73,10 @@ The assumptions and limitations that apply to the GWF Model are:
 \begin{itemize}
 \item \textbf{Water in removed material.} The water held in a cell that is made inactive leaves the model. It is not routed to a sump, a lake, or another cell.
 \item \textbf{Water in backfill.} The reactivation head determines the water held in backfill when it is placed. The moisture content of the material is not represented.
-\item \textbf{Seepage faces.} The seepage face that forms on the wall of an excavation is not simulated by the TAC Package. The user represents it with boundary packages, such as drains.
+\item \textbf{Seepage faces.} The seepage face that forms on the wall or roof of an excavation is not simulated by the TAC Package. The user represents it with boundary packages, such as drains.
 \item \textbf{Reactivation heads from neighbors.} Neighbors are cells of the same model, so a group of cells next to a GWF-GWF exchange is not assigned heads from the other model. A cell listed by a CHD Package contributes its head at the end of the previous time step. Cell status changes before the constant heads of a new stress period are set. The conductances used with HEADNBR\_WEIGHTED include a TVK change in the same stress period.
 \item \textbf{Time-series heads.} A HEAD given by a time series is the value for the first time step of the stress period.
-\item \textbf{Water account.} The volumes are measured relative to an empty cell. With the original specific storage formulation, the specific storage term of a convertible cell is measured from an elevation of zero. The volumes then depend on the vertical datum, and only their differences are meaningful.
+\item \textbf{TAC budget.} The volumes are measured relative to an empty cell. For a confined cell, the volume includes only the specific storage term, so the TAC budget does not include the water that drains from the pores of the material removed. Convertible cells include the specific yield term. With the original specific storage formulation, the specific storage term of a convertible cell is measured from an elevation of zero. The volumes then depend on the vertical datum, and only their differences are meaningful.
 \item \textbf{Compaction and the unsaturated zone.} The TAC Package cannot yet be used with the Skeletal Storage, Compaction, and Subsidence (CSUB) Package or the Unsaturated Zone Flow (UZF) Package. The load of material that is removed or added is not represented, nor is the unsaturated zone of a cell whose status changes.
 \item \textbf{Grid corrections.} The TAC Package cannot yet be used with the Ghost-Node Correction (GNC) Package or with a GWF-GWF exchange that uses XT3D. HEADNBR\_WEIGHTED cannot be used with the XT3D option of the NPF Package.
 \end{itemize}
@@ -85,7 +85,7 @@ The assumptions and limitations that apply to the GWF Model are:
 
 The assumptions and limitations that apply to every use of the TAC Package are:
 \begin{itemize}
-\item \textbf{Geometry.} Cells are added and removed whole. The wall of an excavation is stepped at the resolution of the grid.
+\item \textbf{Geometry.} Cells are added and removed whole. The boundary of an excavation is stepped at the resolution of the grid, and a tunnel narrower than a cell is represented by the full width of the cell.
 \item \textbf{Timing.} Cell status changes only at the start of a stress period. A change within a stress period requires a new stress period.
 \item \textbf{Transport and particle tracking.} A GWF Model with the TAC Package cannot yet be coupled to a GWT, GWE, or PRT Model, and those models cannot read its flows from a budget file. The solute, heat, and particles in a cell that is removed or added are not represented. Support for these models is planned.
 \end{itemize}
@@ -94,17 +94,18 @@ The assumptions and limitations that apply to every use of the TAC Package are:
 
 A model that uses the TAC Package is set up like other transient models, with these additional steps:
 \begin{enumerate}
-\item \textbf{Grid.} The grid must include every cell that is active at any time. Cells of material placed above the original land surface are made inactive at the start with ISTATUS. Layer boundaries at the elevations of planned lifts and benches, and column or row boundaries at the walls, allow an excavation to be represented with whole cells.
-\item \textbf{Stress periods.} Each lift of excavation or backfill starts a stress period. Short time steps at the start of the stress period resolve the rapid drawdown or recovery after a status change.
-\item \textbf{Seepage faces.} Drains on the active cells next to an excavation remove the water that enters through its walls and floor. The drain elevation is the bottom of a wall cell or the top of a floor cell, and the drain conductance should be large enough not to limit the discharge. The list of drains changes in each stress period as the excavation advances.
-\item \textbf{Backfill.} The hydraulic conductivity, specific yield, and specific storage of backfill are assigned with TVK and TVS in the stress period it is placed. HEADNEIGHBOR suits backfill placed in a dewatered excavation, because it assigns heads from the walls and floor. HEAD is used when the head in the backfill is known or when a group has no active neighbor.
+\item \textbf{Grid.} The grid must include every cell that is active at any time. Cells of material placed above the original land surface are made inactive at the start with ISTATUS. Layer boundaries at the elevations of planned lifts and benches, and column or row boundaries at the walls, allow an excavation to be represented with whole cells. For an underground excavation, layer boundaries are placed at the elevations of the floor and roof.
+\item \textbf{Stress periods.} Each lift, tunnel segment, or stage of backfill starts a stress period. Short time steps at the start of the stress period resolve the rapid drawdown or recovery after a status change.
+\item \textbf{Seepage faces.} Drains on the active cells next to an excavation remove the water that enters through its walls and floor and, for an underground excavation, its roof. The drain elevation is the bottom of a wall or roof cell or the top of a floor cell, and the drain conductance should be large enough not to limit the discharge. The list of drains changes in each stress period as the excavation advances.
+\item \textbf{Backfill.} The hydraulic conductivity, specific yield, and specific storage of backfill are assigned with TVK and TVS in the stress period it is placed. HEADNEIGHBOR suits backfill placed in a dewatered excavation, because it assigns heads from the cells around the excavation. HEAD is used when the head in the backfill is known or when a group has no active neighbor.
 \item \textbf{Pit lakes.} A lake that forms in an open excavation is made active in the stress period after dewatering ends. The user specifies its connections to the cells in the floor and walls of the excavation. Where a ridge divides the excavation, each side is a separate lake, and a SILL outlet between the two lakes simulates flow in either direction over the ridge crest. The SILL outlet requires the implicit lake stage formulation (Chapter~\ref{ch:lak-implicit}). The implicit formulation can also be needed for a single pit lake. For one lake in a pit similar to that in the example, the classic formulation did not converge when the lake was made active, with or without the TAC Package.
-\item \textbf{Check of the results.} The TAC water account gives the water removed with excavated material and added with backfill. The account and the storage terms of the model budget together give the change in the water held in the active cells (equation~\ref{eqn:tacaccount}).
+\item \textbf{Flooded underground openings.} An underground opening that fills with water after dewatering ends can be represented by reactivating its cells without backfill. TVK and TVS assign the cells a hydraulic conductivity much larger than that of the aquifer and a specific yield near one.
+\item \textbf{Check of the results.} The TAC budget gives the water removed with excavated material and added with backfill. The TAC budget and the storage terms of the model budget together give the change in the water held in the active cells (equation~\ref{eqn:tacaccount}).
 \end{enumerate}
 
 \subsection{Example: Excavation and Backfill of a Pit}
 
-The example simulates a pit that is excavated in an unconfined aquifer, partly backfilled, and then filled by two lakes that coalesce.
+The example simulates a pit that is excavated in an unconfined aquifer, partly backfilled, and then filled by two lakes that coalesce. An underground excavation is simulated with the same steps, without the lakes.
 
 \subsubsection{Problem Description}
 
@@ -132,7 +133,7 @@ The two lakes are made active when the backfill is placed. Vertical connections 
 
 Each lift lowers the water table around the pit to the new floor (fig.~\ref{fig:tacpitwatertable}), and the drains discharge the water that flows into the pit (fig.~\ref{fig:tacpittimeseries}\textit{A}). The discharge is largest in the first time step of each lift, at about 1,400 cubic meters per day (m$^3$/d) for the second and third lifts. It then declines as storage near the pit is depleted. This peak is an average over a time step of 4.1 days, so it depends on the length of the time step. At the end of the fourth lift, the discharge is about 430~m$^3$/d.
 
-Excavation removes 51,347 cubic meters (m$^3$) of water held in the excavated cells, as reported in the TAC water account. The backfill is placed in a dewatered pit, and HEADNEIGHBOR assigns it the low heads in the walls and floor. Most of the backfill starts nearly dry, and reactivation adds 9~m$^3$ (4~m$^3$ with aquifer properties).
+Excavation removes 51,347 cubic meters (m$^3$) of water held in the excavated cells, as reported in the TAC budget. The backfill is placed in a dewatered pit, and HEADNEIGHBOR assigns it the low heads in the walls and floor. Most of the backfill starts nearly dry, and reactivation adds 9~m$^3$ (4~m$^3$ with aquifer properties).
 
 \begin{figure}[!ht]
 	\begin{center}
