@@ -527,6 +527,8 @@ contains
       developmode = gwf_sfr_developmode
     case ('STO')
       developmode = gwf_sto_developmode
+    case ('TAC')
+      developmode = gwf_tac_developmode
     case ('UZF')
       developmode = gwf_uzf_developmode
     case ('VSC')

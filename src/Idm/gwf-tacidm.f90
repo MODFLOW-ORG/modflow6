@@ -10,6 +10,7 @@ module GwfTacInputModule
   public GwfTacParamFoundType
   public gwf_tac_multi_package
   public gwf_tac_is_advanced
+  public gwf_tac_developmode
   public gwf_tac_subpackages
 
   type GwfTacParamFoundType
@@ -33,6 +34,7 @@ module GwfTacInputModule
 
   logical :: gwf_tac_multi_package = .false.
   logical :: gwf_tac_is_advanced = .false.
+  logical :: gwf_tac_developmode = .true.
 
   character(len=16), parameter :: &
     gwf_tac_subpackages(*) = &
