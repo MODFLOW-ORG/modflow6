@@ -37,7 +37,9 @@ module BinaryFileReaderModule
     procedure :: build_index
     procedure :: peek_record
     procedure :: rewind
+    procedure :: reset_index
     procedure :: seek_to_index
+    procedure :: step_backward
   end type BinaryFileReaderType
 
   abstract interface
@@ -111,16 +113,36 @@ contains
       end if
     end do
     call this%rewind()
+    this%indexed = .true.
+    call this%reset_index()
+  end subroutine build_index
 
-    ! Initialize index position based on direction
-    if (this%backward) then
+  !> @brief Reset the current record index for the traversal direction.
+  subroutine reset_index(this)
+    class(BinaryFileReaderType), intent(inout) :: this
+
+    if (this%indexed .and. this%backward) then
       this%current_index = this%nrecords + 1
     else
       this%current_index = 0
     end if
+  end subroutine reset_index
 
-    this%indexed = .true.
-  end subroutine build_index
+  !> @brief Step to the previous indexed record when traversing backward.
+  subroutine step_backward(this, success)
+    class(BinaryFileReaderType), intent(inout) :: this
+    logical(LGP), intent(out) :: success
+
+    success = .true.
+    if (.not. (this%indexed .and. this%backward)) return
+    this%current_index = this%current_index - 1
+    if (this%current_index < 1) then
+      success = .false.
+      this%endoffile = .true.
+      return
+    end if
+    call this%seek_to_index(this%current_index)
+  end subroutine step_backward
 
   !> @brief Position the file at the start of an indexed record
   subroutine seek_to_index(this, index)
@@ -193,12 +215,7 @@ contains
     this%headernext%pos = 1
     this%endoffile = .false.
 
-    ! Reset index position based on direction
-    if (this%indexed .and. this%backward) then
-      this%current_index = this%nrecords + 1
-    else
-      this%current_index = 0
-    end if
+    call this%reset_index()
   end subroutine rewind
 
 end module BinaryFileReaderModule

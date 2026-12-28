@@ -211,17 +211,8 @@ contains
     end if
     !
     ! Handle indexed backward traversal
-    if (this%indexed .and. this%backward) then
-      ! Move to previous record
-      this%current_index = this%current_index - 1
-      if (this%current_index < 1) then
-        success = .false.
-        this%endoffile = .true.
-        return
-      end if
-      ! Seek to the record position
-      call this%seek_to_index(this%current_index)
-    end if
+    call this%step_backward(success)
+    if (.not. success) return
     !
     call this%read_header(success, iout_opt)
     if (.not. success) return
@@ -322,16 +313,7 @@ contains
     this%header%pos = 1
     this%headernext%pos = 1
 
-    ! Reset index position based on direction
-    if (this%indexed) then
-      if (this%backward) then
-        this%current_index = this%nrecords + 1
-      else
-        this%current_index = 0
-      end if
-    else
-      this%current_index = 0
-    end if
+    call this%reset_index()
   end subroutine rewind
 
 end module BudgetFileReaderModule
