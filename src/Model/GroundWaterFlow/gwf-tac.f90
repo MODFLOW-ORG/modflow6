@@ -28,18 +28,24 @@ module GwfTacModule
   public :: TAC_HEADNEIGHBOR, TAC_HEADNBR_WEIGHTED
   public :: TAC_OK, TAC_ERR_INACTIVE, TAC_ERR_ACTIVE, TAC_ERR_NOPREVIOUS
 
-  ! -- period actions
-  integer(I4B), parameter :: TAC_INACTIVE = 1
-  integer(I4B), parameter :: TAC_HEAD = 2
-  integer(I4B), parameter :: TAC_HEADPREVIOUS = 3
-  integer(I4B), parameter :: TAC_HEADNEIGHBOR = 4
-  integer(I4B), parameter :: TAC_HEADNBR_WEIGHTED = 5
+  !> @brief Status change of a cell given by a PERIOD setting
+  !<
+  enum, bind(C)
+    enumerator :: TAC_INACTIVE = 1 !< make the cell inactive
+    enumerator :: TAC_HEAD = 2 !< reactivate at a specified head
+    enumerator :: TAC_HEADPREVIOUS = 3 !< reactivate at the head when last deactivated
+    enumerator :: TAC_HEADNEIGHBOR = 4 !< reactivate at the mean neighbor head
+    enumerator :: TAC_HEADNBR_WEIGHTED = 5 !< reactivate at the conductance-weighted mean
+  end enum
 
-  ! -- results of checking a change against the cell status
-  integer(I4B), parameter :: TAC_OK = 0
-  integer(I4B), parameter :: TAC_ERR_INACTIVE = 1
-  integer(I4B), parameter :: TAC_ERR_ACTIVE = 2
-  integer(I4B), parameter :: TAC_ERR_NOPREVIOUS = 3
+  !> @brief Result of checking a change with the cell status
+  !<
+  enum, bind(C)
+    enumerator :: TAC_OK = 0 !< change is valid
+    enumerator :: TAC_ERR_INACTIVE = 1 !< cell is already inactive
+    enumerator :: TAC_ERR_ACTIVE = 2 !< cell is already active
+    enumerator :: TAC_ERR_NOPREVIOUS = 3 !< cell has no previous head
+  end enum
 
   ! -- terms of the TAC budget
   integer(I4B), parameter :: NBUDTERM = 2
