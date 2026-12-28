@@ -88,7 +88,7 @@ Budget output for a time step, in the budget file and the list file, and the TIM
 
 If the EXTEND\_TRACKING option is specified in the PRP Package, particles can be tracked past the start of the GWF simulation, using the flows from its first time step.  Times before the start are negative.
 
-When a backward simulation is run through the application programming interface (API), the memory variable \texttt{TDIS/BACKWARD} indicates whether the simulation runs backward, the simulation time that the API reports is the time elapsed since the end of the GWF simulation ($T$ minus the time in the GWF simulation, where $T$ is returned by \texttt{get\_end\_time}), and stress periods and time steps are numbered in the order in which they are solved.
+When a backward simulation is run through the application programming interface (API), the memory variable \texttt{TDIS/BACKWARD} indicates whether the simulation runs backward, the simulation time that the API reports is the time elapsed since the end of the GWF simulation ($T$ minus the time in the GWF simulation, where $T$ is returned by \texttt{get\_end\_time}), and stress periods and time steps are numbered in the order in which they are solved.  Flows read from the GWF budget file have the same signs in the API as in the file.
 
 \subsubsection{Sources and Sinks}
 
