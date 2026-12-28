@@ -17,6 +17,7 @@ program tester
   use TestHashTable, only: collect_hashtable
   use TestHGeoUtil, only: collect_hgeoutil
   use TestImsLinear, only: collect_imslinear
+  use TestImsLinearMethods, only: collect_imslinearmethods
   use TestInputOutput, only: collect_inputoutput
   use TestKeyValueList, only: collect_keyvaluelist
   use TestLinearAlgebraUtils, only: collect_linearalgebrautils
@@ -69,6 +70,7 @@ program tester
                new_testsuite("HashTable", collect_hashtable), &
                new_testsuite("HGeoUtil", collect_hgeoutil), &
                new_testsuite("ImsLinear", collect_imslinear), &
+               new_testsuite("ImsLinearMethods", collect_imslinearmethods), &
                new_testsuite("InputOutput", collect_inputoutput), &
                new_testsuite("KeyValueList", collect_keyvaluelist), &
                new_testsuite("LinearAlgebraUtils", &

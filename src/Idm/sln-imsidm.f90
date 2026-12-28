@@ -51,9 +51,13 @@ module SlnImsInputModule
     logical :: inner_rclose = .false.
     logical :: rclose_option = .false.
     logical :: linear_accel = .false.
+    logical :: ipctype = .false.
     logical :: relax = .false.
     logical :: level = .false.
     logical :: droptol = .false.
+    logical :: nsmooth = .false.
+    logical :: smoother_type = .false.
+    logical :: strthresh = .false.
     logical :: north = .false.
     logical :: scaling_method = .false.
     logical :: reorder_method = .false.
@@ -815,6 +819,26 @@ module SlnImsInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    slnims_ipctype = InputParamDefinitionType &
+    ( &
+    'SLN', & ! component
+    'IMS', & ! subcomponent
+    'LINEAR', & ! block
+    'PRECONDITIONER_TYPE', & ! tag name
+    'IPCTYPE', & ! fortran variable
+    'STRING', & ! type
+    '', & ! shape
+    'preconditioner type', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     slnims_relax = InputParamDefinitionType &
     ( &
     'SLN', & ! component
@@ -824,7 +848,8 @@ module SlnImsInputModule
     'RELAX', & ! fortran variable
     'DOUBLE', & ! type
     '', & ! shape
-    'relaxation factor used by ILU factorization', & ! longname
+    'relaxation factor used by ILU factorization or AMG multigrid '// &
+    'cycle correction scaling', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -865,6 +890,67 @@ module SlnImsInputModule
     'DOUBLE', & ! type
     '', & ! shape
     'drop tolerance used to drop preconditioner terms', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    slnims_nsmooth = InputParamDefinitionType &
+    ( &
+    'SLN', & ! component
+    'IMS', & ! subcomponent
+    'LINEAR', & ! block
+    'NUMBER_SMOOTHING_ITERATIONS', & ! tag name
+    'NSMOOTH', & ! fortran variable
+    'INTEGER', & ! type
+    '', & ! shape
+    'number of AMG smoother iterations per level', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    slnims_smoother_type = InputParamDefinitionType &
+    ( &
+    'SLN', & ! component
+    'IMS', & ! subcomponent
+    'LINEAR', & ! block
+    'SMOOTHER_TYPE', & ! tag name
+    'SMOOTHER_TYPE', & ! fortran variable
+    'STRING', & ! type
+    '', & ! shape
+    'AMG smoother type', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    slnims_strthresh = InputParamDefinitionType &
+    ( &
+    'SLN', & ! component
+    'IMS', & ! subcomponent
+    'LINEAR', & ! block
+    'PRECONDITIONER_STRENGTH_THRESHOLD', & ! tag name
+    'STRTHRESH', & ! fortran variable
+    'DOUBLE', & ! type
+    '', & ! shape
+    'AMG strength-of-connection threshold for aggregation '// &
+    'coarsening', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -974,9 +1060,13 @@ module SlnImsInputModule
     slnims_inner_rclose, &
     slnims_rclose_option, &
     slnims_linear_accel, &
+    slnims_ipctype, &
     slnims_relax, &
     slnims_level, &
     slnims_droptol, &
+    slnims_nsmooth, &
+    slnims_smoother_type, &
+    slnims_strthresh, &
     slnims_north, &
     slnims_scaling_method, &
     slnims_reorder_method &
