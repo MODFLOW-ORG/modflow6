@@ -7,6 +7,7 @@ module PrtFmiModule
   use SimVariablesModule, only: errmsg, warnmsg, iFailedStepRetry
   use FlowModelInterfaceModule, only: FlowModelInterfaceType, &
                                       is_csub_storage
+  use BaseDisModule, only: DisBaseType
   use BudgetObjectModule, only: BudgetObjectType
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
 
@@ -43,10 +44,10 @@ module PrtFmiModule
   contains
 
     procedure :: fmi_ad
+    procedure :: fmi_df => prtfmi_df
     procedure :: fmi_da => prtfmi_da
     procedure :: allocate_scalars => prtfmi_allocate_scalars
     procedure :: allocate_arrays => prtfmi_allocate_arrays
-    procedure :: source_options => prtfmi_source_options
     procedure, private :: accumulate_flows
     procedure, private :: warn_recharge_without_face
     procedure :: mark_boundary_face
@@ -162,6 +163,24 @@ contains
 
   end subroutine fmi_ad
 
+  !> @brief Define the flow model interface
+  subroutine prtfmi_df(this, dis, idryinactive)
+    class(PrtFmiType) :: this
+    class(DisBaseType), pointer, intent(in) :: dis
+    integer(I4B), intent(in) :: idryinactive
+
+    call this%FlowModelInterfaceType%fmi_df(dis, idryinactive)
+
+    this%max_faces = this%dis%get_max_npolyverts() + 2
+    if (this%max_faces > 32) then
+      write (errmsg, '(a,i0,a)') &
+        'DISV grid contains a cell with ', this%max_faces - 2, &
+        ' lateral faces. Cells may have at most 30 lateral faces.'
+      call store_error(errmsg, terminate=.true.)
+    end if
+
+  end subroutine prtfmi_df
+
   !> @brief Allocate scalars
   subroutine prtfmi_allocate_scalars(this)
     class(PrtFmiType) :: this
@@ -174,25 +193,12 @@ contains
   end subroutine prtfmi_allocate_scalars
 
   !> @brief Allocate arrays
-  !!
-  !! Sets max_faces here rather than in an fmi_df override. Calling the
-  !! parent fmi_df through the parent component would bind the procedures
-  !! it calls (source_options) to the parent versions.
-  !<
   subroutine prtfmi_allocate_arrays(this, nodes)
     use TdisModule, only: backward
     class(PrtFmiType) :: this
     integer(I4B), intent(in) :: nodes
     ! local
     integer(I4B) :: n
-
-    this%max_faces = this%dis%get_max_npolyverts() + 2
-    if (this%max_faces > 32) then
-      write (errmsg, '(a,i0,a)') &
-        'DISV grid contains a cell with ', this%max_faces - 2, &
-        ' lateral faces. Cells may have at most 30 lateral faces.'
-      call store_error(errmsg, terminate=.true.)
-    end if
 
     ! allocate parent arrays
     call this%FlowModelInterfaceType%allocate_arrays(nodes)
@@ -235,29 +241,6 @@ contains
     call this%FlowModelInterfaceType%fmi_da()
 
   end subroutine prtfmi_da
-
-  !> @brief Source input options for package
-  subroutine prtfmi_source_options(this)
-    use MemoryManagerExtModule, only: mem_set_value
-    class(PrtFmiType) :: this
-    ! local
-    logical(LGP) :: found_ipakcb
-    character(len=*), parameter :: fmtisvflow = &
-      "(4x,'CELL-BY-CELL FLOW INFORMATION WILL BE SAVED TO BINARY FILE &
-      &WHENEVER ICBCFL IS NOT ZERO AND FLOW IMBALANCE CORRECTION ACTIVE.')"
-
-    call mem_set_value(this%ipakcb, 'SAVE_FLOWS', this%input_mempath, &
-                       found_ipakcb)
-
-    write (this%iout, '(1x,a)') 'PROCESSING FMI OPTIONS'
-
-    if (found_ipakcb) then
-      this%ipakcb = -1
-      write (this%iout, fmtisvflow)
-    end if
-
-    write (this%iout, '(1x,a)') 'END OF FMI OPTIONS'
-  end subroutine prtfmi_source_options
 
   !> @brief Accumulate flows
   subroutine accumulate_flows(this)

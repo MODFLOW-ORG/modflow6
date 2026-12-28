@@ -823,7 +823,7 @@ contains
     integer(I4B) :: n
     integer(I4B) :: ipos
     integer(I4B) :: nu, nr
-    integer(I4B) :: i, ii
+    integer(I4B) :: i
     integer(I4B) :: prev_gwf_kper
     logical :: readnext, bad_tdis
     ! -- format
@@ -939,20 +939,20 @@ contains
               end do
             end if
             ! Match by package name and budget text
-            do ii = 1, this%nflowpack
-              if (trim(adjustl(this%gwfpackages(ii)%name)) == &
+            do ip = 1, this%nflowpack
+              if (trim(adjustl(this%gwfpackages(ip)%name)) == &
                   trim(adjustl(h%dstpackagename)) .and. &
-                  trim(adjustl(this%gwfpackages(ii)%budtxt)) == &
+                  trim(adjustl(this%gwfpackages(ip)%budtxt)) == &
                   trim(adjustl(h%budtxt))) then
-                call this%gwfpackages(ii)%copy_values( &
+                call this%gwfpackages(ip)%copy_values( &
                   h%nlist, &
                   this%bfr%nodesrc, &
                   this%bfr%flow, &
                   this%bfr%auxvar)
-                do i = 1, this%gwfpackages(ii)%nbound
-                  nu = this%gwfpackages(ii)%nodelist(i)
+                do i = 1, this%gwfpackages(ip)%nbound
+                  nu = this%gwfpackages(ip)%nodelist(i)
                   nr = this%dis%get_nodenumber(nu, 0)
-                  this%gwfpackages(ii)%nodelist(i) = nr
+                  this%gwfpackages(ip)%nodelist(i) = nr
                 end do
                 exit
               end if
