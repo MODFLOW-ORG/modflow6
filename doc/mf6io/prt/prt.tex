@@ -1,4 +1,4 @@
-The PRT Model calculates three-dimensional, advective particle trajectories in flowing groundwater. The PRT Model is designed to work with the Groundwater Flow (GWF) Model \citep{modflow6gwf} and uses the same spatial discretization, which may be represented using either a structured (DIS) or an unstructured (DISV) grid. The PRT Model replicates much of the functionality of MODPATH 7 \citep{pollock2016modpath7} and offers support for a much broader class of unstructured grids. The PRT Model can be run in the same simulation as the associated GWF Model or in a separate simulation that reads previously calculated flows from a binary budget file. The version of the PRT Model documented here does not support grids of DISU type, tracking of particles through advanced stress package features such as lakes or streams reaches, or exchange of particles between PRT models.
+The PRT Model calculates three-dimensional, advective particle trajectories in flowing groundwater. The PRT Model is designed to work with the Groundwater Flow (GWF) Model \citep{modflow6gwf} and uses the same spatial discretization, which may be represented using either a structured (DIS) or an unstructured (DISV) grid. The PRT Model replicates much of the functionality of MODPATH 7 \citep{pollock2016modpath7} and offers support for a much broader class of unstructured grids. The PRT Model can be run in the same simulation as the associated GWF Model or in a separate simulation that reads previously calculated flows from a binary budget file. The version of the PRT Model documented here does not support grids of DISU type, tracking of particles through advanced stress package features such as lakes or streams reaches, or exchange of particles between PRT models.  Particles can be tracked forward or, using flows from a previous GWF simulation, backward in time.
 
 This section describes the data files for a \mf Particle Tracking (PRT) Model.  A PRT Model is added to the simulation by including a PRT entry in the MODELS block of the simulation name file.  There are currently two types of spatial discretization approaches that can be used with the PRT Model: DIS and DISV.  The input instructions for these three packages are not described here in this section on PRT Model input; input instructions for these three packages are described in the section on GWF Model input.  Note that for a PRT Model, the maximum number of vertices for a cell in a DISV grid is limited to 30.
 
@@ -99,10 +99,12 @@ Where a particle terminates depends on how boundary inflow is assigned to the ce
 \begin{itemize}
 \item If the inflow is assigned to a cell face with IFLOWFACE, a particle that reaches the face terminates there with status code 2.
 \item If the inflow is distributed over the volume of the cell and no water enters through the cell's faces, a particle that enters the cell terminates with status code 5.
-\item If the inflow is distributed over the volume of the cell and water also enters the cell from neighboring cells, the cell is a weak source.  By default, particles pass through weak sources.  If the STOP\_AT\_WEAK\_SOURCE or STOP\_AT\_WEAK\_SINK option is specified in the PRP Package, a particle that enters a weak source terminates with status code 4.  Similarly, TRACK\_WEAKSOURCE or TRACK\_WEAKSINK in the OC Package selects weak source exit events.  STOP\_AT\_WEAK\_SOURCE and TRACK\_WEAKSOURCE can be specified only when tracking backward.
+\item If the inflow is distributed over the volume of the cell and water also enters the cell from neighboring cells, the cell is a weak source.  By default, particles pass through weak sources.  If the STOP\_AT\_WEAK\_SOURCE or STOP\_AT\_WEAK\_SINK option is specified in the PRP Package, a particle that enters a weak source terminates with status code 4.  Similarly, TRACK\_WEAKSOURCE or TRACK\_WEAKSINK in the OC Package selects weak source entry events.  STOP\_AT\_WEAK\_SOURCE and TRACK\_WEAKSOURCE can be specified only when tracking backward.
 \end{itemize}
 
-\noindent Recharge should be assigned to the top face of the cell by including an IFLOWFACE auxiliary variable with a value of -1 in the RCH or UZF Package.  Particles then terminate where and when the recharge entered the groundwater.  If recharge is distributed over the volume of the cell, particles do not terminate at the water table, and their paths and travel times may be unrealistically long.  \mf issues a warning if an RCH or UZF Package has recharge that is not assigned to a cell face.
+\noindent Water released from storage in the GWF simulation acts as a distributed sink when tracking backward: particles may terminate with status code 5 in a cell whose only inflow was from storage, and storage flows do not trigger STOP\_AT\_WEAK\_SOURCE.
+
+Recharge should be assigned to the top face of the cell by including an IFLOWFACE auxiliary variable with a value of -1 in the RCH or UZF Package.  Particles then terminate where and when the recharge entered the groundwater.  If recharge is distributed over the volume of the cell, particles do not terminate at the water table, and their paths and travel times may be unrealistically long.  \mf issues a warning if an RCH or UZF Package has recharge that is not assigned to a cell face.
 
 \subsubsection{Water Table}
 
@@ -173,7 +175,7 @@ The ISTATUS field indicates the status of the particle:
 \item \texttt{7}: particle terminated in an inactive cell
 \item \texttt{8}: particle terminated immediately upon attempted release into an inactive cell
 \item \texttt{9}: particle terminated in a subcell with no exit face
-\item \texttt{10}: particle terminated at stop time or end of simulation
+\item \texttt{10}: particle terminated at stop time or end (or start, when tracking backward) of simulation
 \end{description}
 
 A particle that repeats a closed loop of cells or subcells often enough that it would go round more than 1000 times before the end of the time step is terminated with status 9. Such loops can be numerical, for instance with XT3D or ghost nodes, or physical, for instance in a variable-density convection cell. Shorter time steps may let tracking continue.
@@ -190,7 +192,7 @@ The IREASON field indicates the reason the particle track record was saved:
 \item \texttt{6}: particle dropped to water table, or left the water through it when tracking backward
 \end{description}
 
-By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Because multiple tracking events may coincide (e.g. exiting a cell and exiting a weak sink cell), particle track records may be duplicates except for the ISTATUS and/or IREASON codes.
+By default, the PRT Model reports all particle events. The user can optionally select which events are reported, as explained in the Output Control (OC) subsection. Because multiple tracking events may coincide (e.g. exiting a cell and entering a weak sink cell), particle track records may be duplicates except for the ISTATUS and/or IREASON codes.
 
 Each user-specified tracking time is reported once per particle, at the earliest opportunity. A tracking time equal to a cell exit time is reported in the cell the particle is leaving, before the cell exit record. A tracking time equal to the end of a time step is reported in the time step that is ending, before the time step record. A tracking time equal to the particle's release time is reported after the release record.
 

@@ -193,16 +193,16 @@ name track_weaksink
 type keyword
 reader urword
 optional true
-longname track weaksink exits
-description keyword to indicate that particle tracking output is to be written when a particle exits a weak sink (a cell which removes some but not all inflow from adjacent cells), or a weak source when tracking backward.
+longname track weak sink entries
+description keyword to indicate that particle tracking output is to be written when a particle enters a weak sink (a cell which removes some but not all inflow from adjacent cells), or a weak source when tracking backward.
 
 block options
 name track_weaksource
 type keyword
 reader urword
 optional true
-longname track weak source exits
-description keyword to indicate that particle tracking output is to be written when a particle exits a weak source cell when tracking backward. Specifying this option when tracking forward is an error.
+longname track weak source entries
+description keyword to indicate that particle tracking output is to be written when a particle enters a weak source cell when tracking backward. Specifying this option when tracking forward is an error.
 
 block options
 name track_usertime

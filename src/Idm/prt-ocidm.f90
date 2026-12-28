@@ -433,7 +433,7 @@ module PrtOcInputModule
     'TRACK_WEAKSINK', & ! fortran variable
     'KEYWORD', & ! type
     '', & ! shape
-    'track weaksink exits', & ! longname
+    'track weak sink entries', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -453,7 +453,7 @@ module PrtOcInputModule
     'TRACK_WEAKSOURCE', & ! fortran variable
     'KEYWORD', & ! type
     '', & ! shape
-    'track weak source exits', & ! longname
+    'track weak source entries', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
