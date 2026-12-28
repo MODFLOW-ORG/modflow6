@@ -45,6 +45,7 @@ if test_drive.found()
     'MemoryContainerIterator',
     'MemoryStore',
     'Message',
+    'NumericalModel',
     'PseudoInverse',
     'PtrHashTable',
     'SfrCrossSectionUtils',

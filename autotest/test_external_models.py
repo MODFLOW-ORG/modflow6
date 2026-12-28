@@ -53,6 +53,8 @@ EXCLUDE_REGRESSION = {
     # bit-identical with gfortran but differs with ifort in the Windows
     # extended build
     "test016_Keating_disu_250_xt3d": "6.8.2",
+    # CHD rate now includes exchange flow, so the CHD budget differs from 6.8.x
+    "test001i_gwf-gwf": "6.8.2",
 }
 # models to force original regression comparison
 # (otherwise enabled with --original-regression)
