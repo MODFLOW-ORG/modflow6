@@ -3,17 +3,19 @@
 document.
 
 A cross section through an unconfined aquifer is excavated in four one-year
-lifts, with drains on the walls and floor of the pit acting as seepage faces.
-The lower two lifts are then backfilled, the drains are removed, and a lake is
-made active in the open upper part of the pit, which fills over 30 years. The
-backfill is given a higher hydraulic conductivity, specific yield, and specific
-storage than the aquifer with the TVK and TVS Utilities; a second simulation
-keeps the aquifer properties in the backfill for comparison.
+lifts, the last only in the west part of the pit, with drains on the walls and
+floor of the pit acting as seepage faces. Backfill is then placed as a ridge
+that divides the pit, the drains are removed, and a lake is made active on each
+side of the ridge. A SILL outlet connects the two lakes over the ridge crest,
+and the lakes fill for 30 years. The backfill is given a higher hydraulic
+conductivity, specific yield, and specific storage than the aquifer with the
+TVK and TVS Utilities; a second simulation keeps the aquifer properties in the
+backfill for comparison.
 
 Figures written to ../Figures:
-  TACPitGeometry.pdf   - the cross section, lifts, backfill, drains, and lake
+  TACPitGeometry.pdf   - the cross section, lifts, backfill ridge, and lakes
   TACPitWaterTable.pdf - water table at the end of each lift and of recovery
-  TACPitTimeSeries.pdf - drain discharge, lake stage, and head near the pit
+  TACPitTimeSeries.pdf - drain discharge, lake stages, and head near the pit
 Numbers quoted in the chapter are printed.
 """
 
@@ -40,18 +42,25 @@ K_BF, SY_BF, SS_BF = 50.0, 0.30, 1.0e-4
 RECH = 5.0e-4  # recharge (m/d)
 HBOUND = 45.0  # constant head at both ends (m)
 
-# the pit: lift i (0 to 3) removes two layers, one column narrower each side
+# the pit: each lift removes two layers; lifts 1 to 3 are each one column narrower
+# on each side than the lift above, and lift 4 is only in the west part of the pit
 LIFTS = [
-    [(2 * i + kk, j) for kk in (0, 1) for j in range(20 + i, 41 - i)] for i in range(4)
-]
-BACKFILL = LIFTS[2] + LIFTS[3]
-OPEN_PIT = LIFTS[0] + LIFTS[1]
+    [(2 * i + kk, j) for kk in (0, 1) for j in range(20 + i, 41 - i)] for i in range(3)
+] + [[(k, j) for k in (6, 7) for j in range(23, 30)]]
+EXCAVATED = [cell for lift in LIFTS for cell in lift]
+
+# the backfill ridge between the lakes
+CREST = 25.0  # elevation of the ridge crest and the sill (m)
+BACKFILL = [(k, j) for k, j in EXCAVATED if 28 <= j <= 35 and BOTM[k] < CREST]
+OPEN_PIT = [cell for cell in EXCAVATED if cell not in BACKFILL]
+EAST_LAKE_COLUMN = 32  # first column of the east lake
 
 # stress periods: steady state, four lifts of one year, then backfill and
 # 30 years of recovery
-PERIODS = [(1.0, 1, 1.0)] + [(365.0, 12, 1.0)] * 4 + [(10950.0, 120, 1.04)]
+PERIODS = [(1.0, 1, 1.0)] + [(365.0, 24, 1.1)] * 4 + [(10950.0, 240, 1.02)]
 NPER = len(PERIODS)
 IBACKFILL = 5
+TBACKFILL = sum(p[0] for p in PERIODS[:IBACKFILL])
 OBS_CELL = (9, 15)  # bottom layer, 112.5 m from the edge of the pit
 
 
@@ -76,18 +85,26 @@ def seepage_faces(excavated):
 
 def lake_connections():
     """Vertical connections to the pit floor, horizontal ones to the walls."""
-    conn = []
     floor = {}
     for k, j in OPEN_PIT:
         floor[j] = max(floor.get(j, -1), k)
+    conn = [[], []]  # west and east lakes
     for j, k in sorted(floor.items()):
-        conn.append([(k + 1, 0, j), "VERTICAL", 0.0, 0.0, 0.0, 0.0])
+        conn[j >= EAST_LAKE_COLUMN].append(
+            [(k + 1, 0, j), "VERTICAL", 1.0, 0.0, 0.0, 0.0, 0.0]
+        )
     for k, j in OPEN_PIT:
+        top = TOP if k == 0 else BOTM[k - 1]
         for jj in (j - 1, j + 1):
-            if (k, jj) not in OPEN_PIT and (k + 1, jj) not in OPEN_PIT:
-                top = TOP if k == 0 else BOTM[k - 1]
-                conn.append([(k, 0, jj), "HORIZONTAL", BOTM[k], top, DELR / 2, DELC])
-    return [[0, i, c[0], c[1], 1.0, *c[2:]] for i, c in enumerate(conn)]
+            if (k, jj) not in OPEN_PIT:
+                conn[j >= EAST_LAKE_COLUMN].append(
+                    [(k, 0, jj), "HORIZONTAL", 1.0, BOTM[k], top, DELR / 2, DELC]
+                )
+    bottom = [
+        min(BOTM[k] for j, k in floor.items() if (j >= EAST_LAKE_COLUMN) == east)
+        for east in (False, True)
+    ]
+    return conn, bottom
 
 
 def build(ws, backfill_properties):
@@ -96,11 +113,18 @@ def build(ws, backfill_properties):
     flopy.mf6.ModflowTdis(sim, nper=NPER, perioddata=PERIODS, time_units="days")
     flopy.mf6.ModflowIms(
         sim,
-        complexity="COMPLEX",
-        outer_maximum=300,
-        outer_dvclose=1e-6,
-        inner_dvclose=1e-8,
+        outer_maximum=500,
+        outer_dvclose=1e-5,
+        inner_maximum=300,
+        inner_dvclose=1e-7,
+        rcloserecord=[1e-3, "strict"],
         linear_acceleration="BICGSTAB",
+        under_relaxation="DBD",
+        under_relaxation_theta=0.8,
+        under_relaxation_kappa=0.1,
+        under_relaxation_gamma=0.0,
+        under_relaxation_momentum=0.0,
+        backtracking_number=0,
     )
     gwf = flopy.mf6.ModflowGwf(
         sim, modelname=name, newtonoptions="NEWTON UNDER_RELAXATION"
@@ -145,19 +169,30 @@ def build(ws, backfill_properties):
     drn[IBACKFILL] = []
     flopy.mf6.ModflowGwfdrn(gwf, stress_period_data=drn, save_flows=True)
 
-    conn = lake_connections()
+    conn, bottom = lake_connections()
+    active = []
+    for n in (0, 1):
+        active += [[n, "STATUS", "ACTIVE"], [n, "RAINFALL", RECH]]
     lak = flopy.mf6.ModflowGwflak(
         gwf,
         implicit=True,
+        time_conversion=86400.0,
         save_flows=True,
-        packagedata=[[0, 30.0, len(conn)]],
-        connectiondata=conn,
+        nlakes=2,
+        noutlets=1,
+        packagedata=[[n, bottom[n], len(conn[n])] for n in (0, 1)],
+        connectiondata=[[n, i, *c] for n in (0, 1) for i, c in enumerate(conn[n])],
+        outlets=[[0, 0, 1, "SILL", CREST, DELC, 0.0, 0.0]],
         perioddata={
-            0: [[0, "STATUS", "INACTIVE"]],
-            IBACKFILL: [[0, "STATUS", "ACTIVE"], [0, "RAINFALL", RECH]],
+            0: [[n, "STATUS", "INACTIVE"] for n in (0, 1)],
+            IBACKFILL: active,
         },
     )
-    lak.obs.initialize(continuous={"pit.lak.obs.csv": [("stage", "stage", 1)]})
+    lak.obs.initialize(
+        continuous={
+            "pit.lak.obs.csv": [("west", "stage", 1), ("east", "stage", 2)],
+        }
+    )
 
     tac = {
         i + 1: [[(k, 0, j), "INACTIVE"] for k, j in lift]
@@ -273,11 +308,16 @@ def plot_geometry():
         ax = axes[1]
         draw_cells(ax, BACKFILL, "#c7a26a")
         draw_cells(ax, OPEN_PIT, "#9ecae1")
-        ax.text(30.5 * DELR, 20.0, "Backfill", ha="center", va="center", fontsize=7)
-        ax.text(30.5 * DELR, 36.0, "Lake", ha="center", va="center", fontsize=7)
+        ax.plot([32 * DELR] * 2, [CREST, TOP], "k--", lw=1.0, zorder=5)
+        for x, z, label in (
+            (32.0, 20.0, "Backfill"),
+            (27.0, 36.0, "West lake"),
+            (35.5, 36.0, "East lake"),
+        ):
+            ax.text(x * DELR, z, label, ha="center", va="center", fontsize=7)
         draw_grid(ax)
         ax.set_xlabel("Distance, in meters")
-        styles.heading(ax, letter="B", heading="After backfill of lifts 3 and 4")
+        styles.heading(ax, letter="B", heading="After backfill")
         fig.align_labels()
         fig.savefig(FIGPTH / "TACPitGeometry.pdf")
         plt.close(fig)
@@ -298,59 +338,98 @@ def plot_water_table(res):
             "End of lift 4",
             "30 years after backfill",
         ]
-        for p, label in zip(range(NPER), labels):
+        lines = ["k-", "C1-", "C2-", "C3-", "C4-", "C9--"]
+        for end, label, line in zip(ends, labels, lines):
             ax.plot(
-                xc, water_table(hds.get_data(kstpkper=ends[p])), label=label, lw=1.0
+                xc, water_table(hds.get_data(kstpkper=end)), line, label=label, lw=1.0
             )
-        h = res["original"]["hds"].get_data(kstpkper=ends[-1])
-        ax.plot(
-            xc,
-            water_table(h),
-            "k:",
-            lw=1.0,
-            label="30 years after backfill,\nbackfill with aquifer properties",
-        )
         pit_x = [j * DELR for _, j in LIFTS[0]]
         ax.axvspan(min(pit_x), max(pit_x) + DELR, color="0.92", zorder=0)
         ax.set_xlim(0, NCOL * DELR)
         ax.set_xlabel("Distance, in meters")
         ax.set_ylabel("Water-table elevation, in meters")
-        ax.legend(fontsize=6, loc="lower left")
+        styles.graph_legend(ax, loc="lower left", fontsize=6)
         fig.savefig(FIGPTH / "TACPitWaterTable.pdf")
         plt.close(fig)
 
 
 def plot_time_series(res):
     with styles.USGSPlot():
-        fig, axes = plt.subplots(
-            3, 1, figsize=(6.8, 6.5), sharex=True, constrained_layout=True
+        fig, axd = plt.subplot_mosaic(
+            [["A"], ["B"], ["C"]], figsize=(6.8, 6.8), layout="constrained"
         )
-        for key, ls, label in (
-            ("backfill", "-", "Backfill properties (TVK and TVS)"),
-            ("original", ":", "Aquifer properties"),
+        r = res["backfill"]
+        t = (r["times"] - PERIODS[0][0]) / 365.0
+        axd["A"].plot(t[t > 0], r["drn"][t > 0], color="k", lw=1.0)
+        axd["A"].set_xlim(0, IBACKFILL - 1)
+        axd["A"].set_ylim(bottom=0)
+        axd["A"].set_xlabel("Time after the start of excavation, in years")
+        axd["A"].set_ylabel("Drain discharge,\nin cubic meters per day")
+
+        for key, ls, props in (
+            ("backfill", "-", "backfill properties"),
+            ("original", ":", "aquifer properties"),
         ):
             r = res[key]
-            t = r["times"] / 365.0
-            axes[0].plot(t, r["drn"], ls, color="k", lw=1.0, label=label)
-            st = r["stage"]
-            active = st["time"] > PERIODS[0][0] + 4 * 365.0
-            axes[1].plot(
-                st["time"][active] / 365.0, st["STAGE"][active], ls, color="k", lw=1.0
+            t = (r["stage"]["time"] - TBACKFILL) / 365.0
+            fill = t > 0
+            for lake, color in (("West", "#1f78b4"), ("East", "#d95f02")):
+                stage = r["stage"][lake.upper()]
+                label = f"{lake} lake, {props}"
+                axd["B"].plot(
+                    t[fill], stage[fill], ls, color=color, lw=1.0, label=label
+                )
+            axd["C"].plot(
+                t[fill],
+                r["hobs"]["HOBS"][fill],
+                ls,
+                color="k",
+                lw=1.0,
+                label=props.capitalize(),
             )
-            axes[2].plot(
-                r["hobs"]["time"] / 365.0, r["hobs"]["HOBS"], ls, color="k", lw=1.0
-            )
-        axes[2].set_xlim(0, 15)
-        axes[0].set_ylabel("Drain discharge,\nin cubic meters per day")
-        axes[1].set_ylabel("Lake stage,\nin meters")
-        axes[2].set_ylabel("Head at observation\ncell, in meters")
-        axes[2].set_xlabel("Time, in years")
-        axes[0].legend(fontsize=7)
-        for ax, letter in zip(axes, "ABC"):
+        axd["B"].axhline(CREST, color="0.5", lw=0.75, ls="--", label="Ridge crest")
+        axd["B"].set_ylabel("Lake stage, in meters")
+        axd["C"].set_ylabel("Head at observation\ncell, in meters")
+        axd["C"].set_xlabel("Time after backfill, in years")
+        for ax in (axd["B"], axd["C"]):
+            ax.set_xscale("log")
+            ax.set_xlim(0.01, PERIODS[IBACKFILL][0] / 365.0)
+            ax.xaxis.set_major_formatter("{x:g}")
+            styles.graph_legend(ax, loc="upper left", fontsize=6)
+        for letter, ax in axd.items():
             styles.heading(ax, letter=letter)
         fig.align_labels()
         fig.savefig(FIGPTH / "TACPitTimeSeries.pdf")
         plt.close(fig)
+
+
+def summarize(key, r):
+    """Print the numbers quoted in the chapter."""
+    st, ho = r["stage"], r["hobs"]
+    print(f"{key}:")
+    print(f"  removed by excavation (m3): {r['removed'].sum():.0f}")
+    print(f"  added with backfill (m3): {r['added'].sum():.0f}")
+    for i in range(1, 5):
+        pk = r["drn"][(r["times"] > (i - 1) * 365 + 1) & (r["times"] <= i * 365 + 1)]
+        print(f"  drain discharge, lift {i} (m3/d): {pk.max():.0f} to {pk[-1]:.0f}")
+    t = (st["time"] - TBACKFILL) / 365.0
+    west, east = st["WEST"], st["EAST"]
+    fill = t > 0
+    spill = fill & ((west > CREST) | (east > CREST))
+    joined = fill & (west > CREST) & (east > CREST)
+    first = "west" if west[spill][0] > CREST else "east"
+    print(f"  {first} lake spills after {t[spill][0] * 365:.0f} days")
+    print(f"  lakes coalesce after {t[joined][0] * 365:.0f} days")
+    print(f"  stage difference once joined: {abs(west - east)[joined].max():.1e} m")
+    for y in (0.5, 1.0, 10.0, 30.0):
+        w, e, h = (np.interp(y, t, v) for v in (west, east, ho["HOBS"]))
+        print(f"  {y} yr: west {w:.2f} m, east {e:.2f} m, head {h:.2f} m")
+    wt = water_table(r["hds"].get_data(kstpkper=(0, 0)))
+    pit_columns = sorted({j for _, j in EXCAVATED})
+    print(
+        f"  water table over the pit before excavation: "
+        f"{wt[pit_columns].min():.2f} to {wt[pit_columns].max():.2f} m"
+    )
 
 
 def main():
@@ -364,26 +443,19 @@ def main():
         plot_geometry()
         plot_water_table(res)
         plot_time_series(res)
-        t0 = PERIODS[0][0] + 4 * 365.0
-        for key in ("backfill", "original"):
-            r = res[key]
-            st, ho = r["stage"], r["hobs"]
-            print(f"{key}:")
-            print(f"  removed by excavation (m3): {r['removed'].sum():.0f}")
-            print(f"  added with backfill (m3): {r['added'].sum():.0f}")
-            for i in range(1, 5):
-                pk = r["drn"][
-                    (r["times"] > (i - 1) * 365) & (r["times"] <= i * 365 + 1)
-                ]
-                print(f"  peak drain discharge, lift {i} (m3/d): {pk.max():.1f}")
-            for y in (0.5, 1.0, 10.0):
-                t = t0 + y * 365.0
-                stage = np.interp(t, st["time"], st["STAGE"])
-                head = np.interp(t, ho["time"], ho["HOBS"])
-                print(
-                    f"  {y} yr after backfill: stage {stage:.2f} m, head {head:.2f} m"
-                )
-            print(f"  end: stage {st['STAGE'][-1]:.2f} m, head {ho['HOBS'][-1]:.2f} m")
+        for key, r in res.items():
+            summarize(key, r)
+        b, o = res["backfill"], res["original"]
+        late = b["stage"]["time"] >= TBACKFILL + 3650.0
+        dstage = max(
+            abs(b["stage"][n] - o["stage"][n])[late].max() for n in ("WEST", "EAST")
+        )
+        dhead = max(
+            abs(b["hds"].get_data(totim=t) - o["hds"].get_data(totim=t)).max()
+            for t in b["times"][late]
+        )
+        print(f"largest difference after 10 years: stage {dstage:.4f} m, ", end="")
+        print(f"head {dhead:.4f} m")
 
 
 if __name__ == "__main__":
