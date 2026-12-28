@@ -366,6 +366,7 @@ module LakModule
     procedure, private :: lak_source_tables
     procedure, private :: lak_source_table
     procedure, private :: lak_is_embedded
+    procedure, private :: lak_conn_is_embedded
     procedure, private :: lak_check_tables_for_unconnected
     procedure, private :: lak_check_valid
     procedure, private :: lak_set_nonneg_value
@@ -1109,9 +1110,7 @@ contains
       ! -- connection length
       rval = connlen(n)
       if (rval <= DZERO) then
-        if (this%ictype(ipos) == CONN_HORIZONTAL .or. &
-            this%ictype(ipos) == CONN_EMBEDDEDH .or. &
-            this%ictype(ipos) == CONN_EMBEDDEDV) then
+        if (this%ictype(ipos) /= CONN_VERTICAL) then
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,a,1x,a)') &
             'connection length (connlen) FOR LAKE ', ilak, &
             ', CONNECTION NO.', iconn, ', MUST BE > 0 FOR SPECIFIED ', &
@@ -1150,8 +1149,7 @@ contains
     do n = 1, this%nlakes
       j = 0
       do ipos = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
-        if (this%ictype(ipos) /= CONN_EMBEDDEDH .and. &
-            this%ictype(ipos) /= CONN_EMBEDDEDV) cycle
+        if (.not. this%lak_conn_is_embedded(ipos)) cycle
         j = j + 1
         if (j > 1) then
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
@@ -1221,8 +1219,7 @@ contains
           end if
           this%laketop(n) = max(this%telev(ipos), this%laketop(n))
           this%lakebot(n) = min(this%belev(ipos), this%lakebot(n))
-        else if (this%ictype(ipos) == CONN_EMBEDDEDH .or. &
-                 this%ictype(ipos) == CONN_EMBEDDEDV) then
+        else if (this%lak_conn_is_embedded(ipos)) then
           this%telev(ipos) = top
           this%belev(ipos) = bot
           this%lakebot(n) = bot
@@ -1581,9 +1578,19 @@ contains
     embedded = .false.
     if (this%nlakeconn(ilak) < 1) return
     iconn = this%idxlakeconn(ilak)
+    embedded = this%lak_conn_is_embedded(iconn)
+  end function lak_is_embedded
+
+  !> @brief Check if a lake connection is an embedded connection
+  !<
+  function lak_conn_is_embedded(this, iconn) result(embedded)
+    class(LakType), intent(in) :: this
+    integer(I4B), intent(in) :: iconn !< lake connection position
+    logical(LGP) :: embedded
+    !
     embedded = (this%ictype(iconn) == CONN_EMBEDDEDH .or. &
                 this%ictype(iconn) == CONN_EMBEDDEDV)
-  end function lak_is_embedded
+  end function lak_conn_is_embedded
 
   !> @brief Check that each lake with no connections has a lake table
   !!
@@ -2255,8 +2262,7 @@ contains
     topl = this%telev(iconn)
     botl = this%belev(iconn)
     call this%lak_calculate_cond_head(iconn, stage, head, vv)
-    if (this%ictype(iconn) == CONN_EMBEDDEDH .or. &
-        this%ictype(iconn) == CONN_EMBEDDEDV) then
+    if (this%lak_conn_is_embedded(iconn)) then
       if (vv > topl) vv = topl
       i = this%ntabrow(ilak)
       ifirst = this%ialaktab(ilak)
@@ -2425,8 +2431,7 @@ contains
       if (this%icelltype(node) == 0) then
         sat = DONE
       end if
-    else if (this%ictype(iconn) == CONN_EMBEDDEDH .or. &
-             this%ictype(iconn) == CONN_EMBEDDEDV) then
+    else if (this%lak_conn_is_embedded(iconn)) then
       node = this%gwfconn(iconn)
       if (this%icelltype(node) == 0) then
         vv = this%telev(iconn)
@@ -3920,11 +3925,6 @@ contains
         end if
         !
         if (this%ictype(j) /= CONN_VERTICAL) then
-          cycle
-        end if
-        !
-        if (this%ictype(j) == CONN_EMBEDDEDH .or. &
-            this%ictype(j) == CONN_EMBEDDEDV) then
           cycle
         end if
         !
