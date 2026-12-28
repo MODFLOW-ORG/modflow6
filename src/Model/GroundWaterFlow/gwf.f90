@@ -1058,6 +1058,9 @@ contains
       call this%mvr%mvr_ot_bdsummary(ibudfl)
     end if
 
+    ! -- TAC budget summary, kept apart from the model budget
+    if (this%intac > 0) call this%tac%tac_ot_bdsummary(ibudfl)
+
     ! -- model budget summary
     call this%budget%finalize_step(delt)
     if (ibudfl /= 0) then
@@ -1065,11 +1068,8 @@ contains
       call this%budget%budget_ot(kstp, kper, this%iout)
     end if
     !
-    ! -- TAC water account, kept apart from the model budget, and cell status
-    if (this%intac > 0) then
-      call this%tac%tac_ot_account(ibudfl)
-      call this%tac%tac_ot_cellstatus()
-    end if
+    ! -- TAC cell status
+    if (this%intac > 0) call this%tac%tac_ot_cellstatus()
 
     ! -- Write to budget csv every time step
     call this%budget%writecsv(totim)

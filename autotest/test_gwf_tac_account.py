@@ -1,5 +1,6 @@
 """
-Tests the TAC water account: the DATA-TAC record and its balance with storage.
+Tests the TAC budget: the DATA-TAC record, its balance with storage, and the
+budget table in the listing file.
 
 A row of five cells, 100 m on each side, from 0 m to 10 m, has constant heads
 of 8 m and 4 m at its ends. There are four stress periods of one 1-day time
@@ -46,6 +47,8 @@ Checks:
   - The water held in the active cells changes, in every step, by the water
     released from storage (STO-SY or STO-SS) plus the water TAC added minus the
     water it removed.
+  - FloPy reads the TAC budget from the listing file, and its rates and
+    cumulative volumes match the DATA-TAC records.
   - The CELLSTATUS file has the status at the start and after each change.
 """
 
@@ -204,6 +207,7 @@ def build_sim(name, ws, dt3=1.0, fail=True):
         saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")]
         if fail
         else [("BUDGET", "ALL")],
+        printrecord=[("BUDGET", "ALL")],
     )
     return sim
 
@@ -222,6 +226,41 @@ def held_in_cell(name, h, j=None, kper=0, t=(0.0, 0.0)):
     if name != "tac-acct-ss":
         return sy * area * h
     return ss * area * thick * (h - thick / 2.0)
+
+
+def check_listing_budget(fpth, cbc, steps, delt):
+    """Compare the TAC budget FloPy reads with the DATA-TAC records."""
+    lst = flopy.utils.Mf6ListBudget(fpth, budgetkey="VOLUME BUDGET FOR TAC")
+    inc, cum = lst.get_incremental(), lst.get_cumulative()
+    assert [tuple(ksp) for ksp in lst.get_kstpkper()] == steps
+
+    # a negative volume is on the opposite side of the budget
+    total = dict.fromkeys(
+        ("REACTIVATED_IN", "REACTIVATED_OUT", "DEACTIVATED_IN", "DEACTIVATED_OUT"), 0.0
+    )
+    for i, ksp in enumerate(steps):
+        tac = cbc.get_data(text="DATA-TAC", kstpkper=ksp)[0]
+        add, rem = tac["VOLADDED"], tac["VOLREMOVED"]
+        vol = {
+            "REACTIVATED_IN": add[add > 0].sum(),
+            "REACTIVATED_OUT": -add[add < 0].sum(),
+            "DEACTIVATED_IN": -rem[rem < 0].sum(),
+            "DEACTIVATED_OUT": rem[rem > 0].sum(),
+        }
+        for key, v in vol.items():
+            total[key] += v
+            assert np.isclose(inc[key][i], v / delt[i], rtol=1e-4, atol=1e-3), (
+                ksp,
+                key,
+            )
+            assert np.isclose(cum[key][i], total[key], rtol=1e-4, atol=1e-3), (ksp, key)
+
+    # the model budget is read as before
+    model = flopy.utils.Mf6ListBudget(fpth)
+    assert [tuple(ksp) for ksp in model.get_kstpkper()] == steps
+    assert "STO-SY_IN" in model.get_record_names() or (
+        "STO-SS_IN" in model.get_record_names()
+    )
 
 
 def check_output(idx, test):
@@ -253,6 +292,8 @@ def check_output(idx, test):
         nodes = sorted(tac["node"])
         expected_nodes = [[], [2, 3], [2], [3]][ksp[1]] if ksp[0] == 0 else []
         assert nodes == expected_nodes, (ksp, nodes)
+
+    check_listing_budget(test.workspace / f"{name}.lst", cbc, steps, delt)
 
     # water removed at the end-of-period-1 heads, added at the reactivation heads
     last1 = kpers.index(1) - 1

@@ -5,7 +5,7 @@
 module GwfTacModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, DONE, DNODATA, DHDRY, LINELENGTH, &
-                             LENVARNAME
+                             LENVARNAME, LENBUDTXT
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error, store_error_filename, count_errors
   use NumericalPackageModule, only: NumericalPackageType
@@ -15,7 +15,8 @@ module GwfTacModule
   use CharacterStringModule, only: CharacterStringType
   use StorageProviderModule, only: StorageProviderType
   use GwfStoModule, only: GwfStoType
-  use TdisModule, only: kper, kstp
+  use BudgetModule, only: BudgetType, budget_cr
+  use TdisModule, only: kper, kstp, delt
 
   implicit none
 
@@ -40,6 +41,11 @@ module GwfTacModule
   integer(I4B), parameter :: TAC_ERR_ACTIVE = 2
   integer(I4B), parameter :: TAC_ERR_NOPREVIOUS = 3
 
+  ! -- terms of the TAC budget
+  integer(I4B), parameter :: NBUDTERM = 2
+  character(len=LENBUDTXT), dimension(NBUDTERM) :: budtxt
+  data budtxt/'     REACTIVATED', '     DEACTIVATED'/
+
   type, extends(NumericalPackageType) :: GwfTacType
     integer(I4B), pointer :: npending => null() !< number of changes waiting for advance
     integer(I4B), pointer :: iinitsat => null() !< saturation of starting inactive cells set
@@ -57,19 +63,12 @@ module GwfTacModule
     integer(I4B), dimension(:), pointer, contiguous :: pendnodeu => null() !< user node of each change
     integer(I4B), dimension(:), pointer, contiguous :: pendaction => null() !< action of each change
     integer(I4B), dimension(:), pointer, contiguous :: imark => null() !< period a cell was last listed
-    ! -- water account
+    ! -- TAC budget
     class(StorageProviderType), pointer :: provider => null() !< model storage provider, if STO is active
     type(GwfStoType), pointer :: sto => null() !< model STO package, if active
     integer(I4B), pointer :: iss => null() !< model steady-state flag
     integer(I4B), pointer :: nchg => null() !< number of cells changed this time step
-    integer(I4B), pointer :: ncelladd => null() !< cells reactivated this time step
-    integer(I4B), pointer :: ncellrem => null() !< cells deactivated this time step
-    integer(I4B), pointer :: ncumadd => null() !< cells reactivated since the start
-    integer(I4B), pointer :: ncumrem => null() !< cells deactivated since the start
-    real(DP), pointer :: voladd => null() !< water added this time step
-    real(DP), pointer :: volrem => null() !< water removed this time step
-    real(DP), pointer :: cumadd => null() !< water added since the start
-    real(DP), pointer :: cumrem => null() !< water removed since the start
+    type(BudgetType), pointer :: budget => null() !< budget of the water added and removed
     integer(I4B), dimension(:), pointer, contiguous :: chgnode => null() !< cells changed this time step
     integer(I4B), dimension(:), pointer, contiguous :: chgheadu => null() !< user node of a change made with HEAD, or 0
     real(DP), dimension(:), pointer, contiguous :: chgadd => null() !< water added to each changed cell
@@ -79,7 +78,7 @@ module GwfTacModule
     procedure :: tac_rp
     procedure :: tac_ad
     procedure :: tac_da
-    procedure :: tac_ot_account
+    procedure :: tac_ot_bdsummary
     procedure :: tac_save_model_flows
     procedure :: tac_ot_cellstatus
     procedure :: allocate_scalars => tac_allocate_scalars
@@ -144,6 +143,8 @@ contains
     this%istatus => tacstatus
     this%iss => iss
     call this%tac_allocate_arrays(dis%nodes)
+    call budget_cr(this%budget, this%memoryPath)
+    call this%budget%budget_df(NBUDTERM, bdzone=this%packName)
     call this%source_options()
     call this%source_griddata()
     !
@@ -280,14 +281,10 @@ contains
     integer(I4B) :: i, n, nneighbor
     character(len=LINELENGTH) :: cellstr
     !
-    ! -- a retried time step keeps the changes, and the account, of the try
+    ! -- a retried time step keeps the changes of the try
     if (iFailedStepRetry > 0) call this%retry_added_volume()
     if (iFailedStepRetry == 0) then
       this%nchg = 0
-      this%ncelladd = 0
-      this%ncellrem = 0
-      this%voladd = DZERO
-      this%volrem = DZERO
     end if
     !
     ! -- cells inactive from the start have no saturated thickness
@@ -357,8 +354,6 @@ contains
         call this%set_head(n, headinput(this%chgheadu(i)))
         if (associated(this%sto)) call this%sto%reset_old_ss_sy(n)
         vol = this%stored_volume(n, this%hold(n))
-        this%voladd = this%voladd + vol - this%chgadd(i)
-        this%cumadd = this%cumadd + vol - this%chgadd(i)
         this%chgadd(i) = vol
         cycle
       end if
@@ -367,8 +362,6 @@ contains
       if (this%chgadd(i) == DZERO) cycle
       if (associated(this%sto)) call this%sto%reset_old_ss_sy(n)
       vol = this%stored_volume(n, this%hold(n))
-      this%voladd = this%voladd + vol - this%chgadd(i)
-      this%cumadd = this%cumadd + vol - this%chgadd(i)
       this%chgadd(i) = vol
     end do
   end subroutine retry_added_volume
@@ -590,7 +583,7 @@ contains
     vol = this%provider%stored_volume(n, h)
   end function stored_volume
 
-  !> @brief Add a change of cell n to the TAC water account
+  !> @brief Record the water added or removed by a change of cell n
   !<
   subroutine record_change(this, n, reactivated, vol)
     class(GwfTacType) :: this !< TAC package object
@@ -604,48 +597,53 @@ contains
     if (reactivated) then
       this%chgrem(this%nchg) = DZERO
       this%chgadd(this%nchg) = vol
-      this%ncelladd = this%ncelladd + 1
-      this%ncumadd = this%ncumadd + 1
-      this%voladd = this%voladd + vol
-      this%cumadd = this%cumadd + vol
     else
       this%chgrem(this%nchg) = vol
       this%chgadd(this%nchg) = DZERO
-      this%ncellrem = this%ncellrem + 1
-      this%ncumrem = this%ncumrem + 1
-      this%volrem = this%volrem + vol
-      this%cumrem = this%cumrem + vol
     end if
   end subroutine record_change
 
-  !> @brief Write the TAC water account to the listing file
+  !> @brief Write the TAC budget to the listing file
+  !!
+  !! Called every time step to accumulate the volumes. A negative volume is
+  !! added to the opposite side of the budget.
   !<
-  subroutine tac_ot_account(this, ibudfl)
+  subroutine tac_ot_bdsummary(this, ibudfl)
     class(GwfTacType) :: this !< TAC package object
     integer(I4B), intent(in) :: ibudfl !< print flag
     ! -- local
-    character(len=24) :: label
-    ! -- formats
-    character(len=*), parameter :: fmthdr = &
-      "(/,2x,'TAC WATER ACCOUNT FOR TIME STEP ',i0,', STRESS PERIOD ',i0,/,2x,&
-      &64('-'),/,2x,a24,2a20,/,2x,64('-'))"
-    character(len=*), parameter :: fmtvol = "(2x,a24,2(1x,es19.6))"
-    character(len=*), parameter :: fmtcnt = "(2x,a24,2(1x,i19))"
+    real(DP), dimension(2, NBUDTERM) :: budterm
+    integer(I4B) :: i, j
     !
-    if (ibudfl == 0) return
-    label = 'VOLUME (L**3)'
-    write (this%iout, fmthdr) kstp, kper, label, '      THIS TIME STEP', &
-      '          CUMULATIVE'
-    label = 'ADDED BY REACTIVATION'
-    write (this%iout, fmtvol) label, this%voladd, this%cumadd
-    label = 'REMOVED BY DEACTIVATION'
-    write (this%iout, fmtvol) label, this%volrem, this%cumrem
-    label = 'CELLS REACTIVATED'
-    write (this%iout, fmtcnt) label, this%ncelladd, this%ncumadd
-    label = 'CELLS DEACTIVATED'
-    write (this%iout, fmtcnt) label, this%ncellrem, this%ncumrem
-    write (this%iout, '(2x,64("-"))')
-  end subroutine tac_ot_account
+    do j = 1, NBUDTERM
+      do i = 1, 2
+        budterm(i, j) = DZERO
+      end do
+    end do
+    do i = 1, this%nchg
+      call add_rate(budterm(1, 1), budterm(2, 1), this%chgadd(i) / delt)
+      call add_rate(budterm(1, 2), budterm(2, 2), -this%chgrem(i) / delt)
+    end do
+    !
+    call this%budget%reset()
+    call this%budget%addentry(budterm, delt, budtxt)
+    call this%budget%finalize_step(delt)
+    if (ibudfl /= 0) call this%budget%budget_ot(kstp, kper, this%iout)
+  end subroutine tac_ot_bdsummary
+
+  !> @brief Add a rate to the inflow or outflow
+  !<
+  pure subroutine add_rate(rin, rout, rate)
+    real(DP), intent(inout) :: rin !< inflow
+    real(DP), intent(inout) :: rout !< outflow
+    real(DP), intent(in) :: rate !< rate, positive for inflow
+    !
+    if (rate < DZERO) then
+      rout = rout - rate
+    else
+      rin = rin + rate
+    end if
+  end subroutine add_rate
 
   !> @brief Write the DATA-TAC record of the cells changed this time step
   !!
@@ -848,27 +846,11 @@ contains
     call mem_allocate(this%icellstatusout, 'ICELLSTATUSOUT', this%memoryPath)
     call mem_allocate(this%iinitstatus, 'IINITSTATUS', this%memoryPath)
     call mem_allocate(this%nchg, 'NCHG', this%memoryPath)
-    call mem_allocate(this%ncelladd, 'NCELLADD', this%memoryPath)
-    call mem_allocate(this%ncellrem, 'NCELLREM', this%memoryPath)
-    call mem_allocate(this%ncumadd, 'NCUMADD', this%memoryPath)
-    call mem_allocate(this%ncumrem, 'NCUMREM', this%memoryPath)
-    call mem_allocate(this%voladd, 'VOLADD', this%memoryPath)
-    call mem_allocate(this%volrem, 'VOLREM', this%memoryPath)
-    call mem_allocate(this%cumadd, 'CUMADD', this%memoryPath)
-    call mem_allocate(this%cumrem, 'CUMREM', this%memoryPath)
     this%npending = 0
     this%iinitsat = 0
     this%icellstatusout = 0
     this%iinitstatus = 0
     this%nchg = 0
-    this%ncelladd = 0
-    this%ncellrem = 0
-    this%ncumadd = 0
-    this%ncumrem = 0
-    this%voladd = DZERO
-    this%volrem = DZERO
-    this%cumadd = DZERO
-    this%cumrem = DZERO
   end subroutine tac_allocate_scalars
 
   !> @brief Allocate arrays
@@ -912,6 +894,8 @@ contains
     !
     if (this%inunit > 0) then
       this%istatus => null()
+      call this%budget%budget_da()
+      deallocate (this%budget)
       call mem_deallocate(this%hprevious)
       call mem_deallocate(this%satprevious)
       call mem_deallocate(this%pendnode)
@@ -937,14 +921,6 @@ contains
     call mem_deallocate(this%icellstatusout)
     call mem_deallocate(this%iinitstatus)
     call mem_deallocate(this%nchg)
-    call mem_deallocate(this%ncelladd)
-    call mem_deallocate(this%ncellrem)
-    call mem_deallocate(this%ncumadd)
-    call mem_deallocate(this%ncumrem)
-    call mem_deallocate(this%voladd)
-    call mem_deallocate(this%volrem)
-    call mem_deallocate(this%cumadd)
-    call mem_deallocate(this%cumrem)
     call this%NumericalPackageType%da()
   end subroutine tac_da
 
