@@ -87,6 +87,7 @@ module GwfLakInputModule
     logical :: rainfall = .false.
     logical :: evaporation = .false.
     logical :: runoff = .false.
+    logical :: rroff_factor = .false.
     logical :: inflow = .false.
     logical :: withdrawal = .false.
     logical :: rate = .false.
@@ -1573,6 +1574,26 @@ module GwfLakInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    gwflak_rroff_factor = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'LAK', & ! subcomponent
+    'PERIOD', & ! block
+    'RAINFALL_RUNOFF_FACTOR', & ! tag name
+    'RROFF_FACTOR', & ! fortran variable
+    'DOUBLE', & ! type
+    'NLAKES', & ! shape
+    'rainfall runoff factor', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .true. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     gwflak_inflow = InputParamDefinitionType &
     ( &
     'GWF', & ! component
@@ -1868,6 +1889,7 @@ module GwfLakInputModule
     gwflak_rainfall, &
     gwflak_evaporation, &
     gwflak_runoff, &
+    gwflak_rroff_factor, &
     gwflak_inflow, &
     gwflak_withdrawal, &
     gwflak_rate, &
@@ -1991,8 +2013,9 @@ module GwfLakInputModule
     'PERIOD', & ! block
     'LAKSETTING', & ! tag name
     'LAKSETTING', & ! fortran variable
-    'KEYSTRING STATUS STAGE RAINFALL EVAPORATION RUNOFF INFLOW '// &
-    'WITHDRAWAL RATE INVERT WIDTH SLOPE ROUGH AUXILIARYRECORD', & ! type
+    'KEYSTRING STATUS STAGE RAINFALL EVAPORATION RUNOFF '// &
+    'RAINFALL_RUNOFF_FACTOR INFLOW WITHDRAWAL RATE INVERT WIDTH '// &
+    'SLOPE ROUGH AUXILIARYRECORD', & ! type
     '', & ! shape
     '', & ! longname
     .true., & ! required

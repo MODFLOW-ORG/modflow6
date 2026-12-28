@@ -4,7 +4,8 @@ LAK & outlet-inflow & ifno or boundname & -- & Simulated inflow from upstream la
 LAK & inflow & ifno or boundname & -- & Sum of specified inflow and simulated inflow from upstream lake outlets into a lake or group of lakes. \\
 LAK & from-mvr & ifno or boundname & -- & Inflow into a lake or group of lakes from the MVR package. \\
 LAK & rainfall & ifno or boundname & -- & Rainfall rate applied to a lake or group of lakes. \\
-LAK & runoff & ifno or boundname & -- & Runoff rate applied to a lake or group of lakes. \\
+LAK & runoff & ifno or boundname & -- & Runoff rate applied to a lake or group of lakes, including runoff calculated with RAINFALL\_RUNOFF\_FACTOR. \\
+LAK & rainfall-runoff & ifno or boundname & -- & Runoff of rainfall from the exposed part of the maximum lake area of a lake or group of lakes, calculated with RAINFALL\_RUNOFF\_FACTOR. This flow is included in the runoff observation and the RUNOFF budget term. \\
 LAK & lak & ifno or boundname & \texttt{iconn} or -- & Simulated flow rate for a lake or group of lakes and its aquifer connection(s). If boundname is not specified for ID, then the simulated lake-aquifer flow rate at a specific lake connection is observed. In this case, ID2 must be specified and is the connection number \texttt{iconn}. \\
 LAK & withdrawal & ifno or boundname & -- & Specified withdrawal rate from a lake or group of lakes. \\
 LAK & evaporation & ifno or boundname & -- & Simulated evaporation rate from a lake or group of lakes. \\
