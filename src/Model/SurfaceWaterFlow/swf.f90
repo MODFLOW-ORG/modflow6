@@ -517,7 +517,7 @@ contains
     do i = 1, this%dis%nja
       this%flowja(i) = DZERO
     end do
-    do i = 1, this%neq
+    do i = 1, this%dis%nodes
       this%exgflowin(i) = DZERO
       this%exgflowout(i) = DZERO
     end do
