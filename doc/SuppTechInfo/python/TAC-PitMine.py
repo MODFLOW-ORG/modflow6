@@ -47,6 +47,7 @@ HBOUND = 45.0  # constant head at both ends (m)
 LIFTS = [
     [(2 * i + kk, j) for kk in (0, 1) for j in range(20 + i, 41 - i)] for i in range(3)
 ] + [[(k, j) for k in (6, 7) for j in range(23, 30)]]
+LIFT_COLORS = ["#f0f0f0", "#d9d9d9", "#bdbdbd", "#969696"]
 EXCAVATED = [cell for lift in LIFTS for cell in lift]
 
 # the backfill ridge between the lakes
@@ -275,6 +276,21 @@ def draw_cells(ax, cells, color):
         )
 
 
+def draw_lifts(ax, dz=5.0):
+    """Shade the cells of each lift, with a label dz above its floor."""
+    for i, (lift, color) in enumerate(zip(LIFTS, LIFT_COLORS)):
+        draw_cells(ax, lift, color)
+        xm = np.mean([j for _, j in lift]) * DELR + DELR / 2
+        ax.text(
+            xm,
+            BOTM[2 * i + 1] + dz,
+            f"Lift {i + 1}",
+            ha="center",
+            va="center",
+            fontsize=7,
+        )
+
+
 def draw_grid(ax):
     for k in range(NLAY + 1):
         ax.axhline(TOP if k == 0 else BOTM[k - 1], color="0.6", lw=0.3)
@@ -291,18 +307,7 @@ def plot_geometry():
             2, 1, figsize=(6.8, 5.0), sharex=True, constrained_layout=True
         )
         ax = axes[0]
-        greys = ["#f0f0f0", "#d9d9d9", "#bdbdbd", "#969696"]
-        for i, lift in enumerate(LIFTS):
-            draw_cells(ax, lift, greys[i])
-            xm = np.mean([j for _, j in lift]) * DELR + DELR / 2
-            ax.text(
-                xm,
-                BOTM[2 * i + 1] + 5.0,
-                f"Lift {i + 1}",
-                ha="center",
-                va="center",
-                fontsize=7,
-            )
+        draw_lifts(ax)
         draw_grid(ax)
         styles.heading(ax, letter="A", heading="Excavation in four lifts")
         ax = axes[1]
@@ -343,9 +348,9 @@ def plot_water_table(res):
             ax.plot(
                 xc, water_table(hds.get_data(kstpkper=end)), line, label=label, lw=1.0
             )
-        pit_x = [j * DELR for _, j in LIFTS[0]]
-        ax.axvspan(min(pit_x), max(pit_x) + DELR, color="0.92", zorder=0)
+        draw_lifts(ax, dz=2.5)
         ax.set_xlim(0, NCOL * DELR)
+        ax.set_ylim(0, TOP)
         ax.set_xlabel("Distance, in meters")
         ax.set_ylabel("Water-table elevation, in meters")
         styles.graph_legend(ax, loc="lower left", fontsize=6)

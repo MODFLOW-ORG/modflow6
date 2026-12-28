@@ -135,14 +135,16 @@ The two lakes are made active when the backfill is placed. Vertical connections 
 
 \subsubsection{Groundwater Flow Results}
 
-Each lift lowers the water table around the pit to the new floor (fig.~\ref{fig:tacpitwatertable}), and the drains discharge the water that flows into the pit (fig.~\ref{fig:tacpittimeseries}\textit{A}). The discharge is largest in the first time step of each lift, at about 1,400 cubic meters per day (m$^3$/d) for the second and third lifts. It then declines as storage near the pit is depleted. This peak is an average over a time step of 4.1 days, so it depends on the length of the time step. At the end of the fourth lift, the discharge is about 430~m$^3$/d.
+Each lift lowers the water table at the pit to the new floor (fig.~\ref{fig:tacpitwatertable}). At the end of each lift, the water table is 0.05~m or less above the floor in the cells below it. It is 0.3~m or less above the floor in the cells next to the walls, because the drains in those cells are at the bottom of the lift. The low water table extends one cell beyond the excavated cells on each side for this reason. The fourth lift is excavated only in the west part of the pit, so the water table rises from its floor to the floor of the third lift at the east wall.
+
+The drains discharge the water that flows into the pit (fig.~\ref{fig:tacpittimeseries}\textit{A}). The discharge is largest in the first time step of each lift, at about 1,400 cubic meters per day (m$^3$/d) for the second and third lifts. It then declines as storage near the pit is depleted. This peak is an average over a time step of 4.1 days, so it depends on the length of the time step. At the end of the fourth lift, the discharge is about 430~m$^3$/d.
 
 Excavation removes 51,347 cubic meters (m$^3$) of water held in the excavated cells, as reported in the TAC budget. The backfill is placed in a dewatered pit, and HEADNEIGHBOR assigns it the low heads in the walls and floor. Most of the backfill starts nearly dry, and reactivation adds 9~m$^3$ (4~m$^3$ with aquifer properties).
 
 \begin{figure}[!ht]
 	\begin{center}
 	\includegraphics{./Figures/TACPitWaterTable.pdf}
-	\caption[Water table at the end of each lift and of recovery in the pit-mining example]{Water table at the end of each lift and 30 years after backfill in the pit-mining example. The shaded area is the extent of the excavation}
+	\caption[Water table at the end of each lift and of recovery in the pit-mining example]{Water table at the end of each lift and 30 years after backfill in the pit-mining example. The shaded areas are the cells excavated in each lift. The water table is near the floor of a lift in the cells next to its walls, because the drains in those cells are at the bottom of the lift}
 	\label{fig:tacpitwatertable}
 	\end{center}
 \end{figure}
