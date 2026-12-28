@@ -51,7 +51,6 @@ module PrtFmiModule
     procedure, private :: warn_recharge_without_face
     procedure :: mark_boundary_face
     procedure :: is_boundary_face
-    procedure :: is_net_out_boundary_face
     procedure, private :: iflowface_to_icellface
     procedure :: get_cell_above
     procedure :: find_source_above
@@ -181,6 +180,7 @@ contains
   !! it calls (source_options) to the parent versions.
   !<
   subroutine prtfmi_allocate_arrays(this, nodes)
+    use TdisModule, only: backward
     class(PrtFmiType) :: this
     integer(I4B), intent(in) :: nodes
     ! local
@@ -207,11 +207,16 @@ contains
                       'BOUNDARYFLOWS', this%memoryPath)
     call mem_allocate(this%BoundaryFaces, nodes, &
                       'BOUNDARYFACES', this%memoryPath)
-    call mem_allocate(this%irecharged, nodes, &
-                      'IRECHARGED', this%memoryPath)
-    do n = 1, nodes
-      this%irecharged(n) = 0
-    end do
+    if (backward) then
+      call mem_allocate(this%irecharged, nodes, &
+                        'IRECHARGED', this%memoryPath)
+      do n = 1, nodes
+        this%irecharged(n) = 0
+      end do
+    else
+      call mem_allocate(this%irecharged, 0, &
+                        'IRECHARGED', this%memoryPath)
+    end if
 
   end subroutine prtfmi_allocate_arrays
 
@@ -419,27 +424,6 @@ contains
     is_boundary = btest(this%BoundaryFaces(ic), bit_pos)
   end function is_boundary_face
 
-  !> @brief Check if a face is an assigned boundary with net outflow,
-  !! or net inflow in backward mode, where a particle leaves the model.
-  function is_net_out_boundary_face(this, ic, icellface) &
-    result(is_net_out_boundary)
-    ! modules
-    use TdisModule, only: backward
-    ! dummy
-    class(PrtFmiType) :: this
-    integer(I4B), intent(in) :: ic !< node number (reduced)
-    integer(I4B), intent(in) :: icellface !< cell face number
-    logical(LGP) :: is_net_out_boundary
-
-    is_net_out_boundary = .false.
-    if (.not. this%is_boundary_face(ic, icellface)) return
-    if (backward) then
-      is_net_out_boundary = this%BoundaryFlows(ic, icellface) > DZERO
-    else
-      is_net_out_boundary = this%BoundaryFlows(ic, icellface) < DZERO
-    end if
-  end function is_net_out_boundary_face
-
   !> @brief Get the cell above a cell, or 0 if there is none.
   function get_cell_above(this, ic) result(icabove)
     class(PrtFmiType) :: this
@@ -522,13 +506,17 @@ contains
     do ic = 1, this%dis%nodes
       this%irecharged(ic) = 0
       if (this%ibdgwfsat0(ic) == 0) cycle
-      if (this%is_net_out_boundary_face(ic, this%max_faces)) then
+      if (this%is_boundary_face(ic, this%max_faces) .and. &
+          this%BoundaryFlows(ic, this%max_faces) > DZERO) then
         this%irecharged(ic) = 1
         cycle
       end if
       icabove = this%get_cell_above(ic)
       if (icabove == 0) cycle
-      if (this%ibdgwfsat0(icabove) /= 0) cycle
+      if (this%ibdgwfsat0(icabove) /= 0) then
+        this%irecharged(ic) = this%irecharged(icabove)
+        cycle
+      end if
       if (this%gwfflowja(this%dis%con%getjaindex(ic, icabove)) <= DZERO) cycle
       call this%find_source_above(ic, icsource, iclast)
       if (icsource == 0) this%irecharged(ic) = 1

@@ -68,11 +68,17 @@ contains
     call this%cellexit(particle, tmax)
     if (.not. particle%advancing) return
 
-    ! assigned boundary face with net outflow? terminate
+    ! assigned boundary face with flow out of the model (or into it in
+    ! backward mode)? terminate
     ic = particle%itrdomain(LEVEL_FEATURE)
-    if (this%fmi%is_net_out_boundary_face(ic, icellface)) then
-      call this%terminate(particle, status=TERM_BOUNDARY)
-      return
+    if (this%fmi%is_boundary_face(ic, icellface)) then
+      if ((.not. backward .and. &
+           this%fmi%BoundaryFlows(ic, icellface) < DZERO) .or. &
+          (backward .and. &
+           this%fmi%BoundaryFlows(ic, icellface) > DZERO)) then
+        call this%terminate(particle, status=TERM_BOUNDARY)
+        return
+      end if
     end if
 
     ! carried up through the water table? terminate. backward,
@@ -259,6 +265,7 @@ contains
   subroutine terminate_loop(this, particle, lap)
     use SimModule, only: store_warning
     use SimVariablesModule, only: warnmsg
+    use TdisModule, only: tdis_io_time
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: lap !< time to go round the loop once
@@ -270,7 +277,7 @@ contains
       ' repeats a closed loop through cell ', particle%icu, &
       ' every ', lap, ' time units, more than ', MAX_LAPS, &
       ' times before the end of the time step. Terminated with status 9 &
-      &at time ', particle%ttrack, '.'
+      &at time ', tdis_io_time(particle%ttrack), '.'
     call store_warning(warnmsg)
   end subroutine terminate_loop
 

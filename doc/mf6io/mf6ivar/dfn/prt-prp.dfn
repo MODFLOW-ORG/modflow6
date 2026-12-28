@@ -178,6 +178,15 @@ longname stop at weak sink
 description is a text keyword to indicate that a particle is to terminate when it enters a cell that is a weak sink, or a weak source when tracking backward.  By default, particles are allowed to pass through these cells.
 
 block options
+name stop_at_weak_source
+type keyword
+reader urword
+optional true
+mf6internal istopweaksource
+longname stop at weak source
+description is a text keyword to indicate that a particle is to terminate when it enters a cell that is a weak source when tracking backward. Specifying this option when tracking forward is an error.
+
+block options
 name istopzone
 type integer
 reader urword
@@ -431,7 +440,7 @@ tagged false
 in_record true
 reader urword
 longname release time
-description real value that defines the release time with respect to the simulation start time. Negative times, and times after the end of the simulation unless EXTEND\_TRACKING is set, are skipped with a warning.  When tracking backward, times after the end of the simulation, and negative times unless EXTEND\_TRACKING is set, are skipped.
+description real value that defines the release time with respect to the simulation start time. Entries must strictly increase, or strictly decrease when tracking backward. Negative times, and times after the end of the simulation unless EXTEND\_TRACKING is set, are skipped with a warning. When tracking backward, times after the end of the simulation, and negative times unless EXTEND\_TRACKING is set, are skipped.
 
 # --------------------- prt prp period ---------------------
 

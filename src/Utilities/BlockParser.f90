@@ -172,7 +172,7 @@ contains
     if (blockName == '*') then
       call uget_any_block(this%line_reader, this%inunit, this%iout, &
                           isFound, this%lloc, this%line, blockNameFound, &
-                          this%iuext)
+                          this%iuext, supportOpenClose=supportOpenClose)
       if (isFound) then
         this%blockNameFound = blockNameFound
         ierr = 0
@@ -714,7 +714,7 @@ contains
   !!
   !<
   subroutine uget_any_block(line_reader, iin, iout, isfound, &
-                            lloc, line, ctagfound, iuext)
+                            lloc, line, ctagfound, iuext, supportOpenClose)
     implicit none
     ! -- dummy variables
     type(LongLineReaderType), intent(inout) :: line_reader
@@ -725,6 +725,7 @@ contains
     character(len=:), allocatable, intent(inout) :: line !< line
     character(len=*), intent(out) :: ctagfound !< block name
     integer(I4B), intent(inout) :: iuext !< external file unit number
+    logical, intent(in), optional :: supportOpenClose !< open OPEN/CLOSE files, default true
     ! -- local variables
     integer(I4B) :: ierr, istart, istop
     integer(I4B) :: ival, lloc2
@@ -732,8 +733,11 @@ contains
     character(len=100) :: ermsg
     character(len=:), allocatable :: line2
     character(len=LINELENGTH) :: fname
+    logical :: supportoc
     !
     ! -- code
+    supportoc = .true.
+    if (present(supportOpenClose)) supportoc = supportOpenClose
     isfound = .false.
     ctagfound = ''
     iuext = iin
@@ -747,17 +751,19 @@ contains
         if (line(istart:istop) /= '') then
           isfound = .true.
           ctagfound = line(istart:istop)
-          call line_reader%rdcom(iin, iout, line2, ierr)
-          if (ierr < 0) exit
-          lloc2 = 1
-          call urword(line2, lloc2, istart, istop, 1, ival, rval, iout, iin)
-          if (line2(istart:istop) == 'OPEN/CLOSE') then
-            iuext = io_getunit()
-            call urword(line2, lloc2, istart, istop, 0, ival, rval, iout, iin)
-            fname = line2(istart:istop)
-            call openfile(iuext, iout, fname, 'OPEN/CLOSE')
-          else
-            call line_reader%bkspc(iin)
+          if (supportoc) then
+            call line_reader%rdcom(iin, iout, line2, ierr)
+            if (ierr < 0) exit
+            lloc2 = 1
+            call urword(line2, lloc2, istart, istop, 1, ival, rval, iout, iin)
+            if (line2(istart:istop) == 'OPEN/CLOSE') then
+              iuext = io_getunit()
+              call urword(line2, lloc2, istart, istop, 0, ival, rval, iout, iin)
+              fname = line2(istart:istop)
+              call openfile(iuext, iout, fname, 'OPEN/CLOSE')
+            else
+              call line_reader%bkspc(iin)
+            end if
           end if
         else
           ermsg = 'Block name missing in file.'

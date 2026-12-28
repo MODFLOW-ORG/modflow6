@@ -194,7 +194,15 @@ type keyword
 reader urword
 optional true
 longname track weaksink exits
-description keyword to indicate that particle tracking output is to be written when a particle exits a weak sink (a cell which removes some but not all inflow from adjacent cells), or a weak source when tracking backward
+description keyword to indicate that particle tracking output is to be written when a particle exits a weak sink (a cell which removes some but not all inflow from adjacent cells), or a weak source when tracking backward.
+
+block options
+name track_weaksource
+type keyword
+reader urword
+optional true
+longname track weak source exits
+description keyword to indicate that particle tracking output is to be written when a particle exits a weak source cell when tracking backward. Specifying this option when tracking forward is an error.
 
 block options
 name track_usertime
@@ -209,7 +217,16 @@ name track_dropped
 type keyword
 reader urword
 optional true
+deprecated 6.9.0
 longname track drops to water table
+description deprecated alias for TRACK\_WATERTABLE.
+
+block options
+name track_watertable
+type keyword
+reader urword
+optional true
+longname track water table crossings
 description keyword to indicate that particle tracking output is to be written when a particle is dropped to the water table via DRY\_TRACKING\_METHOD DROP, or leaves the water through the water table when tracking backward.
 
 block options
@@ -329,8 +346,8 @@ tagged false
 in_record true
 reader urword
 optional false
-longname release time
-description real value that defines the tracking time with respect to the simulation start time.
+longname tracking time
+description real value that defines the tracking time with respect to the simulation start time. Entries must strictly increase, or strictly decrease when tracking backward.
 
 # --------------------- prt oc period ---------------------
 

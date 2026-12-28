@@ -979,7 +979,7 @@ contains
     use OpenSpecModule, only: access, form
     use InputOutputModule, only: getunit, openfile
     use PrtPrpInputModule, only: PrtPrpParamFoundType
-    use TdisModule, only: clock_time
+    use TdisModule, only: backward, tdis_clock_time, tdis_register_io_times
     ! -- dummy variables
     class(PrtPrpType), intent(inout) :: this
     ! -- local variables
@@ -1003,11 +1003,21 @@ contains
     ! update defaults from input context
     call mem_set_value(this%stoptime, 'STOPTIME', this%input_mempath, &
                        found%stoptime)
-    if (found%stoptime) this%stoptime = clock_time(this%stoptime)
+    if (found%stoptime) then
+      call tdis_register_io_times([this%stoptime])
+      this%stoptime = tdis_clock_time(this%stoptime)
+    end if
     call mem_set_value(this%stoptraveltime, 'STOPTRAVELTIME', &
                        this%input_mempath, found%stoptraveltime)
     call mem_set_value(this%istopweaksink, 'ISTOPWEAKSINK', this%input_mempath, &
                        found%istopweaksink)
+    call mem_set_value(this%istopweaksink, 'ISTOPWEAKSOURCE', &
+                       this%input_mempath, found%istopweaksource)
+    if (found%istopweaksource .and. .not. backward) then
+      call store_error('STOP_AT_WEAK_SOURCE can only be specified in a &
+        &backward tracking simulation. Use STOP_AT_WEAK_SINK when &
+        &tracking forward.')
+    end if
     call mem_set_value(this%istopzone, 'ISTOPZONE', this%input_mempath, &
                        found%istopzone)
     call mem_set_value(this%drape, 'DRAPE', this%input_mempath, &
@@ -1423,7 +1433,8 @@ contains
 
   !> @brief Load explicitly specified release times.
   subroutine prp_releasetimes(this)
-    use TdisModule, only: totalsimtime, backward, clock_times
+    use TdisModule, only: totalsimtime, backward, tdis_clock_time, &
+                          tdis_register_io_times
     use MemoryManagerModule, only: mem_setptr, get_isize
     ! dummy
     class(PrtPrpType), intent(inout) :: this
@@ -1431,7 +1442,7 @@ contains
     real(DP), dimension(:), pointer, contiguous :: time
     integer(I4B) :: n, isize
     real(DP) :: t
-    real(DP), allocatable :: times(:), clock(:)
+    real(DP), allocatable :: times(:), clock(:), kept(:)
 
     if (this%nreleasetimes <= 0) return
 
@@ -1439,7 +1450,7 @@ contains
     call get_isize('TIME', this%input_mempath, isize)
 
     if (isize <= 0) then
-      errmsg = "RELEASTIMES block expected when &
+      errmsg = "RELEASETIMES block expected when &
         &NRELEASETIMES dimension is non-zero."
       call store_error(errmsg)
       call store_error_filename(this%input_fname)
@@ -1448,15 +1459,22 @@ contains
     ! set input context pointer
     call mem_setptr(time, 'TIME', this%input_mempath)
 
-    ! make sure times strictly increase, as given
-    do n = 2, size(time)
-      if (time(n) <= time(n - 1)) then
-        errmsg = "RELEASTIMES block entries must strictly increase."
+    ! make sure times are strictly ordered, as given
+    if (size(time) > 1) then
+      if (backward) then
+        if (.not. (all(time(2:) > time(:size(time) - 1)) .or. &
+                   all(time(2:) < time(:size(time) - 1)))) then
+          errmsg = "RELEASETIMES block entries must strictly increase or &
+            &strictly decrease."
+          call store_error(errmsg)
+          call store_error_filename(this%input_fname)
+        end if
+      else if (.not. all(time(2:) > time(:size(time) - 1))) then
+        errmsg = "RELEASETIMES block entries must strictly increase."
         call store_error(errmsg)
         call store_error_filename(this%input_fname)
-        exit
       end if
-    end do
+    end if
 
     ! Keep only release times that will be used. Drop times before
     ! tracking starts, and, unless EXTEND_TRACKING is on, times after it
@@ -1465,8 +1483,8 @@ contains
     ! read before dimensions, so EXTEND_TRACKING is known here. A time
     ! just after the end is kept, since the end is a computed sum that
     ! can fall just short of it. The model tracks to such a release.
-    clock = clock_times(time)
-    allocate (times(0))
+    clock = tdis_clock_time(time)
+    allocate (times(0), kept(0))
     do n = 1, size(time)
       t = clock(n)
       if (t < DZERO) then
@@ -1497,13 +1515,17 @@ contains
         cycle
       end if
       times = [times, t]
+      kept = [kept, time(n)]
     end do
+
+    ! register kept input times for exact round-trip in output
+    call tdis_register_io_times(kept)
 
     ! register times with the release schedule
     call this%schedule%time_select%extend(times)
 
     ! deallocate
-    deallocate (times)
+    deallocate (times, kept)
   end subroutine prp_releasetimes
 
   !> @brief Release once at t=0 if the input configures no releases.

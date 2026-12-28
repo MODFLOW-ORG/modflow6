@@ -5,7 +5,7 @@ module PrtOcModule
   use ConstantsModule, only: LENMODELNAME, MNORMAL
   use OutputControlModule, only: OutputControlType
   use OutputControlDataModule, only: OutputControlDataType, ocd_cr
-  use SimModule, only: store_error, store_error_filename
+  use SimModule, only: store_error, store_error_filename, store_warning
   use SimVariablesModule, only: errmsg, warnmsg
   use MemoryManagerModule, only: mem_allocate, mem_deallocate, mem_reallocate
   use MemoryHelperModule, only: create_mem_path
@@ -211,6 +211,7 @@ contains
     use ParticleTracksModule, only: TRACKHEADER, TRACKDTYPES
     use MemoryManagerExtModule, only: mem_set_value
     use PrtOcInputModule, only: PrtOcParamFoundType
+    use TdisModule, only: backward
     ! -- dummy
     class(PrtOcType) :: this
     ! -- local
@@ -245,12 +246,16 @@ contains
                        found%track_subf_exit)
     call mem_set_value(evinput, 'TRACK_DROPPED', this%input_mempath, &
                        found%track_dropped)
+    call mem_set_value(evinput, 'TRACK_WATERTABLE', this%input_mempath, &
+                       found%track_watertable)
     call mem_set_value(evinput, 'TRACK_TIMESTEP', this%input_mempath, &
                        found%track_timestep)
     call mem_set_value(evinput, 'TRACK_TERMINATE', this%input_mempath, &
                        found%track_terminate)
     call mem_set_value(evinput, 'TRACK_WEAKSINK', this%input_mempath, &
                        found%track_weaksink)
+    call mem_set_value(evinput, 'TRACK_WEAKSOURCE', this%input_mempath, &
+                       found%track_weaksource)
     call mem_set_value(evinput, 'TRACK_USERTIME', this%input_mempath, &
                        found%track_usertime)
     call mem_set_value(evinput, 'DEV_DUMP_EVTRACE', this%input_mempath, &
@@ -261,10 +266,28 @@ contains
     if (found%track_release) this%trackrelease = .true.
     if (found%track_exit) this%trackfeatexit = .true.
     if (found%track_subf_exit) this%tracksubfexit = .true.
-    if (found%track_dropped) this%trackdropped = .true.
+    if (found%track_dropped) then
+      this%trackdropped = .true.
+      write (warnmsg, '(a)') &
+        'TRACK_DROPPED is deprecated in MODFLOW 6.9.0 and will be &
+        &removed in a future release. Use TRACK_WATERTABLE instead.'
+      call store_warning(warnmsg)
+    end if
+    if (found%track_watertable) this%trackdropped = .true.
     if (found%track_timestep) this%tracktimestep = .true.
     if (found%track_terminate) this%trackterminate = .true.
     if (found%track_weaksink) this%trackweaksink = .true.
+    if (found%track_weaksource) then
+      if (.not. backward) then
+        write (errmsg, '(a)') &
+          'TRACK_WEAKSOURCE can only be specified in a backward &
+          &tracking simulation. Use TRACK_WEAKSINK when tracking forward.'
+        call store_error(errmsg)
+        call store_error_filename(this%input_fname)
+      else
+        this%trackweaksink = .true.
+      end if
+    end if
     if (found%track_usertime) this%trackusertime = .true.
     if (found%dev_dump_evtrace) this%dump_event_trace = .true.
     if (found%scratch_buffer) this%scratch_buffer = .true.
@@ -281,8 +304,10 @@ contains
                found%track_timestep .or. &
                found%track_terminate .or. &
                found%track_weaksink .or. &
+               found%track_weaksource .or. &
                found%track_usertime .or. &
-               found%track_dropped)) then
+               found%track_dropped .or. &
+               found%track_watertable)) then
       this%trackrelease = .true.
       this%trackfeatexit = .true.
       this%tracktimestep = .true.
@@ -351,7 +376,7 @@ contains
     use ParticleTracksModule, only: TRACKHEADER, TRACKDTYPES
     use MemoryManagerExtModule, only: mem_set_value, memorystore_release
     use MemoryManagerModule, only: mem_setptr, get_isize
-    use TdisModule, only: clock_times
+    use TdisModule, only: backward, tdis_clock_time, tdis_register_io_times
     ! dummy
     class(PrtOcType), intent(inout) :: this
     ! local
@@ -378,15 +403,23 @@ contains
       end do
     end if
 
-    ! make sure times strictly increase
-    if (.not. this%tracktimes%increasing()) then
+    ! make sure times are strictly ordered
+    if (backward) then
+      if (.not. (this%tracktimes%increasing() .or. &
+                 this%tracktimes%decreasing())) then
+        errmsg = "TRACKTIMES must strictly increase or strictly decrease"
+        call store_error(errmsg)
+        call store_error_filename(this%input_fname)
+      end if
+    else if (.not. this%tracktimes%increasing()) then
       errmsg = "TRACKTIMES must strictly increase"
       call store_error(errmsg)
       call store_error_filename(this%input_fname)
     end if
 
     ! times on the clock, which run the other way when periods are reversed
-    this%tracktimes%times = clock_times(this%tracktimes%times)
+    call tdis_register_io_times(this%tracktimes%times)
+    this%tracktimes%times = tdis_clock_time(this%tracktimes%times)
     call this%tracktimes%sort()
 
     call memorystore_release('TIME', this%input_mempath)

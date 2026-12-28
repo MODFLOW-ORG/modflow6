@@ -1,7 +1,13 @@
-!stress periods and time stepping is handled by these routines
-!convert this to a derived type?  May not be necessary since only
-!one of them is needed.
-
+!> @brief Temporal discretization (TDIS) module.
+!!
+!! Internal clock variables (kper, kstp, totim, totimc, pertim, endofperiod,
+!! endofsimulation) always advance monotonically forward in execution order
+!! from 0 to totalsimtime. When backward is true, clock time tau relates to
+!! simulation time t by tau = totalsimtime - t; user-facing input and output
+!! convert between clock time and simulation time/indices via tdis_io_kper,
+!! tdis_io_kstp, tdis_is_last_step, tdis_io_time, tdis_io_totim,
+!! tdis_io_pertim, tdis_clock_time, and tdis_register_io_times.
+!<
 module TdisModule
 
   use KindModule, only: DP, I4B, LGP
@@ -19,14 +25,14 @@ module TdisModule
   public :: tdis_delt_reset
   public :: tdis_ot
   public :: tdis_da
-  public :: period_number
-  public :: step_number
-  public :: is_last_step
-  public :: io_time
-  public :: clock_time
-  public :: clock_times
-  public :: io_pertim
-  public :: io_totim
+  public :: tdis_io_kper
+  public :: tdis_io_kstp
+  public :: tdis_is_last_step
+  public :: tdis_io_time
+  public :: tdis_clock_time
+  public :: tdis_register_io_times
+  public :: tdis_io_pertim
+  public :: tdis_io_totim
   public :: ats
   !
   integer(I4B), public, pointer :: nper => null() !< number of stress period
@@ -148,9 +154,9 @@ contains
     ! -- Print stress period and time step to console
     select case (isim_mode)
     case (MVALIDATE)
-      write (line, fmtvspts) period_number(), step_number()
+      write (line, fmtvspts) tdis_io_kper(), tdis_io_kstp()
     case (MNORMAL)
-      write (line, fmtspts) cpref, period_number(), step_number(), trim(cend)
+      write (line, fmtspts) cpref, tdis_io_kper(), tdis_io_kstp(), trim(cend)
     end select
     if (isim_level >= VALL) &
       call write_message(line)
@@ -158,7 +164,7 @@ contains
     !
     ! -- Write message if first time step
     if (kstp == 1) then
-      write (iout, fmtspi) period_number(), perlen(kper)
+      write (iout, fmtspi) tdis_io_kper(), perlen(kper)
       if (ats%isAdaptivePeriod(kper)) then
         call ats%ats_period_message(kper)
       else
@@ -264,32 +270,32 @@ contains
   !!
   !! Periods have the same numbers when they run in reverse.
   !<
-  function period_number() result(n)
+  function tdis_io_kper() result(n)
     integer(I4B) :: n
     !
     n = kper
     if (backward) n = nper - kper + 1
-  end function period_number
+  end function tdis_io_kper
 
   !> @brief Return the current time step's number in input and output
   !!
   !! Time steps have the same numbers when they run in reverse.
   !<
-  function step_number() result(n)
+  function tdis_io_kstp() result(n)
     integer(I4B) :: n
     !
     n = kstp
     if (backward) n = nstp(kper) - kstp + 1
-  end function step_number
+  end function tdis_io_kstp
 
   !> @brief Return the time in input and output for a time on the clock
   !!
   !! When periods run in reverse, the clock counts the time elapsed since
   !! the end of the simulation, and input and output use the simulation
-  !! time it corresponds to. A time converted from input is given back as
-  !! it was in the input.
+  !! time it corresponds to. A time registered via tdis_register_io_times is
+  !! given back as it was in the input.
   !<
-  elemental function io_time(time) result(t)
+  elemental function tdis_io_time(time) result(t)
     real(DP), intent(in) :: time !< time on the clock
     real(DP) :: t
     ! -- local
@@ -312,47 +318,54 @@ contains
         hi = mid - 1
       end if
     end do
-  end function io_time
+  end function tdis_io_time
 
   !> @brief Return the time on the clock for a time in input
   !<
-  function clock_time(t) result(time)
+  pure elemental function tdis_clock_time(t) result(time)
     real(DP), intent(in) :: t !< time in input
     real(DP) :: time
-    ! -- local
-    real(DP) :: times(1)
     !
-    times = clock_times([t])
-    time = times(1)
-  end function clock_time
+    time = t
+    if (backward) time = totalsimtime - t
+  end function tdis_clock_time
 
-  !> @brief Return the times on the clock for times in input
+  !> @brief Register input times so tdis_io_time returns them unchanged
   !!
-  !! When periods run in reverse, the times are kept, so that output at the
-  !! returned clock times gives them back unchanged.
+  !! When periods run in reverse, keeps a sorted, deduplicated table mapping
+  !! clock times back to the exact input values they were converted from.
   !<
-  function clock_times(t) result(times)
+  subroutine tdis_register_io_times(t)
     ! -- modules
     use SortModule, only: qsort
     ! -- dummy
     real(DP), intent(in) :: t(:) !< times in input
-    real(DP) :: times(size(t))
     ! -- local
     integer(I4B), allocatable :: indx(:)
-    integer(I4B) :: i
+    real(DP), allocatable :: ctmp(:), ttmp(:)
+    integer(I4B) :: i, n, nuniq
     !
-    times = t
-    if (.not. backward) return
-    times = totalsimtime - t
+    if (.not. backward .or. size(t) == 0) return
     if (.not. allocated(input_clock_times)) then
       allocate (input_clock_times(0), input_times(0))
     end if
-    input_clock_times = [input_clock_times, times]
-    input_times = [input_times, t]
-    indx = [(i, i=1, size(input_clock_times))]
-    call qsort(indx, input_clock_times)
-    input_times = input_times(indx)
-  end function clock_times
+    ctmp = [input_clock_times, totalsimtime - t]
+    ttmp = [input_times, t]
+    n = size(ctmp)
+    indx = [(i, i=1, n)]
+    call qsort(indx, ctmp)
+    ttmp = ttmp(indx)
+    nuniq = 1
+    do i = 2, n
+      if (ctmp(i) /= ctmp(nuniq)) then
+        nuniq = nuniq + 1
+        ctmp(nuniq) = ctmp(i)
+        ttmp(nuniq) = ttmp(i)
+      end if
+    end do
+    input_clock_times = ctmp(1:nuniq)
+    input_times = ttmp(1:nuniq)
+  end subroutine tdis_register_io_times
 
   !> @brief Return the time at the end of the time step, in output
   !!
@@ -360,33 +373,33 @@ contains
   !! step ended in the simulation, so output for a time step has the same
   !! time in either direction.
   !<
-  function io_totim() result(t)
+  function tdis_io_totim() result(t)
     real(DP) :: t
     !
     t = totim
-    if (backward) t = io_time(totimc)
-  end function io_totim
+    if (backward) t = tdis_io_time(totimc)
+  end function tdis_io_totim
 
   !> @brief Return the time since the start of the stress period at the end
   !! of the time step, in output. When periods run in reverse it is the time
   !! at which the time step ended in the simulation.
   !<
-  function io_pertim() result(t)
+  function tdis_io_pertim() result(t)
     real(DP) :: t
     !
     t = pertim
     if (backward) t = perlen(kper) - (pertim - delt)
-  end function io_pertim
+  end function tdis_io_pertim
 
   !> @brief Return whether the current time step has the last number in its
   !! stress period. When periods run in reverse it is the first to run.
   !<
-  function is_last_step() result(last)
+  function tdis_is_last_step() result(last)
     logical(LGP) :: last
     !
     last = endofperiod
     if (backward) last = kstp == 1
-  end function is_last_step
+  end function tdis_is_last_step
 
   !> @brief Set time step length
   !<
@@ -442,7 +455,7 @@ contains
       &"(1X, '        TOTAL TIME', 1P, 5G12.5,/)"
     !
     ! -- Write header message for the information that follows
-    write (iout, fmttmsmry) step_number(), period_number()
+    write (iout, fmttmsmry) tdis_io_kstp(), tdis_io_kper()
     !
     ! -- Use time unit indicator to get factor to convert to seconds
     cnv = DZERO
@@ -455,12 +468,12 @@ contains
     ! -- If FACTOR=0 then time units are non-standard
     if (cnv == DZERO) then
       ! -- Print times in non-standard time units
-      write (iout, fmttmstpmsg) delt, io_pertim(), io_totim()
+      write (iout, fmttmstpmsg) delt, tdis_io_pertim(), tdis_io_totim()
     else
       ! -- Calculate length of time step & elapsed time in seconds
       delsec = cnv * delt
-      totsec = cnv * io_totim()
-      persec = cnv * io_pertim()
+      totsec = cnv * tdis_io_totim()
+      persec = cnv * tdis_io_pertim()
       !
       ! -- Calculate times in minutes, hours, days, and years
       delmn = delsec / DSIXTY

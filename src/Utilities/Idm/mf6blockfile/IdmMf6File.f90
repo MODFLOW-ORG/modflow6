@@ -251,22 +251,25 @@ contains
   !! periods before the first block.
   !<
   subroutine rp_backward(this)
-    use MemoryManagerModule, only: mem_setptr
-    use TdisModule, only: kper, period_number
+    use MemoryManagerModule, only: get_isize, mem_setptr
+    use TdisModule, only: kper, tdis_io_kper
     class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
     integer(I4B), pointer :: nbound
-    integer(I4B) :: iblock
+    integer(I4B) :: iblock, isize
 
     ! find the block for this period
-    iblock = maxval([0, pack(this%blocks, this%blocks <= period_number())])
+    iblock = maxval([0, pack(this%blocks, this%blocks <= tdis_io_kper())])
     if (iblock == this%iblock) return
 
     if (iblock > 0) then
       call this%seek_block(iblock)
       call this%rp_loader%rp(this%parser)
     else
-      call mem_setptr(nbound, 'NBOUND', this%mf6_input%mempath)
-      nbound = 0
+      call get_isize('NBOUND', this%mf6_input%mempath, isize)
+      if (isize > 0) then
+        call mem_setptr(nbound, 'NBOUND', this%mf6_input%mempath)
+        nbound = 0
+      end if
     end if
     this%iblock = iblock
     this%iper = kper
@@ -281,7 +284,7 @@ contains
 
     allocate (this%blocks(0))
     do
-      call this%read_ionper()
+      call this%read_ionper(support_open_close=.false.)
       if (this%ionper > nper) exit
       call expandarray(this%blocks)
       this%blocks(size(this%blocks)) = this%ionper
@@ -291,8 +294,8 @@ contains
     end do
     this%iper = 0
 
-    ! the last block is loaded in the first period
-    if (size(this%blocks) > 0) this%ionper = 1
+    ! keep IONPER on the first block's number, as in forward mode
+    if (size(this%blocks) > 0) this%ionper = this%blocks(1)
   end subroutine scan_blocks
 
   !> @brief go to the first line of a PERIOD block
@@ -306,9 +309,16 @@ contains
 
     call this%parser%RewindFile()
     do
-      call this%parser%GetBlock('*', found, ierr, blockNameFound=blockname)
+      call this%parser%GetBlock('*', found, ierr, supportOpenClose=.false., &
+                                blockNameFound=blockname)
+      if (.not. found) exit
       if (blockname == 'PERIOD') then
-        if (this%parser%GetInteger() == iblock) return
+        if (this%parser%GetInteger() == iblock) then
+          call this%parser%line_reader%bkspc(this%parser%GetUnit())
+          call this%parser%GetBlock('PERIOD', found, ierr, &
+                                    supportOpenClose=.true.)
+          return
+        end if
       end if
       call this%skip_block()
     end do
@@ -328,17 +338,21 @@ contains
 
   !> @brief dynamic loader read ionper of next period block
   !<
-  subroutine dynamic_read_ionper(this)
+  subroutine dynamic_read_ionper(this, support_open_close)
     use TdisModule, only: kper, nper
     class(Mf6FileDynamicPkgLoadType), intent(inout) :: this
+    logical(LGP), intent(in), optional :: support_open_close
     character(len=LINELENGTH) :: line
-    logical(LGP) :: isblockfound
+    logical(LGP) :: isblockfound, support_oc
     integer(I4B) :: ierr
     character(len=*), parameter :: fmtblkerr = &
       &"('Looking for BEGIN PERIOD iper.  Found ', a, ' instead.')"
 
+    support_oc = .true.
+    if (present(support_open_close)) support_oc = support_open_close
+
     call this%parser%GetBlock('PERIOD', isblockfound, ierr, &
-                              supportOpenClose=.true., &
+                              supportOpenClose=support_oc, &
                               blockRequired=.false.)
     ! set first period block IPER
     if (isblockfound) then
@@ -350,10 +364,16 @@ contains
       this%hasperiodblocks = .true.
       this%ionper = this%parser%GetInteger()
       if (this%ionper <= this%iper) then
-        write (errmsg, '(a, i0, a, i0, a, i0, a)') &
-          'Error in stress period ', kper, &
-          '. Period numbers not increasing.  Found ', this%ionper, &
-          ' but last period block was assigned ', this%iper, '.'
+        if (kper > 0) then
+          write (errmsg, '(a, i0, a, i0, a, i0, a)') &
+            'Error in stress period ', kper, &
+            '. Period numbers not increasing.  Found ', this%ionper, &
+            ' but last period block was assigned ', this%iper, '.'
+        else
+          write (errmsg, '(a, i0, a, i0, a)') &
+            'Period numbers not increasing.  Found ', this%ionper, &
+            ' but last period block was assigned ', this%iper, '.'
+        end if
         call store_error(errmsg)
         call this%parser%StoreErrorUnit()
       end if

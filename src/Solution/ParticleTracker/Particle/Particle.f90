@@ -72,6 +72,11 @@ module ParticleModule
   !! Particles remember which local coordinate frames
   !! they are in, since we may need to report an event
   !! in model coordinates at any time.
+  !!
+  !! Time fields (trelease, tstop, ttrack, tusertime) are stored in
+  !! TDIS clock time, which always advances monotonically from 0 to
+  !! totalsimtime (tau = totalsimtime - t when running backward), and
+  !! converted to simulation time via tdis_io_time() at output boundaries.
   !<
   type ParticleType
     private
@@ -130,6 +135,9 @@ module ParticleModule
   !! suffix -STAGING) holds the state of the current solve attempt.
   !! It is internal: it is reset from the committed store at the
   !! start of each attempt, and its layout and timing may change.
+  !!
+  !! Stored time arrays hold TDIS clock times (monotonic from 0 to
+  !! totalsimtime; tau = totalsimtime - t in backward simulations).
   !<
   type ParticleStoreType
     private

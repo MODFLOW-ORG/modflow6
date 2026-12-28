@@ -40,6 +40,7 @@ module TimeSelectModule
     procedure :: expand
     procedure :: init
     procedure :: increasing
+    procedure :: decreasing
     procedure :: log
     procedure :: select
     procedure :: advance
@@ -105,6 +106,33 @@ contains
       l = t
     end do
   end function increasing
+
+  !> @brief Determine if times strictly decrease.
+  !!
+  !! Returns true if the times array strictly decreases,
+  !! as well as if the times array is empty, or not yet
+  !! allocated. Note that this function operates on the
+  !! entire times array, not the current selection.
+  !<
+  function decreasing(this) result(dec)
+    class(TimeSelectType) :: this
+    logical(LGP) :: dec
+    integer(I4B) :: i
+    real(DP) :: l, t
+
+    dec = .true.
+    if (.not. allocated(this%times)) return
+    do i = 1, size(this%times)
+      t = this%times(i)
+      if (i /= 1) then
+        if (l <= t) then
+          dec = .false.
+          return
+        end if
+      end if
+      l = t
+    end do
+  end function decreasing
 
   !> @brief Show the current time selection, if any.
   subroutine log(this, iout, verb)

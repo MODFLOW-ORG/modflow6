@@ -13,8 +13,8 @@ module DisModule
   use SimVariablesModule, only: errmsg, idm_context
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
   use MemoryManagerExtModule, only: mem_set_value, memorystore_remove
-  use TdisModule, only: period_number, step_number, delt, &
-                        io_totim, io_pertim
+  use TdisModule, only: tdis_io_kper, tdis_io_kstp, delt, &
+                        tdis_io_totim, tdis_io_pertim
 
   implicit none
   private
@@ -1522,7 +1522,7 @@ contains
       istart = 1
       do k = 1, nlay
         istop = istart + nrow * ncol - 1
-        call ulaprufw(ncol, nrow, step_number(), period_number(), k, iout, &
+        call ulaprufw(ncol, nrow, tdis_io_kstp(), tdis_io_kper(), k, iout, &
                       dtemp(istart:istop), aname, cdatafmp, nvaluesp, &
                       nwidthp, editdesc)
         istart = istop + 1
@@ -1538,18 +1538,19 @@ contains
         istop = istart + nrow * ncol - 1
         if (ifirst == 1) write (iout, fmthsv) &
           trim(adjustl(aname)), idataun, &
-          step_number(), period_number()
+          tdis_io_kstp(), tdis_io_kper()
         ifirst = 0
-        call ulasav(dtemp(istart:istop), aname, step_number(), &
-                    period_number(), io_pertim(), io_totim(), ncol, nrow, &
-                    k, idataun)
+        call ulasav(dtemp(istart:istop), aname, tdis_io_kstp(), &
+                    tdis_io_kper(), tdis_io_pertim(), tdis_io_totim(), &
+                    ncol, nrow, k, idataun)
         istart = istop + 1
       end do
     elseif (idataun < 0) then
       !
       ! -- write entire array as one record
-      call ubdsv1(step_number(), period_number(), aname, -idataun, dtemp, &
-                  ncol, nrow, nlay, iout, delt, io_pertim(), io_totim())
+      call ubdsv1(tdis_io_kstp(), tdis_io_kper(), aname, -idataun, dtemp, &
+                  ncol, nrow, nlay, iout, delt, tdis_io_pertim(), &
+                  tdis_io_totim())
     end if
     !
   end subroutine record_array
@@ -1579,9 +1580,10 @@ contains
     ncol = this%mshape(3)
     !
     ! -- Use ubdsv06 to write list header
-    call ubdsv06(step_number(), period_number(), text, textmodel, &
+    call ubdsv06(tdis_io_kstp(), tdis_io_kper(), text, textmodel, &
                  textpackage, dstmodel, dstpackage, ibdchn, naux, auxtxt, &
-                 ncol, nrow, nlay, nlist, iout, delt, io_pertim(), io_totim())
+                 ncol, nrow, nlay, nlist, iout, delt, tdis_io_pertim(), &
+                 tdis_io_totim())
     !
   end subroutine record_srcdst_list_header
 

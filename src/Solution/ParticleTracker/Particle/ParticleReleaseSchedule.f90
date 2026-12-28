@@ -80,14 +80,14 @@ contains
 
   !> @brief Write the release schedule to the given output unit.
   subroutine log(this, iout)
-    use TdisModule, only: io_time
+    use TdisModule, only: tdis_io_time
     class(ParticleReleaseScheduleType), intent(inout) :: this !< this instance
     integer(I4B), intent(in) :: iout !< output unit
     character(len=*), parameter :: fmt = &
       &"(6x,A,': ',50(G0,' '))"
 
     if (this%any()) then
-      write (iout, fmt) 'RELEASE SCHEDULE', io_time(this%times)
+      write (iout, fmt) 'RELEASE SCHEDULE', tdis_io_time(this%times)
     else
       write (iout, "(1x,a,1x,a)") 'NO RELEASES SCHEDULED'
     end if
@@ -116,7 +116,7 @@ contains
   !! deduplicating any times closer than the set tolerance.
   !<
   subroutine advance(this, lines)
-    use TdisModule, only: totimc, step_number, is_last_step
+    use TdisModule, only: totimc, tdis_io_kstp, tdis_is_last_step
     class(ParticleReleaseScheduleType), intent(inout) :: this
     character(len=LINELENGTH), intent(in), optional :: lines(:)
     integer(I4B) :: it, i
@@ -145,8 +145,8 @@ contains
     ! Add a release time configured by period-block settings, if one
     ! is scheduled this time step and doesn't coincide with any
     ! explicitly configured release time (see above).
-    if (this%step_select%is_selected(step_number(), &
-                                     endofperiod=is_last_step())) then
+    if (this%step_select%is_selected(tdis_io_kstp(), &
+                                     endofperiod=tdis_is_last_step())) then
       trelease = totimc
       if (.not. this%time_select%contains_close( &
           trelease, &

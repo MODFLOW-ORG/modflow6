@@ -33,8 +33,10 @@ module PrtOcInputModule
     logical :: track_timestep = .false.
     logical :: track_terminate = .false.
     logical :: track_weaksink = .false.
+    logical :: track_weaksource = .false.
     logical :: track_usertime = .false.
     logical :: track_dropped = .false.
+    logical :: track_watertable = .false.
     logical :: dev_dump_evtrace = .false.
     logical :: scratch_buffer = .false.
     logical :: ntracktimes = .false.
@@ -442,6 +444,26 @@ module PrtOcInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    prtoc_track_weaksource = InputParamDefinitionType &
+    ( &
+    'PRT', & ! component
+    'OC', & ! subcomponent
+    'OPTIONS', & ! block
+    'TRACK_WEAKSOURCE', & ! tag name
+    'TRACK_WEAKSOURCE', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'track weak source exits', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     prtoc_track_usertime = InputParamDefinitionType &
     ( &
     'PRT', & ! component
@@ -472,6 +494,26 @@ module PrtOcInputModule
     'KEYWORD', & ! type
     '', & ! shape
     'track drops to water table', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    prtoc_track_watertable = InputParamDefinitionType &
+    ( &
+    'PRT', & ! component
+    'OC', & ! subcomponent
+    'OPTIONS', & ! block
+    'TRACK_WATERTABLE', & ! tag name
+    'TRACK_WATERTABLE', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'track water table crossings', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -551,7 +593,7 @@ module PrtOcInputModule
     'TIME', & ! fortran variable
     'DOUBLE', & ! type
     '', & ! shape
-    'release time', & ! longname
+    'tracking time', & ! longname
     .true., & ! required
     .false., & ! developmode
     .true., & ! multi-record
@@ -783,8 +825,10 @@ module PrtOcInputModule
     prtoc_track_timestep, &
     prtoc_track_terminate, &
     prtoc_track_weaksink, &
+    prtoc_track_weaksource, &
     prtoc_track_usertime, &
     prtoc_track_dropped, &
+    prtoc_track_watertable, &
     prtoc_dev_dump_evtrace, &
     prtoc_scratch_buffer, &
     prtoc_ntracktimes, &
