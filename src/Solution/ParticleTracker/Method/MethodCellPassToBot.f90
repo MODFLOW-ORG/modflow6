@@ -1,6 +1,6 @@
 module MethodCellPassToBotModule
 
-  use KindModule, only: DP, I4B
+  use KindModule, only: DP, LGP
   use MethodModule, only: LEVEL_FEATURE
   use MethodCellModule, only: MethodCellType
   use CellDefnModule, only: CellDefnType, create_defn
@@ -8,6 +8,7 @@ module MethodCellPassToBotModule
   use BaseDisModule, only: DisBaseType
   use DisModule, only: DisType
   use DisvModule, only: DisvType
+  use DisuModule, only: DisuType
   use ParticleModule, only: ParticleType
   use CellModule, only: CellType
   use SubcellModule, only: SubcellType
@@ -49,7 +50,7 @@ contains
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
     ! local
-    integer(I4B) :: nlay
+    logical(LGP) :: bottom
 
     call this%assess(particle, this%cell%defn, tmax)
     if (.not. particle%advancing) return
@@ -58,14 +59,17 @@ contains
     particle%z = this%cell%defn%bot
     particle%iboundary(LEVEL_FEATURE) = this%cell%defn%npolyverts + 2
 
-    ! Terminate if in bottom layer
+    ! Terminate if in bottom layer, or if a
+    ! grid without layers has no cell below
     select type (dis => this%fmi%dis)
     type is (DisType)
-      nlay = dis%nlay
+      bottom = particle%ilay == dis%nlay
     type is (DisvType)
-      nlay = dis%nlay
+      bottom = particle%ilay == dis%nlay
+    type is (DisuType)
+      bottom = this%cell%defn%facenbr(this%cell%defn%npolyverts + 2) == 0
     end select
-    if (particle%ilay == nlay) then
+    if (bottom) then
       call this%terminate(particle, status=TERM_NO_EXITS)
     else
       call this%cellexit(particle, tmax)

@@ -32,6 +32,16 @@ optional true
 longname save flows for all packages to budget file
 description REPLACE save_flows {'{#1}': 'all model package'}
 
+block options
+name dev_sum_face_flows
+type keyword
+reader urword
+optional true
+mf6internal isumfaceflows
+developmode true
+longname sum flows on DISU cell faces with several neighbors
+description allow a DISU grid in which a cell face is shared by several neighbors, or partly covered by its neighbors. Flows through the face are summed and treated as uniform over the face.
+
 # --------------------- prt nam packages ---------------------
 
 block packages
