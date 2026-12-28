@@ -38,11 +38,12 @@ def build_transport_model(sim, tsp, m, aux):
         # without CND, the GWE-GWE exchange advects with unit heat capacity
         flopy.mf6.ModflowGwecnd(gwe, ktw=0.0, kts=0.0)
         flopy.mf6.ModflowGwessm(gwe, sources=sources)
-        flopy.mf6.ModflowGweoc(
-            gwe,
-            temperature_filerecord=f"gwe{m}.ucn",
-            saverecord=[("TEMPERATURE", "ALL")],
-        )
+        if m == "b":
+            flopy.mf6.ModflowGweoc(
+                gwe,
+                temperature_filerecord=f"gwe{m}.ucn",
+                saverecord=[("TEMPERATURE", "LAST")],
+            )
         flopy.mf6.ModflowGwfgwe(
             sim,
             exgtype="GWF6-GWE6",
@@ -57,11 +58,12 @@ def build_transport_model(sim, tsp, m, aux):
         flopy.mf6.ModflowGwtmst(gwt, porosity=0.1)
         flopy.mf6.ModflowGwtadv(gwt, scheme="upstream")
         flopy.mf6.ModflowGwtssm(gwt, sources=sources)
-        flopy.mf6.ModflowGwtoc(
-            gwt,
-            concentration_filerecord=f"gwt{m}.ucn",
-            saverecord=[("CONCENTRATION", "ALL")],
-        )
+        if m == "b":
+            flopy.mf6.ModflowGwtoc(
+                gwt,
+                concentration_filerecord=f"gwt{m}.ucn",
+                saverecord=[("CONCENTRATION", "LAST")],
+            )
         flopy.mf6.ModflowGwfgwt(
             sim,
             exgtype="GWF6-GWT6",
@@ -84,7 +86,7 @@ def build_models(idx, test):
         sim, pname="ims", inner_dvclose=1e-10, outer_dvclose=1e-10
     )
     for m in "ab":
-        gwf = flopy.mf6.ModflowGwf(sim, modelname=f"gwf{m}", save_flows=True)
+        gwf = flopy.mf6.ModflowGwf(sim, modelname=f"gwf{m}", save_flows=(m == "b"))
         flopy.mf6.ModflowGwfdis(
             gwf, nrow=1, ncol=ncol[m], top=1.0, botm=0.0, xorigin=xorigin[m]
         )
@@ -98,12 +100,17 @@ def build_models(idx, test):
                 auxiliary=[aux],
                 pname="WEL_0",
             )
-        flopy.mf6.ModflowGwfoc(
-            gwf,
-            budget_filerecord=f"gwf{m}.cbc",
-            head_filerecord=f"gwf{m}.hds",
-            saverecord=[("BUDGET", "ALL"), ("HEAD", "ALL")],
-        )
+            flopy.mf6.ModflowGwfoc(
+                gwf,
+                budget_filerecord=f"gwf{m}.cbc",
+                saverecord=[("BUDGET", "LAST")],
+            )
+        else:
+            flopy.mf6.ModflowGwfoc(
+                gwf,
+                head_filerecord=f"gwf{m}.hds",
+                saverecord=[("HEAD", "LAST")],
+            )
     sim.register_ims_package(ims, ["gwfa", "gwfb"])
     flopy.mf6.ModflowGwfgwf(
         sim,
