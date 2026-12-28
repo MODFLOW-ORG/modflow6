@@ -176,7 +176,7 @@ module LakModule
     real(DP), dimension(:), pointer, contiguous :: tabwarea => null()
     !
     ! -- lake solution data
-    integer(I4B), dimension(:), pointer, contiguous :: ncncvr => null()
+    integer(I4B), dimension(:), pointer, contiguous :: ncncvr => null() !< 1 if the lake stage converged in the substitution solve, 0 if not
     ! -- IMPLICIT legacy solve: solve flagged lakes by substitution,
     !    and a per-lake count of consecutive non-converging outer iterations used
     !    to decide when to switch a stalled IMPLICIT lake to the legacy solver
@@ -6043,33 +6043,28 @@ contains
       calcconnseep: do j = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
         igwfnode = this%gwfconn(j)
         head = this%xnew(igwfnode)
-        if (this%ncncvr(n) /= 2) then
-          if (this%ibound(igwfnode) > 0) then
-            call this%lak_estimate_conn_exchange(i, n, j, idry, hlak, &
-                                                 head, qlakgw, &
-                                                 this%flwiter(n), &
-                                                 gwfhcof, gwfrhs)
-            call this%lak_estimate_conn_exchange(i, n, j, idry1, &
-                                                 hlak + delh, head, qlakgw1, &
-                                                 this%flwiter1(n))
-            !
-            ! -- add to gwf matrix
-            if (ncnv == 0 .and. i == 2) then
-              if (j == this%maxbound) then
-                this%ncncvr(n) = 2
-              end if
-              if (idry /= 1) then
-                this%hcof(j) = gwfhcof
-                this%rhs(j) = gwfrhs
-              else
-                this%hcof(j) = DZERO
-                this%rhs(j) = qlakgw
-              end if
+        if (this%ibound(igwfnode) > 0) then
+          call this%lak_estimate_conn_exchange(i, n, j, idry, hlak, &
+                                               head, qlakgw, &
+                                               this%flwiter(n), &
+                                               gwfhcof, gwfrhs)
+          call this%lak_estimate_conn_exchange(i, n, j, idry1, &
+                                               hlak + delh, head, qlakgw1, &
+                                               this%flwiter1(n))
+          !
+          ! -- add to gwf matrix
+          if (ncnv == 0 .and. i == 2) then
+            if (idry /= 1) then
+              this%hcof(j) = gwfhcof
+              this%rhs(j) = gwfrhs
+            else
+              this%hcof(j) = DZERO
+              this%rhs(j) = qlakgw
             end if
-            if (i == 2) then
-              this%seep(n) = this%seep(n) + qlakgw
-              this%seep1(n) = this%seep1(n) + qlakgw1
-            end if
+          end if
+          if (i == 2) then
+            this%seep(n) = this%seep(n) + qlakgw
+            this%seep1(n) = this%seep1(n) + qlakgw1
           end if
         end if
       end do calcconnseep
