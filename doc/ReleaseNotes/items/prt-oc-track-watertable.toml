@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "In the Particle Tracking (PRT) Output Control (OC) Package, the TRACK\\_DROPPED option is deprecated in favor of TRACK\\_WATERTABLE, which covers both drops to the water table in forward tracking and exits through the water table in backward tracking. TRACK\\_DROPPED continues to be accepted with a deprecation warning."
