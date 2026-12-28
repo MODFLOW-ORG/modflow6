@@ -239,10 +239,6 @@ module LakModule
     !
     ! -- pointer to gwf iss and gwf hk
     integer(I4B), pointer :: gwfiss => NULL()
-    real(DP), dimension(:), pointer, contiguous :: gwfk11 => NULL()
-    real(DP), dimension(:), pointer, contiguous :: gwfk33 => NULL()
-    real(DP), dimension(:), pointer, contiguous :: gwfsat => NULL()
-    integer(I4B), pointer :: gwfik33 => NULL()
     !
     ! -- package x, xold, and ibound
     integer(I4B), dimension(:), pointer, contiguous :: iboundpak => null() !package ibound
@@ -1806,15 +1802,21 @@ contains
     use ConstantsModule, only: LINELENGTH
     use MemoryHelperModule, only: create_mem_path
     use SimModule, only: store_error, count_errors
+    use GwfCellPropertiesModule, only: GwfCellPropertiesType, gwf_cellprops
+    use ConductivityProviderModule, only: ConductivityProviderType
     ! -- dummy
     class(LakType), intent(inout) :: this
     ! -- local
+    type(GwfCellPropertiesType), pointer :: cellprops
+    class(ConductivityProviderType), pointer :: gwfcond
     integer(I4B) :: j, n
     integer(I4B) :: nn
     integer(I4B) :: idx
     real(DP) :: top
     real(DP) :: bot
     real(DP) :: k
+    real(DP) :: k11, k22, k33
+    real(DP) :: frac, dfracdh
     real(DP) :: area
     real(DP) :: length
     real(DP) :: s
@@ -1866,12 +1868,12 @@ contains
     ! -- copy boundname into boundname_cst
     call this%copy_boundname()
     !
-    ! -- set pointer to gwf iss and gwf hk
+    ! -- set pointer to gwf iss
     call mem_setptr(this%gwfiss, 'ISS', create_mem_path(this%name_model))
-    call mem_setptr(this%gwfk11, 'K11', create_mem_path(this%name_model, 'NPF'))
-    call mem_setptr(this%gwfk33, 'K33', create_mem_path(this%name_model, 'NPF'))
-    call mem_setptr(this%gwfik33, 'IK33', create_mem_path(this%name_model, 'NPF'))
-    call mem_setptr(this%gwfsat, 'SAT', create_mem_path(this%name_model, 'NPF'))
+    !
+    ! -- the conductivity of the connected cells comes from the model
+    cellprops => gwf_cellprops(this%cellprops)
+    gwfcond => cellprops%conductivity
     !
     ! -- allocate temporary storage
     allocate (clb(this%MAXBOUND))
@@ -1883,17 +1885,14 @@ contains
         nn = this%gwfconn(j)
         top = this%dis%top(nn)
         bot = this%dis%bot(nn)
+        call gwfcond%k_principal(nn, k11, k22, k33)
         ! vertical connection
         if (this%ictype(j) == 0) then
           area = this%dis%area(nn)
           this%sarea(j) = area
           this%warea(j) = area
           this%sareamax(n) = this%sareamax(n) + area
-          if (this%gwfik33 == 0) then
-            k = this%gwfk11(nn)
-          else
-            k = this%gwfk33(nn)
-          end if
+          k = k33
           length = DHALF * (top - bot)
           ! horizontal connection
         else if (this%ictype(j) == 1) then
@@ -1902,13 +1901,14 @@ contains
           !    connection top and bot are equal to the cell top and bot
           if (top == this%telev(j) .and. bot == this%belev(j)) then
             if (this%icelltype(nn) == 0) then
-              area = this%gwfsat(nn) * (top - bot) * this%connwidth(j)
+              call gwfcond%flow_fraction(nn, this%xnew(nn), frac, dfracdh)
+              area = frac * (top - bot) * this%connwidth(j)
             end if
           end if
           this%sarea(j) = DZERO
           this%warea(j) = area
           this%sareamax(n) = this%sareamax(n) + DZERO
-          k = this%gwfk11(nn)
+          k = k11
           length = this%connlength(j)
           ! embedded horizontal connection
         else if (this%ictype(j) == 2) then
@@ -1916,7 +1916,7 @@ contains
           this%sarea(j) = DZERO
           this%warea(j) = area
           this%sareamax(n) = this%sareamax(n) + DZERO
-          k = this%gwfk11(nn)
+          k = k11
           length = this%connlength(j)
           ! embedded vertical connection
         else if (this%ictype(j) == 3) then
@@ -1924,11 +1924,7 @@ contains
           this%sarea(j) = DZERO
           this%warea(j) = area
           this%sareamax(n) = this%sareamax(n) + DZERO
-          if (this%gwfik33 == 0) then
-            k = this%gwfk11(nn)
-          else
-            k = this%gwfk33(nn)
-          end if
+          k = k33
           length = this%connlength(j)
         end if
         if (is_close(this%bedleak(j), DNODATA)) then
@@ -2048,12 +2044,6 @@ contains
         write (this%iout, "(1x,56('-'))")
       end do
     end if
-    !
-    ! -- finished with pointer to gwf hydraulic conductivity
-    this%gwfk11 => null()
-    this%gwfk33 => null()
-    this%gwfsat => null()
-    this%gwfik33 => null()
     !
     ! -- deallocate temporary storage
     deallocate (clb)

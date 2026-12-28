@@ -34,6 +34,7 @@ module GwfNpfModule
 
   private
   public :: GwfNpfType
+  public :: DefaultFlowFormulationType
   public :: npf_cr
 
   type, extends(NumericalPackageType) :: GwfNpfType
@@ -164,6 +165,11 @@ module GwfNpfModule
     procedure, private :: calc_max_conns
     procedure, private :: prepare_edge_lookup
     procedure :: highest_cell_saturation
+    procedure :: calc_conductivity
+    procedure :: cell_krel
+    procedure :: cell_flow_fraction
+    procedure, private :: cell_formulation
+    procedure, private :: default_cell_flow_fraction
   end type
 
   !> @brief Default conductance flow formulation
@@ -179,6 +185,7 @@ module GwfNpfModule
     procedure :: fc => default_flow_fc
     procedure :: fn => default_flow_fn
     procedure :: cq => default_flow_cq
+    procedure :: cell_flow_fraction => default_flow_cell_flow_fraction
   end type DefaultFlowFormulationType
 
 contains
@@ -3166,6 +3173,155 @@ contains
                             this%dis%bot(n), &
                             this%dis%bot(m))
   end function calcSatThickness
+
+  !> @brief Saturated hydraulic conductivity tensor of cell n
+  !!
+  !! K = R diag(k11, k22, k33) R^T in model coordinates, with R the rotation
+  !! given by angle1, angle2 and angle3 (the construction XT3D uses).
+  !<
+  function calc_conductivity(this, n) result(k)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), dimension(3, 3) :: k !< conductivity tensor in model coordinates
+    ! -- local
+    real(DP), dimension(3, 3) :: r
+    real(DP) :: ang1, ang2, ang3
+    real(DP) :: s1, c1, s2, c2, s3, c3
+
+    k = DZERO
+    k(1, 1) = this%k11(n)
+    k(2, 2) = this%k22(n)
+    k(3, 3) = this%k33(n)
+    ang1 = DZERO
+    ang2 = DZERO
+    ang3 = DZERO
+    if (this%iangle1 > 0) ang1 = this%angle1(n)
+    if (this%iangle2 > 0) ang2 = this%angle2(n)
+    if (this%iangle3 > 0) ang3 = this%angle3(n)
+    s1 = sin(ang1)
+    c1 = cos(ang1)
+    s2 = sin(ang2)
+    c2 = cos(ang2)
+    s3 = sin(ang3)
+    c3 = cos(ang3)
+    r(1, 1) = c1 * c2
+    r(1, 2) = c1 * s2 * s3 - s1 * c3
+    r(1, 3) = -c1 * s2 * c3 - s1 * s3
+    r(2, 1) = s1 * c2
+    r(2, 2) = s1 * s2 * s3 + c1 * c3
+    r(2, 3) = -s1 * s2 * c3 + c1 * s3
+    r(3, 1) = s2
+    r(3, 2) = -c2 * s3
+    r(3, 3) = c2 * c3
+    k = matmul(r, matmul(k, transpose(r)))
+  end function calc_conductivity
+
+  !> @brief Flow formulation that handles cell n
+  !!
+  !! Taken from the diagonal entry of iformulation.
+  !<
+  function cell_formulation(this, n) result(form)
+    use SimModule, only: store_error
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    class(GwfNpfFormulationType), pointer :: form !< the formulation
+    ! -- local
+    integer(I4B) :: iform
+    character(len=LINELENGTH) :: cellstr
+
+    iform = this%iformulation(this%dis%con%ia(n))
+    if (iform == DEFAULT_FLOW) then
+      form => this%default_form
+    else
+      form => this%flow_formulations(iform)%form
+      if (.not. associated(form)) then
+        call this%dis%noder_to_string(n, cellstr)
+        write (errmsg, '(a,i0,a,a)') 'No flow formulation ', iform, &
+          ' is registered for cell ', trim(adjustl(cellstr))
+        call store_error(errmsg, terminate=.true.)
+      end if
+    end if
+  end function cell_formulation
+
+  !> @brief Relative permeability of cell n at head h
+  !!
+  !! Answered by the formulation that handles the cell.
+  !<
+  subroutine cell_krel(this, n, h, kr, dkrdh)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP), intent(out) :: kr !< relative permeability
+    real(DP), intent(out) :: dkrdh !< derivative with respect to head
+    ! -- local
+    class(GwfNpfFormulationType), pointer :: form
+
+    form => this%cell_formulation(n)
+    call form%cell_krel(n, h, kr, dkrdh)
+  end subroutine cell_krel
+
+  !> @brief Flow fraction of cell n at head h
+  !!
+  !! Answered by the formulation that handles the cell.
+  !<
+  subroutine cell_flow_fraction(this, n, h, frac, dfracdh)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP), intent(out) :: frac !< flow fraction
+    real(DP), intent(out) :: dfracdh !< derivative with respect to head
+    ! -- local
+    class(GwfNpfFormulationType), pointer :: form
+
+    form => this%cell_formulation(n)
+    call form%cell_flow_fraction(n, h, frac, dfracdh)
+  end subroutine cell_flow_fraction
+
+  !> @brief Flow fraction of cell n for the default formulation
+  !<
+  subroutine default_flow_cell_flow_fraction(this, n, h, frac, dfracdh)
+    class(DefaultFlowFormulationType), intent(in) :: this !< default formulation
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP), intent(out) :: frac !< flow fraction
+    real(DP), intent(out) :: dfracdh !< derivative with respect to head
+    call this%npf%default_cell_flow_fraction(n, h, frac, dfracdh)
+  end subroutine default_flow_cell_flow_fraction
+
+  !> @brief Flow fraction of cell n at head h from NPF
+  !!
+  !! The saturated fraction of the thickness as NPF calculates it: fixed
+  !! for a confined cell (one, or set by THICKSTRT), from the head for a
+  !! convertible cell. Unlike NPF, which
+  !! makes such a cell inactive instead, a head below the bottom gives zero.
+  !<
+  subroutine default_cell_flow_fraction(this, n, h, frac, dfracdh)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: h !< head
+    real(DP), intent(out) :: frac !< flow fraction
+    real(DP), intent(out) :: dfracdh !< derivative with respect to head
+    ! -- local
+    real(DP) :: tp, bt
+
+    dfracdh = DZERO
+    if (this%icelltype(n) == 0) then
+      frac = this%sat(n)
+      return
+    end if
+    tp = this%dis%top(n)
+    bt = this%dis%bot(n)
+    call this%thksat(n, h, frac)
+    if (this%inewton /= 0) then
+      dfracdh = sQuadraticSaturationDerivative(tp, bt, h, this%satomega)
+    else if (h > bt .and. h < tp) then
+      dfracdh = DONE / (tp - bt)
+    end if
+    if (frac < DZERO) then
+      frac = DZERO
+      dfracdh = DZERO
+    end if
+  end subroutine default_cell_flow_fraction
 
   subroutine add_flow_formulation(this, npf_form, form_id)
     class(GwfNpfType), intent(inout) :: this !< this NPF instance
