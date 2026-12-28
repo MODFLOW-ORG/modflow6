@@ -86,6 +86,8 @@ Stress periods and time steps also have the same numbers as in the GWF simulatio
 
 Budget output for a time step, in the budget file and the list file, and the TIME SUMMARY in the simulation list file have the time at which the time step ended in the GWF simulation, the same time as the GWF output for that time step.  A particle track record saved when a time step ends has the time the particle reached, which is the time at which the time step started in the GWF simulation.
 
+By default, the budget is printed to the list file after the last time step that the PRT Model solves in each stress period, when the cumulative totals for the period are complete.  When tracking backward, this is the first time step of the period in the GWF simulation.  Flows of particle mass in the budget are in the direction that particles are tracked, so mass enters the model at the release points and leaves it where particles terminate.
+
 If the EXTEND\_TRACKING option is specified in the PRP Package, particles can be tracked past the start of the GWF simulation, using the flows from its first time step.  Times before the start are negative.
 
 When a backward simulation is run through the application programming interface (API), the memory variable \texttt{TDIS/BACKWARD} indicates whether the simulation runs backward, the simulation time that the API reports is the time elapsed since the end of the GWF simulation ($T$ minus the time in the GWF simulation, where $T$ is returned by \texttt{get\_end\_time}), and stress periods and time steps are numbered in the order in which they are solved.  Flows read from the GWF budget file have the same signs in the API as in the file.
