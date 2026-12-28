@@ -115,6 +115,9 @@ def install(pins: dict):
     )
     db = parse_tlpdb(tlpdb_path)
     packages = ["scheme-infraonly", *INSTALLER_PACKAGES, *pins["packages"]]
+    if arch == "windows":
+        # install-tl adds these on Windows, outside the dependency graph
+        packages += ["tlperl.windows", "tlgs.windows"]
     missing = [p for p in packages if p not in db]
     if missing:
         sys.exit(f"not in the TeX Live database: {missing}")
@@ -179,9 +182,9 @@ def install(pins: dict):
     # usgslatex as the home tree, its font maps on the map search path;
     # the first definition of a variable wins
     cnf_path = TEXDIR / "texmf.cnf"
-    lines = cnf_path.read_text().splitlines(keepends=True)
+    lines = cnf_path.read_text().splitlines()
     cnf_path.write_text(
-        "".join(line for line in lines if not line.startswith("TEXMFHOME"))
+        "".join(f"{line}\n" for line in lines if not line.startswith("TEXMFHOME"))
         + "TEXMFHOME = $SELFAUTOPARENT/../usgslatex/usgsLaTeX\n"
         + "TEXFONTMAPS = $TEXMFDOTDIR;$TEXMF/fonts/map/{$progname,pdftex,dvips,}//;"
         + "$TEXMFHOME/dvips\n"
