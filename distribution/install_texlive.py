@@ -1,6 +1,7 @@
 """
 Install the TeX Live pinned in texlive.toml, and the USGS LaTeX style, into
-.texlive/ in the project root. Does nothing if the install matches the pins.
+.texlive/ in the project root. Does nothing if the install matches the pins
+and this script.
 
 Every download is checked against a sha512: the package database and the
 installer against the pins, each package archive against the database.
@@ -21,7 +22,7 @@ PINS_PATH = Path(__file__).with_name("texlive.toml")
 TEXLIVE_PATH = PROJ_ROOT_PATH / ".texlive"
 TEXDIR = TEXLIVE_PATH / "texlive"
 USGSLATEX_PATH = TEXLIVE_PATH / "usgslatex"
-STAMP_PATH = TEXDIR / "texlive.toml"
+STAMP_PATH = TEXDIR / "install.sha512"
 
 # packages the installer adds to any scheme
 INSTALLER_PACKAGES = [
@@ -55,7 +56,7 @@ def fetch(url: str, path: Path, digest: str):
     if path.is_file() and sha512(path) == digest:
         return
     # the snapshot host serves curl, but not Python's HTTP clients
-    subprocess.run(["curl", "-sSfL", "-o", str(path), url], check=True)
+    subprocess.run(["curl", "-sSfL", "--retry", "3", "-o", str(path), url], check=True)
     if sha512(path) != digest:
         path.unlink()
         sys.exit(f"sha512 mismatch: {url}")
@@ -114,7 +115,7 @@ def install(pins: dict):
     )
     db = parse_tlpdb(tlpdb_path)
     packages = ["scheme-infraonly", *INSTALLER_PACKAGES, *pins["packages"]]
-    missing = [p for p in pins["packages"] if p not in db]
+    missing = [p for p in packages if p not in db]
     if missing:
         sys.exit(f"not in the TeX Live database: {missing}")
     needed = sorted(closure(db, packages, arch))
@@ -153,6 +154,9 @@ def install(pins: dict):
                 "instopt_adjustrepo 0",
                 "instopt_letter 1",
                 "tlpdbopt_autobackup 0",
+                "tlpdbopt_desktop_integration 0",
+                "tlpdbopt_file_assocs 0",
+                "tlpdbopt_w32_multi_user 0",
                 "tlpdbopt_install_docfiles 0",
                 "tlpdbopt_install_srcfiles 0",
             ]
@@ -206,17 +210,22 @@ def install(pins: dict):
             shutil.rmtree(path)
         else:
             path.unlink()
-    shutil.copy(PINS_PATH, STAMP_PATH)
+    STAMP_PATH.write_text(stamp())
 
 
 def bin_path() -> Path:
     return TEXDIR / "bin" / tl_platform()
 
 
+def stamp() -> str:
+    """Hashes of the pins and this script, to tell if the install is current."""
+    return f"{sha512(PINS_PATH)}\n{sha512(Path(__file__))}\n"
+
+
 def main():
     pins = tomllib.loads(PINS_PATH.read_text())
     checkout_usgslatex(pins["usgslatex"])
-    if STAMP_PATH.is_file() and STAMP_PATH.read_bytes() == PINS_PATH.read_bytes():
+    if STAMP_PATH.is_file() and STAMP_PATH.read_text() == stamp():
         print(f"TeX Live in {TEXDIR} is up to date")
     else:
         install(pins)
