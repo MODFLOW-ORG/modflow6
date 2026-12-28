@@ -351,6 +351,7 @@ contains
            ' NUMBER OF ORTHOGONALIZATIONS          =', 1x, I0, /, &
            ' HEAD CHANGE CRITERION FOR CLOSURE     =', E15.5, /, &
            ' RESIDUAL CHANGE CRITERION FOR CLOSURE =', E15.5, /, &
+           ' RESIDUAL CONVERGENCE OPTION           =', 1x, I0, /, &
            ' RESIDUAL CONVERGENCE NORM             =', 1x, A)
 02015 format(' RELAXATION FACTOR (ILU modification)  =', E15.5, /, &
            ' NUMBER OF LEVELS (ILU fill level)     =', A15, /, &
@@ -436,7 +437,7 @@ contains
       caccel, MXITER, this%ITER1, &
       trim(clin), trim(cscale), trim(corder), &
       this%NORTH, this%DVCLOSE, this%RCLOSE, &
-      trim(ccnvg)
+      this%ICNVGOPT, trim(ccnvg)
     ! -- write preconditioner-specific settings under a labelled header
     write (this%iout, 2018) trim(cpc)
     if (this%IPC == IPC_AMG) then
