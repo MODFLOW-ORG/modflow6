@@ -21,6 +21,8 @@ import pytest
 from prt_test_utils import check_track_data
 from shapely.geometry import Polygon
 
+pytestmark = pytest.mark.developmode
+
 porosity = 0.1
 
 
@@ -440,7 +442,6 @@ def test_grid_errors(function_tmpdir, targets, kind):
     )
 
 
-@pytest.mark.developmode
 @pytest.mark.parametrize("nfine", [2, 5])
 def test_stacked_uniform_flow(function_tmpdir, targets, nfine):
     """
@@ -482,7 +483,6 @@ def test_stacked_uniform_flow(function_tmpdir, targets, nfine):
         assert flowja[get_offset(dis, n, last)] == -count
 
 
-@pytest.mark.developmode
 def test_vertical_flow_to_several_cells(function_tmpdir, targets):
     """
     Downward flow from one cell to four. Each particle enters the cell
@@ -515,7 +515,6 @@ def test_vertical_flow_to_several_cells(function_tmpdir, targets):
         assert t.icell.drop_duplicates().tolist() == [1, irpt + 2]
 
 
-@pytest.mark.developmode
 @pytest.mark.parametrize("nfine", [1, 12])
 def test_inflow_and_outflow_through_one_face(function_tmpdir, targets, nfine):
     """
@@ -561,7 +560,6 @@ def test_inflow_and_outflow_through_one_face(function_tmpdir, targets, nfine):
     assert entered <= {n + 1 for n in west}
 
 
-@pytest.mark.developmode
 @pytest.mark.parametrize("drape", [False, True], ids=["drop", "drape"])
 def test_dry_cells(function_tmpdir, targets, drape):
     """

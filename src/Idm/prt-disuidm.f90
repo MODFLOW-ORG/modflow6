@@ -51,7 +51,7 @@ module PrtDisuInputModule
 
   logical :: prt_disu_multi_package = .false.
   logical :: prt_disu_is_advanced = .false.
-  logical :: prt_disu_developmode = .false.
+  logical :: prt_disu_developmode = .true.
 
   character(len=16), parameter :: &
     prt_disu_subpackages(*) = &
