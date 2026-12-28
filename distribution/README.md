@@ -99,7 +99,7 @@ There are no major releases as the MF6 major version number is constant. Breakin
 
 ## Steps
 
-If building distributions locally, a development environment [must be configured](../DEVELOPER.md) including a Fortran compiler, a Python environment, a LaTeX environment, and the [`MODFLOW-ORG/usgslatex`](https://github.com/MODFLOW-ORG/usgslatex) styles.
+If building distributions locally, a development environment [must be configured](../DEVELOPER.md) including a Fortran compiler, a Python environment, and a LaTeX environment with the [`MODFLOW-ORG/usgslatex`](https://github.com/MODFLOW-ORG/usgslatex) styles (which can be installed with `pixi run install-texlive`).
 
 If using GitHub Actions, nothing is needed besides `git`.  This section assumes releases are made with GitHub Actions.
 
