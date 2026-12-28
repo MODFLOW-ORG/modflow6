@@ -741,7 +741,8 @@ contains
       integer(I4B), intent(in) :: node !< reduced node number
       integer(I4B), dimension(:), intent(in) :: cellid
       character(len=*), parameter :: fmtinactive = &
-                 "(a, ' Cell is outside active grid domain (', i0, *(:, ',', i0))"
+                                     "(a, ' Cell is outside active grid "// &
+                                     "domain (', i0, *(:, ',', i0))"
 
       if (node > 0) return
       write (errmsg, fmtinactive) trim(model%name), cellid

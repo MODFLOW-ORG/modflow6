@@ -443,8 +443,8 @@ def check_budget(ws, name, case):
 
 def check_budget_opposed(ws, name):
     # mass out of model 1 and into model 1
-    nout, nin = 2, 1
-    for i, (mass_in, mass_out) in enumerate([(nin, nout), (nout, nin)]):
+    m_out, m_in = 2, 1
+    for i, (mass_in, mass_out) in enumerate([(m_in, m_out), (m_out, m_in)]):
         bud = pd.read_csv(ws / f"{mname(name, 'prt', i)}.bud.csv")
         assert len(bud) == 1
         mass = bud.iloc[0] * bud["time"][0]
