@@ -27,7 +27,6 @@ module MethodCellModule
     procedure, public :: terminate_loop
     procedure, public :: get_level
     procedure, public :: try_pass
-    procedure :: iboundary_to_icellface
   end type MethodCellType
 
 contains
@@ -36,8 +35,9 @@ contains
   !!
   !! If the particle is not advancing, or if it's not at
   !! a boundary, nothing happens. Otherwise, raise a cell
-  !! exit event. Then, if at a net outflow boundary face,
-  !! or carried up through the water table, terminate.
+  !! exit event. Then, if at a face where particles leave
+  !! the model, or carried up through the water table,
+  !! terminate.
   !<
   subroutine try_pass(this, particle, nextlevel, advancing, tmax)
     ! modules
@@ -49,7 +49,7 @@ contains
     integer(I4B) :: nextlevel
     real(DP), intent(in) :: tmax
     ! local
-    integer(I4B) :: ic, iboundary, icellface
+    integer(I4B) :: iboundary
 
     if (.not. particle%advancing) then
       advancing = .false.
@@ -60,31 +60,22 @@ contains
     call this%pass(particle)
 
     iboundary = particle%iboundary(LEVEL_FEATURE)
-    icellface = this%iboundary_to_icellface(iboundary)
-    if (icellface <= 0) return
+    if (iboundary <= 0) return
 
     ! on a cell face, done advancing. raise an exit event
     advancing = .false.
     call this%cellexit(particle, tmax)
     if (.not. particle%advancing) return
 
-    ! assigned boundary face with flow out of the model (or into it in
-    ! backward mode)? terminate
-    ic = particle%itrdomain(LEVEL_FEATURE)
-    if (this%fmi%is_boundary_face(ic, icellface)) then
-      if ((.not. backward .and. &
-           this%fmi%BoundaryFlows(ic, icellface) < DZERO) .or. &
-          (backward .and. &
-           this%fmi%BoundaryFlows(ic, icellface) > DZERO)) then
-        call this%terminate(particle, status=TERM_BOUNDARY)
-        return
-      end if
+    if (this%cell%defn%isexitbnd(iboundary)) then
+      call this%terminate(particle, status=TERM_BOUNDARY)
+      return
     end if
 
     ! carried up through the water table? terminate. backward,
     ! continue to where the water came from (see leave_water).
     if (.not. backward .and. &
-        icellface == this%fmi%max_faces .and. &
+        iboundary == this%cell%defn%npolyverts + 3 .and. &
         this%cell%defn%isatstat == SATURATION_WATERTABLE) &
       call this%terminate(particle, status=TERM_BOUNDARY)
 
@@ -132,7 +123,8 @@ contains
     ! In backward mode the water table can fall past a particle
     ! between time steps. No forward path leads to such a particle.
     ! If recharge reached the water table in the step just tracked,
-    ! consider the particle to have entered with it.
+    ! consider the particle to have entered with it. Cells are
+    ! marked as recharged only in backward mode.
     if (backward .and. (dry_cell .or. dry_particle)) then
       if (this%fmi%irecharged(cell_defn%icell) == 1 .and. &
           particle%trelease < totimc .and. &
@@ -330,19 +322,5 @@ contains
     integer(I4B) :: level
     level = LEVEL_FEATURE
   end function get_level
-
-  !> @brief Convert an iboundary number to an iface number
-  function iboundary_to_icellface(this, iboundary) result(iface)
-    class(MethodCellType), intent(inout) :: this
-    integer(I4B), intent(in) :: iboundary
-    integer(I4B) :: iface
-    integer(I4B) :: nfaces
-
-    iface = iboundary
-    nfaces = this%cell%defn%npolyverts + 2
-    if (iface >= nfaces) &
-      ! uncompress and drop wraparound index
-      iface = iface + (this%fmi%max_faces - nfaces) - 1
-  end function iboundary_to_icellface
 
 end module MethodCellModule

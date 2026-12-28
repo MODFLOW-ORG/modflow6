@@ -506,8 +506,7 @@ contains
     do ic = 1, this%dis%nodes
       this%irecharged(ic) = 0
       if (this%ibdgwfsat0(ic) == 0) cycle
-      if (this%is_boundary_face(ic, this%max_faces) .and. &
-          this%BoundaryFlows(ic, this%max_faces) > DZERO) then
+      if (this%BoundaryFlows(ic, this%max_faces) > DZERO) then
         this%irecharged(ic) = 1
         cycle
       end if

@@ -886,6 +886,10 @@ contains
   end subroutine check_model_name
 
   !> @brief Check that a backward simulation has only PRT models
+  !!
+  !! In a backward simulation time steps run last to first, and the flow
+  !! model interface reads flows in that order but does not change their
+  !! signs. A model type allowed here must reverse its own equation.
   !<
   subroutine check_model_types(mtypes, mnames)
     ! -- modules

@@ -509,8 +509,13 @@ contains
 
   !> @brief Load flows into the cell definition.
   !! These include face, boundary and net distributed flows.
-  !! In backward mode, reverse them once the rule for flow
-  !! through the water table is applied.
+  !!
+  !! The flow model interface has the flow model's signs. The cell
+  !! definition has signs for tracking, so in backward mode flows
+  !! are reversed here, once the rule for flow through the water
+  !! table is applied. Whether a face is an exit from the model and
+  !! whether the cell is a weak sink depend on direction too.
+  !!
   !! Assumes cell index and number of vertices are already loaded.
   subroutine load_cell_flows(this, defn)
     ! modules
@@ -524,7 +529,10 @@ contains
     ! expand faceflow array if needed
     nfaces = defn%npolyverts + 3
     nslots = size(defn%faceflow)
-    if (nslots < nfaces) call ExpandArray(defn%faceflow, nfaces - nslots)
+    if (nslots < nfaces) then
+      call ExpandArray(defn%faceflow, nfaces - nslots)
+      call ExpandArray(defn%isexitbnd, nfaces - nslots)
+    end if
 
     ! Load face flows, including boundary flows. As with cell verts,
     ! the face flow array wraps around. Top and bottom flows make up
@@ -532,6 +540,11 @@ contains
     ! If there is no flow through any face, set a no-exit-face flag.
     defn%faceflow = DZERO
     call this%load_cell_boundary_flows(defn)
+    if (backward) then
+      defn%isexitbnd = defn%faceflow > DZERO
+    else
+      defn%isexitbnd = defn%faceflow < DZERO
+    end if
     call this%load_cell_face_flows(defn)
     call this%cap_cell_wt_flow(defn)
     if (backward) defn%faceflow = -defn%faceflow
