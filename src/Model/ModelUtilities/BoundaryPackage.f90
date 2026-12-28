@@ -1743,7 +1743,7 @@ contains
                                     auxname, auxvar, iout, inamedbound, &
                                     boundname, imap)
     ! -- modules
-    use TdisModule, only: kstp, kper
+    use TdisModule, only: tdis_io_kper, tdis_io_kstp
     ! -- dummy
     integer(I4B), intent(in) :: icbcfl !< flag indicating if the flow should be saved to the binary cell-by-cell flow file
     integer(I4B), intent(in) :: ibudfl !< flag indicating if the flow should be saved or printed
@@ -1785,7 +1785,7 @@ contains
     !
     ! -- set table kstp and kper
     if (iprflow /= 0) then
-      call outputtab%set_kstpkper(kstp, kper)
+      call outputtab%set_kstpkper(tdis_io_kstp(), tdis_io_kper())
     end if
     !
     ! -- set maxrows

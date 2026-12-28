@@ -89,7 +89,9 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6, settings):
     flopy.mf6.ModflowTdis(sim, backward=True, nper=len(periods), perioddata=periods)
     gwf_name = get_model_name(name, "gwf")
     prt_name = get_model_name(name, "prt")
-    prt = flopy.mf6.ModflowPrt(sim, modelname=prt_name, save_flows=True)
+    prt = flopy.mf6.ModflowPrt(
+        sim, modelname=prt_name, save_flows=True, print_flows=True
+    )
     flopy.mf6.ModflowPrtdis(
         prt, nrow=1, ncol=ncol, delr=delr, delc=1.0, top=1.0, botm=0.0
     )
@@ -147,6 +149,17 @@ def check_output(case, test):
     lst = (prt_ws / "mfsim.lst").read_text()
     pattern = r"Solving:\s+Stress period:\s+(\d+)\s+Time step:\s+(\d+)"
     assert [(int(p), int(s)) for p, s in re.findall(pattern, lst)] == list(steps)
+
+    # flows and budgets are printed for the last step
+    # tracked in each period, the flow model's first
+    lst = (prt_ws / f"{prt_name}.lst").read_text()
+    printed = [(kper, 1) for kper in range(len(periods), 0, -1)]
+    pattern = r"INTERCELL FLOW FOR PERIOD\s+(\d+)\s+STEP\s+(\d+)"
+    assert [(int(p), int(s)) for p, s in re.findall(pattern, lst)] == printed
+    pattern = r"BUDGET .* TIME STEP\s+(\d+), STRESS PERIOD\s+(\d+)"
+    assert [(int(p), int(s)) for s, p in re.findall(pattern, lst)] == printed
+    pattern = r"FLOW RATES\s+PERIOD\s+(\d+)\s+STEP\s+(\d+)"
+    assert [(int(p), int(s)) for p, s in re.findall(pattern, lst)] == printed
 
     # each track record falls in its time step
     pls = pd.read_csv(prt_ws / f"{prt_name}.trk.csv")
