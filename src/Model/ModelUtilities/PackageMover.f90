@@ -17,6 +17,7 @@ module PackageMoverModule
     integer(I4B), pointer :: nproviders
     integer(I4B), pointer :: nreceivers
     integer(I4B), dimension(:), pointer, contiguous :: iprmap => null() !< map between id1 and feature (needed for lake to map from outlet to lake number)
+    integer(I4B), dimension(:), pointer, contiguous :: iprmask => null() !< 1 if a provider can provide water to a mover, 0 if not (a LAK SILL outlet)
     real(DP), dimension(:), pointer, contiguous :: qtformvr => null() !< total flow rate available for mover
     real(DP), dimension(:), pointer, contiguous :: qformvr => null() !< currently available consumed water (changes during fc)
     real(DP), dimension(:), pointer, contiguous :: qtomvr => null() !< actual amount of water sent to mover
@@ -49,6 +50,7 @@ contains
     call mem_setptr(packagemover%nreceivers, 'NRECEIVERS', &
                     packagemover%memoryPath)
     call mem_setptr(packagemover%iprmap, 'IPRMAP', packagemover%memoryPath)
+    call mem_setptr(packagemover%iprmask, 'IPRMASK', packagemover%memoryPath)
     call mem_setptr(packagemover%qtformvr, 'QTFORMVR', packagemover%memoryPath)
     call mem_setptr(packagemover%qformvr, 'QFORMVR', packagemover%memoryPath)
     call mem_setptr(packagemover%qtomvr, 'QTOMVR', packagemover%memoryPath)
@@ -62,6 +64,7 @@ contains
     packagemover%nproviders => null()
     packagemover%nreceivers => null()
     packagemover%iprmap => null()
+    packagemover%iprmask => null()
     packagemover%qtformvr => null()
     packagemover%qformvr => null()
     packagemover%qtomvr => null()
@@ -124,6 +127,7 @@ contains
     !
     ! -- arrays
     call mem_deallocate(this%iprmap)
+    call mem_deallocate(this%iprmask)
     call mem_deallocate(this%qtformvr)
     call mem_deallocate(this%qformvr)
     call mem_deallocate(this%qtomvr)
@@ -136,6 +140,7 @@ contains
     !
     ! -- pointers
     nullify (this%iprmap)
+    nullify (this%iprmask)
   end subroutine da
 
   subroutine allocate_scalars(this)
@@ -153,6 +158,7 @@ contains
     integer(I4B) :: i
     !
     call mem_allocate(this%iprmap, this%nproviders, 'IPRMAP', this%memoryPath)
+    call mem_allocate(this%iprmask, this%nproviders, 'IPRMASK', this%memoryPath)
     call mem_allocate(this%qtformvr, this%nproviders, 'QTFORMVR', this%memoryPath)
     call mem_allocate(this%qformvr, this%nproviders, 'QFORMVR', this%memoryPath)
     call mem_allocate(this%qtomvr, this%nproviders, 'QTOMVR', this%memoryPath)
@@ -163,6 +169,7 @@ contains
     ! -- initialize
     do i = 1, this%nproviders
       this%iprmap(i) = i
+      this%iprmask(i) = 1
       this%qtformvr(i) = DZERO
       this%qformvr(i) = DZERO
       this%qtomvr(i) = DZERO
