@@ -28,7 +28,7 @@ from framework import TestFramework
 from prt_test_utils import get_model_name
 
 simname = "prtbkdry"
-cases = [f"{simname}{s}" for s in ("dis", "disv", "stop")]
+cases = [f"{simname}{s}" for s in ("dis", "disv", "stop", "stay")]
 
 nlay, nrow, ncol = 3, 1, 20
 delr, delc = 10.0, 1.0
@@ -151,7 +151,11 @@ def track(test, direction, points, stoptime=None):
         perioddata={0: ["FIRST"]},
         exit_solve_tolerance=1e-10,
         stoptime=stoptime,
-        dry_tracking_method="STOP" if name.endswith("stop") else None,
+        dry_tracking_method=(
+            "STOP"
+            if name.endswith("stop")
+            else ("STAY" if name.endswith("stay") else None)
+        ),
         dev_forceternary=is_disv(name),
     )
     flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord=[f"{prt_name}.trk.csv"])
@@ -184,6 +188,18 @@ def check_output(idx, test):
             assert end.istatus == INACTIVE
             assert end.ilay == 3
             assert xdry < end.x < xdry + delr
+        return
+
+    if name.endswith("stay"):
+        (trk,) = track(test, "back", [partway])
+        assert (trk.ireason != DROPPED).all()
+        end = trk.iloc[-1]
+        assert end.istatus == NO_EXIT
+        assert end.ilay == 2
+        assert end.icell == ncol + jdry + 1
+        assert np.isclose(end.z, botm[1])
+        assert np.isclose(end.t, 0.0)
+        assert xdry < end.x < xdry + delr
         return
 
     (fwd,) = track(test, "fwd", [(1, *start)], duration)

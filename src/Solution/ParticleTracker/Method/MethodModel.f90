@@ -180,9 +180,24 @@ contains
       call this%terminate(particle, status=TERM_BOUNDARY)
       return
     end if
-    if (iclast /= defn%icell .and. particle%idrymeth == 1) then
-      call this%terminate(particle, status=TERM_INACTIVE)
-      return
+    if (iclast /= defn%icell) then
+      if (particle%idrymeth == 1) then
+        call this%terminate(particle, status=TERM_INACTIVE)
+        return
+      else if (particle%idrymeth == 2) then
+        icnext = this%fmi%get_cell_above(defn%icell)
+        m = this%fmi%dis%con%getjaindex(defn%icell, icnext)
+        call this%update_flowja(m)
+        call this%load_cell_defn(icnext, defn)
+        particle%z = defn%bot
+        particle%itrdomain(LEVEL_FEATURE) = icnext
+        particle%itrdomain(LEVEL_SUBFEATURE:) = 0
+        particle%iboundary(LEVEL_FEATURE:) = 0
+        particle%icu = this%fmi%dis%get_nodeuser(icnext)
+        particle%ilay = (particle%icu - 1) / this%fmi%dis%get_ncpl() + 1
+        particle%izone = defn%izone
+        return
+      end if
     end if
 
     associate (con => this%fmi%dis%con)

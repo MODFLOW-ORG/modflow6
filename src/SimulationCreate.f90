@@ -365,6 +365,7 @@ contains
     use MemoryHelperModule, only: create_mem_path
     use MemoryManagerModule, only: mem_setptr
     use SimVariablesModule, only: idm_context
+    use TdisModule, only: backward
     use ChfGwfExchangeModule, only: chfgwf_cr
     use GwfGwfExchangeModule, only: gwfexchange_create
     use GwfGwtExchangeModule, only: gwfgwt_cr
@@ -412,6 +413,13 @@ contains
     call mem_setptr(emnames_a, 'EXGMNAMEA', input_mempath)
     call mem_setptr(emnames_b, 'EXGMNAMEB', input_mempath)
     call mem_setptr(emempaths, 'EXGMEMPATHS', input_mempath)
+    !
+    ! -- check that exchanges are not used in a backward simulation
+    if (backward .and. size(etypes) > 0) then
+      write (errmsg, '(a)') &
+        'Exchanges are not supported in a simulation that runs backward.'
+      call store_error(errmsg, terminate)
+    end if
     !
     ! -- open exchange logging block
     write (iout, '(/1x,a)') 'READING SIMULATION EXCHANGES'
