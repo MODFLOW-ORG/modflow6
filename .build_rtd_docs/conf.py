@@ -110,11 +110,13 @@ print(f"Copy special topics to {dstdir}")
 fpths = [
     "mf6_6_0_prt_migration_guide.md",
     "mf6_7_0_prt_migration_guide.md",
+    "mf6_9_0_prt_migration_guide.md",
 ]
 for fpth in fpths:
     src = os.path.join(fpth)
     dst = os.path.join(dstdir, fpth)
     shutil.copy(src, dst)
+shutil.copytree("_images", os.path.join(dstdir, "_images"))
 
 # -- build the deprecations table --------------------------------------------
 print("Build the deprecations markdown table")
