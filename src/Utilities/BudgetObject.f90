@@ -620,35 +620,43 @@ contains
   subroutine bfr_advance(this, dis, iout)
     ! -- modules
     use TdisModule, only: kstp, kper
+    use SimModule, only: store_error, store_error_unit
+    use SimVariablesModule, only: errmsg
     ! -- dummy
     class(BudgetObjectType) :: this
     class(DisBaseType), intent(in) :: dis
     integer(I4B), intent(in) :: iout
     ! -- local
     logical :: readnext
+    logical :: reuse
     ! -- formats
     character(len=*), parameter :: fmtkstpkper = &
       &"(1x,/1x, a, ' READING BUDGET TERMS FOR KSTP ', i0, ' KPER ', i0)"
     character(len=*), parameter :: fmtbudkstpkper = &
       "(1x,/1x, a, ' SETTING BUDGET TERMS FOR KSTP ', i0, ' AND KPER ', &
       &i0, ' TO BUDGET FILE TERMS FROM KSTP ', i0, ' AND KPER ', i0)"
+    character(len=*), parameter :: fmtmissing = &
+      "('The budget file has no flows for time step ', i0, ' of stress &
+      &period ', i0, '. Budget file time steps must match the time steps of &
+      &this model, except in a stress period with one time step in the &
+      &budget file.')"
     !
-    ! -- Do not read the budget if the budget is at end of file or if the next
-    !    record in the budget file is the first timestep of the next stress
-    !    period.  Also do not read if it is the very first time step because
-    !    the first chunk of data is read as part of the initialization
-    readnext = .true.
-    if (kstp * kper == 1) then
-      readnext = .false.
-    else if (kstp * kper > 1) then
+    ! -- If the latest records read are from a stress period with only one
+    !    time step, reuse them if the model is still in that stress period
+    !    or if they are the last ones in the file.
+    reuse = .false.
+    if (kstp * kper > 1 .and. this%bfr%header%kstp == 1) then
       if (this%bfr%endoffile) then
-        readnext = .false.
+        reuse = .true.
       else
-        if (this%bfr%headernext%kper == kper + 1 .and. &
-            this%bfr%headernext%kstp == 1) &
-          readnext = .false.
+        reuse = this%bfr%header%kper == kper .and. &
+                this%bfr%headernext%kper == kper + 1
       end if
     end if
+    !
+    ! -- Do not read in the very first time step either, because the first
+    !    chunk of data is read as part of the initialization
+    readnext = .not. reuse .and. kstp * kper > 1
     !
     ! -- Read the next record
     if (readnext) then
@@ -663,6 +671,18 @@ contains
       if (iout > 0) &
         write (iout, fmtbudkstpkper) trim(this%name), kstp, kper, &
         this%bfr%header%kstp, this%bfr%header%kper
+    end if
+    !
+    ! -- Unless reused, the records must be for this stress period, and for
+    !    this time step if the file has more than one in the period. The
+    !    header is zeroed if a read fails.
+    if (.not. reuse) then
+      if (this%bfr%header%kper /= kper .or. &
+          (this%bfr%header%kstp > 1 .and. this%bfr%header%kstp /= kstp)) then
+        write (errmsg, fmtmissing) kstp, kper
+        call store_error(errmsg)
+        call store_error_unit(this%bfr%inunit)
+      end if
     end if
   end subroutine bfr_advance
 
