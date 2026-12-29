@@ -919,9 +919,14 @@ contains
     integer(I4B) :: node
     integer(I4B) :: idiag
     real(DP) :: rrate
+    real(DP) :: tled
 
     ! If no boundaries, skip flow calculations.
     if (this%nbound <= 0) return
+
+    ! Reciprocal of time step size. Rates are zero in a step of zero length.
+    tled = DZERO
+    if (delt > DZERO) tled = DONE / delt
 
     ! Loop through each boundary calculating flow.
     do i = 1, this%nbound
@@ -931,7 +936,7 @@ contains
       if (node > 0) then
         ! Calculate the flow rate into the cell.
         idiag = this%dis%con%ia(node)
-        rrate = this%rptm(i) * (DONE / delt) ! reciprocal of tstp length
+        rrate = this%rptm(i) * tled
         flowja(idiag) = flowja(idiag) + rrate
       end if
 

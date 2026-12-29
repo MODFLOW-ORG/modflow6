@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A PRT Model could crash without an error message if a stress period had zero length (PERLEN of zero), which is allowed for steady-state periods. Such periods no longer cause a crash. Budget rates are reported as zero for a time step of zero length."
