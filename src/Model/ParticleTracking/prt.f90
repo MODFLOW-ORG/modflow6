@@ -1315,10 +1315,10 @@ contains
     integer(I4B), pointer :: inunit
     integer(I4B), dimension(:), allocatable :: bndpkgs
     integer(I4B) :: n
-    integer(I4B) :: indis = 0 ! DIS enabled flag
-    character(len=LENMEMPATH) :: mempathmip = ''
-    character(len=LENMEMPATH) :: mempathfmi = ''
-    character(len=LENMEMPATH) :: mempathoc = ''
+    integer(I4B) :: indis ! DIS enabled flag
+    character(len=LENMEMPATH) :: mempathmip
+    character(len=LENMEMPATH) :: mempathfmi
+    character(len=LENMEMPATH) :: mempathoc
 
     ! set input memory paths, input/model and input/model/namfile
     model_mempath = create_mem_path(component=this%name, context=idm_context)
@@ -1328,6 +1328,11 @@ contains
     call mem_setptr(pkgnames, 'PKGNAMES', model_mempath)
     call mem_setptr(mempaths, 'MEMPATHS', model_mempath)
     call mem_setptr(inunits, 'INUNITS', model_mempath)
+
+    indis = 0
+    mempathmip = ''
+    mempathfmi = ''
+    mempathoc = ''
 
     ! determine which packages we have. create
     ! dis up front as the others depend on it.

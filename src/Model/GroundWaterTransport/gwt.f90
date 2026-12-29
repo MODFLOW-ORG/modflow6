@@ -918,8 +918,8 @@ contains
     integer(I4B), pointer :: inunit
     integer(I4B), dimension(:), allocatable :: bndpkgs
     integer(I4B) :: n
-    character(len=LENMEMPATH) :: mempathdsp = ''
-    character(len=LENMEMPATH) :: mempathmst = ''
+    character(len=LENMEMPATH) :: mempathdsp
+    character(len=LENMEMPATH) :: mempathmst
     !
     ! -- set input memory paths, input/model and input/model/namfile
     model_mempath = create_mem_path(component=this%name, context=idm_context)
@@ -930,6 +930,8 @@ contains
     call mem_setptr(mempaths, 'MEMPATHS', model_mempath)
     call mem_setptr(inunits, 'INUNITS', model_mempath)
     !
+    mempathdsp = ''
+    mempathmst = ''
     do n = 1, size(pkgtypes)
       !
       ! attributes for this input package
