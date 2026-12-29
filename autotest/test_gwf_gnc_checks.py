@@ -13,6 +13,7 @@ for GWF-GWF exchanges.
 - two exchanges can each have a GNC, and each changes the heads
 - a model named like an exchange can have its own GNC
 - an exchange can have only one GNC file
+- an exchange can have both a GNC and an OBS file
 """
 
 import flopy
@@ -319,6 +320,39 @@ def test_gnc_model_named_like_exchange(function_tmpdir, targets):
     )
     success, buff = run(sim)
     assert success, buff
+
+
+def test_gnc_exchange_obs(function_tmpdir, targets):
+    # the exchange flow observation, positive into the first model, matches
+    # the flow between that model's cells, which have a conductance of one,
+    # with and without GNC
+    names = ["m1", "m2"]
+    flows = {}
+    for case in ("gnc", "nognc"):
+        ws = function_tmpdir / case
+        sim, exgfiles = build_exchange_sim(ws, targets["mf6"], names)
+        exg = ws / exgfiles[0]
+        exg.write_text(
+            exg.read_text().replace(
+                "BEGIN options", "BEGIN options\n  OBS6  FILEIN  ex1.obs", 1
+            )
+        )
+        (ws / "ex1.obs").write_text(
+            "BEGIN continuous FILEOUT ex1.obs.bsv BINARY\n"
+            "  q1 FLOW-JA-FACE 1\n"
+            "END continuous\n"
+        )
+        if case == "gnc":
+            add_exchange_gnc(
+                ws, exgfiles[0], "ex1.gnc", gnc_text(["1 1 2  1 1 1  1 1 1  0.25"])
+            )
+        success, buff = run(sim)
+        assert success, buff
+        head = flopy.utils.HeadFile(ws / "m1.hds").get_data().ravel()
+        obs = flopy.utils.Mf6Obs(ws / "ex1.obs.bsv", isBinary=True).get_data()
+        flows[case] = obs["Q1"][-1]
+        assert np.isclose(flows[case], head[1] - head[0], atol=1e-6)
+    assert not np.isclose(flows["gnc"], flows["nognc"])
 
 
 def test_gnc_exchange_duplicate_filein(function_tmpdir, targets):

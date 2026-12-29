@@ -61,6 +61,7 @@ def build_models(idx, test):
         sim,
         print_input=True,
         print_flows=True,
+        save_flows=True,
         exgtype="OLF6-GWF6",
         nexg=len(olfgwf_data),
         exgmnamea="olfmodel",
@@ -235,6 +236,23 @@ def check_output(idx, test):
     print(f"qresidual: {qresidual}")
 
     assert np.allclose(qresidual, 0.0, atol=1.0e-3), "Flowja residual > 1.e-3"
+
+    # exchange flows in both models' budget files, signed into each model
+    exgname = "OLF-GWF_1"
+    q = {}
+    for mname, fname in (("olfmodel", "olfmodel.bud"), ("gwfmodel", "gwfmodel.cbc")):
+        bud = flopy.utils.CellBudgetFile(test.workspace / fname)
+        exg = bud.get_data(text="FLOW-JA-FACE", paknam=exgname)
+        assert len(exg) == 1
+        exg = exg[0]
+        assert list(exg["node"]) == [1, 2, 3]
+        assert list(exg["node2"]) == [1, 2, 3]
+        inc = flopy.utils.Mf6ListBudget(test.workspace / f"{mname}.lst")
+        inc = inc.get_incremental()[-1]
+        net = inc["FLOW-JA-FACE_IN"] - inc["FLOW-JA-FACE_OUT"]
+        assert np.isclose(exg["q"].sum(), net, atol=1.0e-3)
+        q[mname] = exg["q"]
+    assert np.allclose(q["olfmodel"], -q["gwfmodel"])
 
     return
 

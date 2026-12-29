@@ -131,20 +131,14 @@ contains
     exit_soln = pick_exit(exit_solutions)
     exit_face = exit_solutions(exit_soln)%iboundary
     dtexit = exit_solutions(exit_soln)%dt
-    if (dtexit < DZERO) then
-      call this%terminate(particle, status=TERM_NO_EXITS_SUB)
-      return
-    end if
     texit = t0 + dtexit
 
     ! Snap an exit within tolerance of the step end.
     if (t0 /= tmax .and. is_close(texit, tmax)) texit = tmax
 
-    ! Select user tracking times to solve. If this is the last time step
-    ! in the simulation, times falling after the simulation end time are
-    ! only included if the 'extend' option is on, otherwise only times in
-    ! the time step are included.
-    call this%tracktimes%advance()
+    ! Solve for user tracking times in this time step. In the last time
+    ! step of the simulation the selection includes all times after it
+    ! ends, which particles reach only if the 'extend' option is on.
     if (this%tracktimes%any()) then
       snap = .not. is_close(texit, t0)
       do i = this%tracktimes%selection(1), this%tracktimes%selection(2)

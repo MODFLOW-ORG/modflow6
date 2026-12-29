@@ -18,6 +18,8 @@ module SourceCommonModule
   public :: idm_component_type, idm_subcomponent_type, idm_subcomponent_name
   public :: idm_pkg_instance_name
   public :: idm_utl_type
+  public :: idm_model_pkg_integrated
+  public :: idm_multi_subpkg
   public :: set_model_shape
   public :: get_shape_from_string
   public :: get_layered_shape
@@ -128,8 +130,15 @@ contains
     character(len=*), intent(in) :: sc_name
     character(len=LENPACKAGENAME) :: subcomponent_name
     subcomponent_name = ''
-    if (idm_utl_type(component_type, subcomponent_type) .or. &
-        idm_multi_package(component_type, subcomponent_type)) then
+    if (idm_utl_type(component_type, subcomponent_type)) then
+      ! a model utility file, such as OBS6, is named by type unless more
+      ! than one is allowed, so its input cannot share another package's
+      if (idm_multi_subpkg('UTL', subcomponent_type)) then
+        subcomponent_name = sc_name
+      else
+        subcomponent_name = subcomponent_type
+      end if
+    else if (idm_multi_package(component_type, subcomponent_type)) then
       subcomponent_name = sc_name
     else
       subcomponent_name = subcomponent_type
@@ -179,6 +188,35 @@ contains
     end if
     utl_type = idm_integrated('UTL', subcomponent_type)
   end function idm_utl_type
+
+  !> @brief is a model package input loaded by IDM
+  !!
+  !! A model package is loaded by IDM if its own type is integrated, or if
+  !! it is an integrated utility type listed in the model name file (OBS6).
+  !<
+  function idm_model_pkg_integrated(component, subcomponent) &
+    result(integrated)
+    use IdmDfnSelectorModule, only: idm_integrated
+    character(len=*), intent(in) :: component !< model type, e.g. GWF
+    character(len=*), intent(in) :: subcomponent !< package type, e.g. NPF
+    logical(LGP) :: integrated
+    integrated = idm_integrated(component, subcomponent) .or. &
+                 idm_utl_type(component, subcomponent)
+  end function idm_model_pkg_integrated
+
+  !> @brief can a parent package have more than one of this subpackage
+  !!
+  !! A parent has at most one OBS6 file, though the OBS dfn is marked
+  !! multi-package because a model can have many.
+  !<
+  function idm_multi_subpkg(component, subcomponent) result(multi)
+    use IdmDfnSelectorModule, only: idm_multi_package
+    character(len=*), intent(in) :: component !< subpackage component type
+    character(len=*), intent(in) :: subcomponent !< subpackage type, e.g. TS
+    logical(LGP) :: multi
+    multi = idm_multi_package(component, subcomponent) .and. &
+            subcomponent /= 'OBS'
+  end function idm_multi_subpkg
 
   !> @brief input file extension
   !!

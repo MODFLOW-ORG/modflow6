@@ -1,0 +1,40 @@
+# TeX Live (TinyTeX) for the PDF docs, installed into .texlive/ by
+# `pixi run install-texlive`.
+#
+# Uses a versioned monthly TinyTeX bundle from rstudio/tinytex-releases, plus
+# the remaining packages installed via tlmgr. To update (typically once a year
+# after a new TeX Live release), bump `version` and each asset's `name` and
+# `sha256` from the GitHub release.
+
+version = "v2026.12.04"
+
+# MODFLOW-ORG/usgslatex commit
+usgslatex = "b40a0f362f734dabf59ccc742bc066ae10525b6c"
+
+# packages the docs use beyond the standard TinyTeX bundle
+packages = [
+    "cm-super",
+    "cmap",
+    "fancybox",
+    "mathabx",
+    "mathabx-type1",
+    "nextpage",
+    "nowidow",
+    "ttfutils",
+]
+
+[assets.x86_64-linux]
+name = "TinyTeX-linux-x86_64-v2026.12.04.tar.xz"
+sha256 = "4623bb08cc7f7e591005d057f926d88b037bc8693222eb577140122a5a6058ea"
+
+[assets.aarch64-linux]
+name = "TinyTeX-linux-arm64-v2026.12.04.tar.xz"
+sha256 = "7e86d7474410d6f412d2ad22484b422916eac71443c295bda30a176009fdb4e9"
+
+[assets.universal-darwin]
+name = "TinyTeX-darwin-v2026.12.04.tar.xz"
+sha256 = "c6b2be2473875aca88d46377b02747ec894e74622179c47c5211841be5be6e73"
+
+[assets.windows]
+name = "TinyTeX-v2026.12.04.zip"
+sha256 = "9f9bcabca00fa0a776cb709c090176baf8cf1e210ec4cd23d13ead35ba24cf97"

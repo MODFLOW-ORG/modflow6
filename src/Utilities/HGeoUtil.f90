@@ -7,7 +7,7 @@ module HGeoUtilModule
 
   implicit none
   private
-  public :: hyeff, pseudo_skin
+  public :: hyeff, pseudo_skin, slant_skin
 
 contains
 
@@ -208,6 +208,33 @@ contains
       sp = sp - qd(i) * sd(i) / hpt
     end do
   end subroutine pseudo_skin
+
+  !> @brief Pseudo-skin of a slanted well that crosses a confined layer
+  !!
+  !! Besson (1990, eq. 39), which reduces to eq. 23 for kh = kv.
+  !<
+  pure function slant_skin(h, lw, rw, kh, kv) result(sg)
+    ! -- dummy variables
+    real(DP), intent(in) :: h !< layer thickness
+    real(DP), intent(in) :: lw !< well length in the layer, not less than h
+    real(DP), intent(in) :: rw !< well radius
+    real(DP), intent(in) :: kh !< horizontal hydraulic conductivity
+    real(DP), intent(in) :: kv !< vertical hydraulic conductivity
+    ! -- return
+    real(DP) :: sg
+    ! -- local variables
+    real(DP) :: alpha
+    real(DP) :: gamma
+    real(DP) :: cos_theta
+    !
+    alpha = sqrt(kh / kv)
+    cos_theta = h / lw
+    gamma = sqrt(DONE / alpha**2 + cos_theta**2 * (DONE - DONE / alpha**2))
+    sg = log(DFOUR * rw / (lw * alpha * gamma)) + &
+         cos_theta / gamma * &
+         log(sqrt(lw * h) / (DFOUR * rw) * &
+             DTWO * alpha * sqrt(gamma) / (DONE + DONE / gamma))
+  end function slant_skin
 
   !> @brief Ratio K0(z) / K1(z) of the modified Bessel functions
   !!

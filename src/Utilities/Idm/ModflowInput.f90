@@ -18,6 +18,7 @@ module ModflowInputModule
                                   aggregate_definitions, &
                                   param_definitions
   use SimVariablesModule, only: idm_context
+  use SourceCommonModule, only: idm_utl_type
 
   implicit none
   private
@@ -62,6 +63,7 @@ contains
     character(len=*), optional, intent(in) :: filename !< optional name of package input file
     type(ModflowInputType) :: mf6_input
     character(len=LENPACKAGETYPE) :: dfn_subcomponent_type
+    character(len=LENCOMPONENTNAME) :: dfn_component_type
 
     ! set subcomponent type
     if (present(filename)) then
@@ -71,9 +73,17 @@ contains
       dfn_subcomponent_type = trim(subcomponent_type)
     end if
 
+    ! a utility type, such as a model OBS6 file, is a UTL component, as it
+    ! is when loaded as a subpackage
+    if (idm_utl_type(component_type, dfn_subcomponent_type)) then
+      dfn_component_type = 'UTL'
+    else
+      dfn_component_type = component_type
+    end if
+
     ! set input attributes
     mf6_input%pkgtype = trim(pkgtype)
-    mf6_input%component_type = trim(component_type)
+    mf6_input%component_type = trim(dfn_component_type)
     mf6_input%subcomponent_type = trim(dfn_subcomponent_type)
     mf6_input%component_name = trim(component_name)
     mf6_input%subcomponent_name = trim(subcomponent_name)
@@ -86,11 +96,11 @@ contains
                                                   context=idm_context)
 
     ! set input definitions
-    mf6_input%block_dfns => block_definitions(mf6_input%component_type, &
+    mf6_input%block_dfns => block_definitions(dfn_component_type, &
                                               mf6_input%subcomponent_type)
-    mf6_input%aggregate_dfns => aggregate_definitions(mf6_input%component_type, &
+    mf6_input%aggregate_dfns => aggregate_definitions(dfn_component_type, &
                                                       mf6_input%subcomponent_type)
-    mf6_input%param_dfns => param_definitions(mf6_input%component_type, &
+    mf6_input%param_dfns => param_definitions(dfn_component_type, &
                                               mf6_input%subcomponent_type)
   end function getModflowInput
 

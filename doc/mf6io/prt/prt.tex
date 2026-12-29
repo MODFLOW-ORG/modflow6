@@ -8,7 +8,7 @@ The PRT Model reads a file called the Name File, which specifies most of the fil
 
 For the PRT Model, ``flows'' (unless stated otherwise) represent particle mass ``flow'' in mass per time, rather than groundwater flow.  Each particle is currently assigned unit mass, and the numerical value of the flow can be interpreted as particles per time.
 
-The PRT Model must be solved by an Explicit Model Solution (EMS) package.
+The PRT Model must be solved by an Explicit Model Solution (EMS) package.  The PRT Model cannot be used in a parallel simulation.
 
 \subsection{Units of Length and Time}
 The PRT Model formulates the particle trajectory equations without using prescribed length and time units. Any consistent units of length and time can be used when specifying the input data for a simulation. This capability gives a certain amount of freedom to the user, but care must be exercised to avoid mixing units.  The program cannot detect the use of inconsistent units.
@@ -65,6 +65,8 @@ of the model grid.
 If STOP is selected, dry particles will be terminated.
 
 If STAY is selected, a dry particle will remain stationary until a) the water table rises and tracking can continue, b) the particle terminates due to reaching its STOPTIME or STOPTRAVELTIME, or c) the simulation ends.
+
+With the Newton-Raphson formulation, a boundary package can remove water from a dry-but-active cell. For example, evapotranspiration may be assigned to a dry cell with an extinction depth that reaches below the cell. The water is drawn up through the water table in a cell below. A particle carried up to the water table by this flow terminates there with status code 2, regardless of the DRY\_TRACKING\_METHOD option. If no boundary package removes water from the dry-but-active cells above the water table, any upward flow through it is due to solver error and is ignored.
 
 \subsection{Particle Track Output}
 

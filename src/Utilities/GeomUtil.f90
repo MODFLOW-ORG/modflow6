@@ -46,7 +46,7 @@ contains
   !! Vertices and edge points are considered in the polygon. By
   !! default, a point must lie exactly on an edge to be considered
   !! within the polygon. A tolerance may be specified to instead
-  !! accept coordinates within tol of an edge.
+  !! accept coordinates within tol of an edge or vertex.
   !!
   !! Adapted from https://stackoverflow.com/a/63436180/6514033,
   !<
@@ -59,13 +59,24 @@ contains
     ! local
     integer(I4B) :: i, ii, num_verts
     real(DP) :: xa, xb, ya, yb, c
-    real(DP) :: ltol
+    real(DP) :: ltol, extent
 
     ltol = DZERO
     if (present(tol)) ltol = tol
 
     point_in_polygon = .false.
     num_verts = size(poly, 2)
+
+    ! within tol of a vertex. scale the distance by the polygon's extent
+    if (ltol > DZERO) then
+      extent = max(maxval(poly(1, :)) - minval(poly(1, :)), &
+                   maxval(poly(2, :)) - minval(poly(2, :)))
+      if (any(hypot(poly(1, :) - x, poly(2, :) - y) * extent <= ltol)) then
+        point_in_polygon = .true.
+        return
+      end if
+    end if
+
     xa = poly(1, num_verts)
     ya = poly(2, num_verts)
 

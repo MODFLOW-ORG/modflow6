@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The PRT Model's release point check, on by default with COORDINATE\\_CHECK\\_METHOD EAGER in the Particle Release Point (PRP) Package, checked x and y at every release and never checked points that released no particles. EAGER now checks the x and y coordinates of every release point once, before tracking starts, so a point outside its cell is an error even if it never releases particles. A new COORDINATE\\_CHECK\\_METHOD option, LAZY, is now supported. This option keeps the previous behavior, checking a point only when it releases. Both check z at each release."

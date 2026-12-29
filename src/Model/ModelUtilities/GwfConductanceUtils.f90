@@ -1,4 +1,4 @@
-!> @brief This module contains stateless conductance functions
+!> @brief This module contains pure conductance functions
 !!
 !! This module contains the functions to calculate the horizontal
 !! and vertical conductance between two cells that are used in the
@@ -21,7 +21,7 @@ module GwfConductanceUtilsModule
   public :: thksatnm
   public :: staggered_thkfrac
   public :: flow_area
-  public :: CCOND_HMEAN
+  public :: CCOND_HMEAN, CCOND_LMEAN, CCOND_AMTLMK, CCOND_AMTHMK
 
   !> @brief enumerator that defines the conductance options
   !<
@@ -41,9 +41,9 @@ contains
   !! MODFLOW-USG conductance calculations for the Newton-Raphson formulation
   !! which use a weighted hydraulic conductivity.
   !<
-  function hcond(ibdn, ibdm, ictn, ictm, iupstream, ihc, icellavg, &
-                 condsat, hn, hm, satn, satm, hkn, hkm, topn, topm, &
-                 botn, botm, cln, clm, fawidth) &
+  pure function hcond(ibdn, ibdm, ictn, ictm, iupstream, ihc, icellavg, &
+                      condsat, hn, hm, satn, satm, hkn, hkm, topn, topm, &
+                      botn, botm, cln, clm, fawidth) &
     result(condnm)
     ! return variable
     real(DP) :: condnm !< horizontal conductance between two cells
@@ -88,7 +88,7 @@ contains
 
   !> @brief Convertible cell(s) with upstream weighted horizontal conductance
   !<
-  function convertible_upstream(hn, hm, satn, satm, condsat) &
+  pure function convertible_upstream(hn, hm, satn, satm, condsat) &
     result(condnm)
     ! return variable
     real(DP) :: condnm !< horizontal conductance between two cells
@@ -115,8 +115,8 @@ contains
 
   !> @brief Convertible cell(s) with standard weighted horizontal conductance
   !<
-  function convertible_standard(ihc, icellavg, satn, satm, hkn, hkm, &
-                                topn, topm, botn, botm, cln, clm, fawidth) &
+  pure function convertible_standard(ihc, icellavg, satn, satm, hkn, hkm, &
+                                     topn, topm, botn, botm, cln, clm, fawidth) &
     result(condnm)
     ! return variable
     real(DP) :: condnm !< horizontal conductance between two cells
@@ -151,9 +151,9 @@ contains
 
   !> @brief Vertical conductance between two cells
   !<
-  function vcond(ibdn, ibdm, ictn, ictm, inewton, ivarcv, idewatcv, &
-                 condsat, hn, hm, vkn, vkm, satn, satm, topn, topm, botn, &
-                 botm, flowarea) result(condnm)
+  pure function vcond(ibdn, ibdm, ictn, ictm, inewton, ivarcv, idewatcv, &
+                      condsat, hn, hm, vkn, vkm, satn, satm, topn, topm, botn, &
+                      botm, flowarea) result(condnm)
     ! return variable
     real(DP) :: condnm
     ! dummy
@@ -238,7 +238,7 @@ contains
 
   !> @brief Calculate the conductance between two cells
   !<
-  function condmean(k1, k2, thick1, thick2, cl1, cl2, width, iavgmeth)
+  pure function condmean(k1, k2, thick1, thick2, cl1, cl2, width, iavgmeth)
     ! return variable
     real(DP) :: condmean !< mean conductance between two cells
     ! dummy
@@ -302,7 +302,7 @@ contains
   !!
   !! Use an approximation if the ratio is near 1
   !<
-  function logmean(d1, d2)
+  pure function logmean(d1, d2)
     ! return variable
     real(DP) :: logmean !< logarithmic mean for two number
     ! dummy
@@ -321,8 +321,8 @@ contains
 
   !> @brief Calculate wetted cell thickness at interface between two cells
   !<
-  function thksatnm(ibdn, ibdm, ictn, ictm, iupstream, ihc, &
-                    hn, hm, satn, satm, topn, topm, botn, botm) result(res)
+  pure function thksatnm(ibdn, ibdm, ictn, ictm, iupstream, ihc, &
+                         hn, hm, satn, satm, topn, topm, botn, botm) result(res)
     ! return variable
     real(DP) :: res !< wetted cell thickness for connection nm
     ! dummy
@@ -389,15 +389,15 @@ contains
 
   !> @brief Calculate the thickness fraction for staggered grids
   !<
-  function staggered_thkfrac(top, bot, sat, topc, botc) result(res)
+  pure function staggered_thkfrac(top, bot, sat, topc, botc) result(res)
     ! return variable
     real(DP) :: res !< staggered thickness fraction for cell
     ! dummy
-    real(DP) :: top !< top of cell
-    real(DP) :: bot !< bottom of cell
-    real(DP) :: sat !< cell saturation
-    real(DP) :: topc !< top of connected cell
-    real(DP) :: botc !< bottom of connected cells
+    real(DP), intent(in) :: top !< top of cell
+    real(DP), intent(in) :: bot !< bottom of cell
+    real(DP), intent(in) :: sat !< cell saturation
+    real(DP), intent(in) :: topc !< top of connected cell
+    real(DP), intent(in) :: botc !< bottom of connected cells
     ! local
     real(DP) :: sill_top
     real(DP) :: sill_bot
@@ -416,7 +416,7 @@ contains
   !! to the overlap with the connected cell for vertically staggered
   !! connections.
   !<
-  function flow_area(ihc, hwva, top, bot, sat, topc, botc) result(res)
+  pure function flow_area(ihc, hwva, top, bot, sat, topc, botc) result(res)
     ! return variable
     real(DP) :: res !< saturated flow area for cell
     ! dummy

@@ -127,6 +127,8 @@ contains
                        this%input_mempath, found%ipr_input)
     call mem_set_value(this%ipr_flow, 'IPR_FLOW', &
                        this%input_mempath, found%ipr_flow)
+    call mem_set_value(this%ipakcb, 'IPAKCB', &
+                       this%input_mempath, found%ipakcb)
     call mem_set_value(this%ifixedcond, 'IFIXEDCOND', &
                        this%input_mempath, found%ifixedcond)
 
@@ -140,6 +142,11 @@ contains
     if (found%ipr_flow) then
       write (iout, '(4x,a)') &
         'Exchange flows will be printed to list files.'
+    end if
+
+    if (found%ipakcb) then
+      write (iout, '(4x,a)') &
+        'Exchange flows will be saved to budget files.'
     end if
 
     if (found%ifixedcond) then

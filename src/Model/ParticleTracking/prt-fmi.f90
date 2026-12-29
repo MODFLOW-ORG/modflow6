@@ -3,7 +3,7 @@ module PrtFmiModule
   use KindModule, only: DP, I4B, LGP
   use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DZERO, LENAUXNAME, LENPACKAGENAME, LENVARNAME
-  use SimModule, only: store_error
+  use SimModule, only: store_error, count_errors, ustop
   use SimVariablesModule, only: errmsg, iFailedStepRetry
   use FlowModelInterfaceModule, only: FlowModelInterfaceType
   use BaseDisModule, only: DisBaseType
@@ -163,12 +163,10 @@ contains
 
     this%max_faces = this%dis%get_max_npolyverts() + 2
     if (this%max_faces > 32) then
-      write (errmsg, '(a,i0,a,i0,a)') &
+      write (errmsg, '(a,i0,a)') &
         'DISV grid contains a cell with ', this%max_faces - 2, &
         ' lateral faces. Cells may have at most 30 lateral faces.'
-      call store_error(errmsg)
-      call this%parser%StoreErrorUnit()
-      return
+      call store_error(errmsg, terminate=.true.)
     end if
 
   end subroutine prtfmi_df
@@ -227,6 +225,8 @@ contains
     ! local
     integer(I4B) :: j, i, ip, ib
     integer(I4B) :: iflowface, iauxiflowface, icellface
+    integer(I4B) :: nlatfaces
+    character(len=15) :: nodestr
     real(DP) :: qbnd
     character(len=LENAUXNAME) :: auxname
     integer(I4B) :: naux
@@ -263,6 +263,16 @@ contains
         icellface = 0
         if (iauxiflowface > 0) then
           iflowface = NINT(this%gwfpackages(ip)%auxvar(iauxiflowface, ib))
+          nlatfaces = this%dis%get_npolyverts(i)
+          if (iflowface < IFLOWFACE_BOTTOM .or. iflowface > nlatfaces) then
+            call this%dis%noder_to_string(i, nodestr)
+            write (errmsg, '(a,i0,5a,i0,a)') &
+              'Invalid IFLOWFACE value ', iflowface, ' for package ', &
+              trim(this%gwfpackages(ip)%name), ' in cell ', trim(nodestr), &
+              '. Valid values are -2 to ', nlatfaces, '.'
+            call store_error(errmsg)
+            cycle
+          end if
           icellface = this%iflowface_to_icellface(iflowface)
         end if
         if (icellface > 0) then
@@ -276,6 +286,8 @@ contains
         end if
       end do
     end do
+
+    if (count_errors() > 0) call ustop()
 
   end subroutine accumulate_flows
 

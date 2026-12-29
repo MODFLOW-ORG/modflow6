@@ -4,10 +4,14 @@ Reproduce https://github.com/MODFLOW-ORG/modflow6/issues/2825.
 A PRT particle release point on the edge of a cell could be
 erroneously rejected as being outside the cell.
 
+Points are offset outward from the midpoint of an edge or from
+the cell's topmost vertex.
+
 - "near" case: a distance safely inside PRT's tolerance but above the
   floating point noise floor. The simulation should complete normally.
 - "far" case: a distance far outside PRT's tolerance. The simulation
   should fail with a "not in cell" error.
+- "vtx" case: as "near", but offset from the vertex.
 """
 
 import math
@@ -19,7 +23,7 @@ from framework import TestFramework
 from prt_test_utils import get_model_name
 
 simname = "prtedge"
-cases = [f"{simname}_near", f"{simname}_far"]
+cases = [f"{simname}_near", f"{simname}_far", f"{simname}_vtx"]
 
 nlay, nrow, ncol = 1, 5, 5
 delr = delc = 10.0
@@ -81,6 +85,13 @@ def release_point(gridprops, vxy, distance):
     return xmid + distance * nx, ymid + distance * ny
 
 
+def release_point_vertex(gridprops, vxy, distance):
+    """A point the given distance above icell's topmost vertex."""
+    ivs = gridprops["cell2d"][icell][4:]
+    x, y = max((vxy[iv] for iv in ivs), key=lambda v: v[1])
+    return x, y + distance
+
+
 def build_models(idx, test):
     name = cases[idx]
     gwfname = get_model_name(name, "gwf")
@@ -88,8 +99,11 @@ def build_models(idx, test):
     ws = test.workspace
 
     gridprops, vxy = get_gridprops()
-    distance = DIST_NEAR if "near" in name else DIST_FAR
-    x, y = release_point(gridprops, vxy, distance)
+    if "vtx" in name:
+        x, y = release_point_vertex(gridprops, vxy, DIST_NEAR)
+    else:
+        distance = DIST_NEAR if "near" in name else DIST_FAR
+        x, y = release_point(gridprops, vxy, distance)
 
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=test.targets["mf6"], sim_ws=ws)
     # write coordinates at full double precision so the deliberately

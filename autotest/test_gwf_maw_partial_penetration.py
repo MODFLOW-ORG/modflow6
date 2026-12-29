@@ -1,10 +1,12 @@
 """
-Test the PARTIAL_PENETRATION option of the multi-aquifer well package.
+Test the SCREEN_GEOMETRY option of the multi-aquifer well package.
 
 A well pumps from the center cell of one confined layer with constant heads on
 its edges. With the option, the saturated conductance of a partly screened
 THIEM connection is 1 / (Thiem + Rp), where Rp is the pseudo-skin of Yildiz and
-Cinar (1997, eq. A-34) divided by 2 pi Kh b. The flow from the cell is checked
+Cinar (1997, eq. A-34) divided by 2 pi Kh b, and that of a CUMULATIVE
+connection is 1 / (Thiem + skin + Rp), with the skin over the screen,
+(Kh / Ks - 1) ln(rs / rw) / (2 pi Kh bw). The flow from the cell is checked
 against that conductance and the simulated well and cell heads, with Rp summed
 here independently. The accuracy of the series itself is tested in
 TestHGeoUtil.f90.
@@ -14,13 +16,23 @@ Cases:
   - mawpp_top    : screen at the top of the cell, Kz = Kh.
   - mawpp_aniso  : screen at the top of the cell, Kz = Kh / 10.
   - mawpp_k22    : screen at the top of the cell, K22 = K11 / 4.
+  - mawpp_cumul  : CUMULATIVE screen at the top of the cell, Kz = Kh / 10.
   - mawpp_full   : full screen (Thiem only), and a partly screened MEAN well,
                    which the option does not change.
   - mawpp_fcorr  : FLOW_CORRECTION with a constant well head below the kept
                    screen bottom; the flow uses the screen bottom.
-  - mawpp_warn   : partial screen below an active cell that is not connected
-                   to the well; a warning is written.
-  - mawpp_errors : SPECIFIED, SKIN, and CUMULATIVE partial screens, a slanted
+  - mawpp_layer  : partial screen below a more permeable active cell that is
+                   not connected to the well; the conductance is the same as
+                   in one layer.
+  - mawpp_skinm  : CUMULATIVE wells with 10 percent of the cell screened, a
+                   7 m skin radius, a 25 m skin radius, and neither, in
+                   meters; three are counted in the skin warning.
+  - mawpp_skinf  : the same in feet; 7 ft is within the radius limit, so two
+                   are counted.
+  - mawpp_skinu  : the same without length units; meters are assumed, so
+                   three are counted.
+  - mawpp_errors : SPECIFIED and SKIN partial screens, a CUMULATIVE partial
+                   screen with a skin K above the cell K, a slanted
                    connection, convertible and THICKSTRT cells, screens that
                    continue up or down into a connected cell, and a screen
                    outside its cell are errors (xfail).
@@ -40,9 +52,13 @@ cases = [
     "mawpp_top",
     "mawpp_aniso",
     "mawpp_k22",
+    "mawpp_cumul",
     "mawpp_full",
     "mawpp_fcorr",
-    "mawpp_warn",
+    "mawpp_layer",
+    "mawpp_skinm",
+    "mawpp_skinf",
+    "mawpp_skinu",
     "mawpp_errors",
 ]
 
@@ -64,34 +80,53 @@ props = {
     "mawpp_top": (10.0, 10.0, 10.0, 0.0, -4.0),
     "mawpp_aniso": (10.0, 10.0, 1.0, 0.0, -4.0),
     "mawpp_k22": (10.0, 2.5, 5.0, 0.0, -4.0),
+    "mawpp_cumul": (10.0, 10.0, 1.0, 0.0, -4.0),
     "mawpp_full": (10.0, 10.0, 1.0, top, bot),
     "mawpp_fcorr": (10.0, 10.0, 1.0, 0.0, -4.0),
 }
 
+# skin warning cases: (column, screen bottom, skin radius, counted in meters or
+# without length units, counted in feet) of each CUMULATIVE well; all screens
+# start at the top of the cell
+skinwells = [
+    (5, -2.0, sradius, True, True),  # 10 percent screened
+    (2, -8.0, 7.0, True, False),  # skin radius over 6.1 m but not over 20 ft
+    (4, -8.0, 25.0, True, True),  # skin radius over 20 ft
+    (8, -8.0, sradius, False, False),  # neither
+]
+
+# length units of the skin warning cases
+skin_units = {"mawpp_skinm": "meters", "mawpp_skinf": "feet", "mawpp_skinu": None}
+
+# skin K of the CUMULATIVE error well, above the cell K
+hks_high = 20.0
+
 # constant well head of the flow correction case, below the screen bottom
 hfcorr = -6.0
 
-# warning case: an unconnected 10 m layer above the screened layer
-warn_botm = [-10.0, -30.0]
+# layered case: an unconnected 10 m layer above the screened layer, and the
+# ratio of its hydraulic conductivity to that of the screened layer, so that
+# using the wrong cell's K would change the conductance
+layer_botm = [-10.0, -30.0]
+layer_k_ratio = 100.0
 
 # error case: (conductance equation, layer, screen top, screen bottom) of each
 # well, and the cell type of the layer-2 cell of each well
 errwells = [
     ("SPECIFIED", 1, -10.0, -14.0),
     ("SKIN", 1, -10.0, -14.0),
-    ("CUMULATIVE", 1, -10.0, -14.0),
+    ("CUMULATIVE", 1, -10.0, -14.0),  # skin K above the cell K
     ("THIEM", 1, -10.0, -14.0),  # slanted
     ("THIEM", 1, -10.0, -14.0),  # convertible cell
     ("THIEM", 1, -10.0, -14.0),  # THICKSTRT cell
 ]
 # the expected error of each partly screened connection: (well, connection,
 # cause), numbered as in the listing file
-econd = "uses a conductance equation other than THIEM or MEAN"
+econd = "uses a conductance equation other than THIEM, CUMULATIVE, or MEAN"
 econt = "continues into an adjacent cell connected to the well"
 errmsgs = [
     (1, 1, econd),
     (2, 1, econd),
-    (3, 1, econd),
     (4, 1, "is not vertical"),
     (5, 1, "is in a convertible cell"),
     (6, 1, "is in a THICKSTRT cell"),
@@ -109,8 +144,9 @@ def pseudo_skin(hwd, hbd, hpd, nterm=2_000_000):
     return 2.0 / (np.pi**2 * hpd**2) * terms.sum()
 
 
-def thiem_conductance(k11, k22, k33, scrn_top, scrn_bot):
-    """Return the THIEM conductance with the partial penetration loss."""
+def thiem_conductance(k11, k22, k33, scrn_top, scrn_bot, cumulative=False):
+    """Return the THIEM or CUMULATIVE conductance with the partial
+    penetration loss."""
     thick = top - bot
     kh = np.sqrt(k11 * k22)
     t2pi = 2.0 * np.pi * kh * thick
@@ -121,6 +157,13 @@ def thiem_conductance(k11, k22, k33, scrn_top, scrn_bot):
         hbd = (scrn_bot - bot) / thick
         hpd = (scrn_top - scrn_bot) / thick
         lc += pseudo_skin(hwd, hbd, hpd) / t2pi
+        if cumulative:
+            thickw = scrn_top - scrn_bot
+            lc += (
+                (kh / hks - 1.0)
+                * np.log(sradius / radius)
+                / (2.0 * np.pi * kh * thickw)
+            )
     return 1.0 / lc
 
 
@@ -149,11 +192,13 @@ def build_models(idx, test):
     gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
     if name == "mawpp_errors":
         return build_errors(sim, gwf)
+    if name in skin_units:
+        return build_skin(sim, gwf, name)
 
-    if name == "mawpp_warn":
+    if name == "mawpp_layer":
         k11, k22, k33 = 10.0, 10.0, 1.0
         scrn = (-10.0, -14.0)
-        botm, lay = warn_botm, 1
+        botm, lay = layer_botm, 1
     else:
         k11, k22, k33, *scrn = props[name]
         botm, lay = [bot], 0
@@ -162,11 +207,21 @@ def build_models(idx, test):
         gwf, nlay=nlay, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=botm
     )
     flopy.mf6.ModflowGwfic(gwf, strt=hbound)
-    flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=k11, k22=k22, k33=k33)
+    kfactor = [1.0] * nlay
+    if name == "mawpp_layer":
+        kfactor[0] = layer_k_ratio
+    flopy.mf6.ModflowGwfnpf(
+        gwf,
+        icelltype=0,
+        k=[k11 * f for f in kfactor],
+        k22=[k22 * f for f in kfactor],
+        k33=[k33 * f for f in kfactor],
+    )
     flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd_edges(range(nlay)))
 
     wellcell = (lay, iwell, iwell)
-    packagedata = [[0, radius, botm[-1], hbound, "THIEM", 1]]
+    condeqn = "CUMULATIVE" if name == "mawpp_cumul" else "THIEM"
+    packagedata = [[0, radius, botm[-1], hbound, condeqn, 1]]
     connectiondata = [[0, 0, wellcell, scrn[0], scrn[1], hks, sradius]]
     if name == "mawpp_fcorr":
         perioddata = [[0, "status", "constant"], [0, "well_head", hfcorr]]
@@ -179,7 +234,7 @@ def build_models(idx, test):
         perioddata.append([1, "rate", rate / 10.0])
     maw = flopy.mf6.ModflowGwfmaw(
         gwf,
-        partial_penetration=True,
+        screen_geometry=True,
         flow_correction=name == "mawpp_fcorr",
         packagedata=packagedata,
         connectiondata=connectiondata,
@@ -195,6 +250,35 @@ def build_models(idx, test):
     return sim, None
 
 
+def build_skin(sim, gwf, name):
+    flopy.mf6.ModflowGwfdis(
+        gwf,
+        length_units=skin_units[name],
+        nrow=nrow,
+        ncol=ncol,
+        delr=delr,
+        delc=delr,
+        top=top,
+        botm=[bot],
+    )
+    flopy.mf6.ModflowGwfic(gwf, strt=hbound)
+    flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=10.0, k33=1.0)
+    flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd_edges([0]))
+    packagedata, connectiondata, perioddata = [], [], []
+    for ifno, (col, sbot, srad, _, _) in enumerate(skinwells):
+        packagedata.append([ifno, radius, bot, hbound, "CUMULATIVE", 1])
+        connectiondata.append([ifno, 0, (0, iwell, col), top, sbot, hks, srad])
+        perioddata.append([ifno, "rate", rate / 10.0])
+    flopy.mf6.ModflowGwfmaw(
+        gwf,
+        screen_geometry=True,
+        packagedata=packagedata,
+        connectiondata=connectiondata,
+        perioddata={0: perioddata},
+    )
+    return sim, None
+
+
 def build_errors(sim, gwf):
     nlay = 2
     flopy.mf6.ModflowGwfdis(
@@ -205,7 +289,7 @@ def build_errors(sim, gwf):
         delr=delr,
         delc=delr,
         top=top,
-        botm=warn_botm,
+        botm=layer_botm,
     )
     flopy.mf6.ModflowGwfic(gwf, strt=hbound)
     # the cell of the fifth well is convertible and that of the sixth uses
@@ -218,31 +302,32 @@ def build_errors(sim, gwf):
 
     packagedata, connectiondata, perioddata = [], [], []
     for ifno, (condeqn, lay, stop, sbot) in enumerate(errwells):
-        packagedata.append([ifno, radius, warn_botm[-1], hbound, condeqn, 1])
-        connectiondata.append([ifno, 0, (lay, 1, ifno + 1), stop, sbot, hks, sradius])
+        packagedata.append([ifno, radius, layer_botm[-1], hbound, condeqn, 1])
+        k = hks_high if condeqn == "CUMULATIVE" else hks
+        connectiondata.append([ifno, 0, (lay, 1, ifno + 1), stop, sbot, k, sradius])
         perioddata.append([ifno, "rate", rate])
     # a full screen in layer 1 that continues into a partial screen in layer 2
     ifno = len(errwells)
-    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 2])
-    connectiondata.append([ifno, 0, (0, 3, 3), top, warn_botm[0], hks, sradius])
-    connectiondata.append([ifno, 1, (1, 3, 3), warn_botm[0], -14.0, hks, sradius])
+    packagedata.append([ifno, radius, layer_botm[-1], hbound, "THIEM", 2])
+    connectiondata.append([ifno, 0, (0, 3, 3), top, layer_botm[0], hks, sradius])
+    connectiondata.append([ifno, 1, (1, 3, 3), layer_botm[0], -14.0, hks, sradius])
     perioddata.append([ifno, "rate", rate])
     # a partial screen in layer 1 that continues into a full screen in layer 2
     ifno += 1
-    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 2])
-    connectiondata.append([ifno, 0, (0, 5, 5), -6.0, warn_botm[0], hks, sradius])
+    packagedata.append([ifno, radius, layer_botm[-1], hbound, "THIEM", 2])
+    connectiondata.append([ifno, 0, (0, 5, 5), -6.0, layer_botm[0], hks, sradius])
     connectiondata.append(
-        [ifno, 1, (1, 5, 5), warn_botm[0], warn_botm[1], hks, sradius]
+        [ifno, 1, (1, 5, 5), layer_botm[0], layer_botm[1], hks, sradius]
     )
     perioddata.append([ifno, "rate", rate])
     # a screen above the top of its cell
     ifno += 1
-    packagedata.append([ifno, radius, warn_botm[-1], hbound, "THIEM", 1])
+    packagedata.append([ifno, radius, layer_botm[-1], hbound, "THIEM", 1])
     connectiondata.append([ifno, 0, (1, 7, 7), -2.0, -6.0, hks, sradius])
     perioddata.append([ifno, "rate", rate])
     flopy.mf6.ModflowGwfmaw(
         gwf,
-        partial_penetration=True,
+        screen_geometry=True,
         non_vertical_wells=True,
         packagedata=packagedata,
         connectiondata=connectiondata,
@@ -261,8 +346,6 @@ def list_text(ws):
 def check_output(idx, test):
     name = cases[idx]
     text = list_text(test.workspace)
-    warned = re.search(r"The partial penetration correction of (\d+) connections", text)
-
     if name == "mawpp_errors":
         assert len(re.findall("partly screened connection of maw well", text)) == len(
             errmsgs
@@ -276,17 +359,31 @@ def check_output(idx, test):
         assert "MAW well 9 screen bottom must be less than screen top" in text, (
             "missing error: screen outside its cell"
         )
+        assert re.search(
+            r"The skin hydraulic conductivity of maw well 3 connection 1 in "
+            r"cell \S+ \(20\.0+\) is greater than the horizontal hydraulic "
+            r"conductivity of the cell \(10\.0+\)",
+            text,
+        ), "missing error: skin K above the cell K"
         return
 
-    if name == "mawpp_warn":
-        assert warned is not None and int(warned.group(1)) == 1, "no warning"
+    skin = re.search(r"The skin of (\d+) partly screened connections", text)
+    if name in skin_units:
+        icol = 4 if name == "mawpp_skinf" else 3
+        nexp = sum(1 for w in skinwells if w[icol])
+        assert skin is not None and int(skin.group(1)) == nexp, (
+            f"skin warning {skin and skin.group(0)}, expected {nexp} connections"
+        )
+        return
+    assert skin is None, "unexpected skin warning"
+
+    if name == "mawpp_layer":
         k11, k22, k33, stop, sbot = 10.0, 10.0, 1.0, -10.0, -14.0
         # the screened layer is 20 m thick, as in the other cases, so the
         # screen is shifted up 10 m to the elevations of the one-layer grid
         c = thiem_conductance(k11, k22, k33, stop + 10.0, sbot + 10.0)
     else:
-        assert warned is None, "unexpected partial penetration warning"
-        c = thiem_conductance(*props[name])
+        c = thiem_conductance(*props[name], cumulative=name == "mawpp_cumul")
 
     ws = test.workspace
     maw = flopy.utils.Mf6Obs(ws / f"{name}.maw.obs.bin", isBinary=True).get_data()

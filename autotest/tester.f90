@@ -11,6 +11,7 @@ program tester
   use TestFeatureFlags, only: collect_feature_flags
   use TestGeomUtil, only: collect_geomutil
   use TestGridFileReader, only: collect_gridfilereader
+  use TestGwfConductanceUtils, only: collect_gwfconductanceutils
   use TestGwfSfrCommon, only: collect_gwfsfrcommon
   use TestGwfStorageUtils, only: collect_gwfstorageutils
   use TestHashTable, only: collect_hashtable
@@ -29,6 +30,7 @@ program tester
   use TestMemoryContainerIterator, only: collect_memorycontaineriterator
   use TestMemoryStore, only: collect_memorystore
   use TestMessage, only: collect_message
+  use TestNumericalModel, only: collect_numericalmodel
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
   use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
@@ -60,6 +62,8 @@ program tester
                new_testsuite("FeatureFlags", collect_feature_flags), &
                new_testsuite("GeomUtil", collect_geomutil), &
                new_testsuite("GridFileReader", collect_gridfilereader), &
+               new_testsuite("GwfConductanceUtils", &
+                             collect_gwfconductanceutils), &
                new_testsuite("GwfSfrCommon", collect_gwfsfrcommon), &
                new_testsuite("GwfStorageUtils", collect_gwfstorageutils), &
                new_testsuite("HashTable", collect_hashtable), &
@@ -80,6 +84,7 @@ program tester
                              collect_memorycontaineriterator), &
                new_testsuite("MemoryStore", collect_memorystore), &
                new_testsuite("Message", collect_message), &
+               new_testsuite("NumericalModel", collect_numericalmodel), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
                new_testsuite("SfrCrossSectionUtils", &
