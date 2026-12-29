@@ -21,6 +21,8 @@ contains
                              test_pseudo_skin_short_screen), &
                 new_unittest("pseudo_skin_short_shift", &
                              test_pseudo_skin_short_shift), &
+                new_unittest("pseudo_skin_short_pair", &
+                             test_pseudo_skin_short_pair), &
                 new_unittest("pseudo_skin_symmetry", test_pseudo_skin_symmetry), &
                 new_unittest("pseudo_skin_trends", test_pseudo_skin_trends), &
                 new_unittest("pseudo_skin_yeh_reynolds", &
@@ -121,6 +123,30 @@ contains
     call check(error, is_close(mid, shifted, rtol=1.0e-10_DP), &
                to_string(mid)//' /= '//to_string(shifted))
   end subroutine test_pseudo_skin_short_shift
+
+  !> @brief Two short intervals of different lengths with a large hwd against
+  !! the series summed to 1.6e8 terms outside MODFLOW
+  !<
+  subroutine test_pseudo_skin_short_pair(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: hwd = 50000.0_DP
+    real(DP), parameter :: hbd(2) = [0.2_DP, 0.7_DP]
+    real(DP), parameter :: hpd(2) = [0.01_DP, 0.005_DP]
+    real(DP), parameter :: sd(2) = [DZERO, DZERO]
+    real(DP), parameter :: spref = 367.3428571117_DP
+    real(DP), parameter :: qref(2) = [0.638600233168_DP, 0.361399766832_DP]
+    real(DP), dimension(2) :: q
+    real(DP) :: sp
+    integer(I4B) :: i
+    call pseudo_skin(hwd, hbd, hpd, sd, sp, q)
+    call check(error, abs(sp - spref) < 1.0e-6_DP, 'sp '//to_string(sp))
+    if (allocated(error)) return
+    do i = 1, 2
+      call check(error, abs(q(i) - qref(i)) < 1.0e-9_DP, &
+                 'q('//to_string(i)//') = '//to_string(q(i)))
+      if (allocated(error)) return
+    end do
+  end subroutine test_pseudo_skin_short_pair
 
   !> @brief A screen at the top and one at the bottom have the same pseudo-skin
   !<
