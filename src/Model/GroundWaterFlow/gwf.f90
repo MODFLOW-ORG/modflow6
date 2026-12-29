@@ -609,7 +609,7 @@ contains
     integer(I4B) :: ip
     ! -- formats
     !
-    ! -- If mover is on, then at least 2 outers required
+    ! -- If mover is on, then at least 3 outers required
     if (this%inmvr > 0) then
       call this%mvr%mvr_cc(innertot, kiter, iend, icnvgmod, cpak, ipak, dpak)
     end if

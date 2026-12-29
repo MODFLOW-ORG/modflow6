@@ -1445,17 +1445,18 @@ contains
       call this%outertab%add_term(trim(strh))
     end if
     !
-    ! -- Additional convergence check for exchanges
-    do ic = 1, this%exchangelist%Count()
-      cp => GetNumericalExchangeFromList(this%exchangelist, ic)
-      call cp%exg_cc(this%icnvg)
-    end do
-    !
-    ! -- additional convergence check for model packages
+    ! -- additional convergence check for exchanges
     icnvgmod = this%icnvg
     cpak = ' '
     ipak = 0
     dpak = DZERO
+    do ic = 1, this%exchangelist%Count()
+      cp => GetNumericalExchangeFromList(this%exchangelist, ic)
+      call cp%exg_cc(this%itertot_sim, kiter, iend, icnvgmod, &
+                     cpak, ipak, dpak)
+    end do
+    !
+    ! -- additional convergence check for model packages
     do im = 1, this%modellist%Count()
       mp => GetNumericalModelFromList(this%modellist, im)
       call mp%get_mcellid(0, cmod)

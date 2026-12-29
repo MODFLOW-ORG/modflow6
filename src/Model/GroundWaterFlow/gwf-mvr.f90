@@ -432,12 +432,14 @@ contains
     real(DP), intent(inout) :: dpak
     ! -- formats
     character(len=*), parameter :: fmtmvrcnvg = &
-      "(/,1x,'MOVER PACKAGE REQUIRES AT LEAST TWO OUTER ITERATIONS. CONVERGE &
+      "(/,1x,'MOVER PACKAGE REQUIRES AT LEAST THREE OUTER ITERATIONS. CONVERGE &
       &FLAG HAS BEEN RESET TO FALSE.')"
     !
-    ! -- If there are active movers, then at least 2 outers required
+    ! -- If there are active movers, then at least 3 outers required. The
+    !    moved flow uses provider flows from the previous outer iteration,
+    !    which may depend on heads from the one before that.
     if (this%nmvr > 0) then
-      if (icnvgmod == 1 .and. kiter == 1) then
+      if (icnvgmod == 1 .and. kiter <= 2) then
         dpak = DNODATA
         cpak = trim(this%packName)
         write (this%iout, fmtmvrcnvg)

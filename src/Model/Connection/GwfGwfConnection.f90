@@ -1,7 +1,8 @@
 module GwfGwfConnectionModule
   use KindModule, only: I4B, DP, LGP
   use ConstantsModule, only: DZERO, DONE, DEM6, LENVARNAME, &
-                             LENCOMPONENTNAME, LENMEMPATH, LINELENGTH
+                             LENCOMPONENTNAME, LENMEMPATH, LINELENGTH, &
+                             LENPAKLOC
   use CsrUtilsModule, only: getCSRIndex
   use SparseModule, only: sparsematrix
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
@@ -54,6 +55,7 @@ module GwfGwfConnectionModule
     procedure :: exg_ad => gwfgwfcon_ad
     procedure :: exg_cf => gwfgwfcon_cf
     procedure :: exg_fc => gwfgwfcon_fc
+    procedure :: exg_cc => gwfgwfcon_cc
     procedure :: exg_da => gwfgwfcon_da
     procedure :: exg_cq => gwfgwfcon_cq
     procedure :: exg_bd => gwfgwfcon_bd
@@ -353,6 +355,26 @@ contains
     end if
 
   end subroutine gwfgwfcon_fc
+
+  !> @brief Additional convergence check, through the exchange
+  !<
+  subroutine gwfgwfcon_cc(this, innertot, kiter, iend, icnvgmod, cpak, ipak, &
+                          dpak)
+    class(GwfGwfConnectionType) :: this !< this connection
+    integer(I4B), intent(in) :: innertot
+    integer(I4B), intent(in) :: kiter
+    integer(I4B), intent(in) :: iend
+    integer(I4B), intent(in) :: icnvgmod
+    character(len=LENPAKLOC), intent(inout) :: cpak
+    integer(I4B), intent(inout) :: ipak
+    real(DP), intent(inout) :: dpak
+
+    if (this%owns_exchange) then
+      call this%gwfExchange%exg_cc(innertot, kiter, iend, icnvgmod, &
+                                   cpak, ipak, dpak)
+    end if
+
+  end subroutine gwfgwfcon_cc
 
   !> @brief Validate this connection
   !! This is called before proceeding to construct
