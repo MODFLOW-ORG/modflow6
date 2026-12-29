@@ -1,5 +1,6 @@
 """
-Tests PRT with flows read from a GWF model using CSUB.
+Tests PRT with flows from a GWF model using CSUB, either
+read from files or passed through a GWF-PRT exchange.
 """
 
 import flopy
@@ -28,8 +29,11 @@ def build_gwf_sim(name, ws, mf6, flow_model):
 
     sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=ws)
     flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
-    flopy.mf6.ModflowIms(sim, outer_dvclose=1e-10, inner_dvclose=1e-10)
     gwf = flopy.mf6.ModflowGwf(sim, modelname="gwf", save_flows=True)
+    ims = flopy.mf6.ModflowIms(
+        sim, filename="gwf.ims", outer_dvclose=1e-10, inner_dvclose=1e-10
+    )
+    sim.register_solution_package(ims, ["gwf"])
     flopy.mf6.ModflowGwfdisv(gwf, **gridprops)
     flopy.mf6.ModflowGwfic(gwf, strt=1.0)
     flopy.mf6.ModflowGwfnpf(gwf, save_specific_discharge=True, save_saturation=True)
@@ -64,12 +68,15 @@ def build_gwf_sim(name, ws, mf6, flow_model):
         budget_filerecord="gwf.bud",
         saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
+    if flow_model == "csub":
+        add_prt(sim)
+        flopy.mf6.ModflowGwfprt(
+            sim, exgtype="GWF6-PRT6", exgmnamea="gwf", exgmnameb="prt"
+        )
     return sim
 
 
-def build_prt_sim(name, gwf_ws, ws, mf6):
-    sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=ws)
-    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
+def add_prt(sim):
     prt = flopy.mf6.ModflowPrt(sim, modelname="prt")
     flopy.mf6.ModflowGwfdisv(prt, **get_gridprops([1.5]))
     flopy.mf6.ModflowPrtmip(prt, porosity=0.1)
@@ -84,6 +91,15 @@ def build_prt_sim(name, gwf_ws, ws, mf6):
         extend_tracking=True,
     )
     flopy.mf6.ModflowPrtoc(prt, trackcsv_filerecord="prt.trk.csv")
+    ems = flopy.mf6.ModflowEms(sim, filename="prt.ems")
+    sim.register_solution_package(ems, ["prt"])
+    return prt
+
+
+def build_prt_sim(name, gwf_ws, ws, mf6):
+    sim = flopy.mf6.MFSimulation(sim_name=name, exe_name=mf6, sim_ws=ws)
+    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(1.0, 1, 1.0)])
+    prt = add_prt(sim)
     flopy.mf6.ModflowPrtfmi(
         prt,
         packagedata=[
@@ -91,8 +107,6 @@ def build_prt_sim(name, gwf_ws, ws, mf6):
             ("GWFBUDGET", gwf_ws / "gwf.bud"),
         ],
     )
-    ems = flopy.mf6.ModflowEms(sim)
-    sim.register_solution_package(ems, ["prt"])
     return sim
 
 
@@ -129,15 +143,19 @@ def check_output(test):
     assert storage[0][1] < -0.1
     assert np.allclose(*storage)
 
-    sto, csub = (
-        pd.read_csv(test.workspace / f"prt_{m}" / "prt.trk.csv") for m in flow_models
+    # flows from files for both flow models, and through the exchange for CSUB
+    sto, csub, exg = (
+        pd.read_csv(test.workspace / d / "prt.trk.csv")
+        for d in ("prt_sto", "prt_csub", "gwf_csub")
     )
     # particles cross to the east cells
-    for pls in (sto, csub):
+    for pls in (sto, csub, exg):
         assert pls[pls.ireason == 3].icell.isin([3, 4]).all()
-    cols = ["irpt", "icell", "istatus", "ireason"]
-    assert sto[cols].equals(csub[cols])
-    assert np.allclose(sto[["t", "x", "y", "z"]], csub[["t", "x", "y", "z"]])
+    for pls in (csub, exg):
+        cols = ["irpt", "icell", "istatus", "ireason"]
+        assert sto[cols].equals(pls[cols])
+        cols = ["t", "x", "y", "z"]
+        assert np.allclose(sto[cols], pls[cols])
 
 
 @pytest.mark.parametrize("name", cases)
