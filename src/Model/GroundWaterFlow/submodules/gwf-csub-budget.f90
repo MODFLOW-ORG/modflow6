@@ -278,6 +278,7 @@ contains
       !    compression variables
       this%cg_stor(node) = rrate
       this%cell_wcstor(node) = rratewc
+      this%cell_stor(node) = rrate + rratewc
       this%cell_thick(node) = this%cg_thick(node)
       !
       ! -- update incremental coarse-grained compaction
@@ -462,6 +463,7 @@ contains
           rratewc = q * area * this%rnb(ib)
         end if
         this%cell_wcstor(node) = this%cell_wcstor(node) + rratewc
+        this%cell_stor(node) = this%cell_stor(node) + rratewc
         !
         ! -- flowja
         flowja(idiag) = flowja(idiag) + rratewc
@@ -473,6 +475,8 @@ contains
           this%dbflowbot(idelay) = DZERO
         end if
       end if
+      this%cell_stor(node) = this%cell_stor(node) + this%storagee(ib) + &
+                             this%storagei(ib)
       !
       ! -- flowja
       flowja(idiag) = flowja(idiag) + this%storagee(ib)

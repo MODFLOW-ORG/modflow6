@@ -187,6 +187,8 @@ contains
     ! -- cell storage data
     call mem_allocate(this%cell_wcstor, this%dis%nodes, 'CELL_WCSTOR', &
                       trim(this%memoryPath))
+    call mem_allocate(this%cell_stor, this%dis%nodes, 'CELL_STOR', &
+                      trim(this%memoryPath))
     call mem_allocate(this%cell_thick, this%dis%nodes, 'CELL_THICK', &
                       trim(this%memoryPath))
     !
@@ -284,6 +286,7 @@ contains
       this%cg_tcomp(n) = DZERO
       this%cg_tcomp0(n) = DZERO
       this%cell_wcstor(n) = DZERO
+      this%cell_stor(n) = DZERO
     end do
     do n = 1, this%ninterbeds
       this%theta(n) = DZERO
@@ -359,6 +362,7 @@ contains
       !
       ! -- cell storage
       call mem_deallocate(this%cell_wcstor)
+      call mem_deallocate(this%cell_stor)
       call mem_deallocate(this%cell_thick)
       !
       ! -- interbed storage

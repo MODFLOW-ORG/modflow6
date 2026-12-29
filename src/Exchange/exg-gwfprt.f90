@@ -279,6 +279,12 @@ contains
       end if
     end if
 
+    ! -- set a pointer to the total CSUB storage flow in each cell
+    if (gwfmodel%incsub > 0) then
+      prtmodel%fmi%gwfstrgcsub => gwfmodel%csub%cell_stor
+      prtmodel%fmi%igwfstrgcsub = 1
+    end if
+
     ! -- transfer the boundary package information from gwf to prt
     call this%gwfbnd2prtfmi()
 
