@@ -16,7 +16,7 @@ This document is not a comprehensive list of changes. See the release notes for 
     - [End times](#end-times)
     - [Exit at once](#exit-at-once)
     - [Move along](#move-along)
-    - [Fall in](#fall-in)
+    - [Fall in line](#fall-in-line)
     - [Sit in the corner](#sit-in-the-corner)
 - [Accumulating events](#accumulating-events)
 - [Ternary method accuracy](#ternary-method-accuracy)
@@ -68,7 +68,9 @@ Where numerical error could decide a particle's discrete position, e.g. exit fac
 - A particle within tolerance of the face it exits through exits in exactly zero time. Travel times are never negative.
 - A particle within tolerance of the cell's saturated top is considered wet, not dry, and tracked normally.
 
-Choosing among several exit faces is not a snap, but a fixed order. Rectilinear exit solutions within tolerance of one another are tie-broken as such: x, then y, then z, in the cell's local frame. With the ternary method: lateral faces before vertical. A ternary subcell's lateral faces have no such rule, so roundoff can still decide which way a particle reaching a ternary cell's corner goes.
+Choosing among several exit faces is not a snap, but a fixed order. Rectilinear exit solutions within tolerance of one another are tie-broken as such: x, then y, then z, in the cell's local frame. With the ternary method: lateral faces before vertical, and among a subcell's lateral faces, the cell face before the internal edges. So a particle reaching a cell corner leaves through the cell face of the subcell it is in.
+
+A particle on the line from a cell's center to a vertex, between two ternary subcells, goes in the one on the left, looking from the center toward the vertex. A particle at the center goes in the subcell the velocity there points into.
 
 ### Rules for tie-breaking events
 
@@ -117,11 +119,15 @@ Now, when no face finds an exit, the particle exits at the corner it is moving t
 
 #### Fall in line
 
-Lines from a cell's center to its vertices are the internal edges between subcells. A particle released on one, or within roundoff of it, could fall just outside both neighboring subcells, and the simulation stopped with "initial triangle not found". Now the particle goes in the nearer subcell.
+Lines from a cell's center to its vertices are the internal edges between subcells. A particle released on one, or within roundoff of it, could fall just outside both neighboring subcells, and the simulation stopped with "initial triangle not found". Now the particle goes in one of the two, by a fixed [rule](#rules-for-tie-breaking-space).
 
 #### Sit in the corner
 
-A particle reaching a cell corner reaches two or three faces at once. Each face's exit time is computed from its own velocities, so they differed by roundoff, and the difference picked which neighbor the particle visited, for zero time, on the way to the diagonal cell.
+A particle reaching a cell corner reaches two or three faces at once. Each face's exit time is computed from its own velocities, so they differed by roundoff, and the difference picked which neighbor the particle visited, for zero time, on the way to the diagonal cell. With the ternary method, roundoff could also put the crossing just past the end of the cell face, ruling that face out.
+
+Now exit times within roundoff of each other are tied, and the tie goes by a fixed [order](#rules-for-tie-breaking-space): x, then y, then z, or with the ternary method, the cell face of the subcell the particle is in. A ternary crossing within roundoff of the corner is moved onto it. The particle still visits a neighbor on the way.
+
+One case remains. Positions are rounded to model coordinates between cells. With large coordinates, a particle following the line from a ternary cell's center to a corner can land on either side of it in the next cell, so roundoff can still pick the neighbor there.
 
 ## Accumulating events
 
