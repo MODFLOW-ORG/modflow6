@@ -1,7 +1,8 @@
 !> @brief General-purpose hydrogeologic functions.
 module HGeoUtilModule
-  use KindModule, only: DP, I4B
-  use ConstantsModule, only: DZERO, DONE, DTWO, DFOUR, DEIGHT, DEM6, DPI
+  use KindModule, only: DP, I4B, LGP
+  use ConstantsModule, only: DZERO, DHALF, DONE, DTWO, DTHREE, DFOUR, DSIX, &
+                             DEIGHT, DEM6, DPI
   use MathUtilModule, only: bessel_k0e, bessel_k1e
   use PseudoInverseModule, only: pinv
 
@@ -112,7 +113,8 @@ contains
   !> @brief Pseudo-skin of a well open over part of a confined layer
   !!
   !! Steady solution of Yildiz and Cinar (1997, eqs. A-24 to A-26, A-34, and
-  !! A-36 to A-38) for one or more open intervals with one well head.
+  !! A-36 to A-38) for one or more open intervals, which must not overlap, with
+  !! one well head. The large-argument part of K0 / K1 is summed in closed form.
   !<
   pure subroutine pseudo_skin(hwd, hbd, hpd, sd, sp, qd)
     ! -- dummy variables
@@ -135,7 +137,10 @@ contains
     real(DP) :: lam
     real(DP) :: c
     real(DP) :: rm
+    real(DP) :: g
+    real(DP) :: qsum
     real(DP), dimension(size(hpd)) :: rz
+    real(DP), dimension(size(hpd)) :: zc
     real(DP), dimension(size(hpd), size(hpd)) :: t
     real(DP), dimension(size(hpd) + 1, size(hpd) + 1) :: a
     real(DP), dimension(size(hpd) + 1, size(hpd) + 1) :: ainv
@@ -151,22 +156,41 @@ contains
       end do
     end do
     !
-    ! -- K0 / K1 tends to one, so a term is at most 4 hwd / (pi n**3) and the
-    !    terms after m add less than tol to any coefficient
-    rm = sqrt(DFOUR * hwd / (DPI**3 * hpmin**2 * tol))
+    ! -- interval centers
+    do i = 1, nint
+      zc(i) = hbd(i) + DHALF * hpd(i)
+    end do
+    !
+    ! -- K0 / K1 = 1 - 1 / (2 lam) + r with |r| <= 3 / (8 lam**2); the first
+    !    two parts are summed in closed form below, and the terms of r after m
+    !    add less than tol to any coefficient
+    g = hwd / DPI
+    rm = (DTHREE * g**3 / (DFOUR * DPI**2 * hpmin**2 * tol))**0.25_DP
     m = int(min(rm, mmax), I4B) + 1
     !
-    ! -- series terms of the coefficients (eqs. A-25, A-26, A-36)
-    do n = 1, m
+    ! -- series terms of the coefficients (eqs. A-25, A-26, A-36), with
+    !    sin(n pi (b + p)) - sin(n pi b) = 2 cos(n pi zc) sin(n pi p / 2),
+    !    summed from the smallest terms because the first terms are large
+    do n = m, 1, -1
       lam = n * DPI / hwd
-      c = bessel_k_ratio(lam) / (real(n, DP)**2 * lam)
+      c = (bessel_k_ratio(lam) - DONE + DHALF / lam) / (real(n, DP)**2 * lam)
       do i = 1, nint
-        rz(i) = sin(n * DPI * (hbd(i) + hpd(i))) - sin(n * DPI * hbd(i))
+        rz(i) = DTWO * cos(n * DPI * zc(i)) * sin(DHALF * n * DPI * hpd(i))
       end do
       do i = 1, nint
         do j = 1, i
           t(j, i) = t(j, i) + c * rz(j) * rz(i)
         end do
+      end do
+    end do
+    !
+    ! -- closed-form sums of the 1 and -1 / (2 lam) parts
+    do i = 1, nint
+      do j = 1, i
+        t(j, i) = t(j, i) + &
+                  g * cos3_pair_sum(hbd(j), hpd(j), hbd(i), hpd(i)) - &
+                  DHALF * g**2 * cos4_pair_sum(hbd(j), hpd(j), hbd(i), hpd(i), &
+                                               i == j)
       end do
     end do
     !
@@ -200,11 +224,17 @@ contains
     end do
     ainv = pinv(a)
     !
+    ! -- flow fractions, scaled to sum to one as the first equation requires
+    qsum = DZERO
+    do i = 1, nint
+      qsum = qsum + ainv(i + 1, 1)
+    end do
+    !
     ! -- the well head is the total skin; remove the interval skins
     !    (eqs. A-33, A-35)
     sp = ainv(1, 1)
     do i = 1, nint
-      qd(i) = ainv(i + 1, 1)
+      qd(i) = ainv(i + 1, 1) / qsum
       sp = sp - qd(i) * sd(i) / hpt
     end do
   end subroutine pseudo_skin
@@ -272,5 +302,216 @@ contains
       r = s0 / s1
     end if
   end function bessel_k_ratio
+
+  !> @brief Sum over n of rz_j rz_i / n**3, without cancellation
+  !!
+  !! (pi**2 / 2) times the integral of cos1(pi |x - y|) + cos1(pi (x + y))
+  !! over intervals i and j, which must be the same or not overlap.
+  !<
+  pure function cos3_pair_sum(bj, lenj, bi, leni) result(s)
+    ! -- dummy variables
+    real(DP), intent(in) :: bj !< bottom of interval j, over h
+    real(DP), intent(in) :: lenj !< length of interval j, over h
+    real(DP), intent(in) :: bi !< bottom of interval i, over h
+    real(DP), intent(in) :: leni !< length of interval i, over h
+    real(DP) :: s
+    ! -- local variables
+    integer(I4B) :: k
+    real(DP) :: plo
+    real(DP) :: phi
+    real(DP) :: sc
+    real(DP) :: tc
+    real(DP) :: d
+    real(DP) :: u0
+    real(DP) :: u1
+    real(DP) :: w0
+    real(DP) :: w1
+    real(DP) :: wz
+    real(DP) :: jplus
+    real(DP) :: jminus
+    real(DP), dimension(4) :: vp
+    real(DP), dimension(4) :: vm
+    real(DP), dimension(4) :: wp
+    !
+    plo = min(lenj, leni)
+    phi = max(lenj, leni)
+    wp(1) = DZERO
+    wp(2) = plo
+    wp(3) = plo
+    wp(4) = DZERO
+    !
+    ! -- x + y = sc + v for v from 0 to lenj + leni, and 2 - (x + y) = tc - v;
+    !    tc is built from the gaps to the top, which keeps its small value
+    !    accurate when both intervals reach the top; 2 - sc rounds it
+    sc = bj + bi
+    tc = (DONE - bj - lenj) + (DONE - bi - leni) + lenj + leni
+    vp(1) = DZERO
+    vp(2) = plo
+    vp(3) = phi
+    vp(4) = lenj + leni
+    jplus = DZERO
+    do k = 1, 3
+      jplus = jplus + cos1_integral(sc + vp(k), tc - vp(k), vp(k + 1) - vp(k), &
+                                    wp(k), wp(k + 1))
+    end do
+    !
+    ! -- x - y = d + v for v from -leni to lenj, split where x - y = 0
+    d = bj - bi
+    vm(1) = -leni
+    vm(2) = -leni + plo
+    vm(3) = lenj - plo
+    vm(4) = lenj
+    jminus = DZERO
+    do k = 1, 3
+      u0 = d + vm(k)
+      u1 = d + vm(k + 1)
+      if (u1 <= u0) cycle
+      w0 = wp(k)
+      w1 = wp(k + 1)
+      if (u0 < DZERO .and. u1 > DZERO) then
+        wz = w0 - (w1 - w0) * u0 / (u1 - u0)
+        jminus = jminus + cos1_integral(DZERO, DTWO, -u0, wz, w0) + &
+                 cos1_integral(DZERO, DTWO, u1, wz, w1)
+      else if (u1 <= DZERO) then
+        jminus = jminus + cos1_integral(-u1, DTWO + u1, vm(k + 1) - vm(k), w1, w0)
+      else
+        jminus = jminus + cos1_integral(u0, DTWO - u0, vm(k + 1) - vm(k), w0, w1)
+      end if
+    end do
+    s = DHALF * DPI**2 * (jminus + jplus)
+  end function cos3_pair_sum
+
+  !> @brief Integral of w(s) cos1(pi s), cos1(pi s) = -ln(2 sin(pi s / 2))
+  !!
+  !! Logarithms at s = 0 and 2 are integrated exactly near them, the rest by
+  !! 10-point Gauss-Legendre quadrature.
+  !<
+  pure function cos1_integral(s0, t0, h, w0, w1) result(v)
+    ! -- dummy variables
+    real(DP), intent(in) :: s0 !< start of the piece, at least zero
+    real(DP), intent(in) :: t0 !< 2 - s0
+    real(DP), intent(in) :: h !< length of the piece
+    real(DP), intent(in) :: w0 !< weight at s0
+    real(DP), intent(in) :: w1 !< weight at s0 + h
+    real(DP) :: v
+    ! -- local variables
+    real(DP), dimension(5), parameter :: gx = [0.14887433898163122_DP, &
+                                               0.43339539412924716_DP, &
+                                               0.67940956829902444_DP, &
+                                               0.86506336668898454_DP, &
+                                               0.97390652851717174_DP] !< Gauss-Legendre nodes on [0, 1]
+    real(DP), dimension(5), parameter :: gw = [0.29552422471475304_DP, &
+                                               0.26926671930999685_DP, &
+                                               0.21908636251598226_DP, &
+                                               0.14945134915058050_DP, &
+                                               0.06667134430868729_DP] !< their weights
+    integer(I4B) :: k
+    integer(I4B) :: l
+    logical(LGP) :: near0
+    logical(LGP) :: near2
+    real(DP) :: beta
+    real(DP) :: x
+    real(DP) :: s
+    real(DP) :: t
+    real(DP) :: g
+    !
+    v = DZERO
+    if (h <= DZERO) return
+    near0 = s0 < h
+    near2 = t0 - h < h
+    beta = (w1 - w0) / h
+    do k = 1, 5
+      do l = 1, 2
+        x = DHALF * h * (DONE + merge(gx(k), -gx(k), l == 1))
+        s = s0 + x
+        t = t0 - x
+        ! -- cos1, without the logarithms that are integrated exactly
+        g = -log(DTWO * sin(DHALF * DPI * min(s, t)) / (s * t))
+        if (.not. near0) g = g - log(s)
+        if (.not. near2) g = g - log(t)
+        v = v + DHALF * h * gw(k) * (w0 + beta * x) * g
+      end do
+    end do
+    if (near0) v = v + neg_log_moment(s0, s0 + h, w0 - beta * s0, beta)
+    if (near2) v = v + neg_log_moment(t0 - h, t0, w0 + beta * t0, -beta)
+  end function cos1_integral
+
+  !> @brief Integral of (a + b t) (-ln t) for t from t0 to t1, with t0 >= 0
+  !<
+  pure function neg_log_moment(t0, t1, a, b) result(v)
+    real(DP), intent(in) :: t0 !< lower limit
+    real(DP), intent(in) :: t1 !< upper limit
+    real(DP), intent(in) :: a !< constant coefficient
+    real(DP), intent(in) :: b !< linear coefficient
+    real(DP) :: v
+    v = log_moment_antiderivative(t0, a, b) - &
+        log_moment_antiderivative(t1, a, b)
+  end function neg_log_moment
+
+  !> @brief Antiderivative of (a + b t) ln t, zero at t = 0
+  !<
+  pure function log_moment_antiderivative(t, a, b) result(f)
+    real(DP), intent(in) :: t !< argument, at least zero
+    real(DP), intent(in) :: a !< constant coefficient
+    real(DP), intent(in) :: b !< linear coefficient
+    real(DP) :: f
+    real(DP) :: lt
+    f = DZERO
+    if (t <= DZERO) return
+    lt = log(t)
+    f = a * (t * lt - t) + b * (DHALF * t * t * lt - DHALF * DHALF * t * t)
+  end function log_moment_antiderivative
+
+  !> @brief Sum over n of rz_j rz_i / n**4, without cancellation
+  !!
+  !! (pi**2 / 2) times the integral of cos_sum2(|x - y|) + cos_sum2(x + y)
+  !! over intervals i and j, which must be the same or not overlap.
+  !<
+  pure function cos4_pair_sum(bj, lenj, bi, leni, same) result(s)
+    ! -- dummy variables
+    real(DP), intent(in) :: bj !< bottom of interval j, over h
+    real(DP), intent(in) :: lenj !< length of interval j, over h
+    real(DP), intent(in) :: bi !< bottom of interval i, over h
+    real(DP), intent(in) :: leni !< length of interval i, over h
+    logical(LGP), intent(in) :: same !< intervals i and j are the same
+    real(DP) :: s
+    ! -- local variables
+    real(DP), parameter :: g1 = DHALF - DHALF / sqrt(DTHREE) !< Gauss point
+    real(DP), dimension(2), parameter :: gauss = [g1, DONE - g1]
+    integer(I4B) :: k
+    integer(I4B) :: l
+    real(DP) :: x
+    real(DP) :: y
+    real(DP) :: splus
+    real(DP) :: sminus
+    !
+    splus = DZERO
+    sminus = DZERO
+    do k = 1, 2
+      x = bj + gauss(k) * lenj
+      do l = 1, 2
+        y = bi + gauss(l) * leni
+        splus = splus + cos_sum2(x + y)
+        if (.not. same) sminus = sminus + cos_sum2(abs(x - y))
+      end do
+    end do
+    splus = DHALF * DHALF * lenj * leni * splus
+    if (same) then
+      ! -- integral of cos_sum2(|x - y|) over one interval, in closed form
+      sminus = DPI**2 * &
+               (lenj**2 / DSIX - lenj**3 / DSIX + lenj**4 / (DFOUR * DSIX))
+    else
+      sminus = DHALF * DHALF * lenj * leni * sminus
+    end if
+    s = DHALF * DPI**2 * (splus + sminus)
+  end function cos4_pair_sum
+
+  !> @brief Sum of cos(n pi u) / n**2 for n >= 1, for 0 <= u <= 2
+  !<
+  pure function cos_sum2(u) result(s)
+    real(DP), intent(in) :: u !< argument over pi
+    real(DP) :: s
+    s = DPI**2 * (DONE / DSIX - DHALF * u + DHALF * DHALF * u * u)
+  end function cos_sum2
 
 end module HGeoUtilModule

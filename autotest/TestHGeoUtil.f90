@@ -17,6 +17,12 @@ contains
                 new_unittest("pseudo_skin_full_screen", &
                              test_pseudo_skin_full_screen), &
                 new_unittest("pseudo_skin_series", test_pseudo_skin_series), &
+                new_unittest("pseudo_skin_short_screen", &
+                             test_pseudo_skin_short_screen), &
+                new_unittest("pseudo_skin_short_shift", &
+                             test_pseudo_skin_short_shift), &
+                new_unittest("pseudo_skin_short_pair", &
+                             test_pseudo_skin_short_pair), &
                 new_unittest("pseudo_skin_symmetry", test_pseudo_skin_symmetry), &
                 new_unittest("pseudo_skin_trends", test_pseudo_skin_trends), &
                 new_unittest("pseudo_skin_yeh_reynolds", &
@@ -80,6 +86,67 @@ contains
       if (allocated(error)) return
     end do
   end subroutine test_pseudo_skin_series
+
+  !> @brief Short screens with a large hwd against the series summed to up to
+  !! 1.6e8 terms outside MODFLOW, within the 1e-6 truncation bound
+  !<
+  subroutine test_pseudo_skin_short_screen(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: hwd(4) = [50000.0_DP, 50000.0_DP, 200.0_DP, &
+                                     2000.0_DP]
+    real(DP), parameter :: hbd(4) = [0.99_DP, 0.5_DP, 0.999_DP, 0.0_DP]
+    real(DP), parameter :: hpd(4) = [0.01_DP, 0.01_DP, 0.001_DP, 0.001_DP]
+    real(DP), parameter :: ref(4) = [648.6777872902_DP, 580.2713570422_DP, &
+                                     371.2456277900_DP, 1459.7542050658_DP]
+    real(DP) :: sp
+    integer(I4B) :: i
+    do i = 1, size(hwd)
+      sp = sp1(hwd(i), hbd(i), hpd(i))
+      call check(error, abs(sp - ref(i)) < 1.0e-6_DP, &
+                 'hwd '//to_string(hwd(i))//', hbd '//to_string(hbd(i))// &
+                 ': '//to_string(sp))
+      if (allocated(error)) return
+    end do
+  end subroutine test_pseudo_skin_short_screen
+
+  !> @brief Moving a very short screen in the middle of a layer by a tenth of
+  !! its length leaves the pseudo-skin unchanged, which rounding in the
+  !! closed-form sums would not
+  !<
+  subroutine test_pseudo_skin_short_shift(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: hwd = 50000.0_DP
+    real(DP), parameter :: hpd = 1.0e-5_DP
+    real(DP) :: mid, shifted
+    mid = sp1(hwd, 0.5_DP, hpd)
+    shifted = sp1(hwd, 0.5_DP + 0.1_DP * hpd, hpd)
+    call check(error, is_close(mid, shifted, rtol=1.0e-10_DP), &
+               to_string(mid)//' /= '//to_string(shifted))
+  end subroutine test_pseudo_skin_short_shift
+
+  !> @brief Two short intervals of different lengths with a large hwd against
+  !! the series summed to 1.6e8 terms outside MODFLOW
+  !<
+  subroutine test_pseudo_skin_short_pair(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: hwd = 50000.0_DP
+    real(DP), parameter :: hbd(2) = [0.2_DP, 0.7_DP]
+    real(DP), parameter :: hpd(2) = [0.01_DP, 0.005_DP]
+    real(DP), parameter :: sd(2) = [DZERO, DZERO]
+    real(DP), parameter :: spref = 367.3428571117_DP
+    real(DP), parameter :: qref(2) = [0.638600233168_DP, 0.361399766832_DP]
+    real(DP), dimension(2) :: q
+    real(DP) :: sp
+    integer(I4B) :: i
+    call pseudo_skin(hwd, hbd, hpd, sd, sp, q)
+    call check(error, abs(sp - spref) < 1.0e-6_DP, 'sp '//to_string(sp))
+    if (allocated(error)) return
+    do i = 1, 2
+      call check(error, abs(q(i) - qref(i)) < 1.0e-9_DP, &
+                 'q('//to_string(i)//') = '//to_string(q(i)))
+      if (allocated(error)) return
+    end do
+  end subroutine test_pseudo_skin_short_pair
 
   !> @brief A screen at the top and one at the bottom have the same pseudo-skin
   !<
