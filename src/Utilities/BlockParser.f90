@@ -51,6 +51,7 @@ module BlockParserModule
     procedure, public :: StoreErrorUnit
     procedure, public :: GetUnit
     procedure, public :: DevOpt
+    procedure, private :: ReadDouble
     procedure, private :: ReadScalarError
   end type BlockParserType
 
@@ -279,19 +280,18 @@ contains
   !! the current line.
   !!
   !<
-  function GetDouble(this) result(r)
+  function GetDouble(this, timeseries) result(r)
     ! -- return variable
     real(DP) :: r !< double precision real variable
     ! -- dummy variables
     class(BlockParserType), intent(inout) :: this !< BlockParserType object
+    logical(LGP), optional, intent(in) :: timeseries !< whether the variable supports time series
     ! -- local variables
     integer(I4B) :: istart
     integer(I4B) :: istop
-    integer(I4B) :: ival
     !
-    ! -- get double precision real using urword
-    call urword(this%line, this%lloc, istart, istop, 3, ival, r, &
-                this%iout, this%iuext)
+    ! -- get double precision real
+    call this%ReadDouble(istart, istop, r, timeseries)
     !
     ! -- Make sure variable was read before end of line
     if (istart == istop .and. istop == len(this%line)) then
@@ -300,18 +300,55 @@ contains
 
   end function GetDouble
 
-  subroutine TryGetDouble(this, r, success)
+  !> @brief Read a double precision real from the current line
+  !!
+  !! A word that is not a number is an error. If the variable supports time
+  !! series, the error also says what is needed to use a time series name.
+  !<
+  subroutine ReadDouble(this, istart, istop, r, timeseries)
+    ! -- dummy variables
+    class(BlockParserType), intent(inout) :: this !< BlockParserType object
+    integer(I4B), intent(inout) :: istart !< starting position of the word
+    integer(I4B), intent(inout) :: istop !< ending position of the word
+    real(DP), intent(inout) :: r !< double precision real variable
+    logical(LGP), optional, intent(in) :: timeseries !< whether the variable supports time series
+    ! -- local variables
+    integer(I4B) :: ival
+    integer(I4B) :: lloc
+    integer(I4B) :: n
+    !
+    if (present(timeseries)) then
+      if (timeseries) then
+        ! -- with a negative output unit, urword flags a conversion error
+        !    with an 'E' at the end of the line instead of stopping
+        lloc = this%lloc
+        n = len(this%line)
+        call urword(this%line, lloc, istart, istop, 3, ival, r, -1, this%iuext)
+        if (this%line(n:n) /= 'E') then
+          this%lloc = lloc
+          return
+        end if
+        call store_error('Expected a number. To use a time series name, '// &
+                         'the package must have a TS6 FILEIN entry in the '// &
+                         'OPTIONS block.')
+      end if
+    end if
+    !
+    call urword(this%line, this%lloc, istart, istop, 3, ival, r, &
+                this%iout, this%iuext)
+  end subroutine ReadDouble
+
+  subroutine TryGetDouble(this, r, success, timeseries)
     ! -- dummy variables
     class(BlockParserType), intent(inout) :: this !< BlockParserType object
     real(DP), intent(inout) :: r !< double precision real variable
     logical(LGP), intent(inout) :: success !< whether parsing was successful
+    logical(LGP), optional, intent(in) :: timeseries !< whether the variable supports time series
     ! -- local variables
     integer(I4B) :: istart
     integer(I4B) :: istop
-    integer(I4B) :: ival
 
-    call urword(this%line, this%lloc, istart, istop, 3, ival, r, &
-                this%iout, this%iuext)
+    call this%ReadDouble(istart, istop, r, timeseries)
 
     success = .true.
     if (istart == istop .and. istop == len(this%line)) then

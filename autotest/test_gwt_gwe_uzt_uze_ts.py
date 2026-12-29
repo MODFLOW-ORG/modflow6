@@ -1010,3 +1010,31 @@ def test_mf6model(idx, name, function_tmpdir, targets):
         check=lambda t: check_output(idx, t),
     )
     test.run()
+
+
+@pytest.mark.parametrize(
+    "block, tsname", [("packagedata", "aux1_ts"), ("period", "conc_ts")]
+)
+def test_missing_ts6_error(block, tsname, function_tmpdir, targets):
+    """A time series name in a package with no TS6 entry stops with an error
+    that identifies the value, the file, and the missing entry."""
+    sim, _ = build_models_uzt_ts("uzt_nots6", str(function_tmpdir))
+    sim.write_simulation()
+
+    uzt_path = next(function_tmpdir.glob("*.uzt"))
+    lines = uzt_path.read_text().splitlines(keepends=True)
+    lines = [line for line in lines if "TS6" not in line.upper()]
+    if block == "period":
+        # leave series names in the period block only
+        lines = [line.replace("aux1_ts", "1.0") for line in lines]
+    uzt_path.write_text("".join(lines))
+
+    success, buff = flopy.run_model(
+        targets["mf6"], None, model_ws=function_tmpdir, silent=True, report=True
+    )
+    # messages wrap in the terminal output
+    output = " ".join(" ".join(buff).split())
+    assert not success, output
+    assert "TS6 FILEIN entry in the OPTIONS block" in output, output
+    assert f'Error converting "{tsname}" to a real number' in output, output
+    assert f"Error occurred while reading file '{uzt_path.name}'" in output, output
