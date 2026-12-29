@@ -42,6 +42,7 @@ module FlowModelInterfaceModule
     integer(I4B), pointer :: igwfstrgss => null() !< indicates if gwfstrgss is available
     integer(I4B), pointer :: igwfstrgsy => null() !< indicates if gwfstrgsy is available
     integer(I4B), pointer :: igwfstrgcsub => null() !< indicates if gwfstrgcsub is available
+    logical(LGP) :: nonzero_storage = .false. !< whether the budget records last read have nonzero storage flow
     integer(I4B), pointer :: igwfceltyp => null() !< indicates if gwfceltyp is available
     integer(I4B), pointer :: iubud => null() !< unit number GWF budget file
     integer(I4B), pointer :: iuhds => null() !< unit number GWF head file
@@ -856,6 +857,7 @@ contains
       do n = 1, size(this%gwfstrgcsub)
         this%gwfstrgcsub(n) = DZERO
       end do
+      this%nonzero_storage = .false.
       do n = 1, this%bfr%nbudterms
         call this%bfr%read_record(success, this%iout)
         if (.not. success) then
@@ -871,6 +873,11 @@ contains
         !    numbers into reduced node numbers
         select type (h => this%bfr%header)
         type is (BudgetFileHeaderType)
+          select case (trim(adjustl(h%budtxt)))
+          case ('STO-SS', 'STO-SY', 'CSUB-CGELASTIC', 'CSUB-ELASTIC', &
+                'CSUB-INELASTIC', 'CSUB-WATERCOMP')
+            if (any(this%bfr%flow /= DZERO)) this%nonzero_storage = .true.
+          end select
           select case (trim(adjustl(h%budtxt)))
           case ('FLOW-JA-FACE')
             !
@@ -1222,21 +1229,14 @@ contains
   !> @brief Return true if the flow model files hold one steady time step
   !!
   !! The flow is then the same at all times, so the model's stress periods
-  !! and time steps need not match the flow model's. The time step's storage
-  !! flows must be loaded first.
+  !! and time steps need not match the flow model's. The time step's budget
+  !! records must be read first.
   !<
   function single_steady_step(this) result(steady)
     class(FlowModelInterfaceType) :: this
     logical(LGP) :: steady
     !
-    steady = this%single_step()
-    if (.not. steady) return
-    if (this%igwfstrgss /= 0) then
-      if (any(this%gwfstrgss /= DZERO)) steady = .false.
-    end if
-    if (this%igwfstrgsy /= 0) then
-      if (any(this%gwfstrgsy /= DZERO)) steady = .false.
-    end if
+    steady = this%single_step() .and. .not. this%nonzero_storage
   end function single_steady_step
 
   !> @brief Finalize the head file reader

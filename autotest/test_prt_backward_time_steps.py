@@ -4,8 +4,8 @@ Test the time discretization check for backward tracking.
 One row with uniform flow from left to right, at a different rate in
 each stress period. A backward run must use the flow model's periods
 and time steps, in the same order. Anything else is an error, unless the
-flow model has a single time step and no storage: then the flow is the
-same at all times, and any time discretization will do.
+flow model has a single time step and no storage flow: then the flow is
+the same at all times, and any time discretization will do.
 """
 
 import flopy
@@ -42,7 +42,9 @@ cases = {
     "fewer": (two, "transient", two[1:], number_error),
     "split": (two_single, "transient", [(100.0, 2, 1.0), (50.0, 3, 1.2)], None),
     "onelen": (one, "transient", [(200.0, 1, 1.0)], length_error),
+    "onecsub": (one, "csub", [(200.0, 1, 1.0)], length_error),
     "steady": (one, None, [(300.0, 1, 1.0), (200.0, 2, 1.5)], None),
+    "stycsub": (one, "steady csub", [(300.0, 1, 1.0), (200.0, 2, 1.5)], None),
     "stysto": (one, "steady", [(300.0, 1, 1.0), (200.0, 2, 1.5)], None),
 }
 
@@ -60,10 +62,23 @@ def build_gwf_sim(name, ws, mf6, periods, storage):
     flopy.mf6.ModflowGwfnpf(gwf, save_specific_discharge=True, save_saturation=True)
     if storage:
         # small enough for the flow to be uniform within each time step
-        if storage == "steady":
-            flopy.mf6.ModflowGwfsto(gwf, ss=1e-12, steady_state={0: True})
+        # with CSUB, storage is in the CSUB budget terms
+        csub = storage in ("csub", "steady csub")
+        ss = 0.0 if csub else 1e-12
+        if storage in ("steady", "steady csub"):
+            flopy.mf6.ModflowGwfsto(gwf, ss=ss, steady_state={0: True})
         else:
-            flopy.mf6.ModflowGwfsto(gwf, ss=1e-12, transient={0: True})
+            flopy.mf6.ModflowGwfsto(gwf, ss=ss, transient={0: True})
+        if csub:
+            flopy.mf6.ModflowGwfcsub(
+                gwf,
+                save_flows=True,
+                head_based=True,
+                ninterbeds=0,
+                beta=0.0,
+                cg_ske_cr=1e-3,
+                cg_theta=0.2,
+            )
     flopy.mf6.ModflowGwfchd(
         gwf,
         stress_period_data={
