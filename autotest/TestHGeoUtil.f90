@@ -19,6 +19,8 @@ contains
                 new_unittest("pseudo_skin_series", test_pseudo_skin_series), &
                 new_unittest("pseudo_skin_short_screen", &
                              test_pseudo_skin_short_screen), &
+                new_unittest("pseudo_skin_short_shift", &
+                             test_pseudo_skin_short_shift), &
                 new_unittest("pseudo_skin_symmetry", test_pseudo_skin_symmetry), &
                 new_unittest("pseudo_skin_trends", test_pseudo_skin_trends), &
                 new_unittest("pseudo_skin_yeh_reynolds", &
@@ -104,6 +106,21 @@ contains
       if (allocated(error)) return
     end do
   end subroutine test_pseudo_skin_short_screen
+
+  !> @brief Moving a very short screen in the middle of a layer by a tenth of
+  !! its length leaves the pseudo-skin unchanged, which rounding in the
+  !! closed-form sums would not
+  !<
+  subroutine test_pseudo_skin_short_shift(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: hwd = 50000.0_DP
+    real(DP), parameter :: hpd = 1.0e-5_DP
+    real(DP) :: mid, shifted
+    mid = sp1(hwd, 0.5_DP, hpd)
+    shifted = sp1(hwd, 0.5_DP + 0.1_DP * hpd, hpd)
+    call check(error, is_close(mid, shifted, rtol=1.0e-10_DP), &
+               to_string(mid)//' /= '//to_string(shifted))
+  end subroutine test_pseudo_skin_short_shift
 
   !> @brief A screen at the top and one at the bottom have the same pseudo-skin
   !<
