@@ -248,6 +248,8 @@ def check_output(idx, test):
     ia = grb.ia
     ja = grb.ja
     assert ia.shape[0] == grb.ncells + 1, "ia in grb file is not correct size"
+    icelltype = grb._datadict["ICELLTYPE"]
+    assert np.all(icelltype == 1), "icelltype in grb file is not correct"
 
     # read binary stage file
     fpth = test.workspace / f"{olfname}.stage"

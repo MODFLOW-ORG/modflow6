@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The binary grid file written by the channel flow (CHF) and overland flow (OLF) models held undefined ICELLTYPE values, which could differ between two runs of the same simulation. The file now holds the cell type the diffusive wave (DFW) package uses. Simulated results were not affected."

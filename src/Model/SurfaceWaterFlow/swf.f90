@@ -258,21 +258,26 @@ contains
     ! locals
     integer(I4B), dimension(:), allocatable :: itemp
     integer(I4B) :: ip
+    integer(I4B) :: n
     class(BndType), pointer :: packobj
 
     ! Allocate and read modules attached to model
     if (this%inic > 0) call this%ic%ic_ar(this%x)
 
-    ! need temporary integer variable to pass to dis_ar
-    ! TODO: this should be generalized so dis_ar doesn't have to have it
-    allocate (itemp(this%dis%nodes))
-
-    ! Call dis_ar to write binary grid file
-    call this%dis%dis_ar(itemp)
+    ! Call dis_ar to write binary grid file with the DFW cell type
+    if (this%indfw > 0) then
+      call this%dis%dis_ar(this%dfw%icelltype)
+    else
+      allocate (itemp(this%dis%nodes))
+      do n = 1, this%dis%nodes
+        itemp(n) = 0
+      end do
+      call this%dis%dis_ar(itemp)
+      deallocate (itemp)
+    end if
     if (this%indfw > 0) call this%dfw%dfw_ar(this%ibound, this%x)
     if (this%insto > 0) call this%sto%sto_ar(this%dis, this%ibound)
     if (this%inobs > 0) call this%obs%swf_obs_ar(this%ic, this%x, this%flowja)
-    deallocate (itemp)
 
     ! set up output control
     if (this%indfw > 0) then
