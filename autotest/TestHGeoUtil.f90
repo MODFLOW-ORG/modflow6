@@ -17,6 +17,8 @@ contains
                 new_unittest("pseudo_skin_full_screen", &
                              test_pseudo_skin_full_screen), &
                 new_unittest("pseudo_skin_series", test_pseudo_skin_series), &
+                new_unittest("pseudo_skin_short_screen", &
+                             test_pseudo_skin_short_screen), &
                 new_unittest("pseudo_skin_symmetry", test_pseudo_skin_symmetry), &
                 new_unittest("pseudo_skin_trends", test_pseudo_skin_trends), &
                 new_unittest("pseudo_skin_yeh_reynolds", &
@@ -80,6 +82,28 @@ contains
       if (allocated(error)) return
     end do
   end subroutine test_pseudo_skin_series
+
+  !> @brief Short screens with a large hwd against the series summed to 1.6e8
+  !! terms outside MODFLOW, within the 1e-6 truncation bound
+  !<
+  subroutine test_pseudo_skin_short_screen(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: hwd(4) = [50000.0_DP, 50000.0_DP, 200.0_DP, &
+                                     2000.0_DP]
+    real(DP), parameter :: hbd(4) = [0.99_DP, 0.5_DP, 0.999_DP, 0.0_DP]
+    real(DP), parameter :: hpd(4) = [0.01_DP, 0.01_DP, 0.001_DP, 0.001_DP]
+    real(DP), parameter :: ref(4) = [648.6777872902_DP, 580.2713570422_DP, &
+                                     371.2456277900_DP, 1459.7542050658_DP]
+    real(DP) :: sp
+    integer(I4B) :: i
+    do i = 1, size(hwd)
+      sp = sp1(hwd(i), hbd(i), hpd(i))
+      call check(error, abs(sp - ref(i)) < 1.0e-6_DP, &
+                 'hwd '//to_string(hwd(i))//', hbd '//to_string(hbd(i))// &
+                 ': '//to_string(sp))
+      if (allocated(error)) return
+    end do
+  end subroutine test_pseudo_skin_short_screen
 
   !> @brief A screen at the top and one at the bottom have the same pseudo-skin
   !<

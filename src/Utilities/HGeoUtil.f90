@@ -1,7 +1,8 @@
 !> @brief General-purpose hydrogeologic functions.
 module HGeoUtilModule
-  use KindModule, only: DP, I4B
-  use ConstantsModule, only: DZERO, DONE, DTWO, DFOUR, DEIGHT, DEM6, DPI
+  use KindModule, only: DP, I4B, LGP
+  use ConstantsModule, only: DZERO, DHALF, DONE, DTWO, DTHREE, DFOUR, DSIX, &
+                             DEIGHT, DEM6, DPI
   use MathUtilModule, only: bessel_k0e, bessel_k1e
   use PseudoInverseModule, only: pinv
 
@@ -112,7 +113,10 @@ contains
   !> @brief Pseudo-skin of a well open over part of a confined layer
   !!
   !! Steady solution of Yildiz and Cinar (1997, eqs. A-24 to A-26, A-34, and
-  !! A-36 to A-38) for one or more open intervals with one well head.
+  !! A-36 to A-38) for one or more open intervals, which must not overlap, with
+  !! one well head. The large-argument part of K0 / K1 is summed in closed form;
+  !! rounding in that sum adds about 5e-17 hwd / hpd**2 to sp, which exceeds
+  !! the truncation bound only for hwd / hpd**2 above about 2e10.
   !<
   pure subroutine pseudo_skin(hwd, hbd, hpd, sd, sp, qd)
     ! -- dummy variables
@@ -135,7 +139,9 @@ contains
     real(DP) :: lam
     real(DP) :: c
     real(DP) :: rm
+    real(DP) :: g
     real(DP), dimension(size(hpd)) :: rz
+    real(DP), dimension(size(hpd)) :: zc
     real(DP), dimension(size(hpd), size(hpd)) :: t
     real(DP), dimension(size(hpd) + 1, size(hpd) + 1) :: a
     real(DP), dimension(size(hpd) + 1, size(hpd) + 1) :: ainv
@@ -151,22 +157,41 @@ contains
       end do
     end do
     !
-    ! -- K0 / K1 tends to one, so a term is at most 4 hwd / (pi n**3) and the
-    !    terms after m add less than tol to any coefficient
-    rm = sqrt(DFOUR * hwd / (DPI**3 * hpmin**2 * tol))
+    ! -- interval centers
+    do i = 1, nint
+      zc(i) = hbd(i) + DHALF * hpd(i)
+    end do
+    !
+    ! -- K0 / K1 = 1 - 1 / (2 lam) + r with |r| <= 3 / (8 lam**2); the first
+    !    two parts are summed in closed form below, and the terms of r after m
+    !    add less than tol to any coefficient
+    g = hwd / DPI
+    rm = (DTHREE * g**3 / (DFOUR * DPI**2 * hpmin**2 * tol))**0.25_DP
     m = int(min(rm, mmax), I4B) + 1
     !
-    ! -- series terms of the coefficients (eqs. A-25, A-26, A-36)
-    do n = 1, m
+    ! -- series terms of the coefficients (eqs. A-25, A-26, A-36), with
+    !    sin(n pi (b + p)) - sin(n pi b) = 2 cos(n pi zc) sin(n pi p / 2),
+    !    summed from the smallest terms because the first terms are large
+    do n = m, 1, -1
       lam = n * DPI / hwd
-      c = bessel_k_ratio(lam) / (real(n, DP)**2 * lam)
+      c = (bessel_k_ratio(lam) - DONE + DHALF / lam) / (real(n, DP)**2 * lam)
       do i = 1, nint
-        rz(i) = sin(n * DPI * (hbd(i) + hpd(i))) - sin(n * DPI * hbd(i))
+        rz(i) = DTWO * cos(n * DPI * zc(i)) * sin(DHALF * n * DPI * hpd(i))
       end do
       do i = 1, nint
         do j = 1, i
           t(j, i) = t(j, i) + c * rz(j) * rz(i)
         end do
+      end do
+    end do
+    !
+    ! -- closed-form sums of the 1 and -1 / (2 lam) parts
+    do i = 1, nint
+      do j = 1, i
+        t(j, i) = t(j, i) + &
+                  g * cos3_pair_sum(hbd(j), hpd(j), hbd(i), hpd(i)) - &
+                  DHALF * g**2 * cos4_pair_sum(hbd(j), hpd(j), hbd(i), hpd(i), &
+                                               i == j)
       end do
     end do
     !
@@ -272,5 +297,153 @@ contains
       r = s0 / s1
     end if
   end function bessel_k_ratio
+
+  !> @brief Sum over n of rz_j rz_i / n**3
+  !!
+  !! rz = sin(n pi (b + p)) - sin(n pi b) for each interval.
+  !<
+  pure function cos3_pair_sum(bj, lenj, bi, leni) result(s)
+    ! -- dummy variables
+    real(DP), intent(in) :: bj !< bottom of interval j, over h
+    real(DP), intent(in) :: lenj !< length of interval j, over h
+    real(DP), intent(in) :: bi !< bottom of interval i, over h
+    real(DP), intent(in) :: leni !< length of interval i, over h
+    real(DP) :: s
+    ! -- local variables
+    integer(I4B) :: k
+    integer(I4B) :: l
+    real(DP), dimension(2) :: x
+    real(DP), dimension(2) :: y
+    real(DP), dimension(2), parameter :: sgn = [DONE, -DONE]
+    !
+    x(1) = bj + lenj
+    x(2) = bj
+    y(1) = bi + leni
+    y(2) = bi
+    s = DZERO
+    do k = 1, 2
+      do l = 1, 2
+        s = s + DHALF * sgn(k) * sgn(l) * &
+            (cos_sum3(DPI * (x(k) - y(l))) - cos_sum3(DPI * (x(k) + y(l))))
+      end do
+    end do
+  end function cos3_pair_sum
+
+  !> @brief Sum over n of rz_j rz_i / n**4, without cancellation
+  !!
+  !! rz = sin(n pi (b + p)) - sin(n pi b) for each interval. The sum equals
+  !! (pi**2 / 2) times the integral over both intervals of
+  !! cos_sum2(|x - y|) + cos_sum2(x + y), which is exact for one interval and
+  !! by 2-point Gauss-Legendre quadrature for two intervals that do not
+  !! overlap. Unlike sums of cos_sum4, it keeps the factor lenj leni.
+  !<
+  pure function cos4_pair_sum(bj, lenj, bi, leni, same) result(s)
+    ! -- dummy variables
+    real(DP), intent(in) :: bj !< bottom of interval j, over h
+    real(DP), intent(in) :: lenj !< length of interval j, over h
+    real(DP), intent(in) :: bi !< bottom of interval i, over h
+    real(DP), intent(in) :: leni !< length of interval i, over h
+    logical(LGP), intent(in) :: same !< intervals i and j are the same
+    real(DP) :: s
+    ! -- local variables
+    real(DP), parameter :: g1 = DHALF - DHALF / sqrt(DTHREE) !< Gauss point
+    real(DP), dimension(2), parameter :: gauss = [g1, DONE - g1]
+    integer(I4B) :: k
+    integer(I4B) :: l
+    real(DP) :: x
+    real(DP) :: y
+    real(DP) :: splus
+    real(DP) :: sminus
+    !
+    splus = DZERO
+    sminus = DZERO
+    do k = 1, 2
+      x = bj + gauss(k) * lenj
+      do l = 1, 2
+        y = bi + gauss(l) * leni
+        splus = splus + cos_sum2(x + y)
+        if (.not. same) sminus = sminus + cos_sum2(abs(x - y))
+      end do
+    end do
+    splus = DHALF * DHALF * lenj * leni * splus
+    if (same) then
+      sminus = DPI**2 * &
+               (lenj**2 / DSIX - lenj**3 / DSIX + lenj**4 / (DFOUR * DSIX))
+    else
+      sminus = DHALF * DHALF * lenj * leni * sminus
+    end if
+    s = DHALF * DPI**2 * (splus + sminus)
+  end function cos4_pair_sum
+
+  !> @brief Sum of cos(n pi u) / n**2 for n >= 1, for 0 <= u <= 2
+  !<
+  pure function cos_sum2(u) result(s)
+    real(DP), intent(in) :: u !< argument over pi
+    real(DP) :: s
+    s = DPI**2 * (DONE / DSIX - DHALF * u + DHALF * DHALF * u * u)
+  end function cos_sum2
+
+  !> @brief Sum of cos(n theta) / n**3 for n >= 1
+  !!
+  !! Real part of the series of the trilogarithm of exp(i theta) about
+  !! theta = 0, with theta reduced to [0, pi].
+  !<
+  pure function cos_sum3(theta) result(s)
+    ! -- dummy variables
+    real(DP), intent(in) :: theta !< angle
+    real(DP) :: s
+    ! -- local variables
+    real(DP), parameter :: zeta3 = 1.2020569031595942854_DP !< zeta(3)
+    integer(I4B), parameter :: jmax = 30 !< terms; (theta / (2 pi))**2 <= 1/4
+    integer(I4B) :: j
+    real(DP) :: th
+    real(DP) :: x2
+    real(DP) :: xp
+    !
+    th = modulo(abs(theta), DTWO * DPI)
+    if (th > DPI) th = DTWO * DPI - th
+    s = zeta3
+    if (th <= DZERO) return
+    s = s - DHALF * th**2 * (DTHREE * DHALF - log(th))
+    x2 = (th / (DTWO * DPI))**2
+    xp = DONE
+    do j = 1, jmax
+      xp = xp * x2
+      s = s - DTWO * zeta_even(j) * th**2 * xp / &
+          real((2 * j) * (2 * j + 1) * (2 * j + 2), DP)
+    end do
+  end function cos_sum3
+
+  !> @brief Riemann zeta function at 2 j
+  !<
+  pure function zeta_even(j) result(z)
+    ! -- dummy variables
+    integer(I4B), intent(in) :: j !< half the argument, at least one
+    real(DP) :: z
+    ! -- local variables
+    integer(I4B), parameter :: nsum = 20 !< terms summed before the tail
+    integer(I4B) :: n
+    real(DP) :: p
+    real(DP) :: rn
+    !
+    select case (j)
+    case (1)
+      z = DPI**2 / DSIX
+    case (2)
+      z = DPI**4 / 90.0_DP
+    case (3)
+      z = DPI**6 / 945.0_DP
+    case default
+      p = real(2 * j, DP)
+      z = DZERO
+      do n = 1, nsum
+        z = z + real(n, DP)**(-p)
+      end do
+      ! -- Euler-Maclaurin tail
+      rn = real(nsum, DP)
+      z = z + rn**(DONE - p) / (p - DONE) - DHALF * rn**(-p) + &
+          p * rn**(-p - DONE) / (DSIX * DTWO)
+    end select
+  end function zeta_even
 
 end module HGeoUtilModule
