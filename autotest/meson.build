@@ -46,6 +46,7 @@ if test_drive.found()
     'MemoryStore',
     'Message',
     'NumericalModel',
+    'Profiler',
     'PseudoInverse',
     'PtrHashTable',
     'SfrCrossSectionUtils',

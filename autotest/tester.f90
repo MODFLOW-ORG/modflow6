@@ -31,6 +31,7 @@ program tester
   use TestMemoryStore, only: collect_memorystore
   use TestMessage, only: collect_message
   use TestNumericalModel, only: collect_numericalmodel
+  use TestProfiler, only: collect_profiler
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
   use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
@@ -85,6 +86,7 @@ program tester
                new_testsuite("MemoryStore", collect_memorystore), &
                new_testsuite("Message", collect_message), &
                new_testsuite("NumericalModel", collect_numericalmodel), &
+               new_testsuite("Profiler", collect_profiler), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
                new_testsuite("SfrCrossSectionUtils", &
