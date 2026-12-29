@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "When a PRT Model read flows from the budget file of a GWF Model with the Skeletal Storage, Compaction, and Subsidence (CSUB) Package, water taken into storage by interbeds was treated as flow to a sink, so particles could stop there if STOP\\_AT\\_WEAK\\_SINK was enabled. Coarse-grained storage and water compressibility flows were left out, which could affect particle paths through quad-refined cells. All CSUB storage flows are now treated as storage, as Storage (STO) Package flows are."

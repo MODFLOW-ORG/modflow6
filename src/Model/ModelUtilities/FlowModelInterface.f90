@@ -19,6 +19,7 @@ module FlowModelInterfaceModule
   implicit none
   private
   public :: FlowModelInterfaceType
+  public :: is_csub_storage
 
   type, extends(NumericalPackageType) :: FlowModelInterfaceType
 
@@ -35,10 +36,12 @@ module FlowModelInterfaceModule
     integer(I4B), pointer :: idryinactive => null() !< mark cells with an additional flag to exclude from deactivation (gwe will simulate conduction through dry cells)
     real(DP), dimension(:), pointer, contiguous :: gwfstrgss => null() !< pointer to flow model QSTOSS
     real(DP), dimension(:), pointer, contiguous :: gwfstrgsy => null() !< pointer to flow model QSTOSY
+    real(DP), dimension(:), pointer, contiguous :: gwfstrgcsub => null() !< total CSUB storage flow in each cell, only when read from file
     integer(I4B), dimension(:), pointer, contiguous :: gwfceltyp => null() !< pointer to flow model NPF icelltype
     integer(I4B), pointer :: igwfspdis => null() !< indicates if gwfspdis is available
     integer(I4B), pointer :: igwfstrgss => null() !< indicates if gwfstrgss is available
     integer(I4B), pointer :: igwfstrgsy => null() !< indicates if gwfstrgsy is available
+    integer(I4B), pointer :: igwfstrgcsub => null() !< indicates if gwfstrgcsub is available
     integer(I4B), pointer :: igwfceltyp => null() !< indicates if gwfceltyp is available
     integer(I4B), pointer :: iubud => null() !< unit number GWF budget file
     integer(I4B), pointer :: iuhds => null() !< unit number GWF head file
@@ -178,6 +181,7 @@ contains
     if (this%flows_from_file) then
       call mem_deallocate(this%gwfstrgss)
       call mem_deallocate(this%gwfstrgsy)
+      call mem_deallocate(this%gwfstrgcsub)
       call mem_deallocate(this%gwfceltyp)
     end if
     !
@@ -193,6 +197,7 @@ contains
     call mem_deallocate(this%igwfspdis)
     call mem_deallocate(this%igwfstrgss)
     call mem_deallocate(this%igwfstrgsy)
+    call mem_deallocate(this%igwfstrgcsub)
     call mem_deallocate(this%igwfceltyp)
     call mem_deallocate(this%iubud)
     call mem_deallocate(this%iuhds)
@@ -224,6 +229,7 @@ contains
     call mem_allocate(this%igwfspdis, 'IGWFSPDIS', this%memoryPath)
     call mem_allocate(this%igwfstrgss, 'IGWFSTRGSS', this%memoryPath)
     call mem_allocate(this%igwfstrgsy, 'IGWFSTRGSY', this%memoryPath)
+    call mem_allocate(this%igwfstrgcsub, 'IGWFSTRGCSUB', this%memoryPath)
     call mem_allocate(this%igwfceltyp, 'IGWFCELTYP', this%memoryPath)
     call mem_allocate(this%iubud, 'IUBUD', this%memoryPath)
     call mem_allocate(this%iuhds, 'IUHDS', this%memoryPath)
@@ -239,6 +245,7 @@ contains
     this%igwfspdis = 0
     this%igwfstrgss = 0
     this%igwfstrgsy = 0
+    this%igwfstrgcsub = 0
     this%igwfceltyp = 0
     this%iubud = 0
     this%iuhds = 0
@@ -295,11 +302,20 @@ contains
       else
         call mem_allocate(this%gwfstrgsy, nodes, 'GWFSTRGSY', this%memoryPath)
       end if
+      if (this%igwfstrgcsub == 0) then
+        call mem_allocate(this%gwfstrgcsub, 1, 'GWFSTRGCSUB', this%memoryPath)
+      else
+        call mem_allocate(this%gwfstrgcsub, nodes, 'GWFSTRGCSUB', &
+                          this%memoryPath)
+      end if
       do n = 1, size(this%gwfstrgss)
         this%gwfstrgss(n) = DZERO
       end do
       do n = 1, size(this%gwfstrgsy)
         this%gwfstrgsy(n) = DZERO
+      end do
+      do n = 1, size(this%gwfstrgcsub)
+        this%gwfstrgcsub(n) = DZERO
       end do
       ! allocate and initialize cell type array. if the FMI is in a separate
       ! simulation from the GWF model, we expect cell type to have been read
@@ -848,6 +864,9 @@ contains
       ! -- loop through the budget terms for this stress period
       !    i is the counter for gwf flow packages
       ip = 1
+      do n = 1, size(this%gwfstrgcsub)
+        this%gwfstrgcsub(n) = DZERO
+      end do
       do n = 1, this%bfr%nbudterms
         call this%bfr%read_record(success, this%iout)
         if (.not. success) then
@@ -911,6 +930,15 @@ contains
               this%gwfstrgsy(nr) = this%bfr%flow(nu)
             end do
           case default
+            !
+            ! -- total the CSUB storage terms, which are arrays or lists
+            if (is_csub_storage(h%budtxt)) then
+              do i = 1, size(this%bfr%flow)
+                nr = this%dis%get_nodenumber(this%bfr%nodesrc(i), 0)
+                if (nr <= 0) cycle
+                this%gwfstrgcsub(nr) = this%gwfstrgcsub(nr) + this%bfr%flow(i)
+              end do
+            end if
             call this%gwfpackages(ip)%copy_values( &
               h%nlist, &
               this%bfr%nodesrc, &
@@ -1119,6 +1147,7 @@ contains
         found_stosy = .true.
         this%igwfstrgsy = 1
       case default
+        if (is_csub_storage(this%bfr%budtxtarray(i))) this%igwfstrgcsub = 1
         nflowpack = nflowpack + 1
         imap(i) = 1
       end select
@@ -1308,5 +1337,16 @@ contains
                        terminate=.TRUE.)
     end if
   end subroutine get_package_index
+
+  !> @brief Determine if a budget term is a CSUB storage flow
+  !<
+  function is_csub_storage(budtxt) result(is_storage)
+    ! -- dummy
+    character(len=*), intent(in) :: budtxt !< budget term name
+    ! -- result
+    logical :: is_storage
+    !
+    is_storage = index(adjustl(budtxt), 'CSUB-') == 1
+  end function is_csub_storage
 
 end module FlowModelInterfaceModule
