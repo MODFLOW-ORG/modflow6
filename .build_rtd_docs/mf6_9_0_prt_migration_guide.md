@@ -1,12 +1,29 @@
 # MODFLOW 6.9.0 Particle Tracking (PRT) Model Migration Guide
 
-This document describes significant changes in behavior introduced in MODFLOW 6.9.0. Most changes in 6.9.0 concern tie-breaking.
+This document describes significant changes in behavior and capabilities introduced in MODFLOW 6.9.0, including backward particle tracking, new tie-breaking rules, and ternary method accuracy improvements.
 
 This document is not a comprehensive list of changes. See the release notes for a complete list.
 
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
 
+- [Backward tracking](#backward-tracking)
+  - [Conceptual framework](#conceptual-framework)
+  - [Setting up a backward run](#setting-up-a-backward-run)
+    - [TDIS and FMI setup](#tdis-and-fmi-setup)
+    - [Restrictions and input checks](#restrictions-and-input-checks)
+  - [Time, periods, and steps](#time-periods-and-steps)
+  - [Sources, sinks, and recharge](#sources-sinks-and-recharge)
+    - [Recharge and IFLOWFACE](#recharge-and-iflowface)
+  - [Water table behavior](#water-table-behavior)
+    - [Particle carried upward through the water table](#particle-carried-upward-through-the-water-table)
+    - [Water table falling below a particle between steps](#water-table-falling-below-a-particle-between-steps)
+  - [Output control, status codes, and API](#output-control-status-codes-and-api)
+    - [Options and deprecations](#options-and-deprecations)
+    - [Status and event codes](#status-and-event-codes)
+    - [Reading track files](#reading-track-files)
+    - [BMI and API](#bmi-and-api)
+  - [Migrating from MODPATH 7](#migrating-from-modpath-7)
 - [Tie-breaking](#tie-breaking)
   - [Rules for tie-breaking time](#rules-for-tie-breaking-time)
   - [Rules for tie-breaking space](#rules-for-tie-breaking-space)
@@ -22,13 +39,222 @@ This document is not a comprehensive list of changes. See the release notes for 
 - [Ternary method accuracy](#ternary-method-accuracy)
   - [Small velocity gradients](#small-velocity-gradients)
   - [Flow parallel to a cell face](#flow-parallel-to-a-cell-face)
-- [How the fixes relate](#how-the-fixes-relate)
-- [Comparing results](#comparing-results)
-  - [With MODFLOW 6.8.x](#with-modflow-68x)
-  - [Across compilers and platforms](#across-compilers-and-platforms)
-- [What to change](#what-to-change)
+- [Things to look out for](#things-to-look-out-for)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
+## Backward tracking
+
+### Conceptual framework
+
+Backward tracking starts particles at arrival points (such as a well screen, stream, or drain) and traces them against groundwater flow to find where the water entered the model and when it arrived.
+
+PRT treats time differently than MODPATH 7.
+
+MODPATH 7 uses two time scales. MODFLOW simulation time runs forward from `0` to the simulation's end time, while MODPATH tracking time proceeds, forward or backward, from a reference time where tracking time is considered to be `0`. Tracking time increases positively in both directions, so in backward tracking, MP7's time counts up as particles move toward the start of the flow simulation. Release times, stop time, time points, and output times are all in this inverse tracking time, measured from the reference time.
+
+PRT uses a single time scale, the same as the GWF model, along with GWF's stress period and time step numbers. There is no reference time and no separate tracking-time axis. Forward tracking starts at `t = 0` and advances toward `T` (`t` increases). Backward tracking starts at `t = T` and steps back toward `0` (`t` decreases, and `kper` and `kstp` count down). Releasing particles partway through a backward run means specifying `trelease` directly as the GWF model's time. Travel time is thus `t - trelease` forward and `trelease - t` backward.
+
+![Comparison of time concepts in MODPATH 7 and MODFLOW 6 PRT](_images/mf6_9_0_prt_time_concepts.svg)
+
+Within a saturated flow field, a backward path inverts the corresponding forward path except where boundary conditions at the water table break invertibility (see [Water table behavior](#water-table-behavior)).
+
+### Setting up a backward run
+
+Because backward tracking starts at the end of the flow simulation and works toward its beginning, it can be done only in a separate simulation consuming the results of a completed flow model.
+
+Backward tracking is enabled in TDIS with a new `BACKWARD` keyword option, which steps from the end of discretization to its beginning. The FMI package indexes the binary head and budget files at startup and reads records from the last time step to the first, keeping GWF's physical flow signs.
+
+#### TDIS and FMI setup
+
+The completed GWF simulation must save all heads and flows required for post-processing:
+
+- `SAVE_FLOWS` in the GWF name file.
+- `SAVE_SPECIFIC_DISCHARGE` and `SAVE_SATURATION` in the GWF NPF package.
+- `SAVE HEAD ALL` and `SAVE BUDGET ALL` in the GWF OC package.
+
+For the PRT simulation, reuse the GWF model's TDIS file unchanged and add `BACKWARD` to the `OPTIONS` block:
+
+```text
+BEGIN OPTIONS
+  BACKWARD
+END OPTIONS
+
+BEGIN DIMENSIONS
+  NPER 2
+END DIMENSIONS
+
+BEGIN PERIODDATA
+  100.0  1  1.0
+  200.0 10  1.2
+END PERIODDATA
+```
+
+Do not reorder stress periods or invert `TSMULT`. MODFLOW 6 reverses the periods and takes the reciprocal of each multiplier internally.
+
+Configure the PRT FMI package to point to the GWF binary budget and head files (and optionally `GWFGRID`, which is recommended for grid validation and required when using `LOCAL_Z`), just as in a forward post-processing run.
+
+#### Restrictions and input checks
+
+A simulation with `BACKWARD` in TDIS enforces these rules:
+
+- **PRT models only**: any other model type in the simulation is an input error, including a GWF-PRT exchange.
+- **No exchanges**: multiple independent PRT models may run backward in the same simulation, but exchanges (including PRT-PRT exchanges) are not permitted.
+- **No adaptive time stepping (ATS)**: combining `BACKWARD` with ATS in TDIS is an input error, and flows from a GWF run that used ATS are not supported (rerun GWF with fixed time steps).
+- **Strict TDIS and grid matching**: stress periods, step counts, and step lengths must match the GWF binary files, and the PRT grid must match the GWF grid, with two exceptions:
+  - A stress period in the binary files that has only one time step may be divided into multiple time steps in PRT.
+  - If the binary files contain only one time step in total and no nonzero storage flows, any stress periods may be used.
+
+### Time, periods, and steps
+
+As shown in [Conceptual framework](#conceptual-framework), all PRT input and output files use GWF simulation time `t` and GWF stress period and time step numbers. For example, if GWF has two stress periods of 100 and 200 days (total length `T = 300`), backward tracking starts at `t = 300` in period 2 and moves toward `t = 0` in period 1; a particle released at `t = 300` and tracked for 50 days is at `t = 250`.
+
+Key timing rules:
+
+- **`PERIOD` blocks**: in PRP and OC, `PERIOD` blocks apply in GWF's order, filling forward until the next block. A single `PERIOD 1` block covers all periods; periods before the first block have no settings. `PERIOD` blocks numbered above `NPER` are not loaded but still suppress the default release.
+- **Step release keywords (`ALL`, `FIRST`, `LAST`, `STEPS`, `FREQUENCY`)**: refer to GWF's step numbers. A particle is released when tracking enters the chosen step, which is the end of that step in GWF. Thus `LAST` releases where tracking enters the period, and `FIRST` releases in the last step tracked in that period. With no release settings, a single particle releases at `t = T`.
+- **Explicit times (`RELEASETIMES`, `TRACKTIMES`)**: specified as GWF simulation times `t`. When tracking backward, entries may be listed in either strictly increasing or strictly decreasing order. Release times greater than `T`, and negative release times unless `EXTEND_TRACKING` is enabled, are skipped with a warning.
+- **`RELEASE_TIME_FREQUENCY`**: schedules releases at regular intervals counting back from `T`. For example, with `T = 250` and a frequency of `60`, particles release at `t = 250, 190, 130, 70, 10`.
+- **Step-boundary coincidence**: if a step-based release setting coincides with an explicit or frequency-based release time on a step boundary (within `RELEASE_TIME_TOLERANCE`), one particle is released and reported under the step tracked first (the later GWF step). See [Tie-breaking](#tie-breaking) for general boundary and event ordering rules.
+- **Stopping and extending**: `STOPTIME` is a lower bound (tracking stops when `t` reaches it). `STOPTRAVELTIME` is a positive duration in either direction. `EXTEND_TRACKING` continues tracking before `t = 0` using the first GWF time step's flows (producing negative `t` and honoring negative release times), mirroring forward extension past `T` with the last step's flows; as in forward tracking, verify that the boundary period is steady state.
+- **Output times**: input times written to output come back exactly as specified. Budget `totim` and `pertim`, the budget CSV, and the simulation list file `TIME SUMMARY` report the end of the GWF step (matching GWF's budget file), while a track record saved at a step end reports the particle's time (the start of the GWF step).
+
+### Sources, sinks, and recharge
+
+Reversing the flow field exchanges the roles of sources and sinks:
+
+| Feature or flow term | Forward | Backward |
+| --- | --- | --- |
+| Inflow boundary (recharge, injection, inflow CHD) | Source | Sink (termination point) |
+| Outflow boundary (pumping well, drain, outflow CHD) | Sink | Source (typical release area) |
+| Release from storage | Source | Distributed sink (can terminate with status 5; does not trigger weak-source stop) |
+| Boundary face termination (`IFLOWFACE`) | Where water leaves | Where water entered |
+| Weak sink / source options | `STOP_AT_WEAK_SINK`, `TRACK_WEAKSINK` | `STOP_AT_WEAK_SOURCE` / `TRACK_WEAKSOURCE`, or `STOP_AT_WEAK_SINK` / `TRACK_WEAKSINK` |
+| PRT particle mass budget | In at PRP points, out at terminations | Same tracking terms (in at arrival points, out at origins) |
+
+Where a backward particle terminates in a cell with boundary inflow depends on how that inflow is assigned:
+
+- **Assigned to a cell face (`IFLOWFACE`)**: a particle reaching that face terminates with status `2`.
+- **Distributed over the cell with no other inflow faces** (strong source, or a cell whose only inflow was from storage): terminates with status `5`. No-exit-face termination is checked before the weak-source option.
+- **Distributed over the cell with inflow from neighboring cells** (weak source): passes through by default. With `STOP_AT_WEAK_SOURCE` (or `STOP_AT_WEAK_SINK`), terminates with status `4`.
+
+#### Recharge and IFLOWFACE
+
+Assign `IFLOWFACE -1` (the top face) to recharge packages (`RCH`, `UZF`) in the GWF simulation whenever you plan to track backward. Without `IFLOWFACE`, recharge is distributed over the cell volume:
+
+- Vertical velocity fades to zero at the water table, so backward particles never reach the top face and continue traveling upgradient, producing tracks that are too long and ages that are too old.
+- With `STOP_AT_WEAK_SOURCE` (or `STOP_AT_WEAK_SINK`), particles instead stop immediately upon entering the first recharge cell regardless of depth, producing ages that are too short.
+
+In MODFLOW 6.9.0, a backward run logs a warning once per recharge package (`RCH`, `RCHA`, `UZF`) if any recharge inflow lacks a face assignment.
+
+### Water table behavior
+
+Within a saturated flow field, a backward path solution inverts an equivalent forward path to within the accuracy of the path solution except where the flow model's boundary conditions make this infeasible. Pathlines can only be traced backward where the map from equivalent forward pathlines' release points to termination points has two properties:
+
+- no two paths converge on the same point at the same time (one-to-one)
+- every point in the water lies on some forward path (onto)
+
+These are the standard functional requirements of existence and uniqueness. Both can break at the water table, where a backward particle can meet the water table in two ways: reversed flow carries it upward out of the water, or the water table falls below it between time steps (where the water table rose during GWF).
+
+When a Newton GWF model removes water from a dry-but-active cell above the water table (for example, evapotranspiration), that upward flow is preserved before reversal. Backward, it points downward, so a particle released at the water table travels down to where the water came from.
+
+The diagrams below follow the same conventions as the MODFLOW 6.6.0 migration guide:
+
+- Diamonds represent runtime conditions.
+- Round-corner boxes and thick arrows represent user options (`DRY_TRACKING_METHOD`).
+- Square boxes represent outcomes: green means the particle stays active, red means it terminates.
+
+#### Particle carried upward through the water table
+
+If the top face of the cell is an assigned boundary face with inflow (`IFLOWFACE -1`), the particle terminates there with status `2`. Otherwise, PRT traces where the water entering from above came from:
+
+- If the cell above is wet, the particle enters its bottom and continues tracking (reporting event `6`).
+- If the cell above is dry-but-active (Newton), PRT follows the largest inflow upward through dry cells. If that inflow came from outside the model, the particle terminates with status `2` (reporting event `6`). If it came from a wet cell above or beside the dry column, forward paths entering the dry cell at different elevations can merge when they drop instantaneously to the same point on the water table, so the elevation before the drop cannot be recovered uniquely. `DRY_TRACKING_METHOD` controls what happens next:
+  - `DROP` (default): moves the particle to the wet source cell and continues tracking (reporting event `6`). If the wet source cell is above, the particle enters its bottom; if beside, PRT places it on the nearest point of the shared face, halfway up the wet neighbor's saturated thickness (an arbitrary approximation).
+  - `STOP`: terminates at the water table with status `7`.
+  - `STAY`: enters the dry cell directly above the water table at its bottom and remains stationary until an earlier time step when that cell is wet, or until stop time or simulation start.
+
+```mermaid
+flowchart LR
+    TOPFACE{"Top face assigned boundary inflow?"} -->|Yes| TERM2A["Terminate (status 2)"]:::terminate
+    TOPFACE -->|No| ABOVEWET{"Cell above wet?"}
+    ABOVEWET -->|Yes| ENTERUP["Pass to bottom of cell above (event 6)"]:::active
+    ABOVEWET -->|No, dry cell| SRC{"Largest inflow to dry cell(s)"}
+    SRC -->|From cell above| SRC
+    SRC -->|From outside model| TERM2B["Terminate (status 2, event 6)"]:::terminate
+    SRC -->|From wet cell above or beside| DRY(DRY_TRACKING_METHOD)
+    DRY ==>|DROP| PASSWET["Pass to wet source cell (event 6)"]:::active
+    DRY ==>|STOP| TERM7["Terminate (status 7)"]:::terminate
+    DRY ==>|STAY| STAY["Enter dry cell above, stay stationary"]:::active
+
+    classDef active stroke:#98fb98
+    classDef terminate stroke:#f08080
+```
+
+#### Water table falling below a particle between steps
+
+Where the water table rose during GWF, stepping backward can leave a particle in the dry part of a cell or in a dry cell at the start of a newly tracked step. When the water table moves upward between time steps and recharge enters at the new top, no forward path can cross the newly saturated interval below the new water table in that same time interval, so a backward particle should not either. Because PRT cannot tell whether water at that elevation entered as recharge or rose with inflow from below or the side:
+
+- If any external water entered through the water table of that cell column during the step just tracked, the particle terminates as recharge with status `2`.
+- Otherwise, `DRY_TRACKING_METHOD` applies as in forward tracking (`DROP` drops the particle to the water table, `STOP` terminates with status `7`, and `STAY` holds it stationary).
+
+```mermaid
+flowchart LR
+    RECH{"External inflow through water table in step just tracked?"} -->|Yes| TERM2["Terminate as recharge (status 2)"]:::terminate
+    RECH -->|No| DRY(DRY_TRACKING_METHOD)
+    DRY ==>|DROP| DROP["Drop to water table (event 6)"]:::active
+    DRY ==>|STOP| TERM7["Terminate (status 7)"]:::terminate
+    DRY ==>|STAY| STAY["Stay stationary"]:::active
+
+    classDef active stroke:#98fb98
+    classDef terminate stroke:#f08080
+```
+
+**Note**: Both outcomes are approximations because the water table changes abruptly between time steps. Where the water table rose mostly from lateral or upward inflow alongside a small amount of recharge in the same step, particles left behind terminate as recharge, which can shorten tracks and travel times. Shorter GWF time steps reduce this effect.
+
+### Output control, status codes, and API
+
+#### Options and deprecations
+
+- **`TRACK_WATERTABLE` replaces `TRACK_DROPPED` (PRT OC)**: `TRACK_DROPPED` is deprecated in MODFLOW 6.9.0 and accepted with a warning. Replace it with `TRACK_WATERTABLE`, which enables reporting for event code `6` in both forward tracking (drops to the water table) and backward tracking (exits through the water table).
+- **`STOP_AT_WEAK_SOURCE` (PRT PRP) and `TRACK_WEAKSOURCE` (PRT OC)**: new backward-only options for weak-source termination and event reporting. Specifying either in a forward simulation is an input error. `STOP_AT_WEAK_SINK` and `TRACK_WEAKSINK` remain valid in both directions (applying to weak sources when tracking backward).
+
+#### Status and event codes
+
+- **`ISTATUS = 4` (newly used in 6.9.0)**: particle terminated in a weak source cell when tracking backward (forward weak-sink termination remains `3`).
+- **`ISTATUS = 10`**: particle terminated at stop time, or at the end (forward) or start (backward) of the simulation.
+- **`IREASON = 4`**: particle entered a weak sink cell (forward) or weak source cell (backward).
+- **`IREASON = 6`**: particle dropped to the water table (forward) or left the water through it (backward).
+
+#### Reading track files
+
+Binary and CSV track file formats are unchanged and contain no direction column or header flag:
+
+- Records are written in tracking order, with `t` decreasing along a backward track.
+- A stable sort by `t` descending preserves tracking order, including simultaneous events such as a cell exit and termination.
+- Direction can be inferred per particle from any record after release: `t < trelease` is backward; `t > trelease` is forward.
+
+#### BMI and API
+
+The memory variable `TDIS/BACKWARD` indicates whether the simulation runs backward.
+
+BMI time functions (`get_current_time`, `get_time_step`, `update_until`) and direct TDIS memory variables (`TOTIM`, `KPER`, `KSTP`) report PRT's internal clock rather than GWF simulation time:
+
+- Time is elapsed backward time `tau = T - t`, counting up from `0` to `T` (where `T` is returned by `get_end_time`). Convert to GWF simulation time with `t = T - tau`.
+- `KPER` and `KSTP` count in the order solved.
+- Flows read through the API keep GWF's physical signs, matching the budget file.
+
+### Migrating from MODPATH 7
+
+See [Conceptual framework](#conceptual-framework) for how PRT's single time axis compares with MODPATH 7's reference-time scale (`T - t` matches MODPATH 7 tracking time when the reference time is `T`). Other differences:
+
+| Topic | MODPATH 7 | PRT (MODFLOW 6.9.0) |
+| --- | --- | --- |
+| Endpoint ordering | `initial` is the release point | Track records start at the release point (`trelease`) |
+| Weak sink and source options | Separate options; checks weak sources backward (status `4`) | `STOP_AT_WEAK_SOURCE` (backward-only) or `STOP_AT_WEAK_SINK` (either direction); status `4` backward, `3` forward |
+| Status codes | `1` to `8` (`0` pending, `9` unknown) | Matches `1` to `8` (with `4` added in 6.9.0); `9` for subcell no exit or [cycle](#accumulating-events), `10` for timeout |
+| Moving water table | Scales particle elevation proportionally with saturated thickness | Keeps particle elevation; terminates as recharge or applies `DRY_TRACKING_METHOD` if left dry |
+| Extended tracking | Only when the boundary time step is steady | Enabled with `EXTEND_TRACKING` (user verifies boundary period is steady) |
 
 ## Tie-breaking
 
@@ -51,9 +277,13 @@ Wherever discrete choices like these must be made from numerical data, error can
 
 PRT now tries to make ties less likely under typical modeling conditions by moving thresholds away from boundaries, with a relative tolerance for certain floating point comparisons.
 
-PRT also introduces some new tie-breaking rules. Tie-breaking is guided by the general principle that user-specified boundaries take precedence over computed values. Ties that remain go by a fixed order.
+PRT also introduces some new tie-breaking rules. Tie-breaking is guided by the general principle that user-specified boundaries take precedence over computed values. Where this principle is insufficient, ties are broken according to a fixed set of rules.
+
+This has the consequence that exact ties will now produce the same discrete output on all platforms. Times and positions may still vary by roundoff. Near-ties are not guaranteed to produce the same output. Particles near corners, flow divides or stagnation points may not behave identically on all platforms and compilers. Pathline positions and times should be compared with a tolerance suited to the flow solution.
 
 ### Rules for tie-breaking time
+
+In this section, "tracking time" refers to a requested `TRACKTIMES` output time (not MODPATH 7's elapsed tracking-time axis described [above](#conceptual-framework)).
 
 Where a computed time is within a relative tolerance of a given time, such as a time step end or a tracking time, the computed time moves to the given time.
 
@@ -78,7 +308,7 @@ Simultaneous events of different types occur in the following order:
 
 1. release
 2. tracking time
-3. entering a weak sink cell, dropping to the water table, or exiting a cell
+3. entering a weak sink (forward) or weak source (backward) cell, crossing the water table (dropping to or exiting through it), or exiting a cell
 4. time step
 5. termination
 
@@ -112,7 +342,7 @@ The simulation end is a sum of period lengths, and a stop time from `STOPTRAVELT
 
 Now the simulation end moves onto a tracking or release time within the tolerance after it. A stop time from `STOPTRAVELTIME` moves onto a tracking time within the tolerance after it, but not past `STOPTIME`. A stop time from `STOPTIME` does not move.
 
-Without `EXTEND_TRACKING`, a warning gives the number of tracking times after the simulation end.
+Without `EXTEND_TRACKING`, a warning gives the number of tracking times after the simulation end (or before `t = 0` when tracking backward).
 
 #### Exit at once
 
@@ -161,7 +391,7 @@ The ternary method computes position in a subcell with an exponential formula, o
 
 Now one formula is used for every gradient, with no loss of precision.
 
-![Ternary position error versus relative velocity gradient](../_images/prt-ternary-cliff.png)
+![Ternary position error versus relative velocity gradient](_images/prt-ternary-cliff.png)
 
 The new formula keeps gradient terms the linear one dropped, so results in nearly uniform flow change slightly. Elsewhere they change only by roundoff.
 
@@ -171,62 +401,13 @@ Misplaced parentheses in the exit time for flow parallel to a subcell's cell fac
 
 A division by zero in uniform flow could also stop debug builds.
 
-## How the fixes relate
+## Things to look out for
 
-Some of these problems hid others, and fixing one exposed or caused another.
+Most existing forward models will need no changes to input files and will see no significant change to output files. In a number of cases, an MF6.9.0 PRT model may behave differently than prior versions or need small updates:
 
-```mermaid
-flowchart TD
-    dup["Duplicate tracking times"]
-    zero["Exit at once"]
-    near["Exit steps"]
-    endt["End times"]
-    corner["Sit in the corner"]
-    cliff["Small velocity gradients"]
-    edge["Move along"]
-    loops["Particles caught in loops"]
-    circ["Closed loops in the flow field"]
-
-    zero -- "hid, on some compilers" --> dup
-    near -- "needs the fix for" --> dup
-    endt -- "same rule as" --> near
-    corner -- "same tolerance as" --> near
-    cliff -- "main cause of" --> edge
-    edge -- "fix led to" --> loops
-    circ -- "also cause" --> loops
-```
-
-- A particle released on a face, with a tracking time at release, hit both [exit at once](#exit-at-once) and duplicate tracking times. Some compilers computed the exit at zero time and reported the tracking time twice, once in each cell. Others computed the exit at a tiny negative time, and reported the tracking time once, but in the wrong cell, or not at all. Both fixes are needed for the same output everywhere.
-- Moving an exit time onto a tracking time makes them exactly equal, which without the duplicate fix would report the tracking time twice.
-- Most spurious status 9 terminations on internal subcell edges come from precision loss at small velocity gradients. The fix for the terminations made some particles loop instead, hanging the simulation. Loop detection now stops them, and the precision fix removes the cause.
-
-## Comparing results
-
-### With MODFLOW 6.8.x
-
-Track output may differ:
-
-- Duplicate tracking time records are gone.
-- Tracking times at the release time, the simulation end or a stop travel time are reported, and final records may be slightly later.
-- An exit near a time step end or tracking time may move to the other step, or the tracking time to the other cell.
-- At an exact cell corner, the neighbor visited may change.
-- Particles terminated with status 9 on ternary subcell edges, or treated as dry at the water table, are tracked further.
-- Particles that hung the simulation end with status 9 and a warning.
-- Ternary results in nearly uniform flow change slightly, elsewhere only by roundoff.
-- Models that stopped with "texit is negative" or "initial triangle not found" run.
-
-### Across compilers and platforms
-
-Exact ties now give the same events (cells, reason and status codes, record counts) on every platform. Times and positions still differ by roundoff.
-
-Near-ties do not. Builds give slightly different flow solutions, and a particle near a corner, flow divide or stagnation point can go either way. No tolerance in PRT can remove that. Compare times and positions with a tolerance suited to the flow solution, and expect occasional differences in cells visited near such points.
-
-## What to change
-
-Most models need no input changes. Check post-processing and warnings:
-
-- Scripts that removed duplicate tracking time records, or expected a fixed record count, may need updating. Track files can be shorter.
-- A particle reaching an exact cell corner still visits a neighbor, for zero time with Pollock's method and a tiny but nonzero time with the ternary method. To drop those visits, filter exit records whose time is within a small tolerance of the particle's previous exit. Choose a tolerance much shorter than typical cell travel times. This also drops exits from dry cells a particle falls through.
-- If a warning reports tracking times after the simulation end, add `EXTEND_TRACKING` to track to them, or remove them.
-- If particles end with status 9 and a loop warning, check whether flow should circulate there. If it should, use shorter time steps. To bound tracking time, use `STOPTRAVELTIME`.
-- Particles released at the simulated head are now tracked normally. If they are meant to be dry, release them measurably above the water table.
+- `TRACK_DROPPED` is deprecated in favor of `TRACK_WATERTABLE` (accepted with a warning in 6.9.0).
+- When tracking backward, assign `IFLOWFACE -1` to recharge packages (`RCH`, `UZF`) in the GWF simulation so particles terminate at the water table instead of continuing upgradient or stopping early.
+- A particle passing exactly over a corner may transit a neighboring cell in zero time (with Pollock's method) or tiny but nonzero time (with the ternary method).
+- 6.9.0 will issue a warning if you've configured tracking times after the simulation's end (or before `t = 0` when tracking backward), where previously these would be silently skipped. You may want to enable `EXTEND_TRACKING` to include these tracking times, or remove them.
+- Since cycle detection is now more sensitive, some particles that previously reached a boundary may now terminate with status 9 and a cycle warning. In this case, first confirm that circulating flow is a physically plausible flow model result. If so, using shorter time steps may allow tracking to proceed.
+- Particles released at or very slightly above the simulated water table are now tracked normally, i.e. the tracking method determines if a particle is wet or dry with a small tolerance. If a particle is meant to be dry upon release, position it a non-negligible distance above the water table.

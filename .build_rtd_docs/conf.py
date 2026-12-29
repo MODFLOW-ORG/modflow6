@@ -116,6 +116,7 @@ for fpth in fpths:
     src = os.path.join(fpth)
     dst = os.path.join(dstdir, fpth)
     shutil.copy(src, dst)
+shutil.copytree("_images", os.path.join(dstdir, "_images"))
 
 # -- build the deprecations table --------------------------------------------
 print("Build the deprecations markdown table")
