@@ -163,12 +163,6 @@ contains
     call mem_checkin(prtmodel%fmi%gwfflowja, &
                      'GWFFLOWJA', prtmodel%fmi%memoryPath, &
                      'FLOWJA', gwfmodel%memoryPath)
-    !
-    ! -- Set the npf flag so that specific discharge is available for
-    !    transport calculations if dispersion is active
-    if (prtmodel%indsp > 0) then
-      gwfmodel%npf%icalcspdis = 1
-    end if
   end subroutine exg_df
 
   subroutine exg_ar(this)
