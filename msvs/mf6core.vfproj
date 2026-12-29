@@ -157,6 +157,7 @@
 				<File RelativePath="..\src\Exchange\exg-gwtgwt.f90"/>
 				<File RelativePath="..\src\Exchange\exg-olfgwf.f90"/>
 				<File RelativePath="..\src\Exchange\exg-swfgwf.f90"/>
+		<File RelativePath="..\src\Exchange\exg-prtprt.f90"/>
 				<File RelativePath="..\src\Exchange\GhostNode.f90"/>
 				<File RelativePath="..\src\Exchange\GwfExchangeMover.f90"/>
 				<File RelativePath="..\src\Exchange\NumericalExchange.f90"/>
@@ -197,6 +198,7 @@
 				<File RelativePath="..\src\Idm\exg-gwfprtidm.f90"/>
 				<File RelativePath="..\src\Idm\exg-gwtgwtidm.f90"/>
 				<File RelativePath="..\src\Idm\exg-olfgwfidm.f90"/>
+		<File RelativePath="..\src\Idm\exg-prtprtidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-advidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-cndidm.f90"/>
 				<File RelativePath="..\src\Idm\gwe-ctpidm.f90"/>
@@ -582,8 +584,9 @@
 				<File RelativePath="..\src\Solution\ParticleTracker\Particle\Events\CellExitEvent.f90"/>
 				<File RelativePath="..\src\Solution\ConvergenceSummary.f90"/>
 				<File RelativePath="..\src\Solution\ParticleTracker\Particle\Events\DroppedEvent.f90"/>
+		<File RelativePath="..\src\Solution\ParticleTracker\Particle\Events\ModelExitEvent.f90"/>
 				<File RelativePath="..\src\Solution\ExplicitSolution.f90"/>
-				<File RelativePath="..\src\Solution\ParticleTracker\Particle\Events\FeatExitEvent.f90"/>
+				<File RelativePath="..\src\Solution\ParticleTracker\Particle\Events\FeatureExitEvent.f90"/>
 				<File RelativePath="..\src\Solution\LinearSolverBase.f90"/>
 				<File RelativePath="..\src\Solution\LinearSolverFactory.F90">
 					<FileConfiguration Name="Debug|Win32">

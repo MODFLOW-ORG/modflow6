@@ -45,7 +45,7 @@ contains
       event%isc = particle%itrdomain(LEVEL_SUBFEATURE)
       event%exit_face = particle%iboundary(LEVEL_SUBFEATURE)
     end select
-    call this%events%broadcast(particle, event)
+    call this%observers%broadcast(particle, event)
     deallocate (event)
     if (.not. this%checks_exits) return
     if (this%cycles(particle, particle%itrdomain(LEVEL_SUBFEATURE), &

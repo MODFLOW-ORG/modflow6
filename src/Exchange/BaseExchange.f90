@@ -28,6 +28,8 @@ module BaseExchangeModule
     procedure :: exg_fp
     procedure :: exg_da
     procedure :: exg_ad
+    procedure :: exg_cq
+    procedure :: exg_bd
     procedure :: connects_model
   end type BaseExchangeType
 
@@ -77,16 +79,29 @@ contains
     class(BaseExchangeType) :: this
   end subroutine exg_ad
 
+  !> @brief Calculate flow
+  subroutine exg_cq(this, icnvg, isuppress_output, isolnid)
+    class(BaseExchangeType) :: this
+    integer(I4B), intent(inout) :: icnvg
+    integer(I4B), intent(in) :: isuppress_output
+    integer(I4B), intent(in) :: isolnid
+  end subroutine exg_cq
+
+  !> @brief Exchange budget
+  subroutine exg_bd(this, icnvg, isuppress_output, isolnid)
+    class(BaseExchangeType) :: this
+    integer(I4B), intent(inout) :: icnvg
+    integer(I4B), intent(in) :: isuppress_output
+    integer(I4B), intent(in) :: isolnid
+  end subroutine exg_bd
+
   !> @brief Should return true when the exchange should be added to the
   !! solution where the model resides
-  !<
-  function connects_model(this, model) result(is_connected)
+  logical function connects_model(this, model)
     ! dummy
     class(BaseExchangeType) :: this !< the instance of the exchange
     class(BaseModelType), pointer, intent(in) :: model !< the model to which the exchange might hold a connection
-    ! return
-    logical(LGP) :: is_connected !< true, when connected
-    is_connected = .false.
+    connects_model = .false.
   end function
 
   !> @brief Cast the object passed in as BaseExchangeType and return it

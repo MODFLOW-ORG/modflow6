@@ -37,7 +37,7 @@ from prt_test_utils import (
     get_model_name,
 )
 
-simname = "prtexg01"
+simname = "prtexg"
 cases = [simname, f"{simname}bnms", f"{simname}idmu", f"{simname}idmn"]
 
 

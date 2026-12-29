@@ -458,7 +458,8 @@ contains
 
     ! loop over exchanges
     do ie = 1, nr_exchanges
-      if (etypes(ie) == 'GWF6-GWT6' .or. etypes(ie) == 'GWF6-GWE6') then
+      if (etypes(ie) == 'GWF6-GWT6' .or. etypes(ie) == 'GWF6-GWE6' .or. &
+          etypes(ie) == 'PRT6-PRT6') then
         idx_a = ifind(mnames, emnames_a(ie))
         idx_b = ifind(mnames, emnames_b(ie))
         rank_a = this%model_ranks(idx_a)

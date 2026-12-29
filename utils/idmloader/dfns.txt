@@ -114,6 +114,7 @@ exg-gwfgwe.dfn
 exg-gwegwe.dfn
 exg-gwfprt.dfn
 exg-olfgwf.dfn
+exg-prtprt.dfn
 utl-hpc.dfn
 utl-laktab.dfn
 utl-ncf.dfn

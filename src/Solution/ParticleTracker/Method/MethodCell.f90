@@ -3,7 +3,7 @@ module MethodCellModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DONE, DZERO
   use MathUtilModule, only: is_close
-  use MethodModule, only: MethodType, LEVEL_FEATURE
+  use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE
   use ParticleModule, only: ParticleType, ParticleExitType, ACTIVE, &
                             TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
@@ -56,19 +56,18 @@ contains
 
     call this%pass(particle)
 
+    ! on a cell face?
     iboundary = particle%iboundary(LEVEL_FEATURE)
     icellface = this%iboundary_to_icellface(iboundary)
     if (icellface <= 0) return
-
-    ! on a cell face, done advancing. raise an exit event
     advancing = .false.
     call this%cellexit(particle, tmax)
     if (.not. particle%advancing) return
 
-    ! assigned boundary face with net outflow? terminate
+    ! assigned boundary face with net outflow?
     ic = particle%itrdomain(LEVEL_FEATURE)
     if (this%fmi%is_net_out_boundary_face(ic, icellface)) then
-      call this%terminate(particle, status=TERM_BOUNDARY)
+      call this%modelexit(particle)
       return
     end if
 
@@ -221,7 +220,7 @@ contains
     type is (CellExitEventType)
       event%exit_face = particle%iboundary(LEVEL_FEATURE)
     end select
-    call this%events%broadcast(particle, event)
+    call this%observers%broadcast(particle, event)
     deallocate (event)
     if (this%cycles(particle, 0, particle%iboundary(LEVEL_FEATURE), tmax, &
                     lap)) call this%terminate_loop(particle, lap)
@@ -271,7 +270,8 @@ contains
     tlast = -huge(DONE)
     do i = 1, min(particle%nexits, n)
       associate (prev => particle%exits(i))
-        if (prev%icu == particle%icu .and. &
+        if (prev%imdl == particle%itrdomain(LEVEL_MODEL) .and. &
+            prev%icu == particle%icu .and. &
             prev%ilay == particle%ilay .and. &
             prev%izone == particle%izone .and. &
             prev%isc == isc .and. &
@@ -285,7 +285,8 @@ contains
     end if
     particle%nexits = particle%nexits + 1
     i = mod(particle%nexits - 1, n) + 1
-    particle%exits(i) = ParticleExitType(particle%icu, particle%ilay, &
+    particle%exits(i) = ParticleExitType(particle%itrdomain(LEVEL_MODEL), &
+                                         particle%icu, particle%ilay, &
                                          particle%izone, isc, iface, &
                                          particle%ttrack)
   end function cycles

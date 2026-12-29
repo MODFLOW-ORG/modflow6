@@ -5,7 +5,7 @@ module FlowModelInterfaceModule
                              LENPACKAGENAME, LENVARNAME, LENMEMPATH
   use SimModule, only: store_error, count_errors, store_error_unit, &
                        store_error_filename, store_warning
-  use SimVariablesModule, only: errmsg
+  use SimVariablesModule, only: errmsg, warnmsg
   use NumericalPackageModule, only: NumericalPackageType
   use BaseDisModule, only: DisBaseType
   use ListModule, only: ListType
@@ -19,6 +19,20 @@ module FlowModelInterfaceModule
   implicit none
   private
   public :: FlowModelInterfaceType
+
+  !> @brief Flows between the flow model and a neighboring flow model
+  !!
+  !! A record of the flow model budget file, with one entry for each
+  !! connection of the exchange that joins the models.
+  !<
+  type :: InterfaceFlowsType
+    character(len=LENPACKAGENAME) :: name_neighbor = '' !< name of the neighboring flow model
+    character(len=LENPACKAGENAME) :: name_exchange = '' !< name of the exchange
+    integer(I4B), dimension(:), allocatable :: nodes !< user node numbers in the flow model
+    integer(I4B), dimension(:), allocatable :: nodes_neighbor !< user node numbers in the neighboring flow model
+    real(DP), dimension(:), allocatable :: flows !< flows, positive into the flow model
+    logical(LGP) :: used = .false. !< whether an exchange of this model uses the flows
+  end type InterfaceFlowsType
 
   type, extends(NumericalPackageType) :: FlowModelInterfaceType
 
@@ -50,6 +64,7 @@ module FlowModelInterfaceModule
     type(HeadFileReaderType) :: hfr !< head file reader
     type(GridFileReaderType) :: gfr !< grid file reader
     type(PackageBudgetType), dimension(:), allocatable :: gwfpackages !< used to get flows between a package and gwf
+    type(InterfaceFlowsType), dimension(:), allocatable :: interfaceflows !< flows to neighboring flow models
     type(BudgetObjectType), pointer :: mvrbudobj => null() !< pointer to the mover budget object
     character(len=16), dimension(:), allocatable :: flowpacknamearray !< array of boundary package names (e.g. LAK-1, SFR-3, etc.)
     character(len=LENVARNAME) :: depvartype = ''
@@ -79,6 +94,10 @@ module FlowModelInterfaceModule
     procedure :: source_packagedata
     procedure :: source_packagedata_other
     procedure :: read_grid
+    procedure :: read_interface_flows
+    procedure :: store_interface_flows
+    procedure :: use_interface_flows
+    procedure :: warn_interface_flows
 
   end type FlowModelInterfaceType
 
@@ -707,7 +726,86 @@ contains
     !
     ! -- check that the flow model and this model have the same active cells
     call this%check_bfr_cells()
+    !
+    ! -- flows within the flow model are an array (imeth 1), flows to
+    !    neighboring flow models are lists (imeth 6)
+    allocate (this%interfaceflows( &
+              count(adjustl(this%bfr%budtxtarray) == 'FLOW-JA-FACE' .and. &
+                    this%bfr%imetharray == 6)))
+    call this%read_interface_flows()
   end subroutine initialize_bfr
+
+  !> @brief Read flows to neighboring flow models for the first time step
+  !!
+  !! Exchanges look for their connections in these records before the
+  !! first time step. Flows are read again when the model advances.
+  !<
+  subroutine read_interface_flows(this)
+    class(FlowModelInterfaceType) :: this
+    ! -- local
+    integer(I4B) :: i, iflows
+    logical(LGP) :: success
+    !
+    if (size(this%interfaceflows) == 0) return
+    iflows = 0
+    do i = 1, this%bfr%nbudterms
+      call this%bfr%read_record(success)
+      if (.not. success) exit
+      select type (h => this%bfr%header)
+      type is (BudgetFileHeaderType)
+        if (trim(adjustl(h%budtxt)) /= 'FLOW-JA-FACE' .or. h%imeth /= 6) cycle
+        iflows = iflows + 1
+        call this%store_interface_flows(iflows, h)
+      end select
+    end do
+    call this%bfr%rewind()
+  end subroutine read_interface_flows
+
+  !> @brief Store the current record of flows to a neighboring flow model
+  !<
+  subroutine store_interface_flows(this, iflows, header)
+    class(FlowModelInterfaceType) :: this
+    integer(I4B), intent(in) :: iflows !< index of the record in interfaceflows
+    type(BudgetFileHeaderType), intent(in) :: header !< header of the record
+    !
+    associate (iface => this%interfaceflows(iflows))
+      iface%name_neighbor = header%dstmodelname
+      iface%name_exchange = header%dstpackagename
+      iface%nodes = this%bfr%nodesrc
+      iface%nodes_neighbor = this%bfr%nodedst
+      iface%flows = this%bfr%flow
+    end associate
+  end subroutine store_interface_flows
+
+  !> @brief Find the flows across an exchange and mark them as used
+  !!
+  !! Returns the index in interfaceflows of the record with the given
+  !! neighboring flow model and connections, or 0 if there is none.
+  !<
+  function use_interface_flows(this, name_neighbor, nodes, &
+                               nodes_neighbor) result(iflows)
+    class(FlowModelInterfaceType) :: this
+    character(len=*), intent(in) :: name_neighbor !< name of the neighboring flow model
+    integer(I4B), dimension(:), intent(in) :: nodes !< user node numbers in this model
+    integer(I4B), dimension(:), intent(in) :: nodes_neighbor !< user node numbers in the neighboring model
+    integer(I4B) :: iflows
+    ! -- local
+    integer(I4B) :: i
+    !
+    iflows = 0
+    if (.not. allocated(this%interfaceflows)) return
+    do i = 1, size(this%interfaceflows)
+      associate (iface => this%interfaceflows(i))
+        if (adjustl(iface%name_neighbor) /= name_neighbor) cycle
+        if (size(iface%nodes) /= size(nodes)) cycle
+        if (any(iface%nodes /= nodes)) cycle
+        if (any(iface%nodes_neighbor /= nodes_neighbor)) cycle
+        iface%used = .true.
+      end associate
+      iflows = i
+      return
+    end do
+  end function use_interface_flows
 
   !> @brief Check the active cells of the budget file against this model
   !!
@@ -800,7 +898,7 @@ contains
     integer(I4B) :: n
     integer(I4B) :: ipos
     integer(I4B) :: nu, nr
-    integer(I4B) :: ip, i
+    integer(I4B) :: ip, i, iflows
     logical :: readnext
     ! -- format
     character(len=*), parameter :: fmtkstpkper = &
@@ -848,6 +946,7 @@ contains
       ! -- loop through the budget terms for this stress period
       !    i is the counter for gwf flow packages
       ip = 1
+      iflows = 0
       do n = 1, this%bfr%nbudterms
         call this%bfr%read_record(success, this%iout)
         if (.not. success) then
@@ -876,12 +975,17 @@ contains
         type is (BudgetFileHeaderType)
           select case (trim(adjustl(h%budtxt)))
           case ('FLOW-JA-FACE')
-            !
-            ! -- bfr%flowja contains only reduced connections so there is
-            !    a one-to-one match with this%gwfflowja
-            do ipos = 1, size(this%bfr%flowja)
-              this%gwfflowja(ipos) = this%bfr%flowja(ipos)
-            end do
+            if (h%imeth == 1) then
+              !
+              ! -- bfr%flowja contains only reduced connections so there is
+              !    a one-to-one match with this%gwfflowja
+              do ipos = 1, size(this%bfr%flowja)
+                this%gwfflowja(ipos) = this%bfr%flowja(ipos)
+              end do
+            else
+              iflows = iflows + 1
+              call this%store_interface_flows(iflows, h)
+            end if
           case ('DATA-SPDIS')
             do i = 1, h%nlist
               nu = this%bfr%nodesrc(i)
@@ -925,6 +1029,8 @@ contains
           end select
         end select
       end do
+      !
+      if (kstp * kper == 1) call this%warn_interface_flows()
 
       ! If this is the final time step, make sure no records
       ! for this period are being skipped in the budget file.
@@ -945,6 +1051,27 @@ contains
       this%iflowsupdated = 0
     end if
   end subroutine advance_bfr
+
+  !> @brief Warn about flows to neighboring flow models that are not used
+  !<
+  subroutine warn_interface_flows(this)
+    class(FlowModelInterfaceType) :: this
+    ! -- local
+    integer(I4B) :: i
+    ! -- formats
+    character(len=*), parameter :: fmtwarn = &
+      "('The budget file read by ', a, ' has flows to or from flow model ', &
+      &a, ' through exchange ', a, '. These flows are not used. Results may &
+      &be incorrect in and near the cells connected by the exchange.')"
+    !
+    do i = 1, size(this%interfaceflows)
+      if (this%interfaceflows(i)%used) cycle
+      write (warnmsg, fmtwarn) trim(this%model_string()), &
+        trim(adjustl(this%interfaceflows(i)%name_neighbor)), &
+        trim(adjustl(this%interfaceflows(i)%name_exchange))
+      call store_warning(warnmsg)
+    end do
+  end subroutine warn_interface_flows
 
   !> @brief Finalize the budget file reader
   subroutine finalize_bfr(this)
@@ -1106,7 +1233,7 @@ contains
     do i = 1, this%bfr%nbudterms
       select case (trim(adjustl(this%bfr%budtxtarray(i))))
       case ('FLOW-JA-FACE')
-        found_flowja = .true.
+        if (this%bfr%imetharray(i) == 1) found_flowja = .true.
       case ('DATA-SPDIS')
         found_dataspdis = .true.
         this%igwfspdis = 1

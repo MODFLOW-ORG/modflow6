@@ -8,6 +8,7 @@ module PrtPrpModule
   use ObsModule, only: DefaultObsIdProcessor
   use PrtFmiModule, only: PrtFmiType
   use ParticleModule, only: ParticleType, ParticleStoreType, &
+                            ParticleExitsType, &
                             create_particle, create_particle_store
   use SimModule, only: count_errors, store_error, store_warning, &
                        store_error_filename
@@ -120,7 +121,11 @@ module PrtPrpModule
   !! transfers from coupled models while preserving the pattern where
   !! PRP packages own particles. Call it "Particle Registry Package"?
   type, extends(PrtPrpType) :: ExgPrtPrpType
+    logical(LGP), pointer :: has_pending => null() !< whether new particles have been received
+    type(ParticleExitsType), allocatable :: exits(:) !< recent exits of received particles, until they are tracked
   contains
+    procedure :: receive
+    procedure :: restore_exits
     procedure :: prp_allocate_scalars => exg_prp_allocate_scalars
     procedure :: prp_allocate_arrays => exg_prp_allocate_arrays
     procedure :: source_dimensions => exg_prp_dimensions
@@ -200,6 +205,7 @@ contains
       packobj%ncolbnd = 4
       packobj%iscloc = 1
       exgprpobj%fmi => fmi
+      exgprpobj%has_pending = .false.
 
       if (iout > 0) write (iout, fmtexgheader)
     end if
@@ -395,19 +401,20 @@ contains
   subroutine exg_prp_allocate_scalars(this)
     use MemoryManagerModule, only: mem_allocate
     class(ExgPrtPrpType) :: this
-    integer(I4B), pointer :: iper, ionper
     logical(LGP), pointer :: hasperiodblocks
 
     this%input_mempath = trim(this%memoryPath)//'-INPUT'
 
-    call mem_allocate(iper, 'IPER', this%input_mempath)
-    call mem_allocate(ionper, 'IONPER', this%input_mempath)
+    call mem_allocate(this%iper, 'IPER', this%input_mempath)
+    call mem_allocate(this%ionper, 'IONPER', this%input_mempath)
+    call mem_allocate(this%has_pending, 'HAS_PENDING', this%input_mempath)
     call mem_allocate(hasperiodblocks, 'HASPERIODBLOCKS', this%input_mempath)
 
     ! set iper = 0. this forces BndExtType%bnd_rp to
     ! return early, since iper will never match kper.
-    iper = 0
-    ionper = 0
+    this%iper = 0
+    this%ionper = 0
+    this%has_pending = .false.
     hasperiodblocks = .false.
 
     call this%PrtPrpType%prp_allocate_scalars()
@@ -519,15 +526,62 @@ contains
     call this%particles%copy_from(this%particles_staging)
   end subroutine prp_commit
 
-  !> @brief No-op AD method override for exchange PRP.
+  !> @brief Reset staging from the committed state for this solve attempt,
+  !! discarding particles received in a previous attempt.
   subroutine exg_prp_ad(this)
     class(ExgPrtPrpType) :: this
+
+    this%nparticles = this%particles%num_stored()
+    call this%particles_staging%resize(this%nparticles, &
+                                       trim(this%memoryPath)//'-STAGING')
+    call this%particles_staging%copy_from(this%particles)
+    this%has_pending = .false.
   end subroutine exg_prp_ad
+
+  !> @brief Take a particle from another model.
+  subroutine receive(this, particle)
+    class(ExgPrtPrpType), intent(inout) :: this
+    type(ParticleType), intent(in) :: particle !< the particle, in this model's coordinates
+    ! local
+    type(ParticleExitsType), allocatable :: exits(:)
+    integer(I4B) :: np, i
+
+    np = this%nparticles + 1
+    this%nparticles = np
+    this%has_pending = .true.
+    call this%particles_staging%resize(np, trim(this%memoryPath)//'-STAGING')
+    call this%particles_staging%put(particle, np)
+
+    ! the store doesn't hold exits
+    if (.not. allocated(this%exits)) allocate (this%exits(np))
+    if (size(this%exits) < np) then
+      allocate (exits(2 * np))
+      do i = 1, size(this%exits)
+        if (allocated(this%exits(i)%exits)) exits(i) = this%exits(i)
+      end do
+      call move_alloc(exits, this%exits)
+    end if
+    this%exits(np) = ParticleExitsType(particle%exits, particle%nexits)
+  end subroutine receive
+
+  !> @brief Give a newly received particle its exits in other models
+  !! in this time step, so that a loop through several models is found.
+  subroutine restore_exits(this, particle, np)
+    class(ExgPrtPrpType), intent(inout) :: this
+    type(ParticleType), intent(inout) :: particle
+    integer(I4B), intent(in) :: np !< index of the particle
+
+    if (.not. allocated(this%exits)) return
+    if (np > size(this%exits)) return
+    if (.not. allocated(this%exits(np)%exits)) return
+    call move_alloc(this%exits(np)%exits, particle%exits)
+    particle%nexits = this%exits(np)%nexits
+  end subroutine restore_exits
 
   !> @brief No-op flow calculation for exchange PRP.
   !!
-  !! Exchange PRP particles are transferred from other models and already
-  !! active, so their mass is already accounted for in the STORAGE term.
+  !! Exchange PRP particles are transferred from other models, and the
+  !! exchange adds their mass to the budget.
   subroutine exg_prp_cq_simrate(this, hnew, flowja, imover)
     class(ExgPrtPrpType) :: this
     real(DP), dimension(:), intent(in) :: hnew
@@ -815,6 +869,8 @@ contains
     particle%extend = this%extend
     particle%icycwin = this%icycwin
     particle%extol = this%extol
+    particle%transferred = .false.
+
   end subroutine initialize_particle
 
   !> @brief Convert local x and y in the unit square to a point in a polygon.

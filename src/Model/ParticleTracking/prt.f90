@@ -11,7 +11,7 @@ module PrtModule
   use BndModule, only: BndType, AddBndToList, GetBndFromList
   use DisModule, only: DisType, dis_cr
   use DisvModule, only: DisvType, disv_cr
-  use PrtPrpModule, only: PrtPrpType, prp_create
+  use PrtPrpModule, only: PrtPrpType, ExgPrtPrpType, prp_create
   use PrtFmiModule, only: PrtFmiType
   use PrtMipModule, only: PrtMipType
   use PrtOcModule, only: PrtOcType
@@ -25,7 +25,7 @@ module PrtModule
   use SimModule, only: count_errors, store_error, store_error_filename, &
                        store_warning
   use MemoryManagerModule, only: mem_allocate
-  use MethodModule, only: MethodType, LEVEL_FEATURE
+  use MethodModule, only: MethodType, LEVEL_MODEL, LEVEL_FEATURE
   use MethodDisModule, only: MethodDisType, create_method_dis
   use MethodDisvModule, only: MethodDisvType, create_method_disv
   use HashTableModule, only: HashTableType, hash_table_cr, hash_table_da
@@ -52,7 +52,8 @@ module PrtModule
     class(MethodType), pointer :: method => null() ! tracking method
     type(MethodDisType), pointer :: method_dis => null() ! DIS tracking method
     type(MethodDisvType), pointer :: method_disv => null() ! DISV tracking method
-    type(ParticleEventDispatcherType), pointer :: events => null() ! event dispatcher
+    type(ParticleEventDispatcherType), pointer :: observers => null() ! observer event dispatcher
+    type(ParticleEventDispatcherType), pointer :: handlers => null() ! handler event dispatcher
     type(ParticleTracksType), pointer :: tracks ! track output manager
     integer(I4B), pointer :: infmi => null() ! unit number FMI
     integer(I4B), pointer :: inmip => null() ! unit number MIP
@@ -70,20 +71,19 @@ module PrtModule
     real(DP), dimension(:), pointer, contiguous :: ratetrm => null() !< particle mass termination rate in cells
     type(HashTableType), pointer :: trm_ids => null() !< terminated particle ids
   contains
-    ! Override BaseModelType procs
+    procedure :: allocate_scalars
+    procedure :: allocate_arrays
     procedure :: model_df => prt_df
     procedure :: model_ar => prt_ar
     procedure :: model_rp => prt_rp
     procedure :: model_ad => prt_ad
     procedure :: model_cq => prt_cq
     procedure :: model_bd => prt_bd
+    procedure :: model_bdentry => prt_bdentry
     procedure :: model_ot => prt_ot
     procedure :: model_da => prt_da
     procedure :: model_solve => prt_solve
-
-    ! Private utilities
-    procedure :: allocate_scalars
-    procedure :: allocate_arrays
+    procedure :: has_pending => prt_has_pending
     procedure, private :: package_create
     procedure, private :: ftype_check
     procedure, private :: prt_ot_flow
@@ -159,7 +159,8 @@ contains
     this%memoryPath = create_mem_path(modelname)
 
     ! Allocate event system and track output manager
-    allocate (this%events)
+    allocate (this%observers)
+    allocate (this%handlers)
     allocate (this%tracks)
 
     ! Allocate scalars and add model to basemodellist
@@ -323,7 +324,8 @@ contains
     type is (DisType)
       call this%method_dis%init( &
         fmi=this%fmi, &
-        events=this%events, &
+        observers=this%observers, &
+        handlers=this%handlers, &
         izone=this%mip%izone, &
         flowja=this%flowja, &
         porosity=this%mip%porosity, &
@@ -333,7 +335,8 @@ contains
     type is (DisvType)
       call this%method_disv%init( &
         fmi=this%fmi, &
-        events=this%events, &
+        observers=this%observers, &
+        handlers=this%handlers, &
         izone=this%mip%izone, &
         flowja=this%flowja, &
         porosity=this%mip%porosity, &
@@ -342,9 +345,9 @@ contains
       this%method => this%method_disv
     end select
 
-    ! Subscribe particle track output manager to events
+    ! Subscribe particle track output manager to observers
     p => this%tracks
-    call this%events%subscribe(add_particle_event, p)
+    call this%observers%subscribe(add_particle_event, p)
 
     ! Set verbose tracing if requested
     if (this%oc%dump_event_trace) this%tracks%iout = 0
@@ -497,10 +500,12 @@ contains
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
-      type is (PrtPrpType)
+      class is (PrtPrpType)
         iprp = iprp + 1
         do np = 1, packobj%nparticles
-          call packobj%particles_staging%get(particle, this%id, iprp, np)
+          call packobj%particles_staging%get(particle, np)
+          ! the model that received the particle accounts for it
+          if (particle%transferred) cycle
           istatus = packobj%particles_staging%istatus(np)
           particle_id = particle%get_id()
           if (istatus == ACTIVE) then
@@ -572,6 +577,19 @@ contains
     end do
   end subroutine prt_bd
 
+  !> @brief Add budget terms to the model budget
+  subroutine prt_bdentry(this, budterm, budtxt, rowlabel)
+    ! modules
+    use TdisModule, only: delt
+    ! dummy
+    class(PrtModelType) :: this
+    real(DP), dimension(:, :), intent(in) :: budterm
+    character(len=LENBUDTXT), dimension(:), intent(in) :: budtxt
+    character(len=*), intent(in) :: rowlabel
+
+    call this%budget%addentry(budterm, delt, budtxt, rowlabel=rowlabel)
+  end subroutine prt_bdentry
+
   !> @brief Print and/or save model output
   subroutine prt_ot(this)
     use TdisModule, only: tdis_ot, endofperiod
@@ -585,7 +603,7 @@ contains
     integer(I4B) :: icbcun
     integer(I4B) :: ibudfl
     integer(I4B) :: ipflag
-    integer(I4B) :: ip, iprp, np, n
+    integer(I4B) :: ip, np, n
     class(BndType), pointer :: packobj
     type(ParticleType), pointer :: particle
 
@@ -595,16 +613,14 @@ contains
     ! Commit each PRP's staged state and mark terminated particles,
     ! so later steps don't count their termination again
     call create_particle(particle)
-    iprp = 0
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
-      type is (PrtPrpType)
-        iprp = iprp + 1
+      class is (PrtPrpType)
         call packobj%prp_commit()
         do np = 1, packobj%nparticles
           if (packobj%particles%istatus(np) <= ACTIVE) cycle
-          call packobj%particles%get(particle, this%id, iprp, np)
+          call packobj%particles%get(particle, np)
           call this%trm_ids%add(particle%get_id(), 1)
         end do
       end select
@@ -923,7 +939,8 @@ contains
     call mem_deallocate(this%ratetrm)
 
     call this%tracks%destroy()
-    deallocate (this%events)
+    deallocate (this%observers)
+    deallocate (this%handlers)
     deallocate (this%tracks)
 
     call this%ExplicitModelType%model_da()
@@ -1098,13 +1115,21 @@ contains
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
-      type is (PrtPrpType)
+      class is (PrtPrpType)
         iprp = iprp + 1
-        if (endofsimulation .and. .not. packobj%extend) &
+        if (endofsimulation .and. .not. packobj%extend .and. &
+            packobj%nreleasepoints > 0) &
           call this%warn_late_tracktimes(packobj, tend)
         do np = 1, packobj%nparticles
-          ! Get the particle from the staging store
-          call packobj%particles_staging%get(particle, this%id, iprp, np)
+          ! Get the particle from the staging store. Make sure
+          ! to preserve the original model ID and PRP ID.
+          call packobj%particles_staging%get(particle, np)
+          ! If the particle was transferred to another model, skip
+          if (particle%transferred) cycle
+          select type (packobj)
+          type is (ExgPrtPrpType)
+            call packobj%restore_exits(particle, np)
+          end select
           ! If particle is permanently unreleased, cycle.
           ! Raise a termination event if we haven't yet.
           ! TODO: when we have generic dynamic vectors,
@@ -1113,12 +1138,18 @@ contains
           ! indicates the permanently unreleased event
           ! is not yet recorded, status 8 it has been.
           if (particle%istatus == (-1 * TERM_UNRELEASED)) then
+            particle%itrdomain(LEVEL_MODEL) = this%id
+            particle%imdl = this%id
+            particle%iprp = iprp
             call this%method%terminate(particle, status=TERM_UNRELEASED)
             call packobj%particles_staging%put(particle, np)
           end if
           if (particle%istatus > ACTIVE) cycle ! Skip terminated particles
           if (particle%istatus == 0) then
             if (particle%trelease >= totimc) then
+              particle%itrdomain(LEVEL_MODEL) = this%id
+              particle%imdl = this%id
+              particle%iprp = iprp
               if (particle%trelease > particle%tstop) then
                 ! The package's stop time is earlier than the release time.
                 ! Terminate it permanently unreleased and show a warning.
@@ -1178,7 +1209,7 @@ contains
             ! Apply the tracking method until the maximum time.
             call this%method%apply(particle, tmax)
             ! If the particle timed out, terminate it.
-            ! "Timed out" means it's still active but
+            ! "Timed out" means it's still active in this model but
             !   - it reached its stop time, or
             !   - the simulation is over.
             ! We can't detect timeout within the tracking
@@ -1186,12 +1217,19 @@ contains
             ! maximum time with no context on what it is.
             ! TODO maybe think about changing that?
             if (particle%istatus <= ACTIVE .and. &
+                .not. particle%transferred .and. &
                 (particle%ttrack == particle%tstop .or. endofsimulation)) &
               call this%method%terminate(particle, status=TERM_TIMEOUT)
           end if
           ! Return the particle to the staging store
           call packobj%particles_staging%put(particle, np)
         end do
+      end select
+
+      ! reset exchange PRP's pending flag after tracking
+      select type (packobj)
+      type is (ExgPrtPrpType)
+        packobj%has_pending = .false.
       end select
     end do
     call particle%destroy()
@@ -1251,6 +1289,22 @@ contains
       &simulation end time.'
     call store_warning(warnmsg, substring=trim(warnmsg))
   end subroutine warn_late_tracktimes
+
+  !> @brief Whether the model has any particles awaiting tracking.
+  logical function prt_has_pending(this)
+    class(PrtModelType), intent(in) :: this
+    ! local
+    class(BndType), pointer :: packobj
+
+    prt_has_pending = .false.
+    ! exchange PRP is the last boundary package in the list
+    packobj => GetBndFromList(this%bndlist, this%bndlist%Count())
+    select type (packobj)
+    type is (ExgPrtPrpType)
+      prt_has_pending = packobj%has_pending
+    end select
+
+  end function prt_has_pending
 
   !> @brief Source package info and begin to process
   subroutine create_bndpkgs(this, bndpkgs, pkgtypes, pkgnames, &
