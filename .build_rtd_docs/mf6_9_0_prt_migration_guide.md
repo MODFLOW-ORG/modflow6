@@ -74,12 +74,21 @@ A particle on the line from a cell's center to a vertex, between two ternary sub
 
 ### Rules for tie-breaking events
 
-Simultaneous events of different types occur in the following order: release, weak sink, drop, user-time, cell exit, time step, terminate.
+Simultaneous events of different types occur in the following order:
+
+1. release
+2. tracking time
+3. entering a weak sink cell, dropping to the water table, or exiting a cell
+4. time step
+5. termination
+
+A particle can pass through several cells at the same time, so events in the third group can repeat, in the order the particle visits the cells.
 
 This follows the general principle that events on a boundary belong to the lower side, i.e. should be reported as soon as possible.
 
 For example,
 
+- a tracking time coincident with the release is reported at the release point, before the particle drops, moves or terminates;
 - a tracking time coincident with a cell exit is reported in the cell being left, before the exit record;
 - a cell exit coincident with a time step occurs before the time step, recording its time step column as the previous value.
 
@@ -123,7 +132,7 @@ Lines from a cell's center to its vertices are the internal edges between subcel
 
 #### Sit in the corner
 
-A particle reaching a cell corner reaches two or three faces at once. Each face's exit time is computed from its own velocities, so they differed by roundoff, and the difference picked which neighbor the particle visited, for zero time, on the way to the diagonal cell. With the ternary method, roundoff could also put the crossing just past the end of the cell face, ruling that face out.
+A particle reaching a cell corner reaches two or three faces at once. Each face's exit time is computed from its own velocities, so they differed by roundoff, and the difference picked which neighbor the particle visited, for little or no time, on the way to the diagonal cell. With the ternary method, roundoff could also put the crossing just past the end of the cell face, ruling that face out.
 
 Now exit times within roundoff of each other are tied, and the tie goes by a fixed [order](#rules-for-tie-breaking-space): x, then y, then z, or with the ternary method, the cell face of the subcell the particle is in. A ternary crossing within roundoff of the corner is moved onto it. The particle still visits a neighbor on the way.
 
@@ -198,7 +207,7 @@ flowchart TD
 Track output may differ:
 
 - Duplicate tracking time records are gone.
-- Tracking times at the simulation end or a stop travel time are reported, and final records may be slightly later.
+- Tracking times at the release time, the simulation end or a stop travel time are reported, and final records may be slightly later.
 - An exit near a time step end or tracking time may move to the other step, or the tracking time to the other cell.
 - At an exact cell corner, the neighbor visited may change.
 - Particles terminated with status 9 on ternary subcell edges, or treated as dry at the water table, are tracked further.
@@ -217,7 +226,7 @@ Near-ties do not. Builds give slightly different flow solutions, and a particle 
 Most models need no input changes. Check post-processing and warnings:
 
 - Scripts that removed duplicate tracking time records, or expected a fixed record count, may need updating. Track files can be shorter.
-- A particle reaching an exact cell corner still visits a neighbor for zero time. To drop those visits, filter exit records whose time equals the next exit's time.
+- A particle reaching an exact cell corner still visits a neighbor, for zero time with Pollock's method and a tiny but nonzero time with the ternary method. To drop those visits, filter exit records whose time is within a small tolerance of the particle's previous exit. Choose a tolerance much shorter than typical cell travel times. This also drops exits from dry cells a particle falls through.
 - If a warning reports tracking times after the simulation end, add `EXTEND_TRACKING` to track to them, or remove them.
 - If particles end with status 9 and a loop warning, check whether flow should circulate there. If it should, use shorter time steps. To bound tracking time, use `STOPTRAVELTIME`.
 - Particles released at the simulated head are now tracked normally. If they are meant to be dry, release them measurably above the water table.
