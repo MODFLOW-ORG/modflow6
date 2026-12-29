@@ -1,14 +1,5 @@
 """
-Tests particle tracking with flows read from the files of a GWF
-model with the CSUB package. Water entering or leaving storage
-is not flow to or from a sink or source, whether STO or CSUB
-simulates it.
-
-Heads rise, so cells take water into storage. The CSUB storage
-properties are chosen to give the same storage flows as an STO
-run, so particles should follow the same paths and none should
-stop at a weak sink. Particles cross a quad-refined cell, where
-the paths depend on the cell's storage flow.
+Tests PRT with flows read from a GWF model using CSUB.
 """
 
 import flopy
