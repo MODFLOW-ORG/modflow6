@@ -56,9 +56,6 @@ module PrtModule
     type(ParticleTracksType), pointer :: tracks ! track output manager
     integer(I4B), pointer :: infmi => null() ! unit number FMI
     integer(I4B), pointer :: inmip => null() ! unit number MIP
-    integer(I4B), pointer :: inmvt => null() ! unit number MVT
-    integer(I4B), pointer :: inadv => null() ! unit number ADV
-    integer(I4B), pointer :: inssm => null() ! unit number SSM
     integer(I4B), pointer :: inoc => null() ! unit number OC
     integer(I4B), pointer :: nprp => null() ! number of PRP packages in the model
     real(DP), dimension(:), pointer, contiguous :: masssto => null() !< particle mass storage in cells, new value
@@ -906,9 +903,6 @@ contains
     ! Scalars
     call mem_deallocate(this%infmi)
     call mem_deallocate(this%inmip)
-    call mem_deallocate(this%inadv)
-    call mem_deallocate(this%inssm)
-    call mem_deallocate(this%inmvt)
     call mem_deallocate(this%inoc)
 
     ! Arrays
@@ -937,16 +931,10 @@ contains
     ! allocate members that are part of model class
     call mem_allocate(this%infmi, 'INFMI', this%memoryPath)
     call mem_allocate(this%inmip, 'INMIP', this%memoryPath)
-    call mem_allocate(this%inmvt, 'INMVT', this%memoryPath)
-    call mem_allocate(this%inadv, 'INADV', this%memoryPath)
-    call mem_allocate(this%inssm, 'INSSM', this%memoryPath)
     call mem_allocate(this%inoc, 'INOC ', this%memoryPath)
 
     this%infmi = 0
     this%inmip = 0
-    this%inmvt = 0
-    this%inadv = 0
-    this%inssm = 0
     this%inoc = 0
   end subroutine allocate_scalars
 
