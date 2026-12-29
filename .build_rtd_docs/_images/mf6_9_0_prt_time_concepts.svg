@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 518" width="800" height="518" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 498" width="800" height="498" role="img" aria-labelledby="title desc">
   <title id="title">Time concepts in MODPATH 7 compared with MODFLOW 6 PRT</title>
-  <desc id="desc">Two-panel schematic comparing MODPATH 7 tracking time anchored at a reference time with MODFLOW 6 PRT using GWF simulation time t directly for forward and backward tracking.</desc>
+  <desc id="desc">Two-panel schematic comparing MODPATH 7 tracking time anchored at a reference time with MODFLOW 6 PRT using GWF simulation time directly for forward and backward tracking.</desc>
   <defs>
     <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
@@ -31,10 +31,10 @@
   </defs>
 
   <!-- White card background for light and dark viewers -->
-  <rect x="0.5" y="0.5" width="799" height="517" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+  <rect x="0.5" y="0.5" width="799" height="497" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
 
   <!-- ==================== PANEL A: MODPATH 7 ==================== -->
-  <text x="24" y="28"><tspan class="panel-title">A. MODPATH 7</tspan><tspan class="panel-sub"> (Pollock, 2016, fig. 9): separate tracking time anchored at a reference time</tspan></text>
+  <text x="24" y="28" class="panel-title">A. MODPATH 7</text>
 
   <!-- Tracking time arrows anchored at x=395 -->
   <text x="395" y="54" text-anchor="middle" class="label-bold">0</text>
@@ -80,19 +80,19 @@
   <circle cx="395" cy="196" r="4.2" fill="#111827"/>
   <text x="155" y="218" text-anchor="middle" class="label-bold">0</text>
   <text x="395" y="218" text-anchor="middle" class="label">Reference time</text>
-  <text x="675" y="218" text-anchor="middle" class="label-bold">T</text>
+  <text x="675" y="218" text-anchor="middle" class="label-bold">End</text>
 
   <!-- Panel divider -->
   <line x1="24" y1="238" x2="776" y2="238" stroke="#e5e7eb" stroke-width="1"/>
 
   <!-- ==================== PANEL B: MODFLOW 6 PRT ==================== -->
-  <text x="24" y="264"><tspan class="panel-title">B. MODFLOW 6 PRT:</tspan><tspan class="panel-sub"> shared GWF simulation time t in input and output (no reference time)</tspan></text>
+  <text x="24" y="264" class="panel-title">B. MODFLOW 6 PRT</text>
 
   <!-- Forward tracking arrow (y=302) -->
-  <text x="145" y="306" text-anchor="end" class="label-fwd-sm">start: t = 0</text>
+  <text x="145" y="306" text-anchor="end" class="label-fwd-sm">start</text>
   <circle cx="155" cy="302" r="3.6" fill="#1d4ed8"/>
   <line x1="155" y1="302" x2="671" y2="302" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow-fwd)"/>
-  <text x="415" y="294" text-anchor="middle" class="label-fwd">Forward tracking (t increases: 0 → T)</text>
+  <text x="415" y="294" text-anchor="middle" class="label-fwd">Forward tracking</text>
   <line x1="678" y1="302" x2="764" y2="302" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow-fwd)"/>
   <text x="722" y="294" text-anchor="middle" class="label-fwd-sm">EXTEND_TRACKING</text>
 
@@ -101,8 +101,8 @@
   <text x="104" y="334" text-anchor="middle" class="label-bwd-sm">EXTEND_TRACKING</text>
   <line x1="675" y1="342" x2="159" y2="342" stroke="#c2410c" stroke-width="1.8" marker-end="url(#arrow-bwd)"/>
   <circle cx="675" cy="342" r="3.6" fill="#c2410c"/>
-  <text x="685" y="346" text-anchor="start" class="label-bwd-sm">start: t = T</text>
-  <text x="415" y="334" text-anchor="middle" class="label-bwd">Backward tracking (t decreases: T → 0)</text>
+  <text x="685" y="346" text-anchor="start" class="label-bwd-sm">start</text>
+  <text x="415" y="334" text-anchor="middle" class="label-bwd">Backward tracking</text>
 
   <!-- Stress period & time step grid (Panel B, aligned with Panel A) -->
   <text x="143" y="385" text-anchor="end" class="label">Stress period</text>
@@ -131,7 +131,7 @@
   <circle cx="395" cy="342" r="4.2" fill="#ffffff" stroke="#c2410c" stroke-width="2"/>
 
   <!-- GWF simulation time axis (Panel B) -->
-  <text x="162" y="451" text-anchor="start" class="label">GWF simulation time t</text>
+  <text x="162" y="451" text-anchor="start" class="label">GWF simulation time</text>
   <line x1="155" y1="460" x2="66" y2="460" stroke="#6b7280" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-muted)"/>
   <line x1="155" y1="460" x2="675" y2="460" stroke="#111827" stroke-width="1.5"/>
   <line x1="675" y1="460" x2="764" y2="460" stroke="#6b7280" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-muted)"/>
@@ -139,10 +139,9 @@
   <line x1="675" y1="452" x2="675" y2="468" stroke="#111827" stroke-width="1.4"/>
   <circle cx="395" cy="460" r="4.2" fill="#ffffff" stroke="#c2410c" stroke-width="2"/>
 
-  <text x="104" y="482" text-anchor="middle" class="label-muted">t &lt; 0</text>
+  <text x="104" y="482" text-anchor="middle" class="label-muted">&lt; 0</text>
   <text x="155" y="482" text-anchor="middle" class="label-bold">0</text>
-  <text x="395" y="482" text-anchor="middle" class="label-bwd">Optional release time trelease</text>
-  <text x="395" y="498" text-anchor="middle" class="label-muted">(t does not reset to 0; backward travel time = trelease − t)</text>
-  <text x="675" y="482" text-anchor="middle" class="label-bold">T</text>
-  <text x="722" y="482" text-anchor="middle" class="label-muted">t &gt; T</text>
+  <text x="395" y="482" text-anchor="middle" class="label-bwd">Optional release time</text>
+  <text x="675" y="482" text-anchor="middle" class="label-bold">End</text>
+  <text x="722" y="482" text-anchor="middle" class="label-muted">&gt; End</text>
 </svg>
