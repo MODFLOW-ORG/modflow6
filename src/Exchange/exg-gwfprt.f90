@@ -263,14 +263,12 @@ contains
     !
     ! -- setup pointers to the flow storage rates. GWF strg arrays are
     !    available after the gwf_ar routine is called.
-    if (prtmodel%inmst > 0) then
-      if (gwfmodel%insto > 0) then
-        prtmodel%fmi%gwfstrgss => gwfmodel%sto%strgss
-        prtmodel%fmi%igwfstrgss = 1
-        if (gwfmodel%sto%iusesy == 1) then
-          prtmodel%fmi%gwfstrgsy => gwfmodel%sto%strgsy
-          prtmodel%fmi%igwfstrgsy = 1
-        end if
+    if (gwfmodel%insto > 0) then
+      prtmodel%fmi%gwfstrgss => gwfmodel%sto%strgss
+      prtmodel%fmi%igwfstrgss = 1
+      if (gwfmodel%sto%iusesy == 1) then
+        prtmodel%fmi%gwfstrgsy => gwfmodel%sto%strgsy
+        prtmodel%fmi%igwfstrgsy = 1
       end if
     end if
 
