@@ -843,7 +843,8 @@ contains
       if (this%bfr%header%kstp == 1) then
         if (this%bfr%endoffile) then
           readnext = .false.
-        else if (this%bfr%headernext%kper == kper + 1) then
+        else if (this%bfr%header%kper == kper .and. &
+                 this%bfr%headernext%kper == kper + 1) then
           readnext = .false.
         end if
       else if (this%bfr%endoffile) then
@@ -1030,7 +1031,8 @@ contains
       if (this%hfr%header%kstp == 1) then
         if (this%hfr%endoffile) then
           readnext = .false.
-        else if (this%hfr%headernext%kper == kper + 1) then
+        else if (this%hfr%header%kper == kper .and. &
+                 this%hfr%headernext%kper == kper + 1) then
           readnext = .false.
         end if
       else if (this%hfr%endoffile) then

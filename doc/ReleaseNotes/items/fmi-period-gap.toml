@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A GWT, GWE, or PRT Model that reads GWF output through the FMI Package now stops with an error if the GWF budget or head file has no records for a stress period before the last one in the file. Previously, if the preceding stress period had one time step in the file, its flows or heads were used for the missing stress period without a message."
