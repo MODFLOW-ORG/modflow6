@@ -21,7 +21,7 @@ module ExgSwiswiInputModule
 
   logical :: exg_swiswi_multi_package = .true.
   logical :: exg_swiswi_is_advanced = .false.
-  logical :: exg_swiswi_developmode = .false.
+  logical :: exg_swiswi_developmode = .true.
 
   character(len=16), parameter :: &
     exg_swiswi_subpackages(*) = &

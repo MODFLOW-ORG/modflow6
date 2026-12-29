@@ -23,7 +23,7 @@ module UtlTvgInputModule
 
   logical :: utl_tvg_multi_package = .true.
   logical :: utl_tvg_is_advanced = .false.
-  logical :: utl_tvg_developmode = .false.
+  logical :: utl_tvg_developmode = .true.
 
   character(len=16), parameter :: &
     utl_tvg_subpackages(*) = &

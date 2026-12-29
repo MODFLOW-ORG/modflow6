@@ -195,6 +195,7 @@ def check_output(idx, test):
     assert imbalance < tol, f"budget does not conserve mass ({imbalance:.3e})"
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets, plot):
     test = TestFramework(

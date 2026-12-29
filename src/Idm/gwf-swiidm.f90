@@ -29,7 +29,7 @@ module GwfSwiInputModule
 
   logical :: gwf_swi_multi_package = .false.
   logical :: gwf_swi_is_advanced = .false.
-  logical :: gwf_swi_developmode = .false.
+  logical :: gwf_swi_developmode = .true.
 
   character(len=16), parameter :: &
     gwf_swi_subpackages(*) = &

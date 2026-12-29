@@ -317,6 +317,7 @@ def check_output(idx, test):
         assert abs(qchd - qexact) < 1.0e-6, f"flow {qchd} differs from {qexact}"
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(

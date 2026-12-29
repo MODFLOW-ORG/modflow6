@@ -78,6 +78,7 @@ def check_output(idx, test):
     assert np.allclose(zeta, zexp), f"{cases[idx]}: saved zeta {zeta}, expected {zexp}"
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(
