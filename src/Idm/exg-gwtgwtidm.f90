@@ -50,7 +50,8 @@ module ExgGwtgwtInputModule
   character(len=16), parameter :: &
     exg_gwtgwt_subpackages(*) = &
     [ &
-    '                ' &
+    'GWT-MVT         ', &
+    'UTL-OBS         ' &
     ]
 
   type(InputParamDefinitionType), parameter :: &

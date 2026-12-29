@@ -4,7 +4,7 @@ module FlowModelInterfaceModule
   use ConstantsModule, only: DONE, DZERO, DHALF, LINELENGTH, LENBUDTXT, &
                              LENPACKAGENAME, LENVARNAME, LENMEMPATH
   use SimModule, only: store_error, count_errors, store_error_unit, &
-                       store_error_filename
+                       store_error_filename, store_warning
   use SimVariablesModule, only: errmsg
   use NumericalPackageModule, only: NumericalPackageType
   use BaseDisModule, only: DisBaseType
@@ -346,7 +346,7 @@ contains
   !<
   subroutine source_packagedata(this)
     ! -- modules
-    use MemoryManagerModule, only: mem_setptr
+    use MemoryManagerModule, only: mem_setptr, get_isize
     use MemoryManagerExtModule, only: mem_set_value, memorystore_release
     use CharacterStringModule, only: CharacterStringType
     use OpenSpecModule, only: ACCESS, FORM
@@ -361,9 +361,21 @@ contains
       pointer :: fileops
     type(CharacterStringType), dimension(:), contiguous, &
       pointer :: fnames
+    character(len=*), parameter :: errnobud = &
+                       'GWFBUDGET must be specified in the FMI PACKAGEDATA &
+      &block.'
+    character(len=*), parameter :: warnnohds = &
+                       'GWFHEAD not specified in the FMI PACKAGEDATA block. &
+      &Cells that go dry in the flow model will be treated as active.'
     character(len=LINELENGTH) :: flowtype, fileop, fname
-    integer(I4B) :: inunit, n
+    integer(I4B) :: inunit, n, isize
     logical(LGP) :: exist
+
+    call get_isize('FLOWTYPE', this%input_mempath, isize)
+    if (isize < 0) then
+      call store_error(errnobud)
+      call store_error_filename(this%input_fname)
+    end if
 
     call mem_setptr(flowtypes, 'FLOWTYPE', this%input_mempath)
     call mem_setptr(fileops, 'FILEIN', this%input_mempath)
@@ -421,6 +433,9 @@ contains
     end do
 
     write (this%iout, '(1x,a)') 'END OF FMI PACKAGEDATA'
+
+    if (this%iubud == 0) call store_error(errnobud)
+    if (this%iuhds == 0) call store_warning(warnnohds)
 
     if (count_errors() > 0) then
       call store_error_filename(this%input_fname)
@@ -818,7 +833,7 @@ contains
       else if (this%bfr%endoffile) then
         write (errmsg, '(4x,a)') 'REACHED END OF GWF BUDGET &
           &FILE BEFORE READING SUFFICIENT BUDGET INFORMATION FOR THIS &
-          &GWT SIMULATION.'
+          &SIMULATION.'
         call store_error(errmsg)
         call store_error_unit(this%iubud)
       end if
@@ -993,7 +1008,7 @@ contains
       else if (this%hfr%endoffile) then
         write (errmsg, '(4x,a)') 'REACHED END OF GWF HEAD &
           &FILE BEFORE READING SUFFICIENT HEAD INFORMATION FOR THIS &
-          &GWT SIMULATION.'
+          &SIMULATION.'
         call store_error(errmsg)
         call store_error_unit(this%iuhds)
       end if
@@ -1019,9 +1034,9 @@ contains
         ! -- Ensure kper is same between model and head file
         if (kper /= this%hfr%header%kper) then
           write (errmsg, '(4x,a)') 'PERIOD NUMBER IN HEAD FILE &
-            &DOES NOT MATCH PERIOD NUMBER IN TRANSPORT MODEL.  IF THERE &
+            &DOES NOT MATCH PERIOD NUMBER IN MODEL.  IF THERE &
            &IS MORE THAN ONE TIME STEP IN THE HEAD FILE FOR A GIVEN STRESS &
-            &PERIOD, HEAD FILE TIME STEPS MUST MATCH GWT MODEL TIME STEPS &
+            &PERIOD, HEAD FILE TIME STEPS MUST MATCH MODEL TIME STEPS &
             &ONE-FOR-ONE IN THAT STRESS PERIOD.'
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
@@ -1030,9 +1045,9 @@ contains
         ! -- if head file kstp > 1, then kstp must match
         if (this%hfr%header%kstp > 1 .and. (kstp /= this%hfr%header%kstp)) then
           write (errmsg, '(4x,a)') 'TIME STEP NUMBER IN HEAD FILE &
-            &DOES NOT MATCH TIME STEP NUMBER IN TRANSPORT MODEL.  IF THERE &
+            &DOES NOT MATCH TIME STEP NUMBER IN MODEL.  IF THERE &
            &IS MORE THAN ONE TIME STEP IN THE HEAD FILE FOR A GIVEN STRESS &
-            &PERIOD, HEAD FILE TIME STEPS MUST MATCH GWT MODEL TIME STEPS &
+            &PERIOD, HEAD FILE TIME STEPS MUST MATCH MODEL TIME STEPS &
             &ONE-FOR-ONE IN THAT STRESS PERIOD.'
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
@@ -1136,21 +1151,21 @@ contains
     !
     ! -- Error if specific discharge, saturation or flowja not found
     if (.not. found_dataspdis) then
-      write (errmsg, '(4x,a)') 'SPECIFIC DISCHARGE NOT FOUND IN &
-                              &BUDGET FILE. SAVE_SPECIFIC_DISCHARGE AND &
-                          &SAVE_FLOWS MUST BE ACTIVATED IN THE NPF PACKAGE.'
+      write (errmsg, '(a)') 'Specific discharge not found in &
+                            &budget file. SAVE_SPECIFIC_DISCHARGE and &
+                            &SAVE_FLOWS must be activated in the NPF package.'
       call store_error(errmsg)
     end if
     if (.not. found_datasat) then
-      write (errmsg, '(4x,a)') 'SATURATION NOT FOUND IN &
-                              &BUDGET FILE. SAVE_SATURATION AND &
-                          &SAVE_FLOWS MUST BE ACTIVATED IN THE NPF PACKAGE.'
+      write (errmsg, '(a)') 'Saturation not found in &
+                            &budget file. SAVE_SATURATION and &
+                            &SAVE_FLOWS must be activated in the NPF package.'
       call store_error(errmsg)
     end if
     if (.not. found_flowja) then
-      write (errmsg, '(4x,a)') 'FLOWJA NOT FOUND IN &
-                              &BUDGET FILE. SAVE_FLOWS MUST &
-                              &BE ACTIVATED IN THE NPF PACKAGE.'
+      write (errmsg, '(a)') 'FLOWJA not found in &
+                            &budget file. SAVE_FLOWS must &
+                            &be activated in the NPF package.'
       call store_error(errmsg)
     end if
     if (count_errors() > 0) then
@@ -1204,6 +1219,8 @@ contains
       budtxt = adjustl(packobj%text)
       call this%gwfpackages(iterm)%set_name(packobj%packName, budtxt)
       this%flowpacknamearray(iterm) = packobj%packName
+      call this%gwfpackages(iterm)%set_auxname(packobj%naux, &
+                                               packobj%auxname)
       iterm = iterm + 1
       !
       ! -- if this package has a mover associated with it, then add another
@@ -1214,6 +1231,8 @@ contains
         budtxt = trim(adjustl(packobj%text))//'-TO-MVR'
         call this%gwfpackages(iterm)%set_name(packobj%packName, budtxt)
         this%flowpacknamearray(iterm) = packobj%packName
+        call this%gwfpackages(iterm)%set_auxname(packobj%naux, &
+                                                 packobj%auxname)
         this%igwfmvrterm(iterm) = 1
         iterm = iterm + 1
       end if

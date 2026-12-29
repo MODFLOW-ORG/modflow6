@@ -11,7 +11,6 @@ module PrtModule
   use BndModule, only: BndType, AddBndToList, GetBndFromList
   use DisModule, only: DisType, dis_cr
   use DisvModule, only: DisvType, disv_cr
-  use DisuModule, only: DisuType, disu_cr
   use PrtPrpModule, only: PrtPrpType, prp_create
   use PrtFmiModule, only: PrtFmiType
   use PrtMipModule, only: PrtMipType
@@ -31,7 +30,6 @@ module PrtModule
   use MethodDisvModule, only: MethodDisvType, create_method_disv
   use HashTableModule, only: HashTableType, hash_table_cr, hash_table_da
   use ArrayHandlersModule, only: ExpandArray
-  use MathUtilModule, only: is_close
 
   implicit none
 
@@ -98,7 +96,7 @@ module PrtModule
     procedure, private :: create_bndpkgs
     procedure, private :: create_exg_prp
     procedure, private :: log_namfile_options
-    procedure, private :: sim_end
+    procedure, private :: step_end
     procedure, private :: warn_late_tracktimes
 
   end type PrtModelType
@@ -110,7 +108,7 @@ module PrtModule
   !<
   integer(I4B), parameter :: PRT_NBASEPKG = 50
   character(len=LENPACKAGETYPE), dimension(PRT_NBASEPKG) :: PRT_BASEPKG
-  data PRT_BASEPKG/'DIS6 ', 'DISV6', 'DISU6', 'IC6  ', 'MST6 ', & !  5
+  data PRT_BASEPKG/'DIS6 ', 'DISV6', '     ', 'IC6  ', 'MST6 ', & !  5
                   &'ADV6 ', 'DSP6 ', 'SSM6 ', 'MIP6 ', 'CNC6 ', & ! 10
                   &'OC6  ', '     ', 'FMI6 ', '     ', 'IST6 ', & ! 15
                   &'LKT6 ', 'SFT6 ', 'MWT6 ', 'UZT6 ', 'MVT6 ', & ! 20
@@ -1041,10 +1039,10 @@ contains
     ! local
     character(len=LINELENGTH) :: errmsg
 
-    ! Check for DIS(u) and MIP. Stop if not present.
+    ! Check for DIS(V) and MIP. Stop if not present.
     if (indis == 0) then
       write (errmsg, '(1x,a)') &
-        'Discretization (DIS6, DISV6, or DISU6) package not specified.'
+        'Discretization (DIS6 or DISV6) package not specified.'
       call store_error(errmsg)
     end if
     if (this%inmip == 0) then
@@ -1075,7 +1073,10 @@ contains
     class(BndType), pointer :: packobj
     type(ParticleType), pointer :: particle
     real(DP) :: tmax
+    real(DP) :: tstart
     real(DP) :: tend
+    real(DP) :: t
+    integer(I4B) :: i
     integer(I4B) :: iprp
 
     ! Skip tracking during Picard iterations: PRT doesn't affect the flow
@@ -1087,9 +1088,11 @@ contains
     ! to avoid allocating and deallocating it each time.
     ! get() and put() retrieve and store particle state.
     call create_particle(particle)
+    ! Select the tracking times in this time step.
+    call this%oc%tracktimes%advance()
+    tstart = this%oc%tracktimes%snap(totimc)
     ! End of the time step, or, in the final time step, of the simulation.
-    tend = totimc + delt
-    if (endofsimulation) tend = this%sim_end(tend)
+    tend = this%step_end(totimc + delt)
     ! Loop over PRP packages and particles within them.
     iprp = 0
     do ip = 1, this%bndlist%Count()
@@ -1130,18 +1133,25 @@ contains
                 ! The particle was released this time step; emit a
                 ! release event.
                 call this%method%release(particle)
-                ! Report a tracking time equal to the release time now,
-                ! before the particle moves or terminates.
-                if (any(this%oc%tracktimes%times == particle%ttrack)) &
+                ! Report a tracking time at the release time now, before
+                ! the particle moves or terminates.
+                do i = 1, size(this%oc%tracktimes%times)
+                  t = this%oc%tracktimes%times(i)
+                  if (t < particle%trelease) cycle
+                  ! Times up to tstart belong to the previous step
+                  if (t > max(tstart, particle%trelease)) exit
+                  if (t > particle%tstop) exit
+                  particle%ttrack = t
                   call this%method%usertime(particle)
+                end do
                 ! A stop time from STOPTRAVELTIME is a computed sum;
                 ! substitute a tracking time just after it, but not past
                 ! STOPTIME. Once, at release, so it can't creep further.
                 if (packobj%stoptraveltime /= huge(1d0) .and. &
                     particle%tstop /= packobj%stoptime) &
                   particle%tstop = min(packobj%stoptime, &
-                                       specified_end(particle%tstop, &
-                                                     this%oc%tracktimes%times))
+                                       this%oc%tracktimes%snap( &
+                                       particle%tstop))
               end if
             end if
           end if
@@ -1156,14 +1166,12 @@ contains
               tmax = min(tend, particle%tstop)
             end if
             ! tmax should never be less than the particle's current
-            ! tracked time: ttrack can't get ahead of totimc, the
-            ! smaller of the two terms tmax is drawn from, and a
-            ! release whose time precedes the stop time was already
-            ! caught above and never reaches this point. If it
+            ! tracked time: ttrack can't get ahead of the end of the
+            ! previous time step, or of the stop time, and a release
+            ! whose time is after the stop time was already caught
+            ! above and never reaches this point. If it
             ! happens anyway, that's a programmer error: tracking
-            ! methods assume a nonnegative time interval, and calling
-            ! apply() with tmax < ttrack sends them a negative one,
-            ! which corrupts the tracking method.
+            ! methods assume a nonnegative time interval.
             if (tmax < particle%ttrack) &
               call pstop(1, 'Programmer error: PRT tracking tmax &
                 &precedes particle%ttrack.')
@@ -1190,47 +1198,29 @@ contains
     deallocate (particle)
   end subroutine prt_solve
 
-  !> @brief End of the simulation for tracking, the same for every
-  !! particle: the computed end, or a tracking or release time in the
-  !! final time step just after it.
+  !> @brief Get the time at which tracking ends for this time step.
+  !!
+  !! Snaps the computed end forward to tracking and release times, so
+  !! events at those times occur in this time step.
   !<
-  function sim_end(this, tsim) result(t)
+  function step_end(this, tstep) result(t)
     ! dummy
     class(PrtModelType) :: this
-    real(DP), intent(in) :: tsim !< computed end of the simulation
+    real(DP), intent(in) :: tstep !< computed end of the time step
     real(DP) :: t
     ! local
     integer(I4B) :: ip
     class(BndType), pointer :: packobj
 
-    t = specified_end(tsim, this%oc%tracktimes%times)
+    t = this%oc%tracktimes%snap(tstep)
     do ip = 1, this%bndlist%Count()
       packobj => GetBndFromList(this%bndlist, ip)
       select type (packobj)
       type is (PrtPrpType)
-        t = max(t, specified_end(tsim, packobj%schedule%times))
+        t = max(t, packobj%schedule%time_select%snap(tstep))
       end select
     end do
-  end function sim_end
-
-  !> @brief The latest specified time just after (by is_close) a
-  !! computed end of tracking, or the end if there's none.
-  !!
-  !! A computed end is a floating point sum, which can fall just short
-  !! of the time a user specifies for it.
-  !<
-  pure function specified_end(tend, times) result(t)
-    real(DP), intent(in) :: tend !< computed end of tracking
-    real(DP), intent(in) :: times(:) !< specified times
-    real(DP) :: t
-    ! local
-    integer(I4B) :: i
-
-    t = tend
-    do i = 1, size(times)
-      if (times(i) > t .and. is_close(times(i), tend)) t = times(i)
-    end do
-  end function specified_end
+  end function step_end
 
   !> @brief Warn about tracking times after the end of the simulation.
   !!
@@ -1374,9 +1364,6 @@ contains
       case ('DISV6')
         indis = 1
         call disv_cr(this%dis, this%name, mempath, indis, this%iout)
-      case ('DISU6')
-        indis = 1
-        call disu_cr(this%dis, this%name, mempath, indis, this%iout)
       case ('MIP6')
         this%inmip = 1
         mempathmip = mempath

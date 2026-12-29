@@ -25,7 +25,7 @@ module GwfGwfExchangeModule
   use GhostNodeModule, only: GhostNodeType
   use GwfExgMoverModule, only: GwfExgMoverType
   use ObserveModule, only: ObserveType
-  use ObsModule, only: ObsType
+  use ObsModule, only: ObsType, obs_input_release
   use SimVariablesModule, only: errmsg, model_loc_idx
   use TableModule, only: TableType, table_cr
   use MatrixBaseModule
@@ -100,7 +100,6 @@ module GwfGwfExchangeModule
     procedure, private :: calc_hy_horizontal
     procedure, private :: rewet
     procedure, private :: qcalc
-    procedure, private :: gwf_gwf_chd_bd
     procedure :: gwf_gwf_bdsav
     procedure, private :: gwf_gwf_bdsav_model
     procedure, private :: gwf_gwf_df_obs
@@ -714,38 +713,21 @@ contains
     end do
   end subroutine gwf_gwf_calc_simvals
 
-  !> @brief Add exchange flow to each model flowja diagonal position so that
-  !! residual is calculated correctly.
+  !> @brief Add exchange flow to each model
   !<
   subroutine gwf_gwf_add_to_flowja(this)
     ! -- modules
     class(GwfExchangeType) :: this !<  GwfExchangeType
     ! -- local
     integer(I4B) :: i
-    integer(I4B) :: n
-    integer(I4B) :: idiag
-    real(DP) :: flow
     !
     do i = 1, this%nexg
-      !
       if (associated(this%gwfmodel1)) then
-        n = this%nodem1(i)
-        if (this%gwfmodel1%ibound(n) > 0) then
-          flow = this%simvals(i)
-          idiag = this%gwfmodel1%ia(n)
-          this%gwfmodel1%flowja(idiag) = this%gwfmodel1%flowja(idiag) + flow
-        end if
+        call this%gwfmodel1%add_exchange_flow(this%nodem1(i), this%simvals(i))
       end if
-      !
       if (associated(this%gwfmodel2)) then
-        n = this%nodem2(i)
-        if (this%gwfmodel2%ibound(n) > 0) then
-          flow = -this%simvals(i)
-          idiag = this%gwfmodel2%ia(n)
-          this%gwfmodel2%flowja(idiag) = this%gwfmodel2%flowja(idiag) + flow
-        end if
+        call this%gwfmodel2%add_exchange_flow(this%nodem2(i), -this%simvals(i))
       end if
-      !
     end do
   end subroutine gwf_gwf_add_to_flowja
 
@@ -896,76 +878,9 @@ contains
       call this%gwfmodel2%model_bdentry(budterm, budtxt, this%name)
     end if
     !
-    ! -- Add any flows from one model into a constant head in another model
-    !    as a separate budget term called FLOW-JA-FACE-CHD
-    call this%gwf_gwf_chd_bd()
-    !
     ! -- Call mvr bd routine
     if (this%inmvr > 0) call this%mvr%mvr_bd()
   end subroutine gwf_gwf_bd
-
-  !> @brief gwf-gwf-chd-bd
-  !!
-  !! Account for flow from an external model into a chd cell
-  !<
-  subroutine gwf_gwf_chd_bd(this)
-    ! -- modules
-    use ConstantsModule, only: DZERO, LENBUDTXT, LENPACKAGENAME
-    use BudgetModule, only: rate_accumulator
-    ! -- dummy
-    class(GwfExchangeType) :: this !<  GwfExchangeType
-    ! -- local
-    character(len=LENBUDTXT), dimension(1) :: budtxt
-    integer(I4B) :: n
-    integer(I4B) :: i
-    real(DP), dimension(2, 1) :: budterm
-    real(DP) :: ratin, ratout
-    real(DP) :: q
-    !
-    ! -- initialize
-    budtxt(1) = 'FLOW-JA-FACE-CHD'
-    !
-    ! -- Add the constant-head budget terms for flow from model 2 into model 1
-    if (associated(this%gwfmodel1)) then
-      ratin = DZERO
-      ratout = DZERO
-      do i = 1, this%nexg
-        n = this%nodem1(i)
-        if (this%gwfmodel1%ibound(n) < 0) then
-          q = this%simvals(i)
-          if (q > DZERO) then
-            ratout = ratout + q
-          else
-            ratin = ratin - q
-          end if
-        end if
-      end do
-      budterm(1, 1) = ratin
-      budterm(2, 1) = ratout
-      call this%gwfmodel1%model_bdentry(budterm, budtxt, this%name)
-    end if
-    !
-    ! -- Add the constant-head budget terms for flow from model 1 into model 2
-    if (associated(this%gwfmodel2)) then
-      ratin = DZERO
-      ratout = DZERO
-      do i = 1, this%nexg
-        n = this%nodem2(i)
-        if (this%gwfmodel2%ibound(n) < 0) then
-          ! -- flip flow sign as flow is relative to model 1
-          q = -this%simvals(i)
-          if (q > DZERO) then
-            ratout = ratout + q
-          else
-            ratin = ratin - q
-          end if
-        end if
-      end do
-      budterm(1, 1) = ratin
-      budterm(2, 1) = ratout
-      call this%gwfmodel2%model_bdentry(budterm, budtxt, this%name)
-    end if
-  end subroutine gwf_gwf_chd_bd
 
   !> @brief Budget save
   !!
@@ -1237,7 +1152,6 @@ contains
   subroutine source_options(this, iout)
     ! -- modules
     use ConstantsModule, only: LENVARNAME, DEM6
-    use InputOutputModule, only: getunit, openfile
     use MemoryManagerExtModule, only: mem_set_value
     use CharacterStringModule, only: CharacterStringType
     use ExgGwfgwfInputModule, only: ExgGwfgwfParamFoundType
@@ -1310,8 +1224,7 @@ contains
     ! -- enforce 0 or 1 MVR6_FILENAME entries in option block
     if (filein_fname(mvr_fname, 'MVR6_FILENAME', this%input_mempath, &
                      this%filename)) then
-      this%inmvr = getunit()
-      call openfile(this%inmvr, iout, mvr_fname, 'MVR')
+      this%inmvr = 1
       write (iout, '(4x,a)') &
         'WATER MOVER INFORMATION WILL BE READ FROM ', trim(mvr_fname)
     end if
@@ -1321,9 +1234,10 @@ contains
       if (filein_fname(this%obs%inputFilename, 'OBS6_FILENAME', &
                        this%input_mempath, this%filename)) then
         this%obs%active = .true.
-        this%obs%inUnitObs = GetUnit()
-        call openfile(this%obs%inUnitObs, iout, this%obs%inputFilename, 'OBS')
+        call this%obs%obs_set_input(this%input_mempath, iout)
       end if
+    else
+      call obs_input_release(this%input_mempath)
     end if
     !
     write (iout, '(1x,a)') 'END OF GWF-GWF EXCHANGE OPTIONS'
@@ -1391,12 +1305,18 @@ contains
   !<
   subroutine read_mvr(this, iout)
     ! -- modules
+    use ConstantsModule, only: LENMEMPATH
     use GwfExgMoverModule, only: exg_mvr_cr
+    use MemoryManagerModule, only: mem_setptr
+    use CharacterStringModule, only: CharacterStringType
     ! -- dummy
     class(GwfExchangeType) :: this !<  GwfExchangeType
     integer(I4B), intent(in) :: iout
     class(DisBaseType), pointer :: dis
     ! -- local
+    type(CharacterStringType), dimension(:), contiguous, &
+      pointer :: mvr6_mempaths
+    character(len=LENMEMPATH) :: mvrmempath
     !
     ! -- Create and initialize the mover object  Here, dis is set to the one
     !    for gwfmodel1 so that a call to save flows has an associated dis
@@ -1410,7 +1330,9 @@ contains
     else if (this%v_model2%is_local) then
       dis => this%gwfmodel2%dis
     end if
-    call exg_mvr_cr(this%mvr, this%name, this%inmvr, iout, dis)
+    call mem_setptr(mvr6_mempaths, 'MVR6_MEMPATH', this%input_mempath)
+    mvrmempath = mvr6_mempaths(1)
+    call exg_mvr_cr(this%mvr, this%name, mvrmempath, this%inmvr, iout, dis)
     this%mvr%model1 => this%v_model1
     this%mvr%model2 => this%v_model2
     this%mvr%suppress_fileout = this%is_datacopy

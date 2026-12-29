@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A GWT, GWE or PRT Model reading flows from files needs a GWFHEAD file to know which cells are dry. Without one, cells that go dry in the flow model are treated as active: they report a concentration or temperature instead of the dry value, and particles released into them are not terminated. The FMI Package now warns when GWFHEAD is not specified."

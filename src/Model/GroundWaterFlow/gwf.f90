@@ -790,6 +790,10 @@ contains
     do i = 1, this%nja
       this%flowja(i) = DZERO
     end do
+    do i = 1, this%dis%nodes
+      this%exgflowin(i) = DZERO
+      this%exgflowout(i) = DZERO
+    end do
     if (this%innpf > 0) call this%npf%npf_cq(this%x, this%flowja)
     if (this%inbuy > 0) call this%buy%buy_cq(this%x, this%flowja)
     if (this%inhfb > 0) call this%hfb%hfb_cq(this%x, this%flowja)
@@ -1524,8 +1528,10 @@ contains
     character(len=LENMEMPATH) :: mempathgnc = ''
     character(len=LENMEMPATH) :: mempathhfb = ''
     character(len=LENMEMPATH) :: mempathic = ''
+    character(len=LENMEMPATH) :: mempathmvr = ''
     character(len=LENMEMPATH) :: mempathnpf = ''
     character(len=LENMEMPATH) :: mempathoc = ''
+    character(len=LENMEMPATH) :: mempathobs
     character(len=LENMEMPATH) :: mempathsto = ''
     character(len=LENMEMPATH) :: mempathvsc = ''
     character(len=LENMEMPATH) :: mempathswi = ''
@@ -1539,6 +1545,7 @@ contains
     call mem_setptr(mempaths, 'MEMPATHS', model_mempath)
     call mem_setptr(inunits, 'INUNITS', model_mempath)
     !
+    mempathobs = ''
     do n = 1, size(pkgtypes)
       !
       ! attributes for this input package
@@ -1583,7 +1590,8 @@ contains
         this%inic = 1
         mempathic = mempath
       case ('MVR6')
-        this%inmvr = inunit
+        this%inmvr = 1
+        mempathmvr = mempath
       case ('SWI6')
         this%inswi = 1
         mempathswi = mempath
@@ -1591,7 +1599,7 @@ contains
         this%inoc = 1
         mempathoc = mempath
       case ('OBS6')
-        this%inobs = inunit
+        mempathobs = mempath
       case ('WEL6', 'DRN6', 'RIV6', 'GHB6', 'RCH6', &
             'EVT6', 'API6', 'CHD6', 'MAW6', 'SFR6', &
             'LAK6', 'UZF6')
@@ -1613,13 +1621,17 @@ contains
     call csub_cr(this%csub, this%name, mempathcsub, this%insto, &
                  this%sto%packName, this%incsub, this%iout)
     call ic_cr(this%ic, this%name, mempathic, this%inic, this%iout, this%dis)
-    call mvr_cr(this%mvr, this%name, this%inmvr, this%iout, this%dis)
+    call mvr_cr(this%mvr, this%name, mempathmvr, this%inmvr, this%iout, &
+                this%dis)
     if (this%inswi > 0) then
       call swi_cr(this%swi, this%name, mempathswi, this%inswi, this%iout, &
                   this%dis)
     end if
     call oc_cr(this%oc, this%name, mempathoc, this%inoc, this%iout)
     call gwf_obs_cr(this%obs, this%inobs)
+    ! -- obs inUnitObs points to inobs, so opening the OBS input sets inobs
+    if (mempathobs /= '') &
+      call this%obs%obs_set_input_mempath(mempathobs, this%iout)
     !
     ! -- Check to make sure that required ftype's have been specified
     call this%ftype_check(indis)

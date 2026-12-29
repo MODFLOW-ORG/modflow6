@@ -8,6 +8,7 @@ module IdmUtlDfnSelectorModule
   use UtlHpcInputModule
   use UtlLaktabInputModule
   use UtlNcfInputModule
+  use UtlObsInputModule
   use UtlSfrtabInputModule
   use UtlTvgInputModule
   use UtlTvkInputModule
@@ -58,6 +59,8 @@ contains
       call set_param_pointer(input_definition, utl_laktab_param_definitions)
     case ('NCF')
       call set_param_pointer(input_definition, utl_ncf_param_definitions)
+    case ('OBS')
+      call set_param_pointer(input_definition, utl_obs_param_definitions)
     case ('SFRTAB')
       call set_param_pointer(input_definition, utl_sfrtab_param_definitions)
     case ('TVG')
@@ -88,6 +91,8 @@ contains
       call set_param_pointer(input_definition, utl_laktab_aggregate_definitions)
     case ('NCF')
       call set_param_pointer(input_definition, utl_ncf_aggregate_definitions)
+    case ('OBS')
+      call set_param_pointer(input_definition, utl_obs_aggregate_definitions)
     case ('SFRTAB')
       call set_param_pointer(input_definition, utl_sfrtab_aggregate_definitions)
     case ('TVG')
@@ -118,6 +123,8 @@ contains
       call set_block_pointer(input_definition, utl_laktab_block_definitions)
     case ('NCF')
       call set_block_pointer(input_definition, utl_ncf_block_definitions)
+    case ('OBS')
+      call set_block_pointer(input_definition, utl_obs_block_definitions)
     case ('SFRTAB')
       call set_block_pointer(input_definition, utl_sfrtab_block_definitions)
     case ('TVG')
@@ -147,6 +154,8 @@ contains
       multi_package = utl_laktab_multi_package
     case ('NCF')
       multi_package = utl_ncf_multi_package
+    case ('OBS')
+      multi_package = utl_obs_multi_package
     case ('SFRTAB')
       multi_package = utl_sfrtab_multi_package
     case ('TVG')
@@ -179,6 +188,8 @@ contains
       is_advanced = utl_laktab_is_advanced
     case ('NCF')
       is_advanced = utl_ncf_is_advanced
+    case ('OBS')
+      is_advanced = utl_obs_is_advanced
     case ('SFRTAB')
       is_advanced = utl_sfrtab_is_advanced
     case ('TVG')
@@ -211,6 +222,8 @@ contains
       developmode = utl_laktab_developmode
     case ('NCF')
       developmode = utl_ncf_developmode
+    case ('OBS')
+      developmode = utl_obs_developmode
     case ('SFRTAB')
       developmode = utl_sfrtab_developmode
     case ('TVG')
@@ -243,6 +256,8 @@ contains
       call set_subpkg_pointer(subpackages, utl_laktab_subpackages)
     case ('NCF')
       call set_subpkg_pointer(subpackages, utl_ncf_subpackages)
+    case ('OBS')
+      call set_subpkg_pointer(subpackages, utl_obs_subpackages)
     case ('SFRTAB')
       call set_subpkg_pointer(subpackages, utl_sfrtab_subpackages)
     case ('TVG')
@@ -272,6 +287,8 @@ contains
     case ('LAKTAB')
       integrated = .true.
     case ('NCF')
+      integrated = .true.
+    case ('OBS')
       integrated = .true.
     case ('SFRTAB')
       integrated = .true.

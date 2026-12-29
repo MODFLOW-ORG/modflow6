@@ -20,7 +20,6 @@ module BndModule
   use ObsModule, only: ObsType, obs_cr
   use TdisModule, only: delt, totimc
   use ObserveModule, only: ObserveType
-  use InputOutputModule, only: GetUnit, openfile
   use TimeArraySeriesManagerModule, only: TimeArraySeriesManagerType
   use TimeSeriesLinkModule, only: TimeSeriesLinkType
   use TimeSeriesManagerModule, only: TimeSeriesManagerType
@@ -1168,7 +1167,6 @@ contains
     integer(I4B) :: istop
     integer(I4B) :: n
     integer(I4B) :: ierr
-    integer(I4B) :: inobs
     logical(LGP) :: isfound
     logical(LGP) :: endOfBlock
     logical(LGP) :: foundchildclassoption
@@ -1268,25 +1266,6 @@ contains
           this%iauxmultcol = -1
           write (this%iout, '(4x,a,a)') &
             'AUXILIARY MULTIPLIER NAME: ', sfacauxname
-        case ('OBS6')
-          call this%parser%GetStringCaps(keyword)
-          if (trim(adjustl(keyword)) /= 'FILEIN') then
-            errmsg = 'OBS6 keyword must be followed by "FILEIN" '// &
-                     'then by filename.'
-            call store_error(errmsg)
-            call this%parser%StoreErrorUnit()
-          end if
-          if (this%obs%active) then
-            errmsg = 'Multiple OBS6 keywords detected in OPTIONS block. '// &
-                     'Only one OBS6 entry allowed for a package.'
-            call store_error(errmsg)
-          end if
-          this%obs%active = .true.
-          call this%parser%GetString(this%obs%inputFilename)
-          inobs = GetUnit()
-          call openfile(inobs, this%iout, this%obs%inputFilename, 'OBS')
-          this%obs%inUnitObs = inobs
-          !
           ! -- right now these are options that are only available in the
           !    development version and are not included in the documentation.
           !    These options are only available when IDEVELOPMODE in

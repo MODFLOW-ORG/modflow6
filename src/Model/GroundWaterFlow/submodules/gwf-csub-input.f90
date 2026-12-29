@@ -17,7 +17,6 @@ contains
     class(GwfCsubType), intent(inout) :: this
     ! -- local variables
     integer(I4B), pointer :: ibs
-    integer(I4B) :: inobs
     integer(I4B), pointer :: iei_smoothing
     integer(I4B), pointer :: istrict
     character(len=LINELENGTH) :: csv_interbed, csv_coarse
@@ -98,10 +97,7 @@ contains
     if (filein_fname(this%obs%inputFilename, 'OBS6_FILENAME', &
                      this%input_mempath, this%input_fname)) then
       this%obs%active = .true.
-      inobs = GetUnit()
-      call openfile(inobs, this%iout, this%obs%inputFilename, 'OBS')
-      this%obs%inUnitObs = inobs
-      this%inobspkg = inobs
+      call this%obs%obs_set_input(this%input_mempath, this%iout)
       call this%obs%obs_df(this%iout, this%packName, this%filtyp, this%dis)
       call this%csub_df_obs()
     end if

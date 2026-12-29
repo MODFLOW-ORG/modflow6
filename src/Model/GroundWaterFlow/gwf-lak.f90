@@ -39,6 +39,32 @@ module LakModule
   !
   implicit none
   !
+  !> @brief Lake connection type
+  !<
+  enum, bind(C)
+    enumerator :: CONN_VERTICAL = 0 !< vertical connection to the cell below
+    enumerator :: CONN_HORIZONTAL = 1 !< horizontal connection to an adjacent cell
+    enumerator :: CONN_EMBEDDEDH = 2 !< lake embedded in a cell, horizontal flow
+    enumerator :: CONN_EMBEDDEDV = 3 !< lake embedded in a cell, vertical flow
+  end enum
+
+  !> @brief Lake outlet type
+  !<
+  enum, bind(C)
+    enumerator :: OUTLET_SPECIFIED = 0 !< specified rate
+    enumerator :: OUTLET_MANNING = 1 !< Manning's equation
+    enumerator :: OUTLET_WEIR = 2 !< sharp-crested weir equation
+    enumerator :: OUTLET_SILL = 3 !< two-way weir flow between two lakes
+  end enum
+
+  !> @brief Lake status
+  !<
+  enum, bind(C)
+    enumerator :: LAKE_CONSTANT = -1 !< constant stage
+    enumerator :: LAKE_INACTIVE = 0 !< inactive
+    enumerator :: LAKE_ACTIVE = 1 !< active
+  end enum
+
   private
   public :: LakType
   public :: lak_create
@@ -150,7 +176,7 @@ module LakModule
     real(DP), dimension(:), pointer, contiguous :: tabwarea => null()
     !
     ! -- lake solution data
-    integer(I4B), dimension(:), pointer, contiguous :: ncncvr => null()
+    integer(I4B), dimension(:), pointer, contiguous :: ncncvr => null() !< 1 if the lake stage converged in the substitution solve, 0 if not
     ! -- IMPLICIT legacy solve: solve flagged lakes by substitution,
     !    and a per-lake count of consecutive non-converging outer iterations used
     !    to decide when to switch a stalled IMPLICIT lake to the legacy solver
@@ -192,6 +218,9 @@ module LakModule
     integer(I4B), dimension(:), pointer, contiguous :: idxsymdglo => null() !< position of gwf-row diagonal (per connection)
     integer(I4B), dimension(:), pointer, contiguous :: idxsymoffdglo => null() !< position of gwf-row -> lake column (per connection)
     integer(I4B), dimension(:), pointer, contiguous :: idxcellid => null() !< cell the matrix positions were found for (per connection)
+    integer(I4B), dimension(:), pointer, contiguous :: idxsillio => null() !< position of lakein-row -> lakeout column (per outlet, SILL only)
+    integer(I4B), dimension(:), pointer, contiguous :: idxsilloi => null() !< position of lakeout-row -> lakein column (per outlet, SILL only)
+    integer(I4B), pointer :: nsill => null() !< number of SILL outlets
     !
     ! -- lake connection data
     integer(I4B), dimension(:), pointer, contiguous :: imap => null()
@@ -337,6 +366,7 @@ module LakModule
     procedure, private :: lak_source_tables
     procedure, private :: lak_source_table
     procedure, private :: lak_is_embedded
+    procedure, private :: lak_conn_is_embedded
     procedure, private :: lak_check_tables_for_unconnected
     procedure, private :: lak_check_valid
     procedure, private :: lak_set_nonneg_value
@@ -362,6 +392,7 @@ module LakModule
     procedure, private :: lak_calculate_evaporation
     procedure, private :: lak_calculate_outlet_inflow
     procedure, private :: lak_calculate_outlet_outflow
+    procedure, private :: lak_sill_flow
     procedure, private :: lak_get_internal_inlet
     procedure, private :: lak_get_internal_outlet
     procedure, private :: lak_get_external_outlet
@@ -394,7 +425,8 @@ module LakModule
     !! couples the lake to the cell but not the reverse), so the coefficient
     !! matrix is asymmetric and the BICGSTAB linear acceleration is required.
     !! Lake-to-lake outlet routing is lagged one outer iteration through
-    !! simoutrate. A constant-stage lake holds its row at the specified stage; an
+    !! simoutrate, except for SILL outlets, whose two-way flow is linearized in
+    !! the stages of both lakes and couples the two lake rows directly. A constant-stage lake holds its row at the specified stage; an
     !! inactive lake is disconnected from the aquifer. A lake row whose diagonal
     !! is still (near) zero (no wet connections and no storage) is kept solvable
     !! with a small diagonal term that holds the stage at its current value and
@@ -525,6 +557,7 @@ contains
     call mem_allocate(this%ipakcsv, 'IPAKCSV', this%memoryPath)
     call mem_allocate(this%nlakes, 'NLAKES', this%memoryPath)
     call mem_allocate(this%noutlets, 'NOUTLETS', this%memoryPath)
+    call mem_allocate(this%nsill, 'NSILL', this%memoryPath)
     call mem_allocate(this%ntables, 'NTABLES', this%memoryPath)
     call mem_allocate(this%convlength, 'CONVLENGTH', this%memoryPath)
     call mem_allocate(this%convtime, 'CONVTIME', this%memoryPath)
@@ -552,6 +585,7 @@ contains
     this%ipakcsv = 0
     this%nlakes = 0
     this%noutlets = 0
+    this%nsill = 0
     this%ntables = 0
     this%convlength = DONE
     this%convtime = DONE
@@ -813,7 +847,7 @@ contains
       !    initialized in lak_read_initial_attr); only touch them here for the
       !    legacy formulation
       if (this%iimplicit == 0) then
-        this%iboundpak(n) = 1
+        this%iboundpak(n) = LAKE_ACTIVE
         this%xnewpak(n) = DEP20
       end if
       this%xoldpak(n) = DEP20
@@ -1024,13 +1058,13 @@ contains
       ctypenm = claktype(n)
       select case (trim(ctypenm))
       case ('VERTICAL')
-        this%ictype(ipos) = 0
+        this%ictype(ipos) = CONN_VERTICAL
       case ('HORIZONTAL')
-        this%ictype(ipos) = 1
+        this%ictype(ipos) = CONN_HORIZONTAL
       case ('EMBEDDEDH')
-        this%ictype(ipos) = 2
+        this%ictype(ipos) = CONN_EMBEDDEDH
       case ('EMBEDDEDV')
-        this%ictype(ipos) = 3
+        this%ictype(ipos) = CONN_EMBEDDEDV
       case default
         write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,a,a)') &
           'UNKNOWN ctype FOR LAKE ', ilak, 'connection', iconn, &
@@ -1076,8 +1110,7 @@ contains
       ! -- connection length
       rval = connlen(n)
       if (rval <= DZERO) then
-        if (this%ictype(ipos) == 1 .or. this%ictype(ipos) == 2 .or. &
-            this%ictype(ipos) == 3) then
+        if (this%ictype(ipos) /= CONN_VERTICAL) then
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,a,1x,a)') &
             'connection length (connlen) FOR LAKE ', ilak, &
             ', CONNECTION NO.', iconn, ', MUST BE > 0 FOR SPECIFIED ', &
@@ -1092,7 +1125,7 @@ contains
       ! -- connection width
       rval = connwidth(n)
       if (rval < DZERO) then
-        if (this%ictype(ipos) == 1) then
+        if (this%ictype(ipos) == CONN_HORIZONTAL) then
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
             'cell width (connwidth) FOR LAKE ', ilak, &
             ' HORIZONTAL CONNECTION ', iconn, 'MUST BE >= 0'
@@ -1116,7 +1149,7 @@ contains
     do n = 1, this%nlakes
       j = 0
       do ipos = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
-        if (this%ictype(ipos) /= 2 .and. this%ictype(ipos) /= 3) cycle
+        if (.not. this%lak_conn_is_embedded(ipos)) cycle
         j = j + 1
         if (j > 1) then
           write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
@@ -1138,7 +1171,7 @@ contains
           j = j + 1
           icellid = this%gwfconn(ipos)
           if (icellid == icellid0) then
-            if (this%ictype(ipos) == 0) then
+            if (this%ictype(ipos) == CONN_VERTICAL) then
               write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,1x,i0,1x,a)') &
                 'EMBEDDED LAKE', n, &
                 'CANNOT COINCIDE WITH VERTICAL CONNECTION', j, &
@@ -1158,11 +1191,11 @@ contains
         nn = this%gwfconn(ipos)
         top = this%dis%top(nn)
         bot = this%dis%bot(nn)
-        if (this%ictype(ipos) == 0) then
+        if (this%ictype(ipos) == CONN_VERTICAL) then
           this%telev(ipos) = top + this%surfdep
           this%belev(ipos) = top
           this%lakebot(n) = min(this%belev(ipos), this%lakebot(n))
-        else if (this%ictype(ipos) == 1) then
+        else if (this%ictype(ipos) == CONN_HORIZONTAL) then
           if (this%belev(ipos) == this%telev(ipos)) then
             this%telev(ipos) = top
             this%belev(ipos) = bot
@@ -1186,7 +1219,7 @@ contains
           end if
           this%laketop(n) = max(this%telev(ipos), this%laketop(n))
           this%lakebot(n) = min(this%belev(ipos), this%lakebot(n))
-        else if (this%ictype(ipos) == 2 .or. this%ictype(ipos) == 3) then
+        else if (this%lak_conn_is_embedded(ipos)) then
           this%telev(ipos) = top
           this%belev(ipos) = bot
           this%lakebot(n) = bot
@@ -1353,8 +1386,6 @@ contains
         this%tabvolume(ipos) = laketables(n)%tabvolume(j)
         this%tabsarea(ipos) = laketables(n)%tabsarea(j)
         if (this%lak_is_embedded(n)) then
-          !
-          ! -- tabwarea only filled for ictype 2 and 3
           this%tabwarea(ipos) = laketables(n)%tabwarea(j)
         else
           this%tabwarea(ipos) = DZERO
@@ -1547,8 +1578,19 @@ contains
     embedded = .false.
     if (this%nlakeconn(ilak) < 1) return
     iconn = this%idxlakeconn(ilak)
-    embedded = (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3)
+    embedded = this%lak_conn_is_embedded(iconn)
   end function lak_is_embedded
+
+  !> @brief Check if a lake connection is an embedded connection
+  !<
+  function lak_conn_is_embedded(this, iconn) result(embedded)
+    class(LakType), intent(in) :: this
+    integer(I4B), intent(in) :: iconn !< lake connection position
+    logical(LGP) :: embedded
+    !
+    embedded = (this%ictype(iconn) == CONN_EMBEDDEDH .or. &
+                this%ictype(iconn) == CONN_EMBEDDEDV)
+  end function lak_conn_is_embedded
 
   !> @brief Check that each lake with no connections has a lake table
   !!
@@ -1670,11 +1712,34 @@ contains
       keyword = couttype(n)
       select case (trim(keyword))
       case ('SPECIFIED')
-        this%iouttype(ioutlet) = 0
+        this%iouttype(ioutlet) = OUTLET_SPECIFIED
       case ('MANNING')
-        this%iouttype(ioutlet) = 1
+        this%iouttype(ioutlet) = OUTLET_MANNING
       case ('WEIR')
-        this%iouttype(ioutlet) = 2
+        this%iouttype(ioutlet) = OUTLET_WEIR
+      case ('SILL')
+        this%iouttype(ioutlet) = OUTLET_SILL
+        this%nsill = this%nsill + 1
+        if (lakeout(n) < 1 .or. lakeout(n) == lakein(n)) then
+          write (errmsg, '(a,1x,i0,1x,a)') &
+            'SILL OUTLET', ioutlet, 'MUST CONNECT TWO DIFFERENT LAKES '// &
+            '(lakeout > 0 and lakeout /= lakein).'
+          call store_error(errmsg)
+        end if
+        if (this%iimplicit == 0) then
+          write (errmsg, '(a,1x,i0,1x,a)') &
+            'SILL OUTLET', ioutlet, 'REQUIRES THE IMPLICIT OPTION.'
+          call store_error(errmsg)
+        end if
+        if (this%iforceleg /= 0 .or. (this%iforceleglak > 0 .and. &
+                                      (this%iforceleglak == lakein(n) .or. &
+                                       this%iforceleglak == lakeout(n)))) then
+          write (errmsg, '(a,1x,i0,1x,a)') &
+            'SILL OUTLET', ioutlet, 'CONNECTS A LAKE THAT IS FORCED ONTO '// &
+            'THE SUBSTITUTION SOLVER (DEV_FORCE_LEGACY OR '// &
+            'DEV_FORCE_LEGACY_LAKE).'
+          call store_error(errmsg)
+        end if
       case default
         write (errmsg, '(a,1x,i0,1x,a,a,a)') &
           'UNKNOWN couttype FOR OUTLET ', ioutlet, '(', trim(keyword), ')'
@@ -1829,13 +1894,13 @@ contains
     real(DP), allocatable, dimension(:) :: clb, caq
     character(len=14) :: cbedleak
     character(len=14) :: cbedcond
-    character(len=10), dimension(0:3) :: ctype
+    character(len=10), dimension(CONN_VERTICAL:CONN_EMBEDDEDV) :: ctype
     character(len=15) :: nodestr
     ! -- data
-    data ctype(0)/'VERTICAL  '/
-    data ctype(1)/'HORIZONTAL'/
-    data ctype(2)/'EMBEDDEDH '/
-    data ctype(3)/'EMBEDDEDV '/
+    data ctype(CONN_VERTICAL)/'VERTICAL  '/
+    data ctype(CONN_HORIZONTAL)/'HORIZONTAL'/
+    data ctype(CONN_EMBEDDEDH)/'EMBEDDEDH '/
+    data ctype(CONN_EMBEDDEDV)/'EMBEDDEDV '/
     !
     ! -- initialize xnewpak and set stage
     do n = 1, this%nlakes
@@ -1843,14 +1908,14 @@ contains
       this%stage(n) = this%strt(n)
     end do
     !
-    ! -- initialize status (iboundpak) of lakes to active
+    ! -- set the initial status of each lake
     do n = 1, this%nlakes
       if (this%status(n) == 'CONSTANT') then
-        this%iboundpak(n) = -1
+        this%iboundpak(n) = LAKE_CONSTANT
       else if (this%status(n) == 'INACTIVE') then
-        this%iboundpak(n) = 0
+        this%iboundpak(n) = LAKE_INACTIVE
       else if (this%status(n) == 'ACTIVE ') then
-        this%iboundpak(n) = 1
+        this%iboundpak(n) = LAKE_ACTIVE
       end if
     end do
     !
@@ -1883,8 +1948,7 @@ contains
         nn = this%gwfconn(j)
         top = this%dis%top(nn)
         bot = this%dis%bot(nn)
-        ! vertical connection
-        if (this%ictype(j) == 0) then
+        if (this%ictype(j) == CONN_VERTICAL) then
           area = this%dis%area(nn)
           this%sarea(j) = area
           this%warea(j) = area
@@ -1895,8 +1959,7 @@ contains
             k = this%gwfk33(nn)
           end if
           length = DHALF * (top - bot)
-          ! horizontal connection
-        else if (this%ictype(j) == 1) then
+        else if (this%ictype(j) == CONN_HORIZONTAL) then
           area = (this%telev(j) - this%belev(j)) * this%connwidth(j)
           ! -- recalculate area if connected cell is confined and lake
           !    connection top and bot are equal to the cell top and bot
@@ -1910,16 +1973,14 @@ contains
           this%sareamax(n) = this%sareamax(n) + DZERO
           k = this%gwfk11(nn)
           length = this%connlength(j)
-          ! embedded horizontal connection
-        else if (this%ictype(j) == 2) then
+        else if (this%ictype(j) == CONN_EMBEDDEDH) then
           area = DONE
           this%sarea(j) = DZERO
           this%warea(j) = area
           this%sareamax(n) = this%sareamax(n) + DZERO
           k = this%gwfk11(nn)
           length = this%connlength(j)
-          ! embedded vertical connection
-        else if (this%ictype(j) == 3) then
+        else if (this%ictype(j) == CONN_EMBEDDEDV) then
           area = DONE
           this%sarea(j) = DZERO
           this%warea(j) = area
@@ -1969,7 +2030,7 @@ contains
         do j = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
           idx = idx + 1
           fact = DONE
-          if (this%ictype(j) == 1) then
+          if (this%ictype(j) == CONN_HORIZONTAL) then
             fact = this%telev(j) - this%belev(j)
             if (ABS(fact) > DZERO) then
               fact = DONE / fact
@@ -2201,7 +2262,7 @@ contains
     topl = this%telev(iconn)
     botl = this%belev(iconn)
     call this%lak_calculate_cond_head(iconn, stage, head, vv)
-    if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+    if (this%lak_conn_is_embedded(iconn)) then
       if (vv > topl) vv = topl
       i = this%ntabrow(ilak)
       ifirst = this%ialaktab(ilak)
@@ -2358,22 +2419,19 @@ contains
     botl = this%belev(iconn)
     call this%lak_calculate_cond_head(iconn, stage, head, vv)
     sat = sQuadraticSaturation(topl, botl, vv)
-    ! vertical connection
     ! use full saturated conductance if top and bottom of the lake connection
     ! are equal
-    if (this%ictype(iconn) == 0) then
+    if (this%ictype(iconn) == CONN_VERTICAL) then
       if (ABS(topl - botl) < DPREC) then
         sat = DONE
       end if
-      ! horizontal connection
       ! use full saturated conductance if the connected cell is not convertible
-    else if (this%ictype(iconn) == 1) then
+    else if (this%ictype(iconn) == CONN_HORIZONTAL) then
       node = this%gwfconn(iconn)
       if (this%icelltype(node) == 0) then
         sat = DONE
       end if
-      ! embedded connection
-    else if (this%ictype(iconn) == 2 .or. this%ictype(iconn) == 3) then
+    else if (this%lak_conn_is_embedded(iconn)) then
       node = this%gwfconn(iconn)
       if (this%icelltype(node) == 0) then
         vv = this%telev(iconn)
@@ -2704,16 +2762,21 @@ contains
 
   !> @brief Calculate the outlet inflow to a lake
   !<
-  subroutine lak_calculate_outlet_inflow(this, ilak, outinf)
+  subroutine lak_calculate_outlet_inflow(this, ilak, outinf, skip_sill)
     ! -- dummy
     class(LakType), intent(inout) :: this
     integer(I4B), intent(in) :: ilak
     real(DP), intent(inout) :: outinf
+    logical(LGP), intent(in), optional :: skip_sill !< leave out SILL outlets
     ! -- local
     integer(I4B) :: n
+    logical(LGP) :: lskip
     !
+    lskip = .false.
+    if (present(skip_sill)) lskip = skip_sill
     outinf = DZERO
     do n = 1, this%noutlets
+      if (lskip .and. this%iouttype(n) == OUTLET_SILL) cycle
       if (this%lakeout(n) == ilak) then
         outinf = outinf - this%simoutrate(n)
         if (this%imover == 1) then
@@ -2750,14 +2813,12 @@ contains
         end if
         g = DGRAVITY * this%convlength * this%convtime * this%convtime
         select case (this%iouttype(n))
-          ! specified rate
-        case (0)
+        case (OUTLET_SPECIFIED)
           rate = this%outrate(n)
           if (-rate > avail) then
             rate = -avail
           end if
-          ! manning
-        case (1)
+        case (OUTLET_MANNING)
           if (d > DZERO) then
             c = (this%convlength**DONETHIRD) * this%convtime
             gsm = DZERO
@@ -2767,11 +2828,17 @@ contains
             rate = -c * gsm * this%outwidth(n) * (d**DFIVETHIRDS) * &
                    sqrt(this%outslope(n))
           end if
-          ! weir
-        case (2)
+        case (OUTLET_WEIR)
           if (d > DZERO) then
             rate = -DTWOTHIRDS * DCD * this%outwidth(n) * d * &
                    sqrt(DTWO * g * d)
+          end if
+        case (OUTLET_SILL)
+          ! two-way flow driven by the stages of both lakes
+          if (this%iboundpak(this%lakeout(n)) /= LAKE_INACTIVE) then
+            call this%lak_sill_flow(n, stage, this%xnewpak(this%lakeout(n)), &
+                                    rate)
+            rate = -rate
           end if
         end select
         this%simoutrate(n) = rate
@@ -2802,14 +2869,16 @@ contains
     qout = DZERO
     do n = 1, this%noutlets
       if (this%lakein(n) /= ilak) cycle
+      ! -- SILL outlets are assembled as a lake-to-lake coupling instead
+      if (this%iouttype(n) == OUTLET_SILL) cycle
       rate = DZERO
       d = stage - this%outinvert(n)
       if (this%outdmax > DZERO .and. d > this%outdmax) d = this%outdmax
       g = DGRAVITY * this%convlength * this%convtime * this%convtime
       select case (this%iouttype(n))
-      case (0) ! specified rate
+      case (OUTLET_SPECIFIED)
         rate = this%outrate(n)
-      case (1) ! manning
+      case (OUTLET_MANNING)
         if (d > DZERO) then
           c = (this%convlength**DONETHIRD) * this%convtime
           gsm = DZERO
@@ -2817,7 +2886,7 @@ contains
           rate = -c * gsm * this%outwidth(n) * (d**DFIVETHIRDS) * &
                  sqrt(this%outslope(n))
         end if
-      case (2) ! weir
+      case (OUTLET_WEIR)
         if (d > DZERO) then
           rate = -DTWOTHIRDS * DCD * this%outwidth(n) * d * sqrt(DTWO * g * d)
         end if
@@ -2825,6 +2894,76 @@ contains
       qout = qout + rate
     end do
   end subroutine lak_outlet_outflow_rate
+
+  !> @brief Flow across a SILL outlet between two lakes
+  !!
+  !! Returns the flow q from lake lakein (stage h1) to lake lakeout (stage
+  !! h2); q is negative when water moves from lakeout to lakein. With
+  !! H = max(h1, h2) - zsill the depth over the sill and x = (h1 - h2) / H,
+  !!
+  !!   q = sign(x) * Qw(H) * f(|x|),  Qw(H) = 2/3 Cd W sqrt(2 g) H^(3/2),
+  !!   f(s) = s (2 - s) for s < 1, and f(s) = 1 otherwise.
+  !!
+  !! When the downstream stage is at or below the sill (|x| >= 1) this is the
+  !! free-flowing weir equation; as the two stages approach each other the
+  !! flow decreases smoothly to zero with a finite slope, 2 Qw / H, so the two
+  !! lakes behave as one water body with a common stage once both are well
+  !! above the sill. q and its derivatives are continuous. The derivatives
+  !! of q with respect to h1 and h2 are returned in dq1 and dq2 if present.
+  !<
+  subroutine lak_sill_flow(this, n, h1, h2, q, dq1, dq2)
+    ! -- dummy
+    class(LakType), intent(inout) :: this
+    integer(I4B), intent(in) :: n !< outlet number (a SILL outlet)
+    real(DP), intent(in) :: h1 !< stage of lake lakein(n)
+    real(DP), intent(in) :: h2 !< stage of lake lakeout(n)
+    real(DP), intent(inout) :: q !< flow from lakein(n) to lakeout(n)
+    real(DP), intent(inout), optional :: dq1 !< derivative of q with respect to h1
+    real(DP), intent(inout), optional :: dq2 !< derivative of q with respect to h2
+    ! -- local
+    real(DP) :: g, hd, hw, qw, dqw, x, f, df, dqup, dqdn
+    !
+    q = DZERO
+    if (present(dq1)) dq1 = DZERO
+    if (present(dq2)) dq2 = DZERO
+    hd = max(h1, h2) - this%outinvert(n)
+    if (hd <= DZERO) return
+    !
+    ! -- free-weir flow at depth hw, limited by DEV_MAXIMUM_OUTLET_DEPTH as for
+    !    a WEIR outlet; dqw is its derivative with respect to hd
+    hw = hd
+    if (this%outdmax > DZERO .and. hw > this%outdmax) hw = this%outdmax
+    g = DGRAVITY * this%convlength * this%convtime * this%convtime
+    qw = DTWOTHIRDS * DCD * this%outwidth(n) * hw * sqrt(DTWO * g * hw)
+    if (hw < hd) then
+      dqw = DZERO
+    else
+      dqw = DCD * this%outwidth(n) * sqrt(DTWO * g * hw)
+    end if
+    !
+    ! -- submergence factor f(x) and its derivative
+    x = abs(h1 - h2) / hd
+    if (x < DONE) then
+      f = x * (DTWO - x)
+      df = DTWO * (DONE - x)
+    else
+      f = DONE
+      df = DZERO
+    end if
+    q = sign(qw * f, h1 - h2)
+    !
+    ! -- analytic derivatives of |q| with respect to the upstream (higher) and
+    !    downstream stages, using dx/dhup = (1 - x) / hd and dx/dhdn = -1 / hd
+    dqup = dqw * f + qw * df * (DONE - x) / hd
+    dqdn = -qw * df / hd
+    if (h1 >= h2) then
+      if (present(dq1)) dq1 = dqup
+      if (present(dq2)) dq2 = dqdn
+    else
+      if (present(dq1)) dq1 = -dqdn
+      if (present(dq2)) dq2 = -dqup
+    end if
+  end subroutine lak_sill_flow
 
   !> @brief Get the outlet inflow to a lake from another lake
   !<
@@ -3361,6 +3500,8 @@ contains
     use InputOutputModule, only: getunit, openfile
     ! -- dummy
     class(LakType), intent(inout) :: this
+    ! -- local
+    integer(I4B) :: n
     ! -- formats
     character(len=*), parameter :: fmtlakbin = &
       "(4x, 'LAK ', 1x, a, 1x, ' WILL BE SAVED TO FILE: ', &
@@ -3412,6 +3553,13 @@ contains
     if (this%imover /= 0) then
       allocate (this%pakmvrobj)
       call this%pakmvrobj%ar(this%noutlets, this%nlakes, this%memoryPath)
+      !
+      ! -- a SILL outlet cannot provide water to a mover: its flow is assembled
+      !    in full on the LAKEOUT row, so water taken by a mover would be
+      !    counted twice
+      do n = 1, this%noutlets
+        if (this%iouttype(n) == OUTLET_SILL) this%pakmvrobj%iprmask(n) = 0
+      end do
     end if
   end subroutine lak_ar
 
@@ -3474,11 +3622,11 @@ contains
           istat = this%lak_check_valid(itemno)
           if (istat == 0 .and. itemno >= 1 .and. itemno <= this%nlakes) then
             if (trim(str) == 'CONSTANT') then
-              this%iboundpak(itemno) = -1
+              this%iboundpak(itemno) = LAKE_CONSTANT
             else if (trim(str) == 'INACTIVE') then
-              this%iboundpak(itemno) = 0
+              this%iboundpak(itemno) = LAKE_INACTIVE
             else if (trim(str) == 'ACTIVE') then
-              this%iboundpak(itemno) = 1
+              this%iboundpak(itemno) = LAKE_ACTIVE
             else
               write (errmsg, '(a,a)') &
                 'Unknown '//trim(this%text)//' STATUS keyword: ', &
@@ -3695,7 +3843,7 @@ contains
       do n = 1, this%nlakes
         this%xoldpak(n) = this%xnewpak(n)
         this%stageiter(n) = this%xnewpak(n)
-        if (this%iboundpak(n) < 0) then
+        if (this%iboundpak(n) == LAKE_CONSTANT) then
           this%xnewpak(n) = this%stage(n)
         end if
         this%seep0(n) = DZERO
@@ -3707,7 +3855,7 @@ contains
       do n = 1, this%nlakes
         this%xnewpak(n) = this%xoldpak(n)
         this%stageiter(n) = this%xnewpak(n)
-        if (this%iboundpak(n) < 0) then
+        if (this%iboundpak(n) == LAKE_CONSTANT) then
           this%xnewpak(n) = this%stage(n)
         end if
         this%seep0(n) = DZERO
@@ -3746,8 +3894,7 @@ contains
     ! -- find highest active cell
     do n = 1, this%nlakes
       do j = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
-        ! -- skip horizontal connections
-        if (this%ictype(j) /= 0) then
+        if (this%ictype(j) /= CONN_VERTICAL) then
           cycle
         end if
         igwfnode = this%nodesontop(j)
@@ -3777,19 +3924,13 @@ contains
           cycle
         end if
         !
-        ! -- skip horizontal connections
-        if (this%ictype(j) /= 0) then
-          cycle
-        end if
-        !
-        ! -- skip embedded lakes
-        if (this%ictype(j) == 2 .or. this%ictype(j) == 3) then
+        if (this%ictype(j) /= CONN_VERTICAL) then
           cycle
         end if
         !
         ! -- Mark ibound for wet lakes; an inactive lake is not there
         bottom_lake = this%belev(j)
-        if (hlak > bottom_lake .and. this%iboundpak(n) /= 0) then
+        if (hlak > bottom_lake .and. this%iboundpak(n) /= LAKE_INACTIVE) then
           this%ibound(igwfnode) = IWETLAKE
         else
           this%ibound(igwfnode) = 1
@@ -3833,7 +3974,7 @@ contains
     !    resulting lake-aquifer exchange terms to the groundwater flow matrix
     call this%lak_solve()
     do n = 1, this%nlakes
-      if (this%iboundpak(n) == 0) cycle
+      if (this%iboundpak(n) == LAKE_INACTIVE) cycle
       do j = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
         igwfnode = this%gwfconn(j)
         if (this%ibound(igwfnode) < 1) cycle
@@ -3879,7 +4020,7 @@ contains
     end if
     !
     do n = 1, this%nlakes
-      if (this%iboundpak(n) == 0) cycle
+      if (this%iboundpak(n) == LAKE_INACTIVE) cycle
       hlak = this%xnewpak(n)
       call this%lak_calculate_available(n, hlak, avail, &
                                         ra, ro, qinf, ex, this%delh)
@@ -3940,7 +4081,7 @@ contains
     !
     ! -- Newton-Raphson under-relaxation: hold the stage at the lake bottom
     do n = 1, this%nlakes
-      if (this%iboundpak(n) < 1) cycle
+      if (this%iboundpak(n) /= LAKE_ACTIVE) cycle
       botl = this%lakebot(n)
       !
       ! -- only apply under-relaxation if the updated stage is below the bottom
@@ -4112,7 +4253,7 @@ contains
     ! -- perform package convergence check
     if (icheck /= 0) then
       final_check: do n = 1, this%nlakes
-        if (this%iboundpak(n) < 1) cycle
+        if (this%iboundpak(n) /= LAKE_ACTIVE) cycle
         !
         ! -- set previous and current lake stage
         hlak0 = this%s0(n)
@@ -4300,7 +4441,7 @@ contains
     !    (non-legacy) lakes only.
     if (this%iimplicit /= 0) then
       do n = 1, this%nlakes
-        if (this%iboundpak(n) < 1 .or. this%ilegacy(n) /= 0) cycle
+        if (this%iboundpak(n) /= LAKE_ACTIVE .or. this%ilegacy(n) /= 0) cycle
         hlak = this%xnewpak(n)
         !
         ! -- lakebed seepage: use the same exchange the matrix assembled
@@ -4341,12 +4482,13 @@ contains
     chratout = DZERO
     do n = 1, this%nlakes
       this%chterm(n) = DZERO
-      if (this%iboundpak(n) == 0) cycle
+      this%qsto(n) = DZERO
+      if (this%iboundpak(n) == LAKE_INACTIVE) cycle
       hlak = this%xnewpak(n)
       call this%lak_calculate_vol(n, hlak, v1)
       !
       ! -- add budget terms for active lakes
-      if (this%iboundpak(n) /= 0) then
+      if (this%iboundpak(n) /= LAKE_INACTIVE) then
         !
         ! -- rainfall
         rrate = this%precip(n)
@@ -4370,7 +4512,7 @@ contains
         !
         ! -- add lake storage changes
         rrate = DZERO
-        if (this%iboundpak(n) > 0) then
+        if (this%iboundpak(n) == LAKE_ACTIVE) then
           if (this%gwfiss /= 1) then
             call this%lak_calculate_vol(n, this%xoldpak(n), v0)
             rrate = -(v1 - v0) / delt
@@ -4383,9 +4525,15 @@ contains
         call this%lak_get_external_outlet(n, rrate)
         call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
         !
+        ! -- add outlet flows to and from other lakes
+        call this%lak_get_internal_outlet(n, rrate)
+        call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
+        call this%lak_get_internal_inlet(n, rrate)
+        call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
+        !
         ! -- add mover terms
         if (this%imover == 1) then
-          if (this%iboundpak(n) /= 0) then
+          if (this%iboundpak(n) /= LAKE_INACTIVE) then
             rrate = this%pakmvrobj%get_qfrommvr(n)
           else
             rrate = DZERO
@@ -4404,7 +4552,7 @@ contains
         ! perspective.
         rrate = -this%simvals(j)
         this%qleak(j) = rrate
-        if (this%iboundpak(n) /= 0) then
+        if (this%iboundpak(n) /= LAKE_INACTIVE) then
           call this%lak_accumulate_chterm(n, rrate, chratin, chratout)
         end if
       end do
@@ -4482,7 +4630,7 @@ contains
       do n = 1, this%nlakes
         v = this%xnewpak(n)
         d = v - this%lakebot(n)
-        if (this%iboundpak(n) == 0) then
+        if (this%iboundpak(n) == LAKE_INACTIVE) then
           v = DHNOFLO
         else if (d <= DZERO) then
           v = DHDRY
@@ -4501,7 +4649,7 @@ contains
       !
       ! -- write data
       do n = 1, this%nlakes
-        if (this%iboundpak(n) == 0) then
+        if (this%iboundpak(n) == LAKE_INACTIVE) then
           stage = DHNOFLO
           sa = DHNOFLO
           wa = DHNOFLO
@@ -4616,6 +4764,7 @@ contains
     if (allocated(this%pakcsvfile)) deallocate (this%pakcsvfile)
     call mem_deallocate(this%nlakes)
     call mem_deallocate(this%noutlets)
+    call mem_deallocate(this%nsill)
     call mem_deallocate(this%ntables)
     call mem_deallocate(this%convlength)
     call mem_deallocate(this%convtime)
@@ -4686,6 +4835,8 @@ contains
     call mem_deallocate(this%idxsymdglo)
     call mem_deallocate(this%idxsymoffdglo)
     call mem_deallocate(this%idxcellid)
+    call mem_deallocate(this%idxsillio)
+    call mem_deallocate(this%idxsilloi)
     !
     ! -- lake iteration variables
     call mem_deallocate(this%iseepc)
@@ -4817,6 +4968,15 @@ contains
         call sparse%addconnection(jglo, nglo, 1)
       end do
     end do
+    !
+    ! -- a SILL outlet couples the rows of the two lakes it connects
+    do n = 1, this%noutlets
+      if (this%iouttype(n) /= OUTLET_SILL) cycle
+      nglo = moffset + this%dis%nodes + this%ioffset + this%lakein(n)
+      jglo = moffset + this%dis%nodes + this%ioffset + this%lakeout(n)
+      call sparse%addconnection(nglo, jglo, 1)
+      call sparse%addconnection(jglo, nglo, 1)
+    end do
   end subroutine lak_ac
 
   !> @brief Find the matrix position of each lake row and connection
@@ -4848,6 +5008,8 @@ contains
       call mem_allocate(this%idxsymdglo, 0, 'IDXSYMDGLO', this%memoryPath)
       call mem_allocate(this%idxsymoffdglo, 0, 'IDXSYMOFFDGLO', this%memoryPath)
       call mem_allocate(this%idxcellid, 0, 'IDXCELLID', this%memoryPath)
+      call mem_allocate(this%idxsillio, 0, 'IDXSILLIO', this%memoryPath)
+      call mem_allocate(this%idxsilloi, 0, 'IDXSILLOI', this%memoryPath)
       return
     end if
     call mem_allocate(this%idxlocnode, this%nlakes, 'IDXLOCNODE', &
@@ -4888,6 +5050,21 @@ contains
         this%idxsymoffdglo(ipos) = matrix_sln%get_position(iglo, jglo)
         ipos = ipos + 1
       end do
+    end do
+    !
+    ! -- lake-to-lake positions of the SILL outlets
+    call mem_allocate(this%idxsillio, this%noutlets, 'IDXSILLIO', &
+                      this%memoryPath)
+    call mem_allocate(this%idxsilloi, this%noutlets, 'IDXSILLOI', &
+                      this%memoryPath)
+    do n = 1, this%noutlets
+      this%idxsillio(n) = 0
+      this%idxsilloi(n) = 0
+      if (this%iouttype(n) /= OUTLET_SILL) cycle
+      iglo = moffset + this%dis%nodes + this%ioffset + this%lakein(n)
+      jglo = moffset + this%dis%nodes + this%ioffset + this%lakeout(n)
+      this%idxsillio(n) = matrix_sln%get_position(iglo, jglo)
+      this%idxsilloi(n) = matrix_sln%get_position(jglo, iglo)
     end do
   end subroutine lak_mc
 
@@ -5036,56 +5213,56 @@ contains
           jj = obsrv%indxbnds(j)
           select case (obsrv%ObsTypeId)
           case ('STAGE')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               v = this%xnewpak(jj)
             end if
           case ('EXT-INFLOW')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               call this%lak_calculate_inflow(jj, v)
             end if
           case ('OUTLET-INFLOW')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               call this%lak_calculate_outlet_inflow(jj, v)
             end if
           case ('INFLOW')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               call this%lak_calculate_inflow(jj, v)
               call this%lak_calculate_outlet_inflow(jj, v2)
               v = v + v2
             end if
           case ('FROM-MVR')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               if (this%imover == 1) then
                 v = this%pakmvrobj%get_qfrommvr(jj)
               end if
             end if
           case ('RAINFALL')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               v = this%precip(jj)
             end if
           case ('RUNOFF')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               v = this%runoff(jj)
             end if
           case ('LAK')
             n = this%imap(jj)
-            if (this%iboundpak(n) /= 0) then
+            if (this%iboundpak(n) /= LAKE_INACTIVE) then
               ! -- report the flow the budget uses (positive into the
               !    aquifer), which includes the stage clamp at the
               !    connection bottom and any density terms
               v = this%simvals(jj)
             end if
           case ('EVAPORATION')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               v = this%evap(jj)
             end if
           case ('WITHDRAWAL')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               v = this%withr(jj)
             end if
           case ('EXT-OUTFLOW')
             n = this%lakein(jj)
-            if (this%iboundpak(n) /= 0) then
+            if (this%iboundpak(n) /= LAKE_INACTIVE) then
               if (this%lakeout(jj) == 0) then
                 v = this%simoutrate(jj)
                 if (v < DZERO) then
@@ -5097,7 +5274,7 @@ contains
             end if
           case ('TO-MVR')
             n = this%lakein(jj)
-            if (this%iboundpak(n) /= 0) then
+            if (this%iboundpak(n) /= LAKE_INACTIVE) then
               if (this%imover == 1) then
                 v = this%pakmvrobj%get_qtomvr(jj)
                 if (v > DZERO) then
@@ -5106,30 +5283,30 @@ contains
               end if
             end if
           case ('STORAGE')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               v = this%qsto(jj)
             end if
           case ('CONSTANT')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               v = this%chterm(jj)
             end if
           case ('OUTLET')
             n = this%lakein(jj)
-            if (this%iboundpak(n) /= 0) then
+            if (this%iboundpak(n) /= LAKE_INACTIVE) then
               v = this%simoutrate(jj)
             end if
           case ('VOLUME')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               call this%lak_calculate_vol(jj, this%xnewpak(jj), v)
             end if
           case ('SURFACE-AREA')
-            if (this%iboundpak(jj) /= 0) then
+            if (this%iboundpak(jj) /= LAKE_INACTIVE) then
               hlak = this%xnewpak(jj)
               call this%lak_calculate_sarea(jj, hlak, v)
             end if
           case ('WETTED-AREA')
             n = this%imap(jj)
-            if (this%iboundpak(n) /= 0) then
+            if (this%iboundpak(n) /= LAKE_INACTIVE) then
               hlak = this%xnewpak(n)
               igwfnode = this%gwfconn(jj)
               hgwf = this%xnew(igwfnode)
@@ -5137,7 +5314,7 @@ contains
             end if
           case ('CONDUCTANCE')
             n = this%imap(jj)
-            if (this%iboundpak(n) /= 0) then
+            if (this%iboundpak(n) /= LAKE_INACTIVE) then
               hlak = this%xnewpak(n)
               igwfnode = this%gwfconn(jj)
               hgwf = this%xnew(igwfnode)
@@ -5396,7 +5573,7 @@ contains
     real(DP) :: q
     !
     ! code
-    if (this%iboundpak(ilak) < 0) then
+    if (this%iboundpak(ilak) == LAKE_CONSTANT) then
       q = -rrate
       this%chterm(ilak) = this%chterm(ilak) + q
       !
@@ -5525,7 +5702,8 @@ contains
     !
     ! -- sum up inflows from mover inflows
     do n = 1, this%nlakes
-      call this%lak_calculate_outlet_inflow(n, this%surfin(n))
+      call this%lak_calculate_outlet_inflow(n, this%surfin(n), &
+                                            skip_sill=.true.)
     end do
     !
     ! -- sum up overland runoff, inflows, and external flows into lake
@@ -5544,7 +5722,8 @@ contains
     !
     ! -- sum up inflows from upstream outlets
     do n = 1, this%nlakes
-      call this%lak_calculate_outlet_inflow(n, outinf)
+      call this%lak_calculate_outlet_inflow(n, outinf, &
+                                            skip_sill=.true.)
       this%flwin(n) = this%flwin(n) + outinf
     end do
     !
@@ -5655,8 +5834,7 @@ contains
     !
     delh = this%delh
     !
-    ! -- skip inactive lakes
-    if (this%iboundpak(n) == 0) then
+    if (this%iboundpak(n) == LAKE_INACTIVE) then
       this%ncncvr(n) = 1
       return
     end if
@@ -5692,11 +5870,12 @@ contains
                                            this%surfout(n))
     !
     ! -- update the surface inflow values
-    call this%lak_calculate_outlet_inflow(n, this%surfin(n))
+    call this%lak_calculate_outlet_inflow(n, this%surfin(n), &
+                                          skip_sill=.true.)
     !
     !
     if (ncnv == 1) then
-      if (this%iboundpak(n) > 0 .and. lupdate .eqv. .true.) then
+      if (this%iboundpak(n) == LAKE_ACTIVE .and. lupdate .eqv. .true.) then
         !
         ! -- recalculate flwin
         hlak0 = this%xoldpak(n)
@@ -5853,8 +6032,7 @@ contains
     !
     delh = this%delh
     !
-    ! -- skip inactive lakes
-    if (this%iboundpak(n) == 0) return
+    if (this%iboundpak(n) == LAKE_INACTIVE) return
     !
     estseep: do i = 1, 2
       ! - set xoldpak to xnewpak if steady-state
@@ -5865,33 +6043,28 @@ contains
       calcconnseep: do j = this%idxlakeconn(n), this%idxlakeconn(n + 1) - 1
         igwfnode = this%gwfconn(j)
         head = this%xnew(igwfnode)
-        if (this%ncncvr(n) /= 2) then
-          if (this%ibound(igwfnode) > 0) then
-            call this%lak_estimate_conn_exchange(i, n, j, idry, hlak, &
-                                                 head, qlakgw, &
-                                                 this%flwiter(n), &
-                                                 gwfhcof, gwfrhs)
-            call this%lak_estimate_conn_exchange(i, n, j, idry1, &
-                                                 hlak + delh, head, qlakgw1, &
-                                                 this%flwiter1(n))
-            !
-            ! -- add to gwf matrix
-            if (ncnv == 0 .and. i == 2) then
-              if (j == this%maxbound) then
-                this%ncncvr(n) = 2
-              end if
-              if (idry /= 1) then
-                this%hcof(j) = gwfhcof
-                this%rhs(j) = gwfrhs
-              else
-                this%hcof(j) = DZERO
-                this%rhs(j) = qlakgw
-              end if
+        if (this%ibound(igwfnode) > 0) then
+          call this%lak_estimate_conn_exchange(i, n, j, idry, hlak, &
+                                               head, qlakgw, &
+                                               this%flwiter(n), &
+                                               gwfhcof, gwfrhs)
+          call this%lak_estimate_conn_exchange(i, n, j, idry1, &
+                                               hlak + delh, head, qlakgw1, &
+                                               this%flwiter1(n))
+          !
+          ! -- add to gwf matrix
+          if (ncnv == 0 .and. i == 2) then
+            if (idry /= 1) then
+              this%hcof(j) = gwfhcof
+              this%rhs(j) = gwfrhs
+            else
+              this%hcof(j) = DZERO
+              this%rhs(j) = qlakgw
             end if
-            if (i == 2) then
-              this%seep(n) = this%seep(n) + qlakgw
-              this%seep1(n) = this%seep1(n) + qlakgw1
-            end if
+          end if
+          if (i == 2) then
+            this%seep(n) = this%seep(n) + qlakgw
+            this%seep1(n) = this%seep1(n) + qlakgw1
           end if
         end if
       end do calcconnseep
@@ -6081,7 +6254,8 @@ contains
     call this%lak_calculate_outlet_outflow(n, hlak, avail, sout)
     !
     ! -- update the surface inflow values
-    call this%lak_calculate_outlet_inflow(n, sin)
+    call this%lak_calculate_outlet_inflow(n, sin, &
+                                          skip_sill=.true.)
     !
     ! -- calculate residual
     resid = ra + ev + wr + ro + qinf + ex + sin + sout + seep
@@ -6748,8 +6922,8 @@ contains
         ! -- Add contribution of second density term:
         !      cond * (havg - elevavg) * (densegwf - denselak) / denseref
         elevgwf = this%denseterms(3, iconn)
-        if (this%ictype(iconn) == 0 .or. this%ictype(iconn) == 3) then
-          ! -- vertical or embedded vertical connection
+        if (this%ictype(iconn) == CONN_VERTICAL .or. &
+            this%ictype(iconn) == CONN_EMBEDDEDV) then
           elevlak = botl
         else
           ! -- horizontal or embedded horizontal connection

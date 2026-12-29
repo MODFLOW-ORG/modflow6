@@ -2,7 +2,7 @@ module PrtPrpModule
   use KindModule, only: DP, I4B, LGP
   use ConstantsModule, only: DZERO, DEM1, DEM5, DONE, LENFTYPE, LINELENGTH, &
                              LENBOUNDNAME, LENPAKLOC, TABLEFT, TABCENTER, &
-                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7
+                             MNORMAL, DSAME, DEP3, DEP9, DEM2, DEM7, DHALF, DTHREE
   use BndModule, only: BndType
   use BndExtModule, only: BndExtType
   use ObsModule, only: DefaultObsIdProcessor
@@ -34,6 +34,8 @@ module PrtPrpModule
   character(len=LENFTYPE) :: ftype = 'PRP'
   character(len=16) :: text = '             PRP'
   real(DP), parameter :: DEFAULT_EXIT_SOLVE_TOLERANCE = DEM5
+  !> Release point check tolerance, fraction of the cell's extent
+  real(DP), parameter :: RELTOL = DEM7
   !> Default release time tolerance, per unit of simulation length
   real(DP), parameter :: DEFAULT_RELEASE_TIME_TOLERANCE = DSAME * 1.0e5_DP
   !> Fallback release time tolerance, if the simulation has zero length
@@ -49,6 +51,8 @@ module PrtPrpModule
     logical(LGP), pointer :: frctrn => null() !< force ternary solution for quad grids
     logical(LGP), pointer :: drape => null() !< whether to drape particle to topmost active cell
     logical(LGP), pointer :: localz => null() !< compute z coordinates local to the release cell
+    logical(LGP), pointer :: localxy => null() !< compute x and y coordinates local to the release cell
+    logical(LGP), pointer :: localxyoff => null() !< x and y coordinates are offsets from the release cell center
     integer(I4B), pointer :: istopweaksink => null() !< weak sink option: 0 = no stop, 1 = stop
     integer(I4B), pointer :: istopzone => null() !< optional stop zone number: 0 = no stop zone
     integer(I4B), pointer :: idrymeth => null() !< dry tracking method: 0 = drop, 1 = stop, 2 = stay
@@ -57,7 +61,7 @@ module PrtPrpModule
     integer(I4B), pointer :: itrkcsv => null() !< CSV track file
     integer(I4B), pointer :: irlstls => null() !< release time file
     integer(I4B), pointer :: iexmeth => null() !< method for iterative solution of particle exit location and time in generalized Pollock's method
-    integer(I4B), pointer :: ichkmeth => null() !< method for checking particle release coordinates are in the specified cells, 0 = none, 1 = eager
+    integer(I4B), pointer :: ichkmeth => null() !< method for checking particle release coordinates are in the specified cells, 0 = none, 1 = eager, 2 = lazy
     integer(I4B), pointer :: icycwin => null() !< cycle detection window size
     real(DP), pointer :: extol => null() !< tolerance for iterative solution of particle exit location and time in generalized Pollock's method
     real(DP), pointer :: rttol => null() !< tolerance for coincident particle release times
@@ -103,7 +107,9 @@ module PrtPrpModule
     procedure :: prp_check_releases
     procedure :: release
     procedure :: log_release
-    procedure :: validate_release_point
+    procedure :: get_release_xy
+    procedure :: validate_release_point_xy
+    procedure :: validate_release_point_z
     procedure :: initialize_particle
     procedure, public :: bnd_obs_supported => prp_obs_supported
     procedure, public :: bnd_df_obs => prp_df_obs
@@ -208,6 +214,8 @@ contains
 
     ! Deallocate scalars
     call mem_deallocate(this%localz)
+    call mem_deallocate(this%localxy)
+    call mem_deallocate(this%localxyoff)
     call mem_deallocate(this%extend)
     call mem_deallocate(this%offset)
     call mem_deallocate(this%stoptime)
@@ -306,6 +314,8 @@ contains
 
     ! Allocate scalars for this type
     call mem_allocate(this%localz, 'LOCALZ', this%memoryPath)
+    call mem_allocate(this%localxy, 'LOCALXY', this%memoryPath)
+    call mem_allocate(this%localxyoff, 'LOCALXYOFF', this%memoryPath)
     call mem_allocate(this%extend, 'EXTEND', this%memoryPath)
     call mem_allocate(this%offset, 'OFFSET', this%memoryPath)
     call mem_allocate(this%stoptime, 'STOPTIME', this%memoryPath)
@@ -331,6 +341,8 @@ contains
 
     ! Set values
     this%localz = .false.
+    this%localxy = .false.
+    this%localxyoff = .false.
     this%extend = .false.
     this%offset = DZERO
     this%stoptime = huge(1d0)
@@ -551,52 +563,111 @@ contains
     end if
   end subroutine log_release
 
-  !> @brief Verify that the release point is in the cell.
+  !> @brief Get a release point's x and y in model coordinates.
   !!
-  !! Terminate with an error if the release point lies outside the
-  !! given cell, or if the point is above or below the grid top or
-  !! bottom, respectively.
+  !! Release points are stored as given in the input. Local x and
+  !! y are relative to the cell specified for the release point.
   !<
-  subroutine validate_release_point(this, ic, x, y, z)
+  subroutine get_release_xy(this, ip, x, y)
     class(PrtPrpType), intent(inout) :: this !< this instance
-    integer(I4B), intent(in) :: ic !< cell index
-    real(DP), intent(in) :: x, y, z !< release point
+    integer(I4B), intent(in) :: ip !< release point index
+    real(DP), intent(out) :: x, y !< model coordinates
     ! local
+    integer(I4B) :: icu, irow, icol, ilay, icpl
+    real(DP), allocatable :: polyverts(:, :)
+
+    x = this%rptx(ip)
+    y = this%rpty(ip)
+    if (.not. (this%localxy .or. this%localxyoff)) return
+
+    icu = this%dis%get_nodeuser(this%rptnode(ip))
+    select type (dis => this%dis)
+    type is (DisType)
+      call get_ijk(icu, dis%nrow, dis%ncol, dis%nlay, irow, icol, ilay)
+      if (this%localxy) then
+        x = (x - DHALF) * dis%delr(icol)
+        y = (y - DHALF) * dis%delc(irow)
+      end if
+      x = dis%cellx(icol) + x
+      y = dis%celly(irow) + y
+    type is (DisvType)
+      if (this%localxy) then
+        call dis%get_polyverts(this%rptnode(ip), polyverts)
+        call local_to_polygon(polyverts, x, y)
+      else
+        call get_jk(icu, dis%ncpl, dis%nlay, icpl, ilay)
+        x = dis%cellxy(1, icpl) + x
+        y = dis%cellxy(2, icpl) + y
+      end if
+    end select
+  end subroutine get_release_xy
+
+  !> @brief Verify that the release point is in its cell horizontally.
+  !!
+  !! Store an error if the release point's x and y lie outside the
+  !! cell's polygon.
+  !!
+  !! Exact comparisons are unreliable when coordinates are rotated,
+  !! computed, or large relative to the cell's size: points on or
+  !! very close to a cell face could be rejected as outside the cell.
+  !! A point may lie outside each face by a small fraction of the
+  !! cell's horizontal extent.
+  !<
+  subroutine validate_release_point_xy(this, ip)
+    class(PrtPrpType), intent(inout) :: this !< this instance
+    integer(I4B), intent(in) :: ip !< release point index
+    ! local
+    integer(I4B) :: ic
+    real(DP) :: x, y
     real(DP), allocatable :: polyverts(:, :)
     real(DP) :: cellsize, tol
 
+    ic = this%rptnode(ip)
+    call this%get_release_xy(ip, x, y)
     call this%fmi%dis%get_polyverts(ic, polyverts)
-    ! Check that the point is within the cell. The point-in-polygon
-    ! check is exact by default, which is unreliable when coords are
-    ! are rotated or very large relative to the cell's size: release
-    ! points on or very close to the cell edge could be rejected as
-    ! outside the cell. Give the check a tolerance scaled to the
-    ! cell extent to reduce sensitivity to coordinate inexactness.
+    ! The point-in-polygon tolerance applies to a cross product, the
+    ! edge length times the distance from the edge, so it is squared.
     cellsize = max(maxval(polyverts(1, :)) - minval(polyverts(1, :)), &
                    maxval(polyverts(2, :)) - minval(polyverts(2, :)))
-    tol = cellsize * cellsize * DEM7
+    tol = cellsize * cellsize * RELTOL
     if (.not. point_in_polygon(x, y, polyverts, tol)) then
       write (errmsg, '(a,g0,a,g0,a,i0)') &
         'Error: release point (x=', x, ', y=', y, ') is not in cell ', &
         this%dis%get_nodeuser(ic)
       call store_error(errmsg, terminate=.false.)
-      call store_error_filename(this%input_fname)
-    end if
-    if (z > maxval(this%dis%top)) then
-      write (errmsg, '(a,g0,a,g0,a,i0)') &
-        'Error: release point (z=', z, ') is above grid top ', &
-        maxval(this%dis%top)
-      call store_error(errmsg, terminate=.false.)
-      call store_error_filename(this%input_fname)
-    else if (z < minval(this%dis%bot)) then
-      write (errmsg, '(a,g0,a,g0,a,i0)') &
-        'Error: release point (z=', z, ') is below grid bottom ', &
-        minval(this%dis%bot)
-      call store_error(errmsg, terminate=.false.)
-      call store_error_filename(this%input_fname)
     end if
     deallocate (polyverts)
-  end subroutine validate_release_point
+  end subroutine validate_release_point_xy
+
+  !> @brief Verify that the release point is in its cell vertically.
+  !!
+  !! Terminate with an error if the release point lies above or below
+  !! the cell's top or bottom by more than a small fraction of the
+  !! cell's thickness. The cell and z can depend on heads at release
+  !! time, so this check runs at each release.
+  !<
+  subroutine validate_release_point_z(this, ic, z)
+    class(PrtPrpType), intent(inout) :: this !< this instance
+    integer(I4B), intent(in) :: ic !< cell index
+    real(DP), intent(in) :: z !< release point z
+    ! local
+    real(DP) :: ztol
+
+    ztol = (this%dis%top(ic) - this%dis%bot(ic)) * RELTOL
+    if (z > this%dis%top(ic) + ztol) then
+      write (errmsg, '(a,g0,a,i0,a,g0,a)') &
+        'Error: release point (z=', z, ') is above the top of cell ', &
+        this%dis%get_nodeuser(ic), ' (z=', this%dis%top(ic), ')'
+      call store_error(errmsg, terminate=.false.)
+      call store_error_filename(this%input_fname)
+    else if (z < this%dis%bot(ic) - ztol) then
+      write (errmsg, '(a,g0,a,i0,a,g0,a)') &
+        'Error: release point (z=', z, ') is below the bottom of cell ', &
+        this%dis%get_nodeuser(ic), ' (z=', this%dis%bot(ic), ')'
+      call store_error(errmsg, terminate=.false.)
+      call store_error_filename(this%input_fname)
+    end if
+  end subroutine validate_release_point_z
 
   !> Release a particle at the specified time.
   !!
@@ -709,11 +780,14 @@ contains
       z = this%rptz(ip)
     end if
 
-    x = this%rptx(ip)
-    y = this%rpty(ip)
+    call this%get_release_xy(ip, x, y)
 
+    if (this%ichkmeth == 2) then
+      call this%validate_release_point_xy(ip)
+      if (count_errors() > 0) call store_error_filename(this%input_fname)
+    end if
     if (this%ichkmeth > 0) &
-      call this%validate_release_point(ic, x, y, z)
+      call this%validate_release_point_z(ic, z)
 
     particle%x = x
     particle%y = y
@@ -742,6 +816,59 @@ contains
     particle%icycwin = this%icycwin
     particle%extol = this%extol
   end subroutine initialize_particle
+
+  !> @brief Convert local x and y in the unit square to a point in a polygon.
+  !!
+  !! The unit square is scaled to the polygon's bounding box, then the
+  !! box is shrunk onto the polygon. Each point moves along the line from
+  !! the polygon's centroid, such that the edge of the box moves to the
+  !! edge of the polygon. If the polygon is convex, all points are in it
+  !! and distinct points stay distinct. If it is a rectangle aligned with
+  !! the x and y axes, the points don't move.
+  !<
+  subroutine local_to_polygon(polyverts, x, y)
+    real(DP), intent(in) :: polyverts(:, :) !< polygon vertices
+    real(DP), intent(inout) :: x, y !< local in, model out
+    ! local
+    integer(I4B) :: i, inext, nvert
+    real(DP) :: origin(2), extent(2), centroid(2), d(2), a(2), b(2)
+    real(DP) :: cross, area2, fbox, fpoly
+
+    nvert = size(polyverts, 2)
+    origin = minval(polyverts, dim=2)
+    extent = maxval(polyverts, dim=2) - origin
+
+    ! centroid relative to the box's lower left corner
+    centroid = DZERO
+    area2 = DZERO
+    do i = 1, nvert
+      inext = mod(i, nvert) + 1
+      a = polyverts(:, i) - origin
+      b = polyverts(:, inext) - origin
+      cross = a(1) * b(2) - b(1) * a(2)
+      centroid = centroid + (a + b) * cross
+      area2 = area2 + cross
+    end do
+    centroid = centroid / (DTHREE * area2)
+
+    ! distance from the centroid as a fraction of the
+    ! distance to the edge of the box and the polygon
+    d = (/x, y/) * extent - centroid
+    fbox = max(maxval(d / (extent - centroid)), maxval(-d / centroid))
+    fpoly = DZERO
+    do i = 1, nvert
+      inext = mod(i, nvert) + 1
+      a = polyverts(:, i) - origin
+      b = polyverts(:, inext) - polyverts(:, i)
+      cross = b(1) * (a(2) - centroid(2)) - b(2) * (a(1) - centroid(1))
+      if (cross /= DZERO) &
+        fpoly = max(fpoly, (b(1) * d(2) - b(2) * d(1)) / cross)
+    end do
+    if (fpoly > DZERO) d = d * fbox / fpoly
+
+    x = origin(1) + centroid(1) + d(1)
+    y = origin(2) + centroid(2) + d(2)
+  end subroutine local_to_polygon
 
   !> @brief Read and prepare period data for particle input
   subroutine prp_rp(this)
@@ -852,8 +979,8 @@ contains
     ! -- local variables
     character(len=LENVARNAME), dimension(3) :: drytrack_method = &
       &[character(len=LENVARNAME) :: 'DROP', 'STOP', 'STAY']
-    character(len=LENVARNAME), dimension(2) :: coorcheck_method = &
-      &[character(len=LENVARNAME) :: 'NONE', 'EAGER']
+    character(len=LENVARNAME), dimension(3) :: coorcheck_method = &
+      &[character(len=LENVARNAME) :: 'NONE', 'EAGER', 'LAZY']
     character(len=LINELENGTH) :: trackfile, trackcsvfile, fname
     type(PrtPrpParamFoundType) :: found
     character(len=*), parameter :: fmtextolwrn = &
@@ -886,6 +1013,10 @@ contains
                        found%trackcsvfile)
     call mem_set_value(this%localz, 'LOCALZ', this%input_mempath, &
                        found%localz)
+    call mem_set_value(this%localxy, 'LOCALXY', this%input_mempath, &
+                       found%localxy)
+    call mem_set_value(this%localxyoff, 'LOCALXYOFF', this%input_mempath, &
+                       found%localxyoff)
     call mem_set_value(this%extend, 'EXTEND', this%input_mempath, &
                        found%extend)
     call mem_set_value(this%extol, 'EXTOL', this%input_mempath, &
@@ -945,12 +1076,25 @@ contains
     if (found%ichkmeth) then
       if (this%ichkmeth == 0) then
         write (errmsg, '(a)') 'Unsupported coordinate check method. &
-          &COORDINATE_CHECK_METHOD must be "NONE" or "EAGER"'
+          &COORDINATE_CHECK_METHOD must be "NONE", "EAGER", or "LAZY"'
         call store_error(errmsg)
       else
         ! adjust for method zero based indexing
         this%ichkmeth = this%ichkmeth - 1
       end if
+    end if
+
+    if (this%localxy .and. this%localxyoff) &
+      call store_error('LOCAL_XY and LOCAL_XY_OFFSET may not both be specified')
+
+    if (this%localxy .or. this%localxyoff) then
+      select type (dis => this%dis)
+      type is (DisType)
+      type is (DisvType)
+      class default
+        call store_error('LOCAL_XY and LOCAL_XY_OFFSET require a DIS or &
+          &DISV grid')
+      end select
     end if
 
     if (found%icycwin) then
@@ -1199,10 +1343,27 @@ contains
         cycle
       end if
 
+      if (this%localxy) then
+        if (xrpts(n) < DZERO .or. xrpts(n) > DONE) then
+          call store_error('Local x coordinate must fall in the interval [0, 1]')
+          cycle
+        end if
+        if (yrpts(n) < DZERO .or. yrpts(n) > DONE) then
+          call store_error('Local y coordinate must fall in the interval [0, 1]')
+          cycle
+        end if
+      end if
+
       ! set coordinates
       this%rptx(rptno) = xrpts(n)
       this%rpty(rptno) = yrpts(n)
       this%rptz(rptno) = zrpts(n)
+
+      ! With the eager method, check x and y once, here. Draping moves
+      ! a point only vertically, so the result can't change after this
+      ! unless the release point is changed through the API. The lazy
+      ! method checks x and y at each release instead.
+      if (this%ichkmeth == 1) call this%validate_release_point_xy(rptno)
 
       ! set default boundname
       write (cno, '(i9.9)') rptno

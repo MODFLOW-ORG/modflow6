@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The PRT Model accepted IFLOWFACE values that do not name a face of the cell. A value below -2 or above the cell's number of lateral faces could be applied to a different face of the cell, or give unpredictable results. Such a value now stops the simulation with an error naming the package and cell."

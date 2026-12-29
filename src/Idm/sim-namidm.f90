@@ -32,6 +32,7 @@ module SimNamInputModule
     logical :: exgfile = .false.
     logical :: exgmnamea = .false.
     logical :: exgmnameb = .false.
+    logical :: group_num = .false.
     logical :: mxiter = .false.
     logical :: slntype = .false.
     logical :: slnfname = .false.
@@ -409,6 +410,26 @@ module SimNamInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    simnam_group_num = InputParamDefinitionType &
+    ( &
+    'SIM', & ! component
+    'NAM', & ! subcomponent
+    'SOLUTIONGROUP', & ! block
+    'GROUP_NUM', & ! tag name
+    'GROUP_NUM', & ! fortran variable
+    'INTEGER', & ! type
+    '', & ! shape
+    '', & ! longname
+    .true., & ! required
+    .false., & ! developmode
+    .true., & ! multi-record
+    .false., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     simnam_mxiter = InputParamDefinitionType &
     ( &
     'SIM', & ! component
@@ -509,6 +530,7 @@ module SimNamInputModule
     simnam_exgfile, &
     simnam_exgmnamea, &
     simnam_exgmnameb, &
+    simnam_group_num, &
     simnam_mxiter, &
     simnam_slntype, &
     simnam_slnfname, &
@@ -614,7 +636,8 @@ module SimNamInputModule
     'SOLUTIONGROUP', & ! blockname
     .true., & ! required
     .true., & ! aggregate
-    .true. & ! block_variable
+    .true., & ! block_variable
+    block_variable_tag='GROUP_NUM' & ! block variable tag
     ) &
     ]
 
