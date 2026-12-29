@@ -110,6 +110,7 @@ print(f"Copy special topics to {dstdir}")
 fpths = [
     "mf6_6_0_prt_migration_guide.md",
     "mf6_7_0_prt_migration_guide.md",
+    "mf6_9_0_prt_migration_guide.md",
 ]
 for fpth in fpths:
     src = os.path.join(fpth)
