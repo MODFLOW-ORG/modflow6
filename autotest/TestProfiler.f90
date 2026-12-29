@@ -1,5 +1,5 @@
 module TestProfiler
-  use KindModule, only: I4B, LGP
+  use KindModule, only: I4B, DP, LGP
   use ConstantsModule, only: LENMEMPATH, LINELENGTH
   use CharacterStringModule, only: CharacterStringType
   use MemoryHelperModule, only: create_mem_path
@@ -39,6 +39,7 @@ contains
     integer(I4B) :: ireturnerr_old
     integer(I4B) :: i, n, iu, istat
     logical(LGP) :: found(NSECTIONS)
+    real(DP) :: t0, t1
 
     ! a stop in the profiler must fail the test
     ireturnerr_old = ireturnerr
@@ -70,6 +71,13 @@ contains
         call prof%stop(itmr(i))
       end do
       call prof%stop(itmr_outer)
+    end do
+
+    ! print divides by the run time, which is zero until the clock advances
+    call cpu_time(t0)
+    do
+      call cpu_time(t1)
+      if (t1 > t0) exit
     end do
     call prof%stop(prof%tmr_run)
 
