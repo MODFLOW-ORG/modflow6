@@ -305,14 +305,8 @@ contains
 
   !> @brief Sum over n of rz_j rz_i / n**3, without cancellation
   !!
-  !! rz = sin(n pi (b + p)) - sin(n pi b) for each interval. The sum equals
-  !! (pi**2 / 2) times the integral over both intervals of
-  !! cos1(pi |x - y|) + cos1(pi (x + y)), with
-  !! cos1(theta) = -ln(2 sin(theta / 2)), written as integrals over x - y and
-  !! x + y with piecewise linear weights.
-  !! The pieces are built from the interval lengths, so the result keeps the
-  !! factor lenj leni. Intervals i and j must not overlap unless they are the
-  !! same.
+  !! (pi**2 / 2) times the integral of cos1(pi |x - y|) + cos1(pi (x + y))
+  !! over intervals i and j, which must be the same or not overlap.
   !<
   pure function cos3_pair_sum(bj, lenj, bi, leni) result(s)
     ! -- dummy variables
@@ -346,7 +340,9 @@ contains
     wp(3) = plo
     wp(4) = DZERO
     !
-    ! -- x + y = sc + v for v from 0 to lenj + leni, and 2 - (x + y) = tc - v
+    ! -- x + y = sc + v for v from 0 to lenj + leni, and 2 - (x + y) = tc - v;
+    !    tc is built from the gaps to the top, which keeps its small value
+    !    accurate when both intervals reach the top; 2 - sc rounds it
     sc = bj + bi
     tc = (DONE - bj - lenj) + (DONE - bi - leni) + lenj + leni
     vp(1) = DZERO
@@ -385,12 +381,10 @@ contains
     s = DHALF * DPI**2 * (jminus + jplus)
   end function cos3_pair_sum
 
-  !> @brief Integral of w(s) cos1(pi s) for s from s0 to s0 + h
+  !> @brief Integral of w(s) cos1(pi s), cos1(pi s) = -ln(2 sin(pi s / 2))
   !!
-  !! cos1(pi s) = -ln(2 sin(pi s / 2)), w is linear from w0 to w1, and
-  !! t0 = 2 - s0. The logarithms at s = 0 and s = 2 are integrated exactly on
-  !! a piece closer to them than its length, and the rest by 10-point
-  !! Gauss-Legendre quadrature.
+  !! Logarithms at s = 0 and 2 are integrated exactly near them, the rest by
+  !! 10-point Gauss-Legendre quadrature.
   !<
   pure function cos1_integral(s0, t0, h, w0, w1) result(v)
     ! -- dummy variables
@@ -470,11 +464,8 @@ contains
 
   !> @brief Sum over n of rz_j rz_i / n**4, without cancellation
   !!
-  !! rz = sin(n pi (b + p)) - sin(n pi b) for each interval. The sum equals
-  !! (pi**2 / 2) times the integral over both intervals of
-  !! cos_sum2(|x - y|) + cos_sum2(x + y), which is exact for one interval and
-  !! by 2-point Gauss-Legendre quadrature for two intervals that do not
-  !! overlap. Unlike sums of cos_sum4, it keeps the factor lenj leni.
+  !! (pi**2 / 2) times the integral of cos_sum2(|x - y|) + cos_sum2(x + y)
+  !! over intervals i and j, which must be the same or not overlap.
   !<
   pure function cos4_pair_sum(bj, lenj, bi, leni, same) result(s)
     ! -- dummy variables
@@ -506,6 +497,7 @@ contains
     end do
     splus = DHALF * DHALF * lenj * leni * splus
     if (same) then
+      ! -- integral of cos_sum2(|x - y|) over one interval, in closed form
       sminus = DPI**2 * &
                (lenj**2 / DSIX - lenj**3 / DSIX + lenj**4 / (DFOUR * DSIX))
     else

@@ -87,8 +87,8 @@ contains
     end do
   end subroutine test_pseudo_skin_series
 
-  !> @brief Short screens with a large hwd against the series summed to 1.6e8
-  !! terms outside MODFLOW, within the 1e-6 truncation bound
+  !> @brief Short screens with a large hwd against the series summed to up to
+  !! 1.6e8 terms outside MODFLOW, within the 1e-6 truncation bound
   !<
   subroutine test_pseudo_skin_short_screen(error)
     type(error_type), allocatable, intent(out) :: error
