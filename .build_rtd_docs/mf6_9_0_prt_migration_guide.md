@@ -44,6 +44,7 @@ Most existing forward models will need no changes to input files and will see no
 - `TRACK_DROPPED` is deprecated in favor of `TRACK_WATERTABLE` (accepted with a warning in 6.9.0). Event code `6` is unchanged, but now means "crossed the water table" rather than "dropped to the water table". See [Options and deprecations](#options-and-deprecations).
 - Ties, such as a particle passing exactly over a cell corner or a cell exit coinciding with the end of a time step, are now broken by fixed rules. The order of simultaneous events, or the cell or time step they are reported in, may change. See [Tie-breaking](#tie-breaking).
 - Particles released at or very slightly above the simulated water table are now tracked normally, because the tracking method now uses a small tolerance to determine whether a particle is wet or dry. If a particle is meant to be dry upon release, position it a non-negligible distance above the water table. See [Rules for tie-breaking space](#rules-for-tie-breaking-space).
+- Particles above the water table in a partially saturated cell that no water leaves through any face now follow `DRY_TRACKING_METHOD`. Previously they terminated immediately with status `5`. They still do if a sink captures all the water entering the cell. See [Meeting the water table from above](#meeting-the-water-table-from-above).
 - MODFLOW 6.9.0 issues a warning if you have configured tracking times after the simulation's end (or before `t = 0` when tracking backward), where previously these were silently skipped. You may want to enable `EXTEND_TRACKING` to include these tracking times, or remove them. See [End times](#end-times).
 - Since cycle detection is now enabled by default, some particles that previously reached a boundary may now terminate with status 9 and a cycle warning. In this case, first confirm that circulating flow is a physically plausible flow model result. If so, using shorter time steps may avoid termination and allow tracking to proceed. See [Cyclic pathlines](#cyclic-pathlines).
 - With the ternary method, results in nearly uniform flow may change slightly. See [Ternary method accuracy](#ternary-method-accuracy).
@@ -160,7 +161,9 @@ Particles meeting the water table from above are handled as follows:
 ```mermaid
 flowchart LR
     RECH{"Backward, water table fell below particle, and external inflow through water table in step just tracked?"} -->|Yes| TERM2["Terminate (status 2)"]:::terminate
-    RECH -->|No| DRY(DRY_TRACKING_METHOD)
+    RECH -->|No| CAPT{"Partially saturated cell where a sink (forward) or source (backward) accounts for all flow?"}
+    CAPT -->|Yes| TERM5A["Terminate (status 5)"]:::terminate
+    CAPT -->|No| DRY(DRY_TRACKING_METHOD)
     DRY ==>|DROP| WETBELOW{"Water below?"}
     WETBELOW -->|Yes| DROP["Drop to water table"]:::active
     WETBELOW -->|No| TERM5["Terminate (status 5)"]:::terminate
@@ -175,7 +178,7 @@ The first check is explained under "Water table falling below a particle between
 
 **Particle released above the water table (forward and backward)**
 
-A particle released in a dry-but-active Newton cell or in the dry upper portion of a partially saturated cell follows `DRY_TRACKING_METHOD` in both forward and backward tracking. (In non-Newton models, completely dry cells are inactive, so release is governed by `DRAPE` or terminates unreleased with status `8`.) In backward tracking, when a Newton flow model removes water from a dry-but-active cell above the water table (for example, evapotranspiration), that upward flow across the water table reverses into downward flow, so a particle that drops to the water table is carried down into the saturated zone.
+A particle released in a dry-but-active Newton cell or in the dry upper portion of a partially saturated cell follows `DRY_TRACKING_METHOD` in both forward and backward tracking. The exception is a partially saturated cell where a sink (forward) or source (backward) accounts for all the flow through the cell. There the particle terminates immediately with status `5`. (In non-Newton models, completely dry cells are inactive, so release is governed by `DRAPE` or terminates unreleased with status `8`.) In backward tracking, when a Newton flow model removes water from a dry-but-active cell above the water table (for example, evapotranspiration), that upward flow across the water table reverses into downward flow, so a particle that drops to the water table is carried down into the saturated zone.
 
 ![Particle released above the water table in forward and backward tracking](_images/mf6_9_0_prt_watertable_release.svg)
 
