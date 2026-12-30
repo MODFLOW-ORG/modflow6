@@ -114,8 +114,10 @@ contains
       if (this%iuhds /= 0) call this%advance_hfr()
 
       ! If mover flows are being read from file, read the next set of records
-      if (this%iumvr /= 0) &
+      if (this%iumvr /= 0) then
         call this%mvrbudobj%bfr_advance(this%dis, this%iout)
+        call this%check_budobj_time(this%mvrbudobj)
+      end if
     end if
 
     ! Accumulate flows

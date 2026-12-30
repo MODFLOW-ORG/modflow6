@@ -65,6 +65,7 @@ module FlowModelInterfaceModule
     procedure :: allocate_gwfpackages
     procedure :: allocate_scalars
     procedure :: check_bfr_cells
+    procedure :: check_budobj_time
     procedure :: check_grid_connections
     procedure :: model_string
     procedure :: deallocate_gwfpackages
@@ -974,6 +975,33 @@ contains
       this%iflowsupdated = 0
     end if
   end subroutine advance_bfr
+
+  !> @brief Check that a mover or advanced package budget file is not behind
+  !! the GWF budget file.
+  !!
+  !! If all the files end before the simulation does, their last flows are
+  !! reused. If the GWF budget file has flows for this time step, the other
+  !! budget files must have them too.
+  !<
+  subroutine check_budobj_time(this, budobj)
+    ! -- modules
+    use TdisModule, only: kstp, kper
+    ! -- dummy
+    class(FlowModelInterfaceType) :: this
+    type(BudgetObjectType), intent(in) :: budobj
+    ! -- formats
+    character(len=*), parameter :: fmtbehind = &
+      "('The budget file has no flows for time step ', i0, ' of stress &
+      &period ', i0, ', but the GWF budget file does.')"
+    !
+    if (this%iubud == 0 .or. this%iflowsupdated == 0) return
+    if (budobj%bfr%header%kper /= this%bfr%header%kper .or. &
+        budobj%bfr%header%kstp /= this%bfr%header%kstp) then
+      write (errmsg, fmtbehind) kstp, kper
+      call store_error(errmsg)
+      call store_error_unit(budobj%bfr%inunit)
+    end if
+  end subroutine check_budobj_time
 
   !> @brief Finalize the budget file reader
   subroutine finalize_bfr(this)
