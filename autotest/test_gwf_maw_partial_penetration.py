@@ -369,9 +369,12 @@ def check_table(ws, name, k11, k22, k33, scrn_top, scrn_bot, c):
     """Check the pseudo-skin, its resistance, and the conductance in the
     connection table, which are written with three or four digits."""
     sp, rp = partial_penetration(k11, k22, k33, scrn_top, scrn_bot)
+    # the last three columns, since there is no ANGLE column without
+    # NON_VERTICAL_WELLS
     row = connection_rows(ws, name)[0]
     cond, sptab, rptab = (float(v) for v in row[-3:])
-    rtol = 5e-3
+    # three digits round by up to 5e-3, plus a margin
+    rtol = 6e-3
     assert np.isclose(sptab, sp, rtol=rtol), f"table pseudo-skin {sptab}, expected {sp}"
     assert np.isclose(rptab, rp, rtol=rtol), f"table resistance {rptab}, expected {rp}"
     assert np.isclose(cond, c, rtol=rtol), f"table conductance {cond}, expected {c}"
@@ -445,7 +448,7 @@ def check_output(idx, test):
         # the MEAN connection has no pseudo-skin or resistance in the table,
         # so its row ends with the conductance
         row = connection_rows(ws, name)[1]
-        assert np.isclose(float(row[-1]), cmean, rtol=5e-3), (
+        assert np.isclose(float(row[-1]), cmean, rtol=6e-3), (
             f"MEAN row {row} does not end with the conductance {cmean}"
         )
 
