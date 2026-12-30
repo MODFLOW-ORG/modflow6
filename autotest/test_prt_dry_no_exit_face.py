@@ -2,11 +2,6 @@
 A particle above the water table in a partially saturated cell with no
 exit face follows DRY_TRACKING_METHOD, unless the cell contains a sink,
 in which case it terminates with status 5.
-
-The grid is a closed row of 3 cells. In stress period 1 there is no flow
-between cells, so no cell has an exit face. In stress period 2 the water
-table rises above the particle and water flows from left to right. The
-particle is released in the middle cell at the start of the simulation.
 """
 
 import flopy
