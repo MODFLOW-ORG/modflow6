@@ -23,9 +23,10 @@ contains
     character(len=LINELENGTH) :: cmp_fn, ecmp_fn, iecmp_fn, ibcmp_fn, cmpcoarse_fn
     character(len=LINELENGTH) :: zdisp_fn, pkg_converge_fn
     type(GwfCsubParamFoundType) :: found
-    logical(LGP) :: warn_estress_lag = .false.
+    logical(LGP) :: warn_estress_lag
 
     ! -- allocate and initialize variables
+    warn_estress_lag = .false.
     allocate (ibs)
     ibs = 0
 

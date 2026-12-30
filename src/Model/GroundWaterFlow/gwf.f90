@@ -1575,19 +1575,19 @@ contains
     integer(I4B), pointer :: inunit
     integer(I4B), dimension(:), allocatable :: bndpkgs
     integer(I4B) :: n
-    integer(I4B) :: indis = 0 ! DIS enabled flag
-    character(len=LENMEMPATH) :: mempathbuy = ''
-    character(len=LENMEMPATH) :: mempathcsub = ''
-    character(len=LENMEMPATH) :: mempathgnc = ''
-    character(len=LENMEMPATH) :: mempathhfb = ''
-    character(len=LENMEMPATH) :: mempathic = ''
-    character(len=LENMEMPATH) :: mempathmvr = ''
-    character(len=LENMEMPATH) :: mempathnpf = ''
-    character(len=LENMEMPATH) :: mempathoc = ''
+    integer(I4B) :: indis ! DIS enabled flag
+    character(len=LENMEMPATH) :: mempathbuy
+    character(len=LENMEMPATH) :: mempathcsub
+    character(len=LENMEMPATH) :: mempathgnc
+    character(len=LENMEMPATH) :: mempathhfb
+    character(len=LENMEMPATH) :: mempathic
+    character(len=LENMEMPATH) :: mempathmvr
+    character(len=LENMEMPATH) :: mempathnpf
+    character(len=LENMEMPATH) :: mempathoc
     character(len=LENMEMPATH) :: mempathobs
-    character(len=LENMEMPATH) :: mempathsto = ''
-    character(len=LENMEMPATH) :: mempathtac = ''
-    character(len=LENMEMPATH) :: mempathvsc = ''
+    character(len=LENMEMPATH) :: mempathsto
+    character(len=LENMEMPATH) :: mempathtac
+    character(len=LENMEMPATH) :: mempathvsc
     !
     ! -- set input model memory path
     model_mempath = create_mem_path(component=this%name, context=idm_context)
@@ -1598,6 +1598,18 @@ contains
     call mem_setptr(mempaths, 'MEMPATHS', model_mempath)
     call mem_setptr(inunits, 'INUNITS', model_mempath)
     !
+    indis = 0
+    mempathbuy = ''
+    mempathcsub = ''
+    mempathgnc = ''
+    mempathhfb = ''
+    mempathic = ''
+    mempathmvr = ''
+    mempathnpf = ''
+    mempathoc = ''
+    mempathsto = ''
+    mempathtac = ''
+    mempathvsc = ''
     mempathobs = ''
     do n = 1, size(pkgtypes)
       !

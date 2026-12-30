@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A simulation could fail at startup if a model had an Output Control (OC) Package and a later model of the same type did not."

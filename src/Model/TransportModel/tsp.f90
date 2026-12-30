@@ -698,13 +698,13 @@ contains
     character(len=LENMEMPATH) :: mempath
     integer(I4B), pointer :: inunit
     integer(I4B) :: n
-    character(len=LENMEMPATH) :: mempathadv = ''
-    character(len=LENMEMPATH) :: mempathfmi = ''
-    character(len=LENMEMPATH) :: mempathic = ''
-    character(len=LENMEMPATH) :: mempathmvt = ''
-    character(len=LENMEMPATH) :: mempathoc = ''
+    character(len=LENMEMPATH) :: mempathadv
+    character(len=LENMEMPATH) :: mempathfmi
+    character(len=LENMEMPATH) :: mempathic
+    character(len=LENMEMPATH) :: mempathmvt
+    character(len=LENMEMPATH) :: mempathoc
     character(len=LENMEMPATH) :: mempathobs
-    character(len=LENMEMPATH) :: mempathssm = ''
+    character(len=LENMEMPATH) :: mempathssm
     !
     ! -- Initialize
     indis = 0
@@ -718,6 +718,12 @@ contains
     call mem_setptr(mempaths, 'MEMPATHS', model_mempath)
     call mem_setptr(inunits, 'INUNITS', model_mempath)
     !
+    mempathadv = ''
+    mempathfmi = ''
+    mempathic = ''
+    mempathmvt = ''
+    mempathoc = ''
+    mempathssm = ''
     mempathobs = ''
     do n = 1, size(pkgtypes)
       !
