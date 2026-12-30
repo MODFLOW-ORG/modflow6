@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 364" width="800" height="364" role="img" aria-labelledby="title desc">
+  <title id="title">Tie-breaking exits at a cell corner in rectilinear and ternary methods</title>
+  <desc id="desc">Two-panel schematic showing corner exit tie-breaking. Panel A shows rectilinear Pollock tracking: tied exit times break in x, then y, then z order, visiting the x-neighbor in zero time on the way to the diagonal cell. Panel B shows ternary tracking: a crossing within roundoff snaps onto the corner and the subcell's cell face wins over internal edges, visiting the adjacent neighbor on the way to the diagonal cell.</desc>
+  <defs>
+    <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <marker id="arrow-axis" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4b5563"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .cell-label { font-size: 10.5px; fill: #374151; }
+      .cell-label-ok { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-active { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-bad { font-size: 10px; fill: #b91c1c; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .annot-sm { font-size: 9.8px; fill: #4b5563; }
+      .cell-bg { fill: #f9fafb; stroke: #374151; stroke-width: 1.2; }
+      .cell-visited { fill: #dcfce7; stroke: #374151; stroke-width: 1.2; }
+      .cell-outline { fill: none; stroke: #374151; stroke-width: 1.2; }
+      .subcell-edge { stroke: #6b7280; stroke-width: 1; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="363" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="314" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: RECTILINEAR (POLLOCK) ==================== -->
+  <text x="20" y="28" class="panel-title">A. Rectilinear: x, then y, then z</text>
+  <text x="20" y="44" class="panel-sub">Exit times within roundoff tie; local x-face wins over y-face</text>
+
+  <!-- 2x2 grid: x = 66..266, y = 76..236, corner at (166, 156) -->
+  <rect x="66" y="76" width="100" height="80" class="cell-bg"/>
+  <rect x="166" y="76" width="100" height="80" class="cell-bg"/>
+  <rect x="66" y="156" width="100" height="80" class="cell-bg"/>
+  <rect x="166" y="156" width="100" height="80" class="cell-visited"/>
+
+  <!-- Cell labels -->
+  <text x="76" y="93" class="cell-label">Cell 3</text>
+  <text x="256" y="93" text-anchor="end" class="cell-label">Cell 4</text>
+  <text x="76" y="228" class="cell-label">Cell 1</text>
+  <text x="256" y="228" text-anchor="end" class="cell-label-ok">Cell 2</text>
+  <text x="256" y="214" text-anchor="end" font-size="9.5" fill="#15803d">(Δt = 0)</text>
+
+  <!-- Local x, y axes in bottom-left margin -->
+  <line x1="26" y1="232" x2="50" y2="232" stroke="#4b5563" stroke-width="1.2" marker-end="url(#arrow-axis)"/>
+  <line x1="26" y1="232" x2="26" y2="208" stroke="#4b5563" stroke-width="1.2" marker-end="url(#arrow-axis)"/>
+  <text x="53" y="235" font-size="10" font-weight="700" fill="#4b5563">x</text>
+  <text x="23" y="203" font-size="10" font-weight="700" fill="#4b5563">y</text>
+
+  <!-- Highlight winning x-face between Cell 1 and Cell 2 -->
+  <line x1="166" y1="156" x2="166" y2="236" stroke="#15803d" stroke-width="2.4"/>
+
+  <!-- Before (ambiguous y-detour in Cell 3) -->
+  <path d="M 157 163 Q 150 144 173 149" fill="none" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="3,2"/>
+  <text x="114" y="130" text-anchor="middle" class="annot-bad">before: roundoff</text>
+  <text x="114" y="141" text-anchor="middle" class="annot-bad">could pick y-face</text>
+
+  <!-- Incoming path in Cell 1 to corner (166, 156) -->
+  <line x1="94" y1="214" x2="161" y2="160" stroke="#111827" stroke-width="2" marker-end="url(#arrow-ink)"/>
+
+  <!-- Clean stylized detour arc through Cell 2 into Cell 4 -->
+  <path d="M 166 156 C 178 168 182 158 175 149" fill="none" stroke="#15803d" stroke-width="1.9"/>
+  <circle cx="166" cy="156" r="4" fill="#15803d"/>
+  <line x1="175" y1="149" x2="238" y2="99" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-ok)"/>
+
+  <!-- Right-side callout -->
+  <text x="278" y="122" class="annot-active">Tie: Δt<tspan dy="2" font-size="8">x</tspan><tspan dy="-2">&#160;≈ Δt</tspan><tspan dy="2" font-size="8">y</tspan></text>
+  <text x="278" y="138" class="annot-sm">Fixed order:</text>
+  <text x="278" y="151" font-size="10.5" font-weight="700" fill="#111827">x → y → z</text>
+  <text x="278" y="170" class="annot-sm">Visits Cell 2 in</text>
+  <text x="278" y="182" class="annot-sm">zero time on way</text>
+  <text x="278" y="194" class="annot-sm">to Cell 4.</text>
+
+  <!-- Panel A caption -->
+  <text x="198" y="274" text-anchor="middle" class="annot-muted">Tied exit times always break in local x, then y, then z</text>
+  <text x="198" y="289" text-anchor="middle" class="annot-muted">order; the particle visits the x-neighbor in zero time.</text>
+
+  <!-- ==================== PANEL B: TERNARY ==================== -->
+  <text x="414" y="28" class="panel-title">B. Ternary: cell face before internal edges</text>
+  <text x="414" y="44" class="panel-sub">Crossing within roundoff snaps to corner; cell face wins</text>
+
+  <!-- 2x2 grid: x = 442..642, y = 76..236, corner at (542, 156) -->
+  <rect x="442" y="76" width="100" height="80" class="cell-visited"/>
+  <rect x="542" y="76" width="100" height="80" class="cell-bg"/>
+  <rect x="442" y="156" width="100" height="80" fill="#f9fafb" stroke="none"/>
+  <!-- Active top subcell of Cell 1 -->
+  <polygon points="442,156 542,156 492,196" fill="#dbeafe" stroke="none"/>
+  <line x1="442" y1="156" x2="542" y2="236" class="subcell-edge"/>
+  <line x1="542" y1="156" x2="442" y2="236" class="subcell-edge"/>
+  <rect x="442" y="156" width="100" height="80" class="cell-outline"/>
+  <rect x="542" y="156" width="100" height="80" class="cell-bg"/>
+
+  <!-- Highlight winning cell face of shaded subcell (top face of Cell 1) -->
+  <line x1="442" y1="156" x2="542" y2="156" stroke="#15803d" stroke-width="2.4"/>
+
+  <!-- Cell labels -->
+  <text x="452" y="93" class="cell-label-ok">Cell 3</text>
+  <text x="452" y="106" font-size="9.5" fill="#15803d">(visited)</text>
+  <text x="632" y="93" text-anchor="end" class="cell-label">Cell 4</text>
+  <text x="492" y="228" text-anchor="middle" class="cell-label">Cell 1</text>
+  <text x="632" y="228" text-anchor="end" class="cell-label">Cell 2</text>
+  <circle cx="492" cy="196" r="2.4" fill="#374151"/>
+  <text x="492" y="168" text-anchor="middle" font-size="9.2" fill="#1e40af">active subcell</text>
+
+  <!-- Before: crossing slightly past end of cell face (red dashed) -->
+  <line x1="542" y1="156" x2="562" y2="156" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <circle cx="562" cy="156" r="3" fill="#dc2626"/>
+  <text x="592" y="176" text-anchor="middle" class="annot-bad">before: roundoff</text>
+  <text x="592" y="187" text-anchor="middle" class="annot-bad">past face end</text>
+
+  <!-- Incoming path inside top subcell aimed at corner (542, 156) -->
+  <line x1="484" y1="189" x2="537" y2="159" stroke="#111827" stroke-width="2" marker-end="url(#arrow-ink)"/>
+
+  <!-- Clean stylized detour arc across top cell face into Cell 3, then right into Cell 4 -->
+  <path d="M 542 156 C 530 144 536 138 552 146" fill="none" stroke="#15803d" stroke-width="1.9"/>
+  <circle cx="542" cy="156" r="4" fill="#15803d"/>
+  <line x1="552" y1="146" x2="622" y2="106" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-ok)"/>
+
+  <!-- Right-side callout -->
+  <text x="654" y="114" class="annot-active">1. Snap to corner</text>
+  <text x="654" y="127" class="annot-sm">Crossing near face end</text>
+  <text x="654" y="139" class="annot-sm">moves onto corner.</text>
+
+  <text x="654" y="162" class="annot-active">2. Cell face wins</text>
+  <text x="654" y="175" class="annot-sm">Cell face &gt; internal</text>
+  <text x="654" y="187" class="annot-sm">edges (lateral &gt; z).</text>
+
+  <text x="654" y="210" class="annot-sm">Exits into Cell 3,</text>
+  <text x="654" y="222" class="annot-sm">then continues to Cell 4.</text>
+
+  <!-- Panel B caption -->
+  <text x="598" y="274" text-anchor="middle" class="annot-muted">A ternary corner exit snaps onto the corner and leaves</text>
+  <text x="598" y="289" text-anchor="middle" class="annot-muted">through the subcell's cell face before any internal edge.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="324" x2="784" y2="324" stroke="#e5e7eb" stroke-width="1"/>
+
+  <line x1="88" y1="342" x2="110" y2="342" stroke="#111827" stroke-width="2" marker-end="url(#arrow-ink)"/>
+  <text x="116" y="346" class="legend-text">Incoming path</text>
+
+  <line x1="206" y1="342" x2="228" y2="342" stroke="#15803d" stroke-width="2.4"/>
+  <text x="234" y="346" class="legend-text">Winning exit face</text>
+
+  <line x1="342" y1="342" x2="364" y2="342" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-ok)"/>
+  <text x="370" y="346" class="legend-text">Chosen corner path</text>
+
+  <rect x="490" y="337" width="14" height="10" fill="#dcfce7" stroke="#374151" stroke-width="0.9"/>
+  <text x="510" y="346" class="legend-text">Neighbor visited</text>
+
+  <line x1="614" y1="342" x2="636" y2="342" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="3,2"/>
+  <text x="642" y="346" class="legend-text">Before (roundoff)</text>
+</svg>

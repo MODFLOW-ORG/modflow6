@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 358" width="800" height="358" role="img" aria-labelledby="title desc">
+  <title id="title">Ternary particle moving along an internal subcell edge toward a corner</title>
+  <desc id="desc">Two-panel schematic of a square cell divided into four triangular subcells meeting at the centroid. Before, a particle moving along the internal edge between subcells A and B toward the centroid could have every face reject the exit and terminate with status 9. Now, when no face finds an exit, it exits at the corner it is moving toward and continues tracking, while stagnation points still end with status 9.</desc>
+  <defs>
+    <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <marker id="arrow-expected" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .subcell-label { font-size: 10.5px; fill: #374151; }
+      .annot-blue { font-size: 10px; fill: #1d4ed8; }
+      .annot-active { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-term { font-size: 10.5px; font-weight: 700; fill: #b91c1c; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .annot-sm { font-size: 9.8px; fill: #4b5563; }
+      .cell-outline { fill: none; stroke: #374151; stroke-width: 1.4; }
+      .subcell-edge { stroke: #6b7280; stroke-width: 1; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="357" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="310" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: BEFORE ==================== -->
+  <text x="20" y="28" class="panel-title">A. Before: all faces reject exit at the corner</text>
+  <text x="20" y="44" class="panel-sub">Particle moves along an internal edge (line of symmetry) to the centroid</text>
+
+  <!-- Square cell: (88,80) to (232,224), centroid (160,152) -->
+  <polygon points="88,80 232,80 160,152" fill="#dbeafe" stroke="none"/>
+  <polygon points="88,80 160,152 88,224" fill="#ffedd5" stroke="none"/>
+  <polygon points="232,80 232,224 160,152" fill="#f9fafb" stroke="none"/>
+  <polygon points="88,224 232,224 160,152" fill="#f9fafb" stroke="none"/>
+
+  <!-- Subcell internal diagonals & cell outline -->
+  <line x1="88" y1="80" x2="232" y2="224" class="subcell-edge"/>
+  <line x1="232" y1="80" x2="88" y2="224" class="subcell-edge"/>
+  <rect x="88" y="80" width="144" height="144" class="cell-outline"/>
+
+  <!-- Subcell labels -->
+  <text x="160" y="102" text-anchor="middle" class="subcell-label">subcell A</text>
+  <text x="116" y="156" text-anchor="middle" class="subcell-label">subcell B</text>
+  <text x="160" y="216" text-anchor="middle" font-size="9.5" fill="#6b7280">centroid at center</text>
+
+  <!-- Expected path (dashed blue diagonal) -->
+  <line x1="68" y1="60" x2="254" y2="246" stroke="#2563eb" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#arrow-expected)"/>
+  <text x="260" y="250" class="annot-blue">expected path</text>
+
+  <!-- Actual path up to centroid -->
+  <line x1="88" y1="80" x2="152" y2="144" stroke="#111827" stroke-width="2.1" marker-end="url(#arrow-ink)"/>
+
+  <!-- Rejected candidate face marks around centroid -->
+  <text x="178" y="138" font-size="11" font-weight="700" fill="#dc2626">×</text>
+  <text x="142" y="175" font-size="11" font-weight="700" fill="#dc2626">×</text>
+
+  <!-- Termination marker at centroid -->
+  <circle cx="160" cy="152" r="5.2" fill="#dc2626"/>
+  <path d="M 157.6 149.6 L 162.4 154.4 M 162.4 149.6 L 157.6 154.4" stroke="#ffffff" stroke-width="1.5"/>
+
+  <!-- Right-side callout -->
+  <line x1="166" y1="152" x2="250" y2="136" stroke="#b91c1c" stroke-width="1"/>
+  <text x="255" y="134" class="annot-term">No face claims exit</text>
+  <text x="255" y="148" class="annot-sm">Roundoff rejects each</text>
+  <text x="255" y="160" class="annot-sm">face meeting at corner</text>
+  <text x="255" y="176" class="annot-term">Terminates (status 9)</text>
+
+  <!-- Panel A caption -->
+  <text x="198" y="278" text-anchor="middle" class="annot-muted">Along an internal edge, a particle can only reach another</text>
+  <text x="198" y="293" text-anchor="middle" class="annot-muted">face at a corner; roundoff could leave no valid exit.</text>
+
+  <!-- ==================== PANEL B: NOW ==================== -->
+  <text x="414" y="28" class="panel-title">B. Now: exits at the corner it moves toward</text>
+  <text x="414" y="44" class="panel-sub">Fallback selects the corner ahead; stagnation points still terminate</text>
+
+  <!-- Square cell: (442,80) to (586,224), centroid (514,152) -->
+  <polygon points="442,80 586,80 514,152" fill="#dbeafe" stroke="none"/>
+  <polygon points="442,80 514,152 442,224" fill="#ffedd5" stroke="none"/>
+  <polygon points="586,80 586,224 514,152" fill="#f9fafb" stroke="none"/>
+  <polygon points="442,224 586,224 514,152" fill="#f9fafb" stroke="none"/>
+
+  <!-- Subcell internal diagonals & cell outline -->
+  <line x1="442" y1="80" x2="586" y2="224" class="subcell-edge"/>
+  <line x1="586" y1="80" x2="442" y2="224" class="subcell-edge"/>
+  <rect x="442" y="80" width="144" height="144" class="cell-outline"/>
+
+  <!-- Subcell labels -->
+  <text x="514" y="102" text-anchor="middle" class="subcell-label">subcell A</text>
+  <text x="470" y="156" text-anchor="middle" class="subcell-label">subcell B</text>
+
+  <!-- Continuing particle path through centroid -->
+  <line x1="422" y1="60" x2="442" y2="80" stroke="#2563eb" stroke-width="1.4" stroke-dasharray="4,3"/>
+  <line x1="442" y1="80" x2="508" y2="146" stroke="#111827" stroke-width="2.1" marker-end="url(#arrow-ink)"/>
+  <circle cx="514" cy="152" r="4.8" fill="#15803d"/>
+  <line x1="519" y1="157" x2="604" y2="242" stroke="#15803d" stroke-width="2.1" marker-end="url(#arrow-ok)"/>
+
+  <!-- Right-side callout: corner exit -->
+  <line x1="520" y1="148" x2="606" y2="110" stroke="#15803d" stroke-width="1"/>
+  <text x="612" y="108" class="annot-active">Exit at corner ahead</text>
+  <text x="612" y="122" class="annot-sm">β → 1: exits at centroid</text>
+  <text x="612" y="135" class="annot-sm">β → 0: exits at cell vertex</text>
+  <text x="612" y="148" class="annot-sm">and continues tracking</text>
+
+  <!-- Note box for stagnation point -->
+  <rect x="608" y="170" width="170" height="54" rx="4" fill="#fef2f2" stroke="#fca5a5" stroke-width="1"/>
+  <circle cx="622" cy="186" r="4.2" fill="#dc2626"/>
+  <path d="M 620.2 184.2 L 623.8 187.8 M 623.8 184.2 L 620.2 187.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="632" y="190" class="annot-term">Stagnation point</text>
+  <text x="618" y="204" class="annot-sm">Velocity stalls before any</text>
+  <text x="618" y="216" class="annot-sm">corner → still status 9</text>
+
+  <!-- Panel B caption -->
+  <text x="598" y="278" text-anchor="middle" class="annot-muted">When no face reports an exit, PRT checks whether β</text>
+  <text x="598" y="293" text-anchor="middle" class="annot-muted">reaches the centroid or cell face and exits at that corner.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="320" x2="784" y2="320" stroke="#e5e7eb" stroke-width="1"/>
+
+  <line x1="84" y1="337" x2="106" y2="337" stroke="#2563eb" stroke-width="1.4" stroke-dasharray="4,3"/>
+  <text x="112" y="341" class="legend-text">Expected path</text>
+
+  <line x1="202" y1="337" x2="224" y2="337" stroke="#111827" stroke-width="2" marker-end="url(#arrow-ink)"/>
+  <text x="230" y="341" class="legend-text">Incoming path</text>
+
+  <line x1="322" y1="337" x2="344" y2="337" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-ok)"/>
+  <text x="350" y="341" class="legend-text">Corner exit continues</text>
+
+  <circle cx="482" cy="337" r="4.3" fill="#dc2626"/>
+  <path d="M 480.2 335.2 L 483.8 338.8 M 483.8 335.2 L 480.2 338.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="492" y="341" class="legend-text">Terminates (status 9)</text>
+
+  <text x="622" y="341" font-size="11" font-weight="700" fill="#dc2626">×</text>
+  <text x="634" y="341" class="legend-text">Face rejects exit</text>
+</svg>

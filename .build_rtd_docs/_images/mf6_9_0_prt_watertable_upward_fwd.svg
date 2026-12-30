@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 326" width="800" height="326" role="img" aria-labelledby="title desc">
+  <title id="title">Forward particle carried upward through the water table</title>
+  <desc id="desc">Two vertical cross-sections showing a forward particle carried upward to the water table: at a top boundary sink face, and beneath a dry-but-active Newton cell extracting water. In both cases the forward particle terminates at the water table with status 2.</desc>
+  <defs>
+    <marker id="arrow-gwf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-path" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .cell-label { font-size: 10.5px; fill: #374151; }
+      .cell-label-wet { font-size: 10.5px; fill: #1e40af; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .annot-gwf { font-size: 10.5px; fill: #1d4ed8; }
+      .annot-term { font-size: 10.5px; font-weight: 700; fill: #b91c1c; }
+      .cell-dry { fill: #f3f4f6; stroke: #374151; stroke-width: 1.2; }
+      .cell-wet-fill { fill: #dbeafe; stroke: none; }
+      .cell-outline { fill: none; stroke: #374151; stroke-width: 1.2; }
+      .wt-line { stroke: #2563eb; stroke-width: 1.8; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="325" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="278" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: BOUNDARY OUTFLOW FACE ==================== -->
+  <text x="20" y="28" class="panel-title">A. Top boundary outflow face</text>
+  <text x="20" y="44" class="panel-sub">Assigned outflow face on the water table</text>
+
+  <text x="196" y="74" text-anchor="middle" class="annot-gwf">Boundary outflow (GWF)</text>
+  <line x1="166" y1="108" x2="166" y2="84" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <line x1="196" y1="108" x2="196" y2="84" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <line x1="226" y1="108" x2="226" y2="84" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+
+  <rect x="134" y="114" width="124" height="114" fill="#f3f4f6" stroke="none"/>
+  <rect x="134" y="154" width="124" height="74" class="cell-wet-fill"/>
+  <line x1="134" y1="154" x2="258" y2="154" class="wt-line"/>
+  <polygon points="144,147 154,147 149,154" fill="#2563eb"/>
+  <rect x="134" y="114" width="124" height="114" class="cell-outline"/>
+  <text x="142" y="218" class="cell-label-wet">Saturated</text>
+
+  <path d="M 188 222 Q 196 192 198 160" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <circle cx="198" cy="154" r="5" fill="#dc2626"/>
+  <path d="M 195.7 151.7 L 200.3 156.3 M 200.3 151.7 L 195.7 156.3" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="268" y="150" class="annot-term">Terminates</text>
+  <text x="268" y="163" class="annot-muted">(status 2)</text>
+
+  <text x="198" y="253" text-anchor="middle" class="annot-muted">Forward particle exits at the water table</text>
+  <text x="198" y="268" text-anchor="middle" class="annot-muted">and terminates with status 2.</text>
+
+  <!-- ==================== PANEL B: DRY NEWTON CELL ABOVE ==================== -->
+  <text x="414" y="28" class="panel-title">B. Dry-but-active Newton cell above</text>
+  <text x="414" y="44" class="panel-sub">Upward extraction by a sink above the water table</text>
+
+  <text x="580" y="64" text-anchor="middle" class="annot-gwf">Boundary sink, e.g. ET (GWF)</text>
+  <line x1="554" y1="90" x2="554" y2="70" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <line x1="580" y1="90" x2="580" y2="70" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <line x1="606" y1="90" x2="606" y2="70" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+
+  <rect x="518" y="92" width="124" height="66" class="cell-dry"/>
+  <text x="526" y="108" class="cell-label">Dry cell</text>
+
+  <rect x="518" y="158" width="124" height="70" fill="#f3f4f6" stroke="none"/>
+  <rect x="518" y="182" width="124" height="46" class="cell-wet-fill"/>
+  <line x1="518" y1="182" x2="642" y2="182" class="wt-line"/>
+  <polygon points="526,175 536,175 531,182" fill="#2563eb"/>
+  <rect x="518" y="158" width="124" height="70" class="cell-outline"/>
+  <text x="526" y="218" class="cell-label-wet">Saturated</text>
+
+  <line x1="552" y1="208" x2="552" y2="122" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+
+  <path d="M 596 222 Q 590 206 588 188" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <circle cx="588" cy="182" r="5" fill="#dc2626"/>
+  <path d="M 585.7 179.7 L 590.3 184.3 M 590.3 179.7 L 585.7 184.3" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="652" y="178" class="annot-term">Terminates</text>
+  <text x="652" y="191" class="annot-muted">(status 2)</text>
+
+  <text x="598" y="253" text-anchor="middle" class="annot-muted">Forward particles never cross upward into dry space;</text>
+  <text x="598" y="268" text-anchor="middle" class="annot-muted">they terminate at the water table with status 2.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="286" x2="784" y2="286" stroke="#e5e7eb" stroke-width="1"/>
+
+  <rect x="144" y="298" width="13" height="10" fill="#dbeafe" stroke="#374151" stroke-width="0.9"/>
+  <text x="162" y="307" class="legend-text">Saturated</text>
+
+  <rect x="222" y="298" width="13" height="10" fill="#f3f4f6" stroke="#374151" stroke-width="0.9"/>
+  <text x="240" y="307" class="legend-text">Dry</text>
+
+  <line x1="269" y1="303" x2="289" y2="303" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="294" y="307" class="legend-text">Water table (WT)</text>
+
+  <line x1="390" y1="303" x2="412" y2="303" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <text x="419" y="307" class="legend-text">GWF flow</text>
+
+  <line x1="474" y1="303" x2="496" y2="303" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <text x="503" y="307" class="legend-text">Particle path</text>
+
+  <circle cx="589" cy="303" r="4.3" fill="#dc2626"/>
+  <path d="M 587.2 301.2 L 590.8 304.8 M 590.8 301.2 L 587.2 304.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="599" y="307" class="legend-text">Termination</text>
+</svg>
