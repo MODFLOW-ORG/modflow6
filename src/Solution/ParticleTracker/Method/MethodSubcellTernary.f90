@@ -98,7 +98,7 @@ contains
     real(DP) :: dt, dtexit, texit
     logical(LGP) :: snap
     real(DP) :: t0, t, x, y, z0, z
-    integer(I4B) :: exit_face, exit_soln, event_code, i, isolv
+    integer(I4B) :: exit_face, exit_soln, event_code, face, i, isolv
     type(BarycentricExitSolutionType) :: exit_solutions(2)
     type(BarycentricExitSolutionType) :: exit_z, exit_lateral
 
@@ -152,7 +152,13 @@ contains
           snap = .false.
         end if
         if (t > texit .or. t > tmax) exit
-        dt = min(t - t0, dtexit)
+        if (t == texit) then
+          dt = dtexit
+          face = exit_face
+        else
+          dt = min(t - t0, dtexit)
+          face = 0
+        end if
         call calculate_xyz_position(dt, &
                                     exit_lateral%rxx, exit_lateral%rxy, &
                                     exit_lateral%ryx, exit_lateral%ryy, &
@@ -161,7 +167,7 @@ contains
                                     subcell%x0, subcell%y0, &
                                     exit_z%dvdx, exit_z%v, &
                                     subcell%vzbot, subcell%ztop, subcell%zbot, &
-                                    z0, x, y, z)
+                                    z0, x, y, z, face)
         particle%x = x
         particle%y = y
         particle%z = z
