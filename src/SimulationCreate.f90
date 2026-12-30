@@ -451,6 +451,18 @@ contains
           ' with model ', m2_id
       end if
 
+      ! a sequential exchange is created where both models are, and is
+      ! inactive on processes that have neither
+      select case (exgtype)
+      case ('GWF6-GWT6', 'GWF6-GWE6', 'GWF6-PRT6')
+        if (.not. (both_local .or. both_remote)) then
+          write (errmsg, '(6a)') 'Models ', trim(name1), ' and ', &
+            trim(name2), ' must be on the same process for exchange type ', &
+            trim(exgtype)
+          call store_error(errmsg, terminate)
+        end if
+      end select
+
       select case (exgtype)
       case ('CHF6-GWF6')
         write (exg_name, '(a,i0)') 'CHF-GWF_', exg_id
@@ -473,7 +485,9 @@ contains
           call gwfgwe_cr(fname, exg_id, m1_id, m2_id)
         end if
       case ('GWF6-PRT6')
-        call gwfprt_cr(fname, exg_id, m1_id, m2_id)
+        if (both_local) then
+          call gwfprt_cr(fname, exg_id, m1_id, m2_id)
+        end if
       case ('GWT6-GWT6')
         write (exg_name, '(a,i0)') 'GWT-GWT_', exg_id
         if (.not. both_remote) then

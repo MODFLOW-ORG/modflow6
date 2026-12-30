@@ -160,6 +160,7 @@
 				<File RelativePath="..\src\Exchange\GhostNode.f90"/>
 				<File RelativePath="..\src\Exchange\GwfExchangeMover.f90"/>
 				<File RelativePath="..\src\Exchange\NumericalExchange.f90"/>
+				<File RelativePath="..\src\Exchange\SequentialExchange.f90"/>
 				<File RelativePath="..\src\Exchange\TspExchangeMover.f90"/>
 			</Filter>
 			<Filter Name="Idm">

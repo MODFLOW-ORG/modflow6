@@ -33,6 +33,7 @@ modflow_sources = files(
     'Exchange' / 'GwfExchangeMover.f90',
     'Exchange' / 'TspExchangeMover.f90',
     'Exchange' / 'NumericalExchange.f90',
+    'Exchange' / 'SequentialExchange.f90',
     'Exchange' / 'exg-chfgwf.f90',
     'Exchange' / 'exg-gwfgwf.f90',
     'Exchange' / 'exg-gwfgwt.f90',
