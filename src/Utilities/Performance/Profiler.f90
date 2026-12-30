@@ -11,7 +11,7 @@ module ProfilerModule
   private
 
   ! constants for memory allocation
-  integer(I4B), parameter :: MAX_SECTIONS_PER_SLN = 40
+  integer(I4B), parameter :: INITIAL_SECTIONS_PER_SLN = 40
   integer(I4B), public, parameter :: LEN_SECTION_TITLE = 128
 
   ! data structure to store measurements for a section
@@ -47,7 +47,7 @@ module ProfilerModule
     integer(I4B), private, dimension(3) :: top_three !< top three leaf sections based on walltime
     integer(I4B), private :: max_title_len !< maximum title length
     integer(I4B), private :: root_id !< currently only one root section is supported, this is the id
-    type(MeasuredSectionType), dimension(:), pointer :: all_sections => null() !< all timed sections (up to MAX_NR_TIMED_SECTIONS)
+    type(MeasuredSectionType), dimension(:), pointer :: all_sections => null() !< all timed sections (expanded when full)
     type(STLStackInt) :: callstack !< call stack of section ids
   contains
     procedure :: pre_init
@@ -59,6 +59,7 @@ module ProfilerModule
     ! private
     procedure, private :: set_print_option
     procedure, private :: add_section
+    procedure, private :: expand_sections
     procedure, private :: print_section
     procedure, private :: print_total
     procedure, private :: aggregate_walltime
@@ -88,8 +89,6 @@ contains
     type(CharacterStringType), dimension(:), contiguous, &
       pointer :: slntype
     character(len=:), pointer :: prprof
-    integer(I4B) :: i
-    integer(I4B) :: max_sections
     integer(I4B) :: nr_solutions
 
     this%tmr_run = -1
@@ -111,16 +110,7 @@ contains
     call mem_setptr(prprof, 'PRPROF', input_mempath)
     call this%set_print_option(prprof)
 
-    max_sections = MAX_SECTIONS_PER_SLN * nr_solutions
-    allocate (this%all_sections(max_sections))
-    do i = 1, max_sections
-      this%all_sections(i)%title = "undefined"
-      this%all_sections(i)%status = 0
-      this%all_sections(i)%walltime = DZERO
-      this%all_sections(i)%count = 0
-      this%all_sections(i)%parent_id = 0
-      call this%all_sections(i)%children%init()
-    end do
+    call this%expand_sections(INITIAL_SECTIONS_PER_SLN * nr_solutions)
 
     this%nr_sections = 0
     this%root_id = 0
@@ -138,7 +128,6 @@ contains
   !! passing the parent id will add it as a child
   !< in the tree
   function add_section(this, title, parent_id) result(section_id)
-    use SimModule, only: ustop
     class(ProfilerType) :: this
     character(len=*) :: title
     integer(I4B) :: parent_id
@@ -148,9 +137,7 @@ contains
     this%nr_sections = this%nr_sections + 1
     section_id = this%nr_sections
     if (section_id > size(this%all_sections)) then
-      write (*, *) "Internal error: Too many profiled sections, "&
-        &"disable profiling to circumvent."
-      call ustop()
+      call this%expand_sections(size(this%all_sections))
     end if
 
     ! initialize new section
@@ -170,6 +157,36 @@ contains
     end if
 
   end function add_section
+
+  !> @brief Add empty sections, keeping the existing ones
+  !<
+  subroutine expand_sections(this, nr_new)
+    class(ProfilerType) :: this
+    integer(I4B), intent(in) :: nr_new !< number of sections to add
+    ! local
+    integer(I4B) :: i, nr_old
+    type(MeasuredSectionType), dimension(:), pointer :: sections
+
+    nr_old = 0
+    if (associated(this%all_sections)) nr_old = size(this%all_sections)
+
+    allocate (sections(nr_old + nr_new))
+    do i = 1, nr_old
+      sections(i) = this%all_sections(i)
+    end do
+    do i = nr_old + 1, nr_old + nr_new
+      sections(i)%title = "undefined"
+      sections(i)%status = 0
+      sections(i)%walltime = DZERO
+      sections(i)%count = 0
+      sections(i)%parent_id = 0
+      call sections(i)%children%init()
+    end do
+
+    if (associated(this%all_sections)) deallocate (this%all_sections)
+    this%all_sections => sections
+
+  end subroutine expand_sections
 
   !> @brief Start section timing, add when not exist yet (i.e. when id < 1)
   !<

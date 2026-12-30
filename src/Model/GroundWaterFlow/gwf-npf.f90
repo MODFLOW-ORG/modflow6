@@ -1,5 +1,5 @@
 module GwfNpfModule
-  use KindModule, only: DP, I4B
+  use KindModule, only: DP, I4B, LGP
   use SimVariablesModule, only: errmsg, warnmsg
   use DisuModule, only: DisuType
   use ConstantsModule, only: DZERO, DEM9, DEM8, DEM7, DEM6, DEM2, &
@@ -108,6 +108,7 @@ module GwfNpfModule
     type(TvkType), pointer :: tvk => null() !< TVK object
     integer(I4B), pointer :: kchangeper => null() !< last stress period in which any node K (or K22, or K33) values were changed (0 if unchanged from start of simulation)
     integer(I4B), pointer :: kchangestp => null() !< last time step in which any node K (or K22, or K33) values were changed (0 if unchanged from start of simulation)
+    integer(I4B), dimension(:), pointer, contiguous :: itacstatus => null() !< TAC cell status (0 held inactive), if a TAC package is active
     integer(I4B), dimension(:), pointer, contiguous :: nodekchange => null() ! grid array of flags indicating for each node whether its K (or K22, or K33) value changed (1) at (kchangeper, kchangestp) or not (0)
     !
     integer(I4B), dimension(:), pointer, contiguous :: iformulation => null() !< active formulation for the connection (size: nja)
@@ -132,6 +133,11 @@ module GwfNpfModule
     procedure :: npf_da
     procedure :: allocate_scalars
     procedure :: rewet_check
+    procedure :: is_tac_inactive
+    procedure :: tac_deactivate_cell
+    procedure :: tac_reactivate_cell
+    procedure :: tac_dry_hold
+    procedure :: tac_update_xt3d
     procedure :: hy_eff
     procedure :: calc_spdis
     procedure :: sav_spdis
@@ -188,7 +194,6 @@ contains
   !<
   subroutine npf_cr(npfobj, name_model, input_mempath, inunit, iout)
     ! -- modules
-    use KindModule, only: LGP
     use MemoryManagerExtModule, only: mem_set_value
     ! -- dummy
     type(GwfNpfType), pointer :: npfobj
@@ -448,6 +453,7 @@ contains
       do n = 1, this%dis%nodes
         if (this%wetdry(n) == DZERO) cycle
         if (this%ibound(n) /= 0) cycle
+        if (this%is_tac_inactive(n)) cycle
         hold(n) = this%dis%bot(n)
       end do
       !
@@ -455,6 +461,7 @@ contains
       do n = 1, this%dis%nodes
         if (this%wetdry(n) == DZERO) cycle
         if (this%ibound(n) /= 0) cycle
+        if (this%is_tac_inactive(n)) cycle
         hnew(n) = DHDRY
       end do
     end if
@@ -1267,6 +1274,7 @@ contains
     if (this%invsc /= 0) then
       nullify (this%vsc)
     end if
+    nullify (this%itacstatus)
     !
     ! -- Scalars
     call mem_deallocate(this%iname)
@@ -2546,7 +2554,8 @@ contains
     if (this%irewet > 0) then
       itflg = mod(kiter, this%iwetit)
       if (itflg == 0) then
-        if (this%ibound(node) == 0 .and. this%wetdry(node) /= DZERO) then
+        if (this%ibound(node) == 0 .and. this%wetdry(node) /= DZERO .and. &
+            .not. this%is_tac_inactive(node)) then
           !
           ! -- Calculate wetting elevation
           bbot = this%dis%bot(node)
@@ -2583,6 +2592,72 @@ contains
       end if
     end if
   end subroutine rewet_check
+
+  !> @brief Return true if a TAC package holds the cell inactive
+  !<
+  function is_tac_inactive(this, n) result(inactive)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    logical(LGP) :: inactive
+    !
+    inactive = .false.
+    if (associated(this%itacstatus)) inactive = (this%itacstatus(n) == 0)
+  end function is_tac_inactive
+
+  !> @brief Remove the saturated thickness of a cell a TAC package deactivates
+  !<
+  function tac_deactivate_cell(this, n) result(satsave)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP) :: satsave !< saturation before deactivation
+    !
+    satsave = this%sat(n)
+    this%sat(n) = DZERO
+  end function tac_deactivate_cell
+
+  !> @brief Set the saturation of a cell a TAC package reactivates
+  !!
+  !! A dry cell has none, and a confined cell takes back its saturation at
+  !! deactivation because it is not recalculated.
+  !<
+  subroutine tac_reactivate_cell(this, n, satsave, dry)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP), intent(in) :: satsave !< saturation at deactivation
+    logical(LGP), intent(in) :: dry !< cell is reactivated dry
+    !
+    if (dry) then
+      this%sat(n) = DZERO
+    else if (this%icelltype(n) == 0) then
+      this%sat(n) = satsave
+    end if
+  end subroutine tac_reactivate_cell
+
+  !> @brief Old head of a cell a TAC package reactivates dry
+  !!
+  !! The bottom for a cell that can rewet, as npf_ad sets it, or HDRY.
+  !<
+  function tac_dry_hold(this, n) result(h)
+    class(GwfNpfType) :: this
+    integer(I4B), intent(in) :: n !< reduced node number
+    real(DP) :: h !< old head
+    !
+    h = DHDRY
+    if (this%irewet > 0) then
+      if (this%wetdry(n) /= DZERO) h = this%dis%bot(n)
+    end if
+  end function tac_dry_hold
+
+  !> @brief Rebuild the XT3D terms of confined connections after a TAC change
+  !<
+  subroutine tac_update_xt3d(this)
+    class(GwfNpfType) :: this
+    !
+    if (this%ixt3d == 0) return
+    if (this%xt3d%lamatsaved .and. .not. this%xt3d%ldispersion) then
+      call this%xt3d%xt3d_fcpc(this%dis%nodes, .true.)
+    end if
+  end subroutine tac_update_xt3d
 
   !> @brief Print wet/dry message
   !<

@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "When a PRT Model ran in the same simulation as a GWF Model with the Skeletal Storage, Compaction, and Subsidence (CSUB) Package, CSUB storage flows were left out, which could affect particle paths through quad-refined cells. CSUB storage flows are now included, as they are when a PRT Model reads flows from a GWF budget file."

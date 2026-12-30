@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "When a PRT Model ran in the same simulation as a GWF Model with the Storage (STO) Package, storage flows were left out, which could affect particle paths through quad-refined cells. Storage flows are now included, as they are when a PRT Model reads flows from a GWF budget file."

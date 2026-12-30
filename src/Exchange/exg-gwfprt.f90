@@ -101,6 +101,13 @@ contains
       call store_error(errmsg, terminate=.true.)
     end if
     !
+    ! -- PRT does not yet follow cells a GWF TAC package changes
+    if (gwfmodel%intac > 0) then
+      write (errmsg, '(3a)') 'GWF model ', trim(gwfmodel%name), &
+        ' has a TAC package, which cannot yet be used with a PRT model.'
+      call store_error(errmsg, terminate=.true.)
+    end if
+    !
     ! -- Verify that PRT model is of the correct type
     if (.not. associated(prtmodel)) then
       write (errmsg, '(3a)') 'Problem with GWF-PRT exchange ', trim(this%name), &
@@ -156,12 +163,6 @@ contains
     call mem_checkin(prtmodel%fmi%gwfflowja, &
                      'GWFFLOWJA', prtmodel%fmi%memoryPath, &
                      'FLOWJA', gwfmodel%memoryPath)
-    !
-    ! -- Set the npf flag so that specific discharge is available for
-    !    transport calculations if dispersion is active
-    if (prtmodel%indsp > 0) then
-      gwfmodel%npf%icalcspdis = 1
-    end if
   end subroutine exg_df
 
   subroutine exg_ar(this)
@@ -263,15 +264,19 @@ contains
     !
     ! -- setup pointers to the flow storage rates. GWF strg arrays are
     !    available after the gwf_ar routine is called.
-    if (prtmodel%inmst > 0) then
-      if (gwfmodel%insto > 0) then
-        prtmodel%fmi%gwfstrgss => gwfmodel%sto%strgss
-        prtmodel%fmi%igwfstrgss = 1
-        if (gwfmodel%sto%iusesy == 1) then
-          prtmodel%fmi%gwfstrgsy => gwfmodel%sto%strgsy
-          prtmodel%fmi%igwfstrgsy = 1
-        end if
+    if (gwfmodel%insto > 0) then
+      prtmodel%fmi%gwfstrgss => gwfmodel%sto%strgss
+      prtmodel%fmi%igwfstrgss = 1
+      if (gwfmodel%sto%iusesy == 1) then
+        prtmodel%fmi%gwfstrgsy => gwfmodel%sto%strgsy
+        prtmodel%fmi%igwfstrgsy = 1
       end if
+    end if
+
+    ! -- set a pointer to the total CSUB storage flow in each cell
+    if (gwfmodel%incsub > 0) then
+      prtmodel%fmi%gwfstrgcsub => gwfmodel%csub%cell_stor
+      prtmodel%fmi%igwfstrgcsub = 1
     end if
 
     ! -- transfer the boundary package information from gwf to prt

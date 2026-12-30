@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "solution"
+description = "A simulation using PROFILE\\_OPTION stopped with the error ``Too many profiled sections'' when it timed more than 40 sections per solution. The number of timed sections is no longer limited."
