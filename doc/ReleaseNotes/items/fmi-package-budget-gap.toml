@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "A GWT or GWE Model that reads flows from files through the FMI Package now stops with an error if the mover or an advanced package budget file is missing a stress period or time step. Previously, flows from another time step could be silently used for the missing one, even if the GWF budget file was complete."
