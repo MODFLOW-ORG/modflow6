@@ -2,6 +2,8 @@ Input to the Groundwater Transport (GWT-GWT) Exchange is read from the file that
 
 The list of exchanges entered into the EXCHANGEDATA block must be identical to the list of exchanges entered for the GWF-GWF input file.  One way to ensure that this information is identical is to put this list into an external file and refer to this same list using the OPEN/CLOSE functionality in both this EXCHANGEDATA input block and the EXCHANGEDATA input block in the GWF-GWF input file.
 
+Each GWT Model in a GWT-GWT Exchange currently must get its flows from a GWF Model in the same simulation, through a GWF-GWT Exchange.  The GWT-GWT Exchange is not yet supported with flows read from files by the FMI Package.
+
 \vspace{5mm}
 \subsubsection{Structure of Blocks}
 \lstinputlisting[style=blockdefinition]{./mf6ivar/tex/exg-gwtgwt-options.dat}

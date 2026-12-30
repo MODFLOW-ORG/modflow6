@@ -256,6 +256,11 @@ contains
   subroutine validate_exchange(this)
     ! -- dummy
     class(GweExchangeType) :: this !<  GweExchangeType
+    ! -- formats
+    character(len=*), parameter :: fmtflowerr = &
+      "('GWE-GWE exchange ', a, ' requires that GWE model ', a, ' get its &
+      &flows from a GWF model in the same simulation, through a GWF-GWE &
+      &exchange. Flows cannot be read from files by the FMI package.')"
     !
 
     ! Ensure gwfmodel names were entered
@@ -270,6 +275,20 @@ contains
                             ' requires that GWFMODELNAME2 be entered in the &
                             &OPTIONS block.'
       call store_error(errmsg)
+    end if
+    !
+    ! Ensure flows come from GWF models in this simulation
+    if (associated(this%gwemodel1)) then
+      if (this%gwemodel1%fmi%flows_from_file) then
+        write (errmsg, fmtflowerr) trim(this%name), trim(this%gwemodel1%name)
+        call store_error(errmsg)
+      end if
+    end if
+    if (associated(this%gwemodel2)) then
+      if (this%gwemodel2%fmi%flows_from_file) then
+        write (errmsg, fmtflowerr) trim(this%name), trim(this%gwemodel2%name)
+        call store_error(errmsg)
+      end if
     end if
     !
     ! Periodic boundary condition in exchange don't allow XT3D (=interface model)
