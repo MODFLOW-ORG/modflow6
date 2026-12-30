@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "The PRT Model ignored DRY\\_TRACKING\\_METHOD for a particle above the water table in a partially saturated cell that no water leaves through any face, for instance when there is no flow. The particle terminated immediately with status code 5. DRY\\_TRACKING\\_METHOD now applies, so with STAY the particle is held and can move again if the water table rises, with STOP it terminates with status code 7, and with DROP it terminates at the water table with status code 5. If the cell contains a sink, the particle still terminates immediately with status code 5."
