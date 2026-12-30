@@ -1,4 +1,4 @@
-Excavation and backfill change the part of an aquifer that holds water. An open-pit mine is excavated from the land surface in lifts, and a tunnel or an underground mine advances through the aquifer in segments. The material removed no longer stores or transmits water. A pit, a trench, or a mined opening can later be backfilled with material whose properties differ from those of the aquifer. An embankment or a landfill adds material above the original land surface. The Transient Active Cell (TAC) Package represents these changes by making model cells inactive and active again during a simulation.
+Excavation and backfill change the part of an aquifer that holds water. An open-pit mine is excavated from the land surface in benches, and a tunnel or an underground mine advances through the aquifer in segments. The material removed no longer stores or transmits water. A pit, a trench, or a mined opening can later be backfilled with material whose properties differ from those of the aquifer. An embankment or a landfill adds material above the original land surface. The Transient Active Cell (TAC) Package represents these changes by making model cells inactive and active again during a simulation.
 
 The TAC Package is a package of the Groundwater Flow (GWF) Model \citep{modflow6gwf}. This chapter describes cell status, the effects of a change in status on the GWF Model, the limitations of the package, and the steps to set up a model that uses it. An example simulates a pit that is excavated, partly backfilled, and then filled by two lakes that coalesce. The package cannot yet be used with the Groundwater Transport (GWT), Groundwater Energy (GWE), or Particle Tracking (PRT) Models.
 
@@ -107,8 +107,8 @@ The assumptions and limitations that apply to every use of the TAC Package are:
 
 A model that uses the TAC Package is set up like other transient models, with these additional steps:
 \begin{enumerate}
-\item \textbf{Grid.} The grid must include every cell that is active at any time. Cells of material placed above the original land surface are made inactive at the start with ISTATUS. Layer boundaries at the elevations of planned lifts and benches, and column or row boundaries at the walls, allow an excavation to be represented with whole cells. For an underground excavation, layer boundaries are placed at the elevations of the floor and roof.
-\item \textbf{Stress periods.} Each lift, tunnel segment, or stage of backfill starts a stress period. Short time steps at the start of the stress period resolve the rapid drawdown or recovery after a status change.
+\item \textbf{Grid.} The grid must include every cell that is active at any time. Cells of material placed above the original land surface are made inactive at the start with ISTATUS. Layer boundaries at the elevations of planned benches, and column or row boundaries at the walls, allow an excavation to be represented with whole cells. For an underground excavation, layer boundaries are placed at the elevations of the floor and roof.
+\item \textbf{Stress periods.} Each bench, tunnel segment, or lift of backfill starts a stress period. Short time steps at the start of the stress period resolve the rapid drawdown or recovery after a status change.
 \item \textbf{Seepage faces.} Drains on the active cells next to an excavation remove the water that enters through its walls and floor and, for an underground excavation, its roof. The drain elevation is the bottom of a wall or roof cell or the top of a floor cell, and the drain conductance should be large enough not to limit the discharge. The list of drains changes in each stress period as the excavation advances.
 \item \textbf{Backfill.} The hydraulic conductivity, specific yield, and specific storage of backfill are assigned with TVK and TVS in the stress period it is placed. HEADNEIGHBOR suits backfill placed in a dewatered excavation, because it assigns heads from the cells around the excavation. HEAD is used when the head in the backfill is known or when a group has no active neighbor.
 \item \textbf{Pit lakes.} A lake that forms in an open excavation is made active in the stress period after dewatering ends. The user specifies its connections to the cells in the floor and walls of the excavation. Where a ridge divides the excavation, each side is a separate lake, and a SILL outlet between the two lakes simulates flow in either direction over the ridge crest. The SILL outlet requires the implicit lake stage formulation (Chapter~\ref{ch:lak-implicit}). The implicit formulation can also be needed for a single pit lake. For one lake in a pit similar to that in the example, the classic formulation did not converge when the lake was made active, with or without the TAC Package.
@@ -124,14 +124,14 @@ The example simulates a pit that is excavated in an unconfined aquifer, partly b
 
 The problem is a cross section through an unconfined aquifer 1,525 meters (m) long and 50~m thick, divided into 61 columns 25~m wide and 10 layers 5~m thick (fig.~\ref{fig:tacpitgeometry}).
 
-A pit is excavated in four lifts of 10~m, one each year (fig.~\ref{fig:tacpitgeometry}\textit{A}). The second and third lifts are each one column narrower on each side than the lift above. The fourth lift is excavated only in the west part of the pit, so the pit floor is at 10~m in the west and at 20~m in the east.
+A pit is excavated in four benches of 10~m, one each year (fig.~\ref{fig:tacpitgeometry}\textit{A}). The second and third benches are each one column narrower on each side than the bench above. The fourth bench is excavated only in the west part of the pit, so the pit floor is at 10~m in the west and at 20~m in the east.
 
 After the fourth year, backfill is placed as a ridge that divides the pit, and dewatering ends (fig.~\ref{fig:tacpitgeometry}\textit{B}). The ridge crest is at 25~m. A lake forms on each side of the ridge. The simulation continues for 30 years after the backfill is placed.
 
 \begin{figure}[!ht]
 	\begin{center}
 	\includegraphics{./Figures/TACPitGeometry.pdf}
-	\caption[Cross sections of the pit-mining example]{Cross sections of the pit-mining example. \textit{A}, The four lifts of the excavation; \textit{B}, the backfill ridge and the two lakes in the open part of the pit. The dashed line separates the lakes above the ridge crest. Vertical exaggeration is about 10 to 1}
+	\caption[Cross sections of the pit-mining example]{Cross sections of the pit-mining example. \textit{A}, The four benches of the excavation; \textit{B}, the backfill ridge and the two lakes in the open part of the pit. The dashed line separates the lakes above the ridge crest. Vertical exaggeration is about 10 to 1}
 	\label{fig:tacpitgeometry}
 	\end{center}
 \end{figure}
@@ -144,9 +144,9 @@ The two lakes are made active when the backfill is placed. Vertical connections 
 
 \subsubsection{Groundwater Flow Results}
 
-Each lift lowers the water table at the pit to the new floor (fig.~\ref{fig:tacpitwatertable}). At the end of each lift, the water table is 0.05~m or less above the floor in the cells below it. It is 0.3~m or less above the floor in the cells next to the walls, because the drains in those cells are at the bottom of the lift. The low water table extends one cell beyond the excavated cells on each side for this reason. The fourth lift is excavated only in the west part of the pit, so the water table rises from its floor to the floor of the third lift at the east wall.
+Each bench lowers the water table at the pit to the new floor (fig.~\ref{fig:tacpitwatertable}). At the end of each bench, the water table is 0.05~m or less above the floor in the cells below it. It is 0.3~m or less above the floor in the cells next to the walls, because the drains in those cells are at the bottom of the bench. The low water table extends one cell beyond the excavated cells on each side for this reason. The fourth bench is excavated only in the west part of the pit, so the water table rises from its floor to the floor of the third bench at the east wall.
 
-The drains discharge the water that flows into the pit (fig.~\ref{fig:tacpittimeseries}\textit{A}). The discharge is largest in the first time step of each lift, at about 1,400 cubic meters per day (m$^3$/d) for the second and third lifts. It then declines as storage near the pit is depleted. This peak is an average over a time step of 4.1 days, so it depends on the length of the time step. At the end of the fourth lift, the discharge is about 430~m$^3$/d.
+The drains discharge the water that flows into the pit (fig.~\ref{fig:tacpittimeseries}\textit{A}). The discharge is largest in the first time step of each bench, at about 1,400 cubic meters per day (m$^3$/d) for the second and third benches. It then declines as storage near the pit is depleted. This peak is an average over a time step of 4.1 days, so it depends on the length of the time step. At the end of the fourth bench, the discharge is about 430~m$^3$/d.
 
 Excavation removes 51,347 cubic meters (m$^3$) of water held in the excavated cells, as reported in the TAC budget. The backfill is placed in a dewatered pit, and HEADNEIGHBOR assigns it the low heads in the walls and floor. Most of the backfill starts nearly dry, and reactivation adds 9~m$^3$ (4~m$^3$ with aquifer properties).
 
@@ -178,12 +178,12 @@ The TAC budget at the end of the simulation with backfill properties reports the
  PERCENT DISCREPANCY =           0.00     PERCENT DISCREPANCY =           0.00
 \end{lstlisting}
 
-\noindent The cumulative GWF inflow, 51,347~m$^3$, is the water removed with the four lifts, and the cumulative GWF outflow, 9~m$^3$, is the water added with the backfill. The reservoir gained the water removed in the stress periods of the lifts, reported as STORAGE outflow, and lost the water added in the stress period of the backfill, reported as STORAGE inflow. The rates for the time step are zero, because cells change status only in the first time step of a stress period. The cumulative inflow equals the cumulative outflow, so the percent discrepancy is zero.
+\noindent The cumulative GWF inflow, 51,347~m$^3$, is the water removed with the four benches, and the cumulative GWF outflow, 9~m$^3$, is the water added with the backfill. The reservoir gained the water removed in the stress periods of the benches, reported as STORAGE outflow, and lost the water added in the stress period of the backfill, reported as STORAGE inflow. The rates for the time step are zero, because cells change status only in the first time step of a stress period. The cumulative inflow equals the cumulative outflow, so the percent discrepancy is zero.
 
 \begin{figure}[!ht]
 	\begin{center}
 	\includegraphics{./Figures/TACPitWaterTable.pdf}
-	\caption[Water table at the end of each lift and of recovery in the pit-mining example]{Water table at the end of each lift and 30 years after backfill in the pit-mining example. The shaded areas are the cells excavated in each lift. The water table is near the floor of a lift in the cells next to its walls, because the drains in those cells are at the bottom of the lift}
+	\caption[Water table at the end of each bench and of recovery in the pit-mining example]{Water table at the end of each bench and 30 years after backfill in the pit-mining example. The shaded areas are the cells excavated in each bench. The water table is near the floor of a bench in the cells next to its walls, because the drains in those cells are at the bottom of the bench}
 	\label{fig:tacpitwatertable}
 	\end{center}
 \end{figure}

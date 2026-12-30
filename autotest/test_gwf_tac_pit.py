@@ -7,17 +7,17 @@ constant heads of 28 m in the end columns, and recharge on the highest active
 cell. Four stress periods of one 10-day time step:
 
   1. no pit;
-  2. the first lift (layer 1, columns 3 to 5) is excavated; drains on the walls
+  2. the first bench (layer 1, columns 3 to 5) is excavated; drains on the walls
      and floor of the pit act as seepage faces at the pit floor (20 m);
-  3. the second lift (layer 2, columns 3 to 5) is excavated; the drains follow
+  3. the second bench (layer 2, columns 3 to 5) is excavated; the drains follow
      the walls and floor down to 10 m;
-  4. the second lift is backfilled with HEADNEIGHBOR, the drains are removed,
-     and a lake, inactive until then, is made active in the open first lift,
+  4. the second bench is backfilled with HEADNEIGHBOR, the drains are removed,
+     and a lake, inactive until then, is made active in the open first bench,
      connected to the backfill below and the walls beside it.
 
 Checks: the model budget closes in every step; the drains discharge in
 periods 2 and 3 and are gone in period 4; recharge moves to the pit floor and
-onto the backfill; the water TAC removes when the first lift is excavated is
+onto the backfill; the water TAC removes when the first bench is excavated is
 the specific yield water of those cells; and the lake stage rises above the
 pit floor once the lake is active.
 """
@@ -77,7 +77,7 @@ def build_models(idx, test):
         gwf, save_flows=True, stress_period_data={1: drn1, 2: drn2, 3: []}
     )
 
-    # the lake in the open first lift, on the backfill and against the walls
+    # the lake in the open first bench, on the backfill and against the walls
     conn = [
         [0, i, (1, 0, j), "VERTICAL", 1.0, 0.0, 0.0, 0.0, 0.0]
         for i, j in enumerate(pit)
@@ -163,7 +163,7 @@ def check_output(idx, test):
         expected = {node(pit_layer[kper] if j in pit else 0, j) for j in range(ncol)}
         assert nodes == expected, (kper, sorted(nodes))
 
-    # water removed with the first lift: specific yield water above its bottom
+    # water removed with the first bench: specific yield water above its bottom
     tac = cbc.get_data(text="DATA-TAC", kstpkper=(0, 1))[0]
     assert sorted(int(n) for n in tac["node"]) == [node(0, j) for j in pit]
     expected = sum(sy * area * (min(heads[0, 0, j], top) - botm[0]) for j in pit)
