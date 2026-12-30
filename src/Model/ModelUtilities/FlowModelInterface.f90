@@ -832,7 +832,9 @@ contains
       &IS INCOMPATIBLE WITH TIME DISCRETIZATION IN COUPLED MODEL. &
       &IF THERE IS MORE THAN ONE TIME STEP IN THE BUDGET FILE FOR A &
       &GIVEN STRESS PERIOD, BUDGET FILE TIME STEPS MUST MATCH THE &
-      &COUPLED MODEL TIME STEPS ONE-FOR-ONE IN THAT STRESS PERIOD.')"
+      &COUPLED MODEL TIME STEPS ONE-FOR-ONE IN THAT STRESS PERIOD. &
+      &CHECK THAT OUTPUT CONTROL IN THE FLOW MODEL SAVED THE BUDGET FOR &
+      &EVERY TIME STEP.')"
     !
     ! -- If the latest record read from the budget file is from a stress
     ! -- period with only one time step, reuse that record (do not read a
@@ -1067,7 +1069,8 @@ contains
             &DOES NOT MATCH PERIOD NUMBER IN MODEL.  IF THERE &
            &IS MORE THAN ONE TIME STEP IN THE HEAD FILE FOR A GIVEN STRESS &
             &PERIOD, HEAD FILE TIME STEPS MUST MATCH MODEL TIME STEPS &
-            &ONE-FOR-ONE IN THAT STRESS PERIOD.'
+            &ONE-FOR-ONE IN THAT STRESS PERIOD. CHECK THAT OUTPUT CONTROL &
+            &IN THE FLOW MODEL SAVED HEADS FOR EVERY TIME STEP.'
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
         end if
@@ -1078,7 +1081,8 @@ contains
             &DOES NOT MATCH TIME STEP NUMBER IN MODEL.  IF THERE &
            &IS MORE THAN ONE TIME STEP IN THE HEAD FILE FOR A GIVEN STRESS &
             &PERIOD, HEAD FILE TIME STEPS MUST MATCH MODEL TIME STEPS &
-            &ONE-FOR-ONE IN THAT STRESS PERIOD.'
+            &ONE-FOR-ONE IN THAT STRESS PERIOD. CHECK THAT OUTPUT CONTROL &
+            &IN THE FLOW MODEL SAVED HEADS FOR EVERY TIME STEP.'
           call store_error(errmsg)
           call store_error_unit(this%iuhds)
         end if
