@@ -93,6 +93,7 @@ The following is a list of the main assumptions and limitations of the PRT Model
 
 \begin{itemize}
 \item Particle tracks calculated by the PRT Model take into account advective motion only. Diffusive or dispersive transport of particles is not simulated.
+\item The PRT Model does not simulate flow or travel time in the unsaturated zone. With DRY\_TRACKING\_METHOD DROP, the default, particles cross the dry part of partially saturated cells and dry-but-active cells (with the Newton-Raphson formulation) instantaneously.
 \item The PRT Model uses the same spatial discretization used by the GWF Model, which may be represented using either a structured (DIS) or an unstructured (DISV) grid. Grids of DISU type are not supported.
 \item Tracking of particles through advanced stress package features such as lakes and streams reaches and exchange of particles between PRT models is not supported.
 \item ``Backward tracking'' is not supported explicitly. However, backward tracking can be performed by preprocessing the binary budget and head files to reverse the chronological order of the flow and head information. FloPy \citep{bakker2016flopy, hughes2023flopy, flopysoftware} provides utilities for this.
