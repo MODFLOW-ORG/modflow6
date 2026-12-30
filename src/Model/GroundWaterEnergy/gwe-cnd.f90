@@ -42,6 +42,7 @@ module GweCndModule
     integer(I4B), pointer :: ixt3d => null() ! flag indicating xt3d is active
     type(Xt3dType), pointer :: xt3d => null() ! xt3d object
     real(DP), dimension(:), pointer, contiguous :: dispcoef => null() ! disp coefficient (only if xt3d not active)
+    real(DP), dimension(:), pointer, contiguous :: xt3dsat => null() ! saturation of one for all cells passed to xt3d (only if xt3d active)
     integer(I4B), pointer :: id22 => null() ! flag indicating d22 is available
     integer(I4B), pointer :: id33 => null() ! flag indicating d33 is available
     real(DP), dimension(:), pointer, contiguous :: d11 => null() ! dispersion coefficient
@@ -237,7 +238,7 @@ contains
     if (kstp * kper == 1) then
       if (this%ixt3d > 0) then
         call this%xt3d%xt3d_ar(this%fmi%ibdgwfsat0, this%d11, this%id33, &
-                               this%d33, this%fmi%gwfsat, this%id22, this%d22, &
+                               this%d33, this%xt3dsat, this%id22, this%d22, &
                                this%iangle1, this%iangle2, this%iangle3, &
                                this%angle1, this%angle2, this%angle3)
       end if
@@ -396,10 +397,12 @@ contains
   subroutine allocate_arrays(this, nodes)
     ! -- modules
     use MemoryManagerModule, only: mem_allocate
-    use ConstantsModule, only: DZERO
+    use ConstantsModule, only: DZERO, DONE
     ! -- dummy
     class(GweCndType) :: this
     integer(I4B), intent(in) :: nodes
+    ! -- local
+    integer(I4B) :: n
     !
     ! -- Allocate
     call mem_allocate(this%alh, nodes, 'ALH', trim(this%memoryPath))
@@ -422,6 +425,21 @@ contains
                         trim(this%memoryPath))
     else
       call mem_allocate(this%dispcoef, 0, 'DISPCOEF', trim(this%memoryPath))
+    end if
+    !
+    ! -- Allocate the saturation passed to xt3d if xt3d is in use. Heat is
+    !    conducted through the full thickness of a cell, including the solids
+    !    of its unsaturated part, so xt3d uses a saturation of one for every
+    !    cell, as the formulation without xt3d does. The effect of saturation
+    !    on conduction through water is included in the bulk thermal
+    !    conductivity.
+    if (this%ixt3d > 0) then
+      call mem_allocate(this%xt3dsat, nodes, 'XT3DSAT', trim(this%memoryPath))
+      do n = 1, nodes
+        this%xt3dsat(n) = DONE
+      end do
+    else
+      call mem_allocate(this%xt3dsat, 0, 'XT3DSAT', trim(this%memoryPath))
     end if
   end subroutine allocate_arrays
 
@@ -457,6 +475,7 @@ contains
       call mem_deallocate(this%ktw)
       call mem_deallocate(this%kts)
       call mem_deallocate(this%dispcoef)
+      call mem_deallocate(this%xt3dsat)
       if (this%ixt3d > 0) call this%xt3d%xt3d_da()
     end if
     !
