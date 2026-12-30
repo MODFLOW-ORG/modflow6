@@ -35,6 +35,7 @@ program tester
   use TestMessage, only: collect_message
   use TestNeighborFill, only: collect_neighborfill
   use TestNumericalModel, only: collect_numericalmodel
+  use TestProfiler, only: collect_profiler
   use TestPseudoInverse, only: collect_pinv
   use TestPtrHashTable, only: collect_ptrhashtable
   use TestSfrCrossSectionUtils, only: collect_sfrcrosssectionutils
@@ -94,6 +95,7 @@ program tester
                new_testsuite("Message", collect_message), &
                new_testsuite("NeighborFill", collect_neighborfill), &
                new_testsuite("NumericalModel", collect_numericalmodel), &
+               new_testsuite("Profiler", collect_profiler), &
                new_testsuite("PseudoInverse", collect_pinv), &
                new_testsuite("PtrHashTable", collect_ptrhashtable), &
                new_testsuite("SfrCrossSectionUtils", &

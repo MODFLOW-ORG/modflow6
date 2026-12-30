@@ -50,6 +50,7 @@ if test_drive.found()
     'Message',
     'NeighborFill',
     'NumericalModel',
+    'Profiler',
     'PseudoInverse',
     'PtrHashTable',
     'SfrCrossSectionUtils',
