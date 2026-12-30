@@ -276,8 +276,8 @@ def check_output(idx, test):
         t_end = t_wt + porosity * b_perched / N
         z_end = botm[0] + b_perched
         assert np.allclose([end.travel, end.x, end.z], [t_end, x_wt, z_end], rtol=1e-3)
-        assert len(drops) == 1
-        assert np.isclose(drops.iloc[0].travel, t_wt, rtol=1e-3)
+        # through the water table in layer 2, then in layer 1
+        assert np.allclose(drops.travel, [t_wt, t_end], rtol=1e-3)
     elif name.endswith("rch"):
         assert np.allclose(heads[-1, 1], b1, atol=1e-3)
         # z * b is constant along a track, so a particle meets the water

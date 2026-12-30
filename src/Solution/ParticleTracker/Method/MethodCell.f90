@@ -8,7 +8,7 @@ module MethodCellModule
                             TERM_NO_EXITS, TERM_BOUNDARY, TERM_NO_EXITS_SUB
   use ParticleEventModule, only: ParticleEventType
   use CellExitEventModule, only: CellExitEventType
-  use CellDefnModule, only: CellDefnType, SATURATION_DRY
+  use CellDefnModule, only: CellDefnType, SATURATION_DRY, SATURATION_WATERTABLE
   implicit none
 
   private
@@ -36,9 +36,12 @@ contains
   !! If the particle is not advancing, or if it's not at
   !! a boundary, nothing happens. Otherwise, raise a cell
   !! exit event. Then, if at a face where particles leave
-  !! the model, terminate.
+  !! the model, terminate. In backward mode, first report
+  !! leaving the water if the face is at the water table.
   !<
   subroutine try_pass(this, particle, nextlevel, advancing, tmax)
+    ! modules
+    use TdisModule, only: backward
     ! dummy
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
@@ -64,8 +67,14 @@ contains
     call this%cellexit(particle, tmax)
     if (.not. particle%advancing) return
 
-    if (this%cell%defn%isexitbnd(iboundary)) &
-      call this%terminate(particle, status=TERM_BOUNDARY)
+    associate (defn => this%cell%defn)
+      if (defn%isexitbnd(iboundary)) then
+        if (backward .and. iboundary == defn%npolyverts + 3 .and. &
+            defn%isatstat == SATURATION_WATERTABLE) &
+          call this%dropped(particle)
+        call this%terminate(particle, status=TERM_BOUNDARY)
+      end if
+    end associate
 
   end subroutine try_pass
 
