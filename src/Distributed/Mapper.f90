@@ -3,7 +3,8 @@ module MapperModule
   use ConstantsModule, only: LENVARNAME, LENMEMPATH
   use MemoryHelperModule, only: create_mem_path
   use IndexMapModule
-  use VirtualBaseModule, only: VirtualDataType, MAP_NODE_TYPE, MAP_CONN_TYPE
+  use VirtualBaseModule, only: VirtualDataType, VirtualIntType, MAP_NODE_TYPE, &
+                               MAP_CONN_TYPE
   use VirtualDataContainerModule, only: VDC_GWFEXG_TYPE, VDC_GWTEXG_TYPE, &
                                         VDC_GWEEXG_TYPE
   use VirtualModelModule, only: VirtualModelType, get_virtual_model
@@ -192,6 +193,15 @@ contains
     class(VirtualDataType), pointer :: vd
 
     v_model => get_virtual_model(iface_map%model_ids(model_idx))
+    ! skip a model whose flag says it does not have the variable
+    if (len_trim(dist_var%src_flag_name) > 0) then
+      vd => v_model%get_virtual_data(dist_var%src_flag_name, '')
+      select type (vd)
+      type is (VirtualIntType)
+        if (vd%get() == 0) return
+      end select
+    end if
+
     vd => v_model%get_virtual_data(dist_var%var_name, dist_var%subcomp_name)
 
     ! pick the right index map: connection based or node based,

@@ -176,6 +176,7 @@ module GwfCsubModule
     !
     ! -- cell storage variables
     real(DP), dimension(:), pointer, contiguous :: cell_wcstor => null() !< cell water compressibility storage
+    real(DP), dimension(:), pointer, contiguous :: cell_stor => null() !< total CSUB storage flow in each cell
     real(DP), dimension(:), pointer, contiguous :: cell_thick => null() !< cell compressible material thickness
     !
     ! -- interbed variables

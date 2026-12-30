@@ -5,7 +5,8 @@ module PrtFmiModule
   use ConstantsModule, only: DZERO, LENAUXNAME, LENPACKAGENAME, LENVARNAME
   use SimModule, only: store_error, count_errors, ustop
   use SimVariablesModule, only: errmsg, iFailedStepRetry
-  use FlowModelInterfaceModule, only: FlowModelInterfaceType
+  use FlowModelInterfaceModule, only: FlowModelInterfaceType, &
+                                      is_csub_storage
   use BaseDisModule, only: DisBaseType
   use BudgetObjectModule, only: BudgetObjectType
   use MemoryManagerModule, only: mem_allocate, mem_deallocate
@@ -236,12 +237,16 @@ contains
       this%StorageFlows = this%StorageFlows + this%gwfstrgss
     if (this%igwfstrgsy /= 0) &
       this%StorageFlows = this%StorageFlows + this%gwfstrgsy
+    if (this%igwfstrgcsub /= 0) &
+      this%StorageFlows = this%StorageFlows + this%gwfstrgcsub
 
     this%SourceFlows = DZERO
     this%SinkFlows = DZERO
     this%BoundaryFlows = DZERO
     this%BoundaryFaces = 0
     do ip = 1, this%nflowpack
+      ! CSUB flows are storage, not sources or sinks
+      if (is_csub_storage(this%gwfpackages(ip)%budtxt)) cycle
       iauxiflowface = 0
       naux = this%gwfpackages(ip)%naux
       if (naux > 0) then

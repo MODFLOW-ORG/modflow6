@@ -566,11 +566,15 @@ class TestFramework:
                 warn(f"MODFLOW API test {self.name} failed with error:\n{error}")
                 success, buff = False, []
         elif "mf6" in target.name:
+            if cargs is None:
+                cargs = []
+            elif isinstance(cargs, str):
+                cargs = [cargs]
             if self.parallel and ncpus > 1:
                 print(f"Parallel test {self.name} on {self.ncpus} processes")
                 success, buff, error = attempt(
                     lambda: run_command(
-                        mpiexec_command(workspace, target, ncpus),
+                        [*mpiexec_command(workspace, target, ncpus), *cargs],
                         workspace,
                         nprocs=ncpus,
                         timeout=self.timeout,
@@ -578,10 +582,6 @@ class TestFramework:
                     f"MODFLOW 6 parallel test {self.name}",
                 )
             else:
-                if cargs is None:
-                    cargs = []
-                elif isinstance(cargs, str):
-                    cargs = [cargs]
                 success, buff, error = attempt(
                     lambda: run_command(
                         [target, "mfsim.nam", *cargs],
