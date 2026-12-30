@@ -1,6 +1,7 @@
 """
 Near-ties between a particle's cell exit and another event.
 
+    exact: tracking times coinciding with cell exits
     ttime: tracking times a few ulps after cell exits
     tstep: a time step ending 1 ulp before a cell exit
 """
@@ -25,7 +26,7 @@ RELEASE_CELL = (0, 2, 2)
 # doesn't track exactly along an internal edge between ternary subcells
 RELEASE_POINT = (2.4, 7.3, 0.5)
 GRIDS = {"dis": "pollock", "disv": "pollock", "disvt": "ternary"}
-CASES = ["ttime", "tstep"]
+CASES = ["exact", "ttime", "tstep"]
 cases = [f"{simname}{case[1]}_{grid}" for case in CASES for grid in GRIDS]
 
 # all within is_close; offsets over 1 ulp would show a moved position
@@ -169,7 +170,7 @@ def read_track(ws, name):
 
 
 def exit_times(name, ws, mf6, grid):
-    """Run without near-ties. Return the first three exit times and all exit records."""
+    """Run without near-ties. Return exit times and all exit records."""
     perioddata = [(perlen, 1, 1.0)]
     gwf_ws = Path(ws) / "pre_gwf"
     gwf_sim = build_gwf_sim(name, gwf_ws, mf6, grid, perioddata)
@@ -182,8 +183,8 @@ def exit_times(name, ws, mf6, grid):
     trk = read_track(prt_ws, name)
     exits = trk[trk.ireason == EXIT]
     times = exits[exits.t > 0].t.unique()
-    assert len(times) >= 3
-    return [float(t) for t in times[:3]], exits
+    assert len(times) >= len(ULPS)
+    return [float(t) for t in times], exits
 
 
 def build_models(test, grid, case):
@@ -194,6 +195,9 @@ def build_models(test, grid, case):
     if case == "ttime":
         perioddata = [(perlen, 1, 1.0)]
         tracktimes = [float(t + k * np.spacing(t)) for t, k in zip(texits, ULPS)]
+    elif case == "exact":
+        perioddata = [(perlen, 1, 1.0)]
+        tracktimes = texits
     else:
         tstep = float(np.nextafter(texits[0], -np.inf))
         perioddata = [(tstep, 1, 1.0), (perlen - tstep, 1, 1.0)]
@@ -219,7 +223,7 @@ def check_output(test, grid, case):
     assert trk.ireason.iloc[0] == RELEASE
     assert (np.diff(trk.t) >= 0).all(), "times decrease"
 
-    if case == "ttime":
+    if case in ("exact", "ttime"):
         for t in test.tracktimes:
             # the tracking time is reported once, in the cell being left,
             # immediately followed by the exit, at the tracking time

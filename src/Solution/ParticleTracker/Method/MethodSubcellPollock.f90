@@ -98,9 +98,9 @@ contains
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
     ! local
-    real(DP) :: dt, dtexit, texit
+    real(DP) :: dtexit, texit
     logical(LGP) :: snap
-    real(DP) :: t, x, y, z
+    real(DP) :: t
     real(DP) :: t0, x0, y0, z0
     integer(I4B) :: i, exit_face, exit_soln
     type(LinearExitSolutionType) :: exit_solutions(3)
@@ -161,16 +161,11 @@ contains
           snap = .false.
         end if
         if (t > texit .or. t > tmax) exit
-        dt = min(t - t0, dtexit)
-        x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
-                  dt, x0, subcell%dx, exit_x%status == 1)
-        y = new_x(exit_y%v, exit_y%dvdx, subcell%vy1, subcell%vy2, &
-                  dt, y0, subcell%dy, exit_y%status == 1)
-        z = new_x(exit_z%v, exit_z%dvdx, subcell%vz1, subcell%vz2, &
-                  dt, z0, subcell%dz, exit_z%status == 1)
-        particle%x = x * subcell%dx
-        particle%y = y * subcell%dy
-        particle%z = z * subcell%dz
+        if (t == texit) then
+          call update_position(dtexit, exit_face)
+        else
+          call update_position(min(t - t0, dtexit), 0)
+        end if
         particle%ttrack = t
         call this%usertime(particle)
       end do
@@ -179,20 +174,10 @@ contains
     ! Computed exit time greater than the maximum time? Set the
     ! tracking time to tmax and calculate the particle location.
     if (texit .gt. tmax) then
-      t = tmax
-      dt = t - t0
-      x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
-                dt, x0, subcell%dx, exit_x%status == 1)
-      y = new_x(exit_y%v, exit_y%dvdx, subcell%vy1, subcell%vy2, &
-                dt, y0, subcell%dy, exit_y%status == 1)
-      z = new_x(exit_z%v, exit_z%dvdx, subcell%vz1, subcell%vz2, &
-                dt, z0, subcell%dz, exit_z%status == 1)
+      call update_position(tmax - t0, 0)
       exit_face = 0
       particle%advancing = .false.
-      particle%x = x * subcell%dx
-      particle%y = y * subcell%dy
-      particle%z = z * subcell%dz
-      particle%ttrack = t
+      particle%ttrack = tmax
       particle%iboundary(LEVEL_SUBFEATURE) = exit_face
       call this%timestep(particle)
       return
@@ -201,39 +186,57 @@ contains
     ! If we get to here, the particle is exiting the subcell.
     ! Its exit time is less than or equal to the maximum time.
     ! Set tracking time to the exit time and set exit location.
-    t = texit
-    dt = dtexit
-    if ((exit_face .eq. 1) .or. (exit_face .eq. 2)) then
-      x = DZERO
-      y = new_x(exit_y%v, exit_y%dvdx, subcell%vy1, subcell%vy2, &
-                dt, y0, subcell%dy, exit_y%status == 1)
-      z = new_x(exit_z%v, exit_z%dvdx, subcell%vz1, subcell%vz2, &
-                dt, z0, subcell%dz, exit_z%status == 1)
-      if (exit_face .eq. 2) x = DONE
-    else if ((exit_face .eq. 3) .or. (exit_face .eq. 4)) then
-      x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, dt, &
-                x0, subcell%dx, exit_x%status == 1)
-      y = DZERO
-      z = new_x(exit_z%v, exit_z%dvdx, subcell%vz1, subcell%vz2, dt, &
-                z0, subcell%dz, exit_z%status == 1)
-      if (exit_face .eq. 4) y = DONE
-    else if ((exit_face .eq. 5) .or. (exit_face .eq. 6)) then
-      x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
-                dt, x0, subcell%dx, exit_x%status == 1)
-      y = new_x(exit_y%v, exit_y%dvdx, subcell%vy1, subcell%vy2, &
-                dt, y0, subcell%dy, exit_y%status == 1)
-      z = DZERO
-      if (exit_face .eq. 6) z = DONE
-    else
+    if (exit_face < 1 .or. exit_face > 6) then
       print *, "programmer error, invalid exit face", exit_face
       call pstop(1)
     end if
-    particle%x = x * subcell%dx
-    particle%y = y * subcell%dy
-    particle%z = z * subcell%dz
-    particle%ttrack = t
+    call update_position(dtexit, exit_face)
+    particle%ttrack = texit
     particle%iboundary(LEVEL_SUBFEATURE) = exit_face
     call this%subcellexit(particle, tmax)
+
+  contains
+
+    !> @brief Update particle coordinates in the subcell frame.
+    !!
+    !! Clamps the exiting axis to the face when face is nonzero.
+    !<
+    subroutine update_position(dt, face)
+      real(DP), intent(in) :: dt
+      integer(I4B), intent(in) :: face
+      real(DP) :: x, y, z
+
+      if (face == 1) then
+        x = DZERO
+      else if (face == 2) then
+        x = DONE
+      else
+        x = new_x(exit_x%v, exit_x%dvdx, subcell%vx1, subcell%vx2, &
+                  dt, x0, subcell%dx, exit_x%status == 1)
+      end if
+
+      if (face == 3) then
+        y = DZERO
+      else if (face == 4) then
+        y = DONE
+      else
+        y = new_x(exit_y%v, exit_y%dvdx, subcell%vy1, subcell%vy2, &
+                  dt, y0, subcell%dy, exit_y%status == 1)
+      end if
+
+      if (face == 5) then
+        z = DZERO
+      else if (face == 6) then
+        z = DONE
+      else
+        z = new_x(exit_z%v, exit_z%dvdx, subcell%vz1, subcell%vz2, &
+                  dt, z0, subcell%dz, exit_z%status == 1)
+      end if
+
+      particle%x = x * subcell%dx
+      particle%y = y * subcell%dy
+      particle%z = z * subcell%dz
+    end subroutine update_position
 
   end subroutine track_subcell
 
