@@ -427,8 +427,9 @@ contains
     ! Flowja represents flow of particle mass and is positive into a cell.
     ! Currently, each particle is assigned unit mass.
     !
-    ! Reciprocal of time step size.
-    tled = DONE / delt
+    ! Reciprocal of time step size. Rates are zero in a step of zero length.
+    tled = DZERO
+    if (delt > DZERO) tled = DONE / delt
     !
     ! Flowja was updated continually as particles were tracked over the
     ! time step.  At this point, flowja contains the net particle mass
@@ -475,8 +476,9 @@ contains
 
     call create_particle(particle)
 
-    ! Reciprocal of time step size.
-    tled = DONE / delt
+    ! Reciprocal of time step size. Rates are zero in a step of zero length.
+    tled = DZERO
+    if (delt > DZERO) tled = DONE / delt
 
     ! Reset mass and rate arrays
     do n = 1, this%dis%nodes
