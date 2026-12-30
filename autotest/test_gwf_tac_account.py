@@ -256,7 +256,9 @@ def check_listing_budget(fpth, cbc, steps, delt):
                 key,
             )
             assert np.isclose(cum[key][i], total[key], rtol=1e-4, atol=1e-3), (ksp, key)
-        assert np.isclose(inc["PERCENT_DISCREPANCY"][i], 0.0, atol=1e-2), ksp
+        # the budget balances to the four decimals of the listing
+        assert abs(inc["IN-OUT"][i]) <= 1e-4, ksp
+        assert abs(cum["IN-OUT"][i]) <= 1e-4, ksp
 
     # the model budget is read as before
     model = flopy.utils.Mf6ListBudget(fpth)

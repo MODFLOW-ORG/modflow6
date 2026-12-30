@@ -23,7 +23,7 @@ module GwfTacModule
   private
   public :: GwfTacType
   public :: tac_cr
-  public :: tac_action, tac_check_change
+  public :: tac_action, tac_check_change, tac_budget_terms
   public :: TAC_INACTIVE, TAC_HEAD, TAC_HEADPREVIOUS
   public :: TAC_HEADNEIGHBOR, TAC_HEADNBR_WEIGHTED
   public :: TAC_OK, TAC_ERR_INACTIVE, TAC_ERR_ACTIVE, TAC_ERR_NOPREVIOUS
@@ -615,14 +615,32 @@ contains
 
   !> @brief Write the TAC budget to the listing file
   !!
-  !! Called every time step; STORAGE is the net water GWF exchanges with the
-  !! TAC reservoir, so the budget balances.
+  !! Called every time step to accumulate the volumes.
   !<
   subroutine tac_ot_bdsummary(this, ibudfl)
     class(GwfTacType) :: this !< TAC package object
     integer(I4B), intent(in) :: ibudfl !< print flag
     ! -- local
     real(DP), dimension(2, NBUDTERM) :: budterm
+    !
+    call tac_budget_terms(this%chgrem(1:this%nchg), this%chgadd(1:this%nchg), &
+                          delt, budterm)
+    call this%budget%reset()
+    call this%budget%addentry(budterm, delt, budtxt)
+    call this%budget%finalize_step(delt)
+    if (ibudfl /= 0) call this%budget%budget_ot(kstp, kper, this%iout)
+  end subroutine tac_ot_bdsummary
+
+  !> @brief Inflow and outflow rates of the GWF and STORAGE terms
+  !!
+  !! STORAGE is the net change of the TAC reservoir, so the budget balances.
+  !<
+  pure subroutine tac_budget_terms(volrem, voladd, dt, budterm)
+    real(DP), dimension(:), intent(in) :: volrem !< water removed from each changed cell
+    real(DP), dimension(:), intent(in) :: voladd !< water added to each changed cell
+    real(DP), intent(in) :: dt !< length of the time step
+    real(DP), dimension(2, NBUDTERM), intent(out) :: budterm !< inflow and outflow rate of each term
+    ! -- local
     real(DP) :: rnet
     integer(I4B) :: i, j
     !
@@ -635,22 +653,15 @@ contains
     ! -- water exchanged with the model, positive into the reservoir; a
     !    negative volume is added to the opposite side
     rnet = DZERO
-    do i = 1, this%nchg
-      call add_rate(budterm(1, IBUDGWF), budterm(2, IBUDGWF), &
-                    this%chgrem(i) / delt)
-      call add_rate(budterm(1, IBUDGWF), budterm(2, IBUDGWF), &
-                    -this%chgadd(i) / delt)
-      rnet = rnet + (this%chgrem(i) - this%chgadd(i)) / delt
+    do i = 1, size(volrem)
+      call add_rate(budterm(1, IBUDGWF), budterm(2, IBUDGWF), volrem(i) / dt)
+      call add_rate(budterm(1, IBUDGWF), budterm(2, IBUDGWF), -voladd(i) / dt)
+      rnet = rnet + (volrem(i) - voladd(i)) / dt
     end do
     !
     ! -- a gain in the reservoir is an outflow to storage
     call add_rate(budterm(1, IBUDSTORAGE), budterm(2, IBUDSTORAGE), -rnet)
-    !
-    call this%budget%reset()
-    call this%budget%addentry(budterm, delt, budtxt)
-    call this%budget%finalize_step(delt)
-    if (ibudfl /= 0) call this%budget%budget_ot(kstp, kper, this%iout)
-  end subroutine tac_ot_bdsummary
+  end subroutine tac_budget_terms
 
   !> @brief Add a rate to the inflow or outflow
   !<
