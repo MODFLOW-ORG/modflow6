@@ -153,7 +153,7 @@ If the top face of the cell is an assigned boundary face with inflow (`IFLOWFACE
 - If the cell above is dry-but-active (Newton), PRT follows the largest inflow upward through dry cells. If that inflow came from outside the model, the particle terminates with status `2` (reporting event `6`). If it came from a wet cell above or beside the dry column, forward paths entering the dry cell at different elevations can merge when they drop instantaneously to the same point on the water table, so the elevation before the drop cannot be recovered uniquely. `DRY_TRACKING_METHOD` controls what happens next:
   - `DROP` (default): moves the particle to the wet source cell and continues tracking (reporting event `6`). If the wet source cell is above, the particle enters its bottom; if beside, PRT places it on the nearest point of the shared face, halfway up the wet neighbor's saturated thickness (an arbitrary approximation).
   - `STOP`: terminates at the water table with status `7`.
-  - `STAY`: enters the dry cell directly above the water table at its bottom and remains stationary until an earlier time step when that cell is wet, or until stop time or simulation start.
+  - `STAY`: enters the dry cell directly above the water table at its bottom (reporting event `6`) and remains stationary until an earlier time step when that cell is wet, or until stop time or simulation start.
 
 ```mermaid
 flowchart LR
@@ -166,7 +166,7 @@ flowchart LR
     SRC -->|From wet cell above or beside| DRY(DRY_TRACKING_METHOD)
     DRY ==>|DROP| PASSWET["Pass to wet source cell (event 6)"]:::active
     DRY ==>|STOP| TERM7["Terminate (status 7)"]:::terminate
-    DRY ==>|STAY| STAY["Enter dry cell above, stay stationary"]:::active
+    DRY ==>|STAY| STAY["Enter dry cell above, stay stationary (event 6)"]:::active
 
     classDef active stroke:#98fb98
     classDef terminate stroke:#f08080

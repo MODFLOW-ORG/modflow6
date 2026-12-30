@@ -196,14 +196,20 @@ def check_output(idx, test):
 
     if name.endswith("stay"):
         (trk,) = track(test, "back", [partway])
-        assert (trk.ireason != DROPPED).all()
+        drop = trk[trk.ireason == DROPPED]
+        assert len(drop) == 1
+        assert drop.iloc[0].ilay == 2
+        assert drop.iloc[0].icell == ncol + jdry + 1
+        assert np.isclose(drop.iloc[0].z, botm[1])
+        assert drop.iloc[0].t > 0.0
+        assert xdry < drop.iloc[0].x < xdry + delr
         end = trk.iloc[-1]
         assert end.istatus == NO_EXIT
         assert end.ilay == 2
         assert end.icell == ncol + jdry + 1
         assert np.isclose(end.z, botm[1])
         assert np.isclose(end.t, 0.0)
-        assert xdry < end.x < xdry + delr
+        assert np.isclose(end.x, drop.iloc[0].x)
         return
 
     (fwd,) = track(test, "fwd", [(1, *start)], duration)

@@ -202,6 +202,7 @@ contains
         particle%icu = this%fmi%dis%get_nodeuser(icnext)
         particle%ilay = (particle%icu - 1) / this%fmi%dis%get_ncpl() + 1
         particle%izone = defn%izone
+        call this%dropped(particle)
         return
       end if
     end if
