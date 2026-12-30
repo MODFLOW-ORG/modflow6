@@ -1,5 +1,5 @@
 """
-PRT with a stress period of zero length, first, in the middle or last.
+PRT with a stress period of zero length.
 Flows are steady and read from files.
 
 Tracks should match those from the same simulation without the
