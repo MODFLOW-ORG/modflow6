@@ -40,6 +40,22 @@ swi2f-mover
   two-fluid models with the ZERO_ZONE_THICKNESS option and a saltwater well,
   without AUTO_FLOW_REDUCE, that uses the MOVER option; the run must stop
   with an error.
+swi-highsat
+  SWI with the HIGHEST_CELL_SATURATION option of NPF, which SWI does not
+  apply; the run must stop with an error.
+swi2f-nosto, swi2f-steady
+  two-fluid models with storage in only one of them, because the other has no
+  STO Package or is steady state in the second stress period; the run must
+  stop with an error.
+swi2f-idomain
+  two-fluid models with the same number of cells and the same connections,
+  but with different cells removed by IDOMAIN; the run must stop with an error.
+swi2f-same
+  an SWI-SWI Exchange that names the same model twice; the run must stop with
+  an error.
+swi2f-maw
+  two-fluid models with the ZERO_ZONE_THICKNESS option and a MAW Package in the
+  saltwater model; the run must stop with an error.
 """
 
 import flopy
@@ -62,12 +78,24 @@ cases = [
     "swi2f-varcv",
     "swi2f-tvs",
     "swi2f-mover",
+    "swi-highsat",
+    "swi2f-nosto",
+    "swi2f-steady",
+    "swi2f-idomain",
+    "swi2f-same",
+    "swi2f-maw",
 ]
 xfail = [
     False,
     False,
     False,
     False,
+    True,
+    True,
+    True,
+    True,
+    True,
+    True,
     True,
     True,
     True,
@@ -87,7 +115,13 @@ errors = {
     "swi-perched": "cannot be used with the PERCHED",
     "swi2f-varcv": "VARIABLECV option of the NPF Package",
     "swi2f-tvs": "including any changes made by TVS",
-    "swi2f-mover": "ZERO_ZONE_THICKNESS option of the SWI-SWI Exchange",
+    "swi2f-mover": "The MOVER option of package WEL cannot be used",
+    "swi-highsat": "HIGHEST_CELL_SATURATION option of the NPF Package",
+    "swi2f-nosto": "differ in stress period 1",
+    "swi2f-steady": "differ in stress period 2",
+    "swi2f-idomain": "do not have the same grid",
+    "swi2f-same": "must be different models",
+    "swi2f-maw": "is an advanced stress package",
 }
 
 alphaf = 40.0
@@ -193,6 +227,7 @@ def build_strip(ws, case):
         k=10.0,
         xt3doptions=(case == "swi-xt3d"),
         perched=(case == "swi-perched"),
+        highest_cell_saturation=(case == "swi-highsat"),
     )
     if case == "swi-tvg-start":
         flopy.mf6.ModflowGwfsto(gwf, iconvert=0, ss=1.0e-5, sy=0.2, transient={0: True})
@@ -227,8 +262,19 @@ def build_two_fluid(ws, case):
             sim, modelname=mname, save_flows=True, newtonoptions=newton
         )
         botm = -81.0 if (is_salt and case == "swi2f-grid") else -80.0
+        idomain = np.ones((1, 1, 5), dtype=int)
+        if case == "swi2f-idomain":
+            idomain[0, 0, -1 if is_salt else 0] = 0
         flopy.mf6.ModflowGwfdis(
-            gwf, nlay=1, nrow=1, ncol=5, delr=100.0, delc=1.0, top=10.0, botm=botm
+            gwf,
+            nlay=1,
+            nrow=1,
+            ncol=5,
+            delr=100.0,
+            delc=1.0,
+            top=10.0,
+            botm=botm,
+            idomain=idomain,
         )
         flopy.mf6.ModflowGwfic(gwf, strt=0.0 if is_salt else 0.001)
         flopy.mf6.ModflowGwfnpf(
@@ -238,9 +284,16 @@ def build_two_fluid(ws, case):
             cvoptions=[(True,)] if case == "swi2f-varcv" else None,
         )
         sy = 0.25 if (is_salt and case == "swi2f-sy") else 0.2
-        sto = flopy.mf6.ModflowGwfsto(
-            gwf, iconvert=1, ss=0.0, sy=sy, transient={0: True}
-        )
+        if not (case == "swi2f-nosto" and not is_salt):
+            steady = {1: True} if (is_salt and case == "swi2f-steady") else None
+            sto = flopy.mf6.ModflowGwfsto(
+                gwf,
+                iconvert=1,
+                ss=0.0,
+                sy=sy,
+                transient={0: True},
+                steady_state=steady,
+            )
         if case == "swi2f-tvs" and is_salt:
             flopy.mf6.ModflowUtltvs(
                 sto, perioddata={1: [((0, 0, j), "SY", 0.25) for j in range(5)]}
@@ -252,9 +305,17 @@ def build_two_fluid(ws, case):
             )
         else:
             flopy.mf6.ModflowGwfswi(gwf)
-        flopy.mf6.ModflowGwfchd(
-            gwf, stress_period_data=[[(0, 0, 0), 0.0], [(0, 0, 4), 0.0]]
-        )
+        chd = [[(0, 0, 0), 0.0], [(0, 0, 4), 0.0]]
+        if case == "swi2f-idomain":
+            chd = [[(0, 0, 2), 0.0]]
+        flopy.mf6.ModflowGwfchd(gwf, stress_period_data=chd)
+        if case == "swi2f-maw" and is_salt:
+            flopy.mf6.ModflowGwfmaw(
+                gwf,
+                packagedata=[[0, 0.1, -80.0, 0.0, "THIEM", 1]],
+                connectiondata=[[0, 0, (0, 0, 2), 0.0, -80.0, 0.0, 0.0]],
+                perioddata=[[0, "RATE", -1.0]],
+            )
         if case == "swi2f-mover" and is_salt:
             flopy.mf6.ModflowGwfwel(
                 gwf, mover=True, pname="wel", stress_period_data=[[(0, 0, 2), -1.0]]
@@ -266,8 +327,8 @@ def build_two_fluid(ws, case):
         sim,
         exgtype="SWI6-SWI6",
         exgmnamea="freshwater",
-        exgmnameb="saltwater",
-        zero_zone_thickness=(case == "swi2f-mover"),
+        exgmnameb="freshwater" if case == "swi2f-same" else "saltwater",
+        zero_zone_thickness=(case in ("swi2f-mover", "swi2f-maw")),
     )
     sim.register_ims_package(ims, [m.name for m in models])
     return sim
@@ -288,7 +349,7 @@ def check_output(idx, test):
     case = cases[idx]
     ws = test.workspace
     if xfail[idx]:
-        lst = (ws / "mfsim.lst").read_text()
+        lst = " ".join((ws / "mfsim.lst").read_text().split())
         assert errors[case] in lst, f"expected error '{errors[case]}' not found"
         return
 
