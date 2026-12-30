@@ -8,7 +8,8 @@ Cinar (1997, eq. A-34) divided by 2 pi Kh b, and that of a CUMULATIVE
 connection is 1 / (Thiem + skin + Rp), with the skin over the screen,
 (Kh / Ks - 1) ln(rs / rw) / (2 pi Kh bw). The flow from the cell is checked
 against that conductance and the simulated well and cell heads, with Rp summed
-here independently. The accuracy of the series itself is tested in
+here independently, and the pseudo-skin, Rp, and conductance written in the
+connection table are checked too. The accuracy of the series itself is tested in
 TestHGeoUtil.f90.
 
 Cases:
@@ -144,6 +145,19 @@ def pseudo_skin(hwd, hbd, hpd, nterm=2_000_000):
     return 2.0 / (np.pi**2 * hpd**2) * terms.sum()
 
 
+def partial_penetration(k11, k22, k33, scrn_top, scrn_bot):
+    """Return the pseudo-skin and the resistance it adds, sp / (2 pi Kh b)."""
+    thick = top - bot
+    kh = np.sqrt(k11 * k22)
+    sp = 0.0
+    if scrn_top < top or scrn_bot > bot:
+        hwd = thick / radius * np.sqrt(kh / k33)
+        hbd = (scrn_bot - bot) / thick
+        hpd = (scrn_top - scrn_bot) / thick
+        sp = pseudo_skin(hwd, hbd, hpd)
+    return sp, sp / (2.0 * np.pi * kh * thick)
+
+
 def thiem_conductance(k11, k22, k33, scrn_top, scrn_bot, cumulative=False):
     """Return the THIEM or CUMULATIVE conductance with the partial
     penetration loss."""
@@ -153,10 +167,7 @@ def thiem_conductance(k11, k22, k33, scrn_top, scrn_bot, cumulative=False):
     re = np.sqrt(delr * delr / (8.0 * np.pi))
     lc = np.log(re / radius) / t2pi
     if scrn_top < top or scrn_bot > bot:
-        hwd = thick / radius * np.sqrt(kh / k33)
-        hbd = (scrn_bot - bot) / thick
-        hpd = (scrn_top - scrn_bot) / thick
-        lc += pseudo_skin(hwd, hbd, hpd) / t2pi
+        lc += partial_penetration(k11, k22, k33, scrn_top, scrn_bot)[1]
         if cumulative:
             thickw = scrn_top - scrn_bot
             lc += (
@@ -234,6 +245,7 @@ def build_models(idx, test):
         perioddata.append([1, "rate", rate / 10.0])
     maw = flopy.mf6.ModflowGwfmaw(
         gwf,
+        print_input=True,
         screen_geometry=True,
         flow_correction=name == "mawpp_fcorr",
         packagedata=packagedata,
@@ -343,6 +355,31 @@ def list_text(ws):
         return " ".join(f.read().split())
 
 
+def connection_rows(ws, name):
+    """Return the rows of the static well connection table, split into
+    words."""
+    with open(os.path.join(ws, f"{name}.lst")) as f:
+        lines = f.read().splitlines()
+    i = next(i for i, ln in enumerate(lines) if "STATIC WELL CONNECTION DATA" in ln)
+    rules = [j for j in range(i + 1, len(lines)) if lines[j].strip().startswith("---")]
+    return [lines[j].split() for j in range(rules[1] + 1, rules[2])]
+
+
+def check_table(ws, name, k11, k22, k33, scrn_top, scrn_bot, c):
+    """Check the pseudo-skin, its resistance, and the conductance in the
+    connection table, which are written with three or four digits."""
+    sp, rp = partial_penetration(k11, k22, k33, scrn_top, scrn_bot)
+    # the last three columns, since there is no ANGLE column without
+    # NON_VERTICAL_WELLS
+    row = connection_rows(ws, name)[0]
+    cond, sptab, rptab = (float(v) for v in row[-3:])
+    # three digits round by up to 5e-3, plus a margin
+    rtol = 6e-3
+    assert np.isclose(sptab, sp, rtol=rtol), f"table pseudo-skin {sptab}, expected {sp}"
+    assert np.isclose(rptab, rp, rtol=rtol), f"table resistance {rptab}, expected {rp}"
+    assert np.isclose(cond, c, rtol=rtol), f"table conductance {cond}, expected {c}"
+
+
 def check_output(idx, test):
     name = cases[idx]
     text = list_text(test.workspace)
@@ -377,15 +414,16 @@ def check_output(idx, test):
         return
     assert skin is None, "unexpected skin warning"
 
+    ws = test.workspace
     if name == "mawpp_layer":
-        k11, k22, k33, stop, sbot = 10.0, 10.0, 1.0, -10.0, -14.0
         # the screened layer is 20 m thick, as in the other cases, so the
         # screen is shifted up 10 m to the elevations of the one-layer grid
-        c = thiem_conductance(k11, k22, k33, stop + 10.0, sbot + 10.0)
+        kprops = (10.0, 10.0, 1.0, -10.0 + 10.0, -14.0 + 10.0)
+        c = thiem_conductance(*kprops)
     else:
-        c = thiem_conductance(*props[name], cumulative=name == "mawpp_cumul")
-
-    ws = test.workspace
+        kprops = props[name]
+        c = thiem_conductance(*kprops, cumulative=name == "mawpp_cumul")
+    check_table(ws, name, *kprops, c)
     maw = flopy.utils.Mf6Obs(ws / f"{name}.maw.obs.bin", isBinary=True).get_data()
     gwf = flopy.utils.Mf6Obs(ws / f"{name}.gwf.obs.bin", isBinary=True).get_data()
     hwell, q, hcell = maw["H1"][-1], maw["Q1"][-1], gwf["HC1"][-1]
@@ -406,6 +444,12 @@ def check_output(idx, test):
         qmean = cmean * (gwf["HC2"][-1] - maw["H2"][-1])
         assert np.isclose(maw["Q2"][-1], qmean, rtol=1e-6), (
             f"MEAN flow {maw['Q2'][-1]}, expected {qmean}"
+        )
+        # the MEAN connection has no pseudo-skin or resistance in the table,
+        # so its row ends with the conductance
+        row = connection_rows(ws, name)[1]
+        assert np.isclose(float(row[-1]), cmean, rtol=6e-3), (
+            f"MEAN row {row} does not end with the conductance {cmean}"
         )
 
 

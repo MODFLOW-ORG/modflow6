@@ -77,6 +77,7 @@ module MawModule
   public :: maw_transmissivity_contrast
   public :: maw_skin_term
   public :: maw_mean_conductance
+  public :: maw_pseudo_skin
   public :: maw_partial_penetration_term
   public :: maw_slant_length
   public :: maw_slant_run
@@ -2047,14 +2048,49 @@ contains
     end select
   end function maw_skin_radius_limit
 
+  !> @brief Pseudo-skin of a screen in a confined cell
+  !!
+  !! The pseudo-skin of Yildiz and Cinar (1997); zero when the screen fills the
+  !! cell.
+  !<
+  pure function maw_pseudo_skin(top, bot, topw, botw, radius, kh, kz) &
+    result(sp)
+    use HGeoUtilModule, only: pseudo_skin
+    ! -- dummy
+    real(DP), intent(in) :: top !< cell top
+    real(DP), intent(in) :: bot !< cell bottom
+    real(DP), intent(in) :: topw !< screen top, within the cell
+    real(DP), intent(in) :: botw !< screen bottom, within the cell
+    real(DP), intent(in) :: radius !< well radius
+    real(DP), intent(in) :: kh !< geometric mean horizontal conductivity
+    real(DP), intent(in) :: kz !< vertical conductivity
+    ! -- return
+    real(DP) :: sp
+    ! -- local
+    real(DP) :: thick
+    real(DP) :: hwd
+    real(DP), dimension(1) :: hbd
+    real(DP), dimension(1) :: hpd
+    real(DP), dimension(1) :: sd
+    real(DP), dimension(1) :: qd
+    !
+    sp = DZERO
+    if (topw < top .or. botw > bot) then
+      thick = top - bot
+      hwd = (thick / radius) * sqrt(kh / kz)
+      hbd(1) = (botw - bot) / thick
+      hpd(1) = (topw - botw) / thick
+      sd(1) = DZERO
+      call pseudo_skin(hwd, hbd, hpd, sd, sp, qd)
+    end if
+  end function maw_pseudo_skin
+
   !> @brief Partial penetration loss of a screen in a confined cell
   !!
-  !! The pseudo-skin of Yildiz and Cinar (1997) divided by 2 pi Kh b; zero
-  !! when the screen fills the cell.
+  !! The pseudo-skin divided by 2 pi Kh b; zero when the screen fills the cell.
   !<
   pure function maw_partial_penetration_term(top, bot, topw, botw, radius, &
                                              kh, kz, t2pi) result(lc)
-    use HGeoUtilModule, only: pseudo_skin
     ! -- dummy
     real(DP), intent(in) :: top !< cell top
     real(DP), intent(in) :: bot !< cell bottom
@@ -2066,25 +2102,8 @@ contains
     real(DP), intent(in) :: t2pi !< 2 pi times the transmissivity
     ! -- return
     real(DP) :: lc
-    ! -- local
-    real(DP) :: thick
-    real(DP) :: hwd
-    real(DP) :: sp
-    real(DP), dimension(1) :: hbd
-    real(DP), dimension(1) :: hpd
-    real(DP), dimension(1) :: sd
-    real(DP), dimension(1) :: qd
     !
-    lc = DZERO
-    if (topw < top .or. botw > bot) then
-      thick = top - bot
-      hwd = (thick / radius) * sqrt(kh / kz)
-      hbd(1) = (botw - bot) / thick
-      hpd(1) = (topw - botw) / thick
-      sd(1) = DZERO
-      call pseudo_skin(hwd, hbd, hpd, sd, sp, qd)
-      lc = sp / t2pi
-    end if
+    lc = maw_pseudo_skin(top, bot, topw, botw, radius, kh, kz) / t2pi
   end function maw_partial_penetration_term
 
   !> @brief Length of a slanted connection along the well, dz / cos(theta)
@@ -2231,6 +2250,9 @@ contains
     real(DP) :: k11
     real(DP) :: k22
     real(DP) :: kz
+    real(DP) :: kh
+    real(DP) :: thick
+    real(DP) :: sp
     character(len=10), dimension(CONDEQN_SPECIFIED:CONDEQN_MEAN) :: ccond
     character(len=30) :: nodestr
     ! -- data
@@ -2356,6 +2378,9 @@ contains
       if (this%inonvert /= 0) then
         ntabcols = ntabcols + 1
       end if
+      if (this%iscreengeom /= 0) then
+        ntabcols = ntabcols + 2
+      end if
       title = trim(adjustl(this%text))//' PACKAGE ('// &
               trim(adjustl(this%packName))//') STATIC WELL CONNECTION DATA'
       call table_cr(this%inputtab, this%packName, title)
@@ -2382,6 +2407,12 @@ contains
       call this%inputtab%initialize_column(text, 10, alignment=TABCENTER)
       if (this%inonvert /= 0) then
         text = 'ANGLE (DEG)'
+        call this%inputtab%initialize_column(text, 10, alignment=TABCENTER)
+      end if
+      if (this%iscreengeom /= 0) then
+        text = 'PSEUDO SKIN'
+        call this%inputtab%initialize_column(text, 10, alignment=TABCENTER)
+        text = 'PARTIAL PENETR. RESIST.'
         call this%inputtab%initialize_column(text, 10, alignment=TABCENTER)
       end if
       !
@@ -2418,6 +2449,22 @@ contains
           call this%inputtab%add_term(this%satcond(jpos))
           if (this%inonvert /= 0) then
             call this%inputtab%add_term(this%angle(jpos))
+          end if
+          if (this%iscreengeom /= 0) then
+            if (this%ieqn(n) == CONDEQN_THIEM .or. &
+                this%ieqn(n) == CONDEQN_CUMULATIVE) then
+              ! -- pseudo-skin and the resistance it adds, sp / (2 pi Kh b)
+              kh = sqrt(k11 * k22)
+              thick = this%dis%top(nn) - this%dis%bot(nn)
+              sp = maw_pseudo_skin(this%dis%top(nn), this%dis%bot(nn), &
+                                   this%topscrn(jpos), this%botscrn(jpos), &
+                                   this%radius(n), kh, kz)
+              call this%inputtab%add_term(sp)
+              call this%inputtab%add_term(sp / (DTWOPI * thick * kh))
+            else
+              call this%inputtab%add_term(' ')
+              call this%inputtab%add_term(' ')
+            end if
           end if
         end do
       end do
