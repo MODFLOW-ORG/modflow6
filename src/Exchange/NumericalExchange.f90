@@ -1,6 +1,7 @@
 module NumericalExchangeModule
 
   use KindModule, only: DP, I4B
+  use ConstantsModule, only: LENPAKLOC
   use BaseModelModule, only: BaseModelType
   use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
   use NumericalModelModule, only: NumericalModelType
@@ -73,9 +74,15 @@ contains
   end subroutine exg_fc
 
   !> @brief Additional convergence check
-  subroutine exg_cc(this, icnvg)
+  subroutine exg_cc(this, innertot, kiter, iend, icnvgmod, cpak, ipak, dpak)
     class(NumericalExchangeType) :: this
-    integer(I4B), intent(inout) :: icnvg
+    integer(I4B), intent(in) :: innertot
+    integer(I4B), intent(in) :: kiter
+    integer(I4B), intent(in) :: iend
+    integer(I4B), intent(in) :: icnvgmod
+    character(len=LENPAKLOC), intent(inout) :: cpak
+    integer(I4B), intent(inout) :: ipak
+    real(DP), intent(inout) :: dpak
   end subroutine exg_cc
 
   !> @brief Calculate flow

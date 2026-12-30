@@ -16,7 +16,8 @@ module GwfGwfExchangeModule
   use BaseExchangeModule, only: BaseExchangeType, AddBaseExchangeToList
   use BaseDisModule, only: DisBaseType
   use ConstantsModule, only: LENBOUNDNAME, NAMEDBOUNDFLAG, LINELENGTH, &
-                             TABCENTER, TABLEFT, LENAUXNAME, DNODATA
+                             TABCENTER, TABLEFT, LENAUXNAME, DNODATA, &
+                             LENPAKLOC
   use ListModule, only: ListType
   use ListsModule, only: basemodellist
   use DisConnExchangeModule, only: DisConnExchangeType
@@ -83,6 +84,7 @@ module GwfGwfExchangeModule
     procedure :: exg_cf => gwf_gwf_cf
     procedure :: exg_fc => gwf_gwf_fc
     procedure :: exg_fn => gwf_gwf_fn
+    procedure :: exg_cc => gwf_gwf_cc
     procedure :: exg_cq => gwf_gwf_cq
     procedure :: exg_bd => gwf_gwf_bd
     procedure :: exg_ot => gwf_gwf_ot
@@ -509,6 +511,25 @@ contains
     !    npf package, and the head in the connected model.
     call this%rewet(kiter)
   end subroutine gwf_gwf_cf
+
+  !> @brief Additional convergence check
+  !<
+  subroutine gwf_gwf_cc(this, innertot, kiter, iend, icnvgmod, cpak, ipak, dpak)
+    ! -- dummy
+    class(GwfExchangeType) :: this !<  GwfExchangeType
+    integer(I4B), intent(in) :: innertot
+    integer(I4B), intent(in) :: kiter
+    integer(I4B), intent(in) :: iend
+    integer(I4B), intent(in) :: icnvgmod
+    character(len=LENPAKLOC), intent(inout) :: cpak
+    integer(I4B), intent(inout) :: ipak
+    real(DP), intent(inout) :: dpak
+    !
+    ! -- Call mvr cc routine
+    if (this%inmvr > 0) then
+      call this%mvr%mvr_cc(innertot, kiter, iend, icnvgmod, cpak, ipak, dpak)
+    end if
+  end subroutine gwf_gwf_cc
 
   !> @brief Fill coefficients
   !!

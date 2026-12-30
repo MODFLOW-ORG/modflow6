@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "internal"
+description = "The Water Mover (MVR) Package could move an amount of water based on heads from the previous time step, if the solution converged in two outer iterations. This could happen in linear models with a head-dependent provider, such as a drain, when stresses or heads changed over time. The receiver then got the wrong amount of water, and the budget could show a large discrepancy. At least three outer iterations are now required if a GWF Model or GWF-GWF Exchange has active movers, so OUTER\\_MAXIMUM must be at least 3."
