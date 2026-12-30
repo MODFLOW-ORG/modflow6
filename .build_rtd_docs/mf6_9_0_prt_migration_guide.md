@@ -43,7 +43,7 @@ Within a saturated flow field, a backward path inverts the corresponding forward
 
 ### Arrow of time
 
-While PRT generally aims to follow precedent established by MODPATH 7, time is treated differently. In essence, MODPATH 7 input and output files use an independent time axis while PRT shares the GWF model's time axis.
+While PRT generally aims to follow precedent established by MODPATH 7, time is treated differently. MODPATH 7 input and output files use an independent time axis while PRT shares the GWF model's time axis.
 
 In a flow model, time runs forward from 0 to the simulation's end time. MODPATH defines its own 0, called the "reference time", which may occur at any point in the flow simulation. Particle tracking time increases from the reference time whether particles are tracked forward or backward. Backward tracking time thus increases as particles approach the flow model's start time. Particle release times, particle stop times, and tracking times are all defined as an absolute duration from the reference time, positive for either direction of tracking.
 
@@ -69,17 +69,17 @@ Finally, note that MODFLOW 6 simulation time always advances from zero internall
 
 ### Requirements and restrictions
 
-Because backward tracking starts at the end of the flow simulation and works toward its beginning, it can be done only in a separate simulation consuming the results of a completed flow model.
+Because backward tracking starts at the end of the flow simulation and works toward its beginning, it can be done only in a separate simulation consuming the results of a completed flow model with a flow model interface (FMI) package.
 
-Backward tracking is enabled in TDIS with a new `BACKWARD` keyword option, which configures the simulation to step from the end of the discretization to its beginning.
 
-The completed GWF simulation must save all heads and flows required for post-processing:
+
+The GWF simulation must save all heads and flows:
 
 - `SAVE_FLOWS` in the GWF name file.
 - `SAVE_SPECIFIC_DISCHARGE` and `SAVE_SATURATION` in the GWF NPF package.
 - `SAVE HEAD ALL` and `SAVE BUDGET ALL` in the GWF OC package.
 
-For the PRT simulation, reuse the GWF model's TDIS file unchanged and add `BACKWARD` to the `OPTIONS` block:
+Backward tracking is enabled in TDIS with a new `BACKWARD` keyword option, which configures the simulation to step from the end of the discretization to its beginning. The PRT simulation may simply reuse the GWF model's TDIS file, unchanged besides adding `BACKWARD` to the `OPTIONS` block:
 
 ```text
 BEGIN OPTIONS
@@ -89,48 +89,47 @@ END OPTIONS
 
 Do not reorder stress periods or invert `TSMULT`. MODFLOW 6 reverses the periods and takes the reciprocal of each multiplier internally.
 
-Configure the PRT FMI package to point to the GWF binary budget and head files (and optionally `GWFGRID`, which is recommended for grid validation and required when using `LOCAL_Z`), just as in a forward post-processing run.
+The FMI package needs no change for forward and backwards runs.
 
-`BACKWARD` simulations enforce a number of restrictions:
+A number of restrictions are enforced for backward tracking simulations:
 
-- PRT models only: any other model type in the simulation is an input error, as is a GWF-PRT exchange.
-- No exchanges: multiple independent PRT models may run backward in the same simulation, but exchanges (including PRT-PRT exchanges) are not yet supported.
-- No adaptive time stepping (ATS): combining `BACKWARD` with ATS in TDIS is an input error. Likewise for flows from a GWF model using ATS.
-- TDIS and grid must match: stress periods, step counts, and step lengths must match the flow model's binary output files, and the PRT grid must match the GWF grid, with two exceptions:
+- PRT models only.
+- No GWF-PRT exchanges.
+- No adaptive time stepping (ATS), in either the GWF or PRT simulation.
+- The PRT grid must match the GWF grid.
+- TDIS stress periods, step counts, and step lengths must match the flow model's binary output files, with two exceptions:
   - A stress period with one time step in the flow model may be divided into multiple time steps in PRT.
   - If the flow model is steady state (has only one time step in total and no nonzero storage flows), any TDIS may be configured for PRT.
 
 ### Sources, sinks, and recharge
 
-Reversing the flow field exchanges the roles of sources and sinks:
+Reversing the flow field switches the roles of sources and sinks. Releases from storage are treated as distributed sinks. Inflow or outflow through assigned boundary faces behave as in forward simulations, with flow direction reversed. Without assigned boundary faces, inflow or outflow through a boundary is treated as a distributed source or sink.
 
-| Feature or flow term | Forward | Backward |
-| --- | --- | --- |
-| Inflow boundary (recharge, injection, inflow CHD) | Source | Sink (termination point) |
-| Outflow boundary (pumping well, drain, outflow CHD) | Sink | Source (typical release area) |
-| Release from storage | Source | Distributed sink (can terminate with status 5; does not trigger weak-source stop) |
-| Boundary face termination (`IFLOWFACE`) | Where water leaves | Where water entered |
-| Weak sink / source options | `STOP_AT_WEAK_SINK`, `TRACK_WEAKSINK` | `STOP_AT_WEAK_SOURCE` / `TRACK_WEAKSOURCE`, or `STOP_AT_WEAK_SINK` / `TRACK_WEAKSINK` |
-| PRT particle mass budget | In at PRP points, out at terminations | Same tracking terms (in at arrival points, out at origins) |
+A backward particle may terminate in, i.e. indicate that its source is, a cell with boundary inflow (from the GWF model's perspective of time) in several ways, depending how the inflow is routed:
 
-Where a backward particle terminates in a cell with boundary inflow depends on how that inflow is assigned:
+- A particle reaching an assigned boundary face terminates with status `2`, as in forward simulations.
+- A boundary cell with no assigned faces is treated as a distributed source. If it has no inflow from neighboring cells (a strong source), particles terminate with status `5`. If it has some inflow from neighboring cells (a weak source),  particles pass through by default. If the PRP package has `STOP_AT_WEAK_SOURCE` or `STOP_AT_WEAK_SINK`, particles terminate with status `4`.
 
-- **Assigned to a cell face (`IFLOWFACE`)**: a particle reaching that face terminates with status `2`.
-- **Distributed over the cell with no other inflow faces** (strong source, or a cell whose only inflow was from storage): terminates with status `5`. No-exit-face termination is checked before the weak-source option.
-- **Distributed over the cell with inflow from neighboring cells** (weak source): passes through by default. With `STOP_AT_WEAK_SOURCE` (or `STOP_AT_WEAK_SINK`), terminates with status `4`.
+It is generally a good idea to assign `IFLOWFACE -1` (the top face) to `RCH` and `UZF` packages in the flow model if you plan to do any backward tracking. Without `IFLOWFACE`, recharge is distributed over the cell volume. This can be problematic:
 
-Assign `IFLOWFACE -1` (the top face) to recharge packages (`RCH`, `UZF`) in the GWF simulation whenever you plan to track backward. Without `IFLOWFACE`, recharge is distributed over the cell volume:
-
-- Vertical velocity fades to zero at the water table, so backward particles never reach the top face and continue traveling upgradient, producing tracks that are too long and ages that are too old.
+- Vertical velocity fades to zero at the water table, so backward particles may fail to reach the top face, and continue traveling upgradient, producing tracks and ages that are unrealistically long/old.
 - With `STOP_AT_WEAK_SOURCE` (or `STOP_AT_WEAK_SINK`), particles instead stop immediately upon entering the first recharge cell regardless of depth, producing ages that are too short.
 
-In MODFLOW 6.9.0, a backward run logs a warning once per recharge package (`RCH`, `RCHA`, `UZF`) if any recharge inflow lacks a face assignment.
+In MF6.9.0, backward PRT simulations will warn if any recharge packages (`RCH`, `RCHA`, `UZF`) lack boundary face assignments.
+
+This happens to be a nice segue into...
 
 ### Water table behavior
 
-Backward paths invert forward paths only where the mapping between release and termination points is unique and complete: no two forward paths merge at the same point and time, and every wet point lies on some forward path. Both conditions can break at the water table, which a backward particle can meet in two ways: reversed flow carries it upward out of the water, or the water table falls below it between time steps (where the water table rose during GWF).
+Backward paths invert forward paths only where the mapping between release and termination points is unique and complete: no two forward paths merge, and every point lies on some forward path. Both conditions can break at the water table.
 
-When a Newton GWF model removes water from a dry-but-active cell above the water table (for example, evapotranspiration), that upward flow is preserved before reversal. Backward, it points downward, so a particle released at the water table travels down into the saturated zone to where the water came from rather than exiting upward.
+A backward particle can meet the water table in several ways:
+
+- the particle may be released above the water table
+- reversed flow can carry it upward out of the water
+- the water table may fall below it (rise from the flow model's perspective) between time steps
+
+Newton flow models therefore apply require `DRY_TRACKING_METHOD` to be applied in backwards tracking models much in the same way as forwards. For example, if a boundary removes water from a dry-but-active cell above the water table (e.g. evapotranspiration), that flow will point downward in a backward particle tracking simulation, and it is reasonable for a particle released above the water table in the backward simulation to drop down into the saturated zone.
 
 The diagrams below follow the same conventions as the MODFLOW 6.6.0 migration guide:
 
