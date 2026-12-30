@@ -7,15 +7,11 @@ saltwater model from the cell bottom to min(cell top, zeta). The reduced rate
 uses min(head, top of the reduction interval), so in an unconfined freshwater
 cell the controlling thickness is (hf - zeta).
 
-The reduction interval is updated once per outer iteration from the current
-heads: directly on the first outer iteration of a time step, and moved halfway
-toward the current interface on later iterations. No Newton derivative is
-included for the interface-controlled part of the reduction. Because the
-interval is lagged and under-relaxed, it can remain offset from the converged
-interface by up to one time step when the interface moves more than the
-reduction thickness in a single step. The reduction also applies to confined
-cells: in standard MODFLOW a confined cell cannot dewater, but with SWI its
-fluid zone can vanish as the interface moves through it.
+The reduction is calculated from the current heads each time the WEL Package
+evaluates the withdrawal, so it is not lagged, and its Newton derivative
+includes the movement of the interface. The reduction also applies to
+confined cells: in standard MODFLOW a confined cell cannot dewater, but with
+SWI its fluid zone can vanish as the interface moves through it.
 
 Cases:
 1. swi-welafr01 (single-fluid, unconfined): two-cell drawdown; the simulated
@@ -23,8 +19,7 @@ Cases:
    heads, and the same model without SWI must show no reduction.
 2. swi-welafr02 (two-fluid, freshwater well): a five-layer vertical column with
    coupled freshwater and saltwater models; at every time step the simulated
-   rate must lie between the analytic rates for the current and the previous
-   reduction interval as the interface rises.
+   rate must match the analytic rate as the interface rises.
 3. swi-welafr03 (single-fluid, CONFINED): a deep pressurized cell
    (icelltype=0, hf far above the cell top); the rate must be reduced on
    (cell top - zeta) as the interface rises into the cell, even though the head
@@ -37,6 +32,9 @@ Cases:
    AUTO_FLOW_REDUCE_AUXNAME value in a CONFINED cell must be rejected by the
    WEL input check when SWI has modified the reduction interval (without SWI,
    confined cells are skipped by the check because they cannot be reduced).
+6. swi-welafr06 (two-fluid, saltwater well, UNCONFINED): a cell that holds only
+   saltwater, with the interface above the cell top; the rate must be reduced
+   on (hs - cell bottom) as the saltwater head falls toward the cell bottom.
 """
 
 import flopy
@@ -49,6 +47,7 @@ cases = [
     "swi-welafr03",
     "swi-welafr04",
     "swi-welafr05",
+    "swi-welafr06",
 ]
 XFAIL = {4}
 
@@ -296,7 +295,6 @@ def check_output_tf(idx, test):
         klay, cell_top, cell_bot, ict = 0, tf_top, tf_botm[0], 1
 
     q_sim_last = None
-    prev_bounds = None
     for t in times:
         hf = float(hf_obj.get_data(totim=t)[klay, 0, 0])
         hs = float(hs_obj.get_data(totim=t)[klay, 0, 0])
@@ -304,37 +302,17 @@ def check_output_tf(idx, test):
         h_well = hs if p["saltwell"] else hf
         botred = cell_bot if p["saltwell"] else max(cell_bot, zeta)
         topred = min(cell_top, zeta) if p["saltwell"] else cell_top
-        if prev_bounds is None:
-            prev_bounds = (botred, topred)
         q_sim = float(bud.get_data(text="WEL", totim=t)[0]["q"][0])
         q_exp = p["q"] * expected_qmult(
             h_well, cell_top, cell_bot, ict, botred, topred, p.get("afr", afr)
         )
-        # the reduction interval is lagged and under-relaxed across outer
-        # iterations, so when the interface moves more than the reduction
-        # thickness in one step the interval used by WEL can be offset from the
-        # converged interface by up to one step: accept any rate between the
-        # rates computed with the current and the previous reduction interval
-        q_lag = p["q"] * expected_qmult(
-            h_well,
-            cell_top,
-            cell_bot,
-            ict,
-            prev_bounds[0],
-            prev_bounds[1],
-            p.get("afr", afr),
-        )
-        tol = 1.0e-6 + 1.0e-3 * abs(p["q"])
-        lo, hi = min(q_exp, q_lag) - tol, max(q_exp, q_lag) + tol
         print(
             f"t={t:5.1f} h={h_well:9.6f} zeta={zeta:9.6f} "
-            f"q_sim={q_sim:9.6f} q_exp={q_exp:9.6f} q_lag={q_lag:9.6f}"
+            f"q_sim={q_sim:9.6f} q_exp={q_exp:9.6f}"
         )
-        assert lo <= q_sim <= hi, (
-            f"t={t}: simulated rate {q_sim} outside expected range "
-            f"[{lo}, {hi}] (current {q_exp}, lagged {q_lag})"
+        assert abs(q_sim - q_exp) < 1.0e-6 + 1.0e-3 * abs(p["q"]), (
+            f"t={t}: simulated rate {q_sim} != analytic rate {q_exp}"
         )
-        prev_bounds = (botred, topred)
         q_sim_last = q_sim
 
     # -- the fluid zone is finite: the flow reduction must have reduced the well rate
@@ -344,13 +322,84 @@ def check_output_tf(idx, test):
     )
 
 
+# ---------- case 6: two-fluid, one unconfined cell that holds only saltwater ----------
+
+uc = dict(top=10.0, bot=0.0, hf=0.2, hs=5.0, q=-10.0, afr=0.2, nstp=12)
+
+
+def build_sim_uc(test):
+    sim = flopy.mf6.MFSimulation(
+        sim_name="mymodel", sim_ws=test.workspace, exe_name=test.targets["mf6"]
+    )
+    flopy.mf6.ModflowTdis(sim, nper=1, perioddata=[(uc["nstp"], uc["nstp"], 1.0)])
+    ims = dbd_ims(sim)
+    for name in ("freshwater", "saltwater"):
+        is_salt = name == "saltwater"
+        gwf = flopy.mf6.ModflowGwf(
+            sim, modelname=name, save_flows=True, newtonoptions="newton"
+        )
+        flopy.mf6.ModflowGwfdis(
+            gwf,
+            nrow=1,
+            ncol=1,
+            delr=10.0,
+            delc=10.0,
+            top=uc["top"],
+            botm=uc["bot"],
+        )
+        flopy.mf6.ModflowGwfic(gwf, strt=uc["hs"] if is_salt else uc["hf"])
+        flopy.mf6.ModflowGwfnpf(gwf, icelltype=1, k=1.0)
+        flopy.mf6.ModflowGwfsto(gwf, iconvert=1, ss=0.0, sy=0.2, transient=True)
+        flopy.mf6.ModflowGwfswi(gwf)
+        if is_salt:
+            flopy.mf6.ModflowGwfwel(
+                gwf,
+                auto_flow_reduce=uc["afr"],
+                stress_period_data=[[(0, 0, 0), uc["q"]]],
+            )
+        else:
+            flopy.mf6.ModflowGwfchd(gwf, stress_period_data=[[(0, 0, 0), uc["hf"]]])
+        flopy.mf6.ModflowGwfoc(
+            gwf,
+            head_filerecord=name + ".hds",
+            budget_filerecord=name + ".bud",
+            saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        )
+    flopy.mf6.ModflowSwiswi(
+        sim, exgtype="SWI6-SWI6", exgmnamea="freshwater", exgmnameb="saltwater"
+    )
+    sim.register_ims_package(ims, ["freshwater", "saltwater"])
+    return sim
+
+
+def check_output_uc(test):
+    ws = test.workspace
+    hs = flopy.utils.HeadFile(ws / "saltwater.hds").get_alldata()[:, 0, 0, 0]
+    bud = flopy.utils.CellBudgetFile(ws / "saltwater.bud", precision="double")
+    q_sim = [float(r["q"][0]) for r in bud.get_data(text="WEL")]
+    assert len(q_sim) == uc["nstp"]
+    for h, q in zip(hs, q_sim):
+        zeta = -alphaf * uc["hf"] + alphas * h
+        q_exp = uc["q"] * expected_qmult(
+            h, uc["top"], uc["bot"], 1, uc["bot"], min(uc["top"], zeta), uc["afr"]
+        )
+        print(f"hs={h:9.6f} zeta={zeta:9.4f} q_sim={q:9.6f} q_exp={q_exp:9.6f}")
+        # the interface is above the head, so the head controls the reduction
+        assert zeta > h
+        assert abs(q - q_exp) < 1.0e-4 * abs(uc["q"]), f"{q} != {q_exp}"
+    assert abs(q_sim[0]) == abs(uc["q"])
+    assert abs(q_sim[-1]) < 0.5 * abs(uc["q"]), "the rate should be reduced"
+
+
 # ---------- driver ----------
 
 
 def build_models(idx, test):
     if idx in sf:
         return build_sim_sf(test.workspace, test.targets["mf6"], sf[idx], True), None
-    return build_sim_tf(test, tf[idx]), None
+    if idx in tf:
+        return build_sim_tf(test, tf[idx]), None
+    return build_sim_uc(test), None
 
 
 def check_output_ck(idx, test):
@@ -366,8 +415,10 @@ def check_output(idx, test):
         check_output_ck(idx, test)
     elif idx in sf:
         check_output_sf(idx, test)
-    else:
+    elif idx in tf:
         check_output_tf(idx, test)
+    else:
+        check_output_uc(test)
 
 
 @pytest.mark.developmode

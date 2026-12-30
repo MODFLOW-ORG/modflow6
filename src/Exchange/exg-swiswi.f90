@@ -71,6 +71,7 @@ module SwiSwiExchangeModule
     procedure :: swi_cross_storage
     procedure, private :: same_grid
     procedure, private :: check_sy
+    procedure, private :: check_transient
     procedure :: allocate_scalars
     procedure :: allocate_arrays
     procedure :: source_options
@@ -101,6 +102,12 @@ contains
     class(BaseModelType), pointer :: mb
     class(BaseExchangeType), pointer :: baseexchange
     integer(I4B) :: m1_index, m2_index
+
+    if (m1_id == m2_id) then
+      write (errmsg, '(3a)') 'Problem with SWI-SWI Exchange ', trim(name), &
+        '.  The freshwater and saltwater GWF Models must be different models.'
+      call store_error(errmsg, terminate=.true.)
+    end if
 
     ! Create a new exchange and add it to the baseexchangelist container
     allocate (exchange)
@@ -225,7 +232,8 @@ contains
         call store_error( &
           'A SWI-SWI Exchange is active, but the freshwater and saltwater &
           &GWF models do not have the same grid. Both models must have the &
-          &same cell connections, cell tops, cell bottoms, and cell areas.')
+          &same active cells, cell connections, cell tops, cell bottoms, &
+          &and cell areas.')
         call store_error_filename(this%filename)
       end if
     end if
@@ -435,13 +443,6 @@ contains
                                              this%gwf_salt%xold)
   end subroutine swi_swi_ar
 
-  !> @ brief Fill coefficients
-  !!
-  !! The SWI-SWI Exchange contributes only Newton (Jacobian) cross terms; the
-  !! Picard cross-fluid coupling enters each model through the interface, which
-  !! each model computes in its own storage/flow fill from the other model's
-  !! head at the current iterate. Dispatch the Newton terms to swi_swi_fn.
-  !<
   !> @brief Stop if the two models do not have the same specific yield.
   !!
   !! The cross-storage terms use the freshwater model's specific yield for
@@ -462,6 +463,37 @@ contains
     end if
   end subroutine check_sy
 
+  !> @brief Stop if a stress period is transient in only one of the two models
+  !!
+  !! Movement of the interface changes the storage of both fluids, so storage
+  !! must be active in both models or in neither. A model without a STO Package
+  !! is steady state.
+  !<
+  subroutine check_transient(this)
+    ! modules
+    use TdisModule, only: kper
+    ! dummy
+    class(SwiSwiExchangeType) :: this !<  SwiSwiExchangeType
+    !
+    if (this%gwf_fresh%iss /= this%gwf_salt%iss) then
+      write (errmsg, '(a,a,a,a,a,i0,a)') &
+        'The two models of a two-fluid simulation must both be transient or &
+        &both be steady state in each stress period, and a model without a &
+        &STO Package is steady state. Models ', trim(this%gwf_fresh%name), &
+        ' and ', trim(this%gwf_salt%name), ' differ in stress period ', &
+        kper, '.'
+      call store_error(errmsg, terminate=.false.)
+      call store_error_filename(this%filename)
+    end if
+  end subroutine check_transient
+
+  !> @ brief Fill coefficients
+  !!
+  !! The SWI-SWI Exchange contributes only Newton (Jacobian) cross terms; the
+  !! Picard cross-fluid coupling enters each model through the interface, which
+  !! each model computes in its own storage/flow fill from the other model's
+  !! head at the current iterate. Dispatch the Newton terms to swi_swi_fn.
+  !<
   subroutine swi_swi_fc(this, kiter, matrix_sln, rhs_sln, inwtflag)
     ! dummy
     class(SwiSwiExchangeType) :: this !<  SwiSwiExchangeType
@@ -472,8 +504,11 @@ contains
     ! local
     integer(I4B) :: inwt
 
-    ! -- TVS may have changed SY at the start of this time step
-    if (kiter == 1) call this%check_sy()
+    ! -- the storage settings and, with TVS, SY can change during a simulation
+    if (kiter == 1) then
+      call this%check_transient()
+      call this%check_sy()
+    end if
     !
     ! -- set inwt to exchange newton, but shut off if requested by caller
     inwt = this%gwf_fresh%inewton
@@ -491,8 +526,8 @@ contains
   !! through the interface zeta = -alphaf*hf + alphas*hs. These are the
   !! derivative terms coupling each fluid's equation to the other fluid's
   !! head; they cancel at convergence (the Picard residual in the model's own
-  !! fc uses the other fluid's head at the current iterate). Horizontal
-  !! connections only; vertical flow is Picard.
+  !! fc uses the other fluid's head at the current iterate). Vertical
+  !! connections have cross terms only with ZERO_ZONE_THICKNESS.
   !<
   subroutine swi_swi_fn(this, kiter, matrix_sln)
     ! dummy
@@ -804,6 +839,7 @@ contains
     same = .false.
     associate (dfr => this%gwf_fresh%dis, dsa => this%gwf_salt%dis)
       if (dfr%con%nja /= dsa%con%nja) return
+      if (dfr%nodesuser /= dsa%nodesuser) return
       do n = 1, dfr%nodes + 1
         if (dfr%con%ia(n) /= dsa%con%ia(n)) return
       end do
@@ -811,6 +847,7 @@ contains
         if (dfr%con%ja(ipos) /= dsa%con%ja(ipos)) return
       end do
       do n = 1, dfr%nodes
+        if (dfr%get_nodeuser(n) /= dsa%get_nodeuser(n)) return
         if (dfr%top(n) /= dsa%top(n)) return
         if (dfr%bot(n) /= dsa%bot(n)) return
         if (dfr%area(n) /= dsa%area(n)) return

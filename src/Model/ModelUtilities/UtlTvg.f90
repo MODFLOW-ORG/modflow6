@@ -13,7 +13,7 @@
 module UtlTvgModule
 
   use KindModule, only: DP, I4B, LGP
-  use ConstantsModule, only: LENMEMPATH, LENAUXNAME, LENPACKAGENAME, &
+  use ConstantsModule, only: DNODATA, LENMEMPATH, LENAUXNAME, LENPACKAGENAME, &
                              LENCOMPONENTNAME
   use SimVariablesModule, only: errmsg
   use SimModule, only: store_error
@@ -208,7 +208,7 @@ contains
       nu = this%nodeulist(i)
       nr = this%dis%get_nodenumber(nu, 0)
       if (nr > 0) then
-        dblvec(nr) = this%auxvar(ivar, i)
+        if (this%auxvar(ivar, i) /= DNODATA) dblvec(nr) = this%auxvar(ivar, i)
       end if
     end do
   end subroutine fill

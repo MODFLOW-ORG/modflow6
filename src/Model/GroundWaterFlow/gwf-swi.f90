@@ -64,12 +64,11 @@ module GwfSwiModule
     ! saltwater zone state switching (saltwater model of a two-fluid Newton run)
     integer(I4B), pointer :: izerozonethk => null() !< flag: zone state switching is active
     integer(I4B), pointer :: ivertnewton => null() !< flag: Newton terms for vertical connections (set by the exchange)
-    integer(I4B), dimension(:), pointer, contiguous :: iempty => null() !< 1 if the saltwater zone of the cell is empty
     real(DP), dimension(:), pointer, contiguous :: cempty => null() !< summed saturated conductance of the cell
     real(DP), dimension(:), pointer, contiguous :: cscale => null() !< scale of the empty-zone condition, fixed for the time step (set_scale)
-    real(DP) :: tscale = -DONE !< time and time-step length at which cscale was set
+    real(DP) :: tscale = -DONE !< time at which cscale was set
+    real(DP) :: dtscale = -DONE !< time-step length at which cscale was set
     integer(I4B) :: nfixed = 0 !< cells whose saltwater head was fixed in the last call of swi_fc_empty
-    real(DP) :: dtscale = -DONE
     integer(I4B), pointer :: ifreshoffset => null() !< solution offset of the freshwater model (two-fluid saltwater model)
     integer(I4B), dimension(:), pointer, contiguous :: ifreshpos => null() !< matrix position of the freshwater head of the same cell in a saltwater row (0 until first used)
 
@@ -109,7 +108,6 @@ module GwfSwiModule
     procedure :: swi_df
     procedure :: swi_ar
     procedure :: swi_ar_bnd
-    procedure :: swi_rp
     procedure :: swi_ad
     procedure :: swi_cq
     procedure :: swi_fc
@@ -129,7 +127,6 @@ module GwfSwiModule
     procedure :: set_configuration
     procedure :: set_head_pointers
     procedure :: get_zetanew
-    procedure :: get_zetaold
     procedure :: get_zetasat
     procedure :: get_zetasatold
     procedure :: get_dzetasat
@@ -306,11 +303,9 @@ contains
       end if
     end if
 
-    ! If hfresh is not associated, then this swi package must not
-    ! be part of a model that has a swi-swi exchange with another
-    ! model.  In this case, isaltwater must be 0 because we assume
-    ! that if a model is not connected with a swi-swi exchange then
-    ! it must be a freshwater model.
+    ! Use this model's head as the freshwater head. In a two-fluid
+    ! simulation the SWI-SWI Exchange, which is read after the models, sets
+    ! the head pointers of both models (set_head_pointers).
     if (.not. associated(this%hfresh)) then
       call mem_setptr(this%hfresh, 'X', &
                       create_mem_path(this%name_model))
@@ -368,8 +363,6 @@ contains
     ! row is replaced by the condition that puts the interface at the cell
     ! bottom (swi_fc_empty). The exchange checks the requirements.
     if (this%izerozonethk /= 0) then
-      call mem_reallocate(this%iempty, npf%dis%nodes, 'IEMPTY', &
-                          this%memoryPath)
       call mem_reallocate(this%cempty, npf%dis%nodes, 'CEMPTY', &
                           this%memoryPath)
       call mem_reallocate(this%cscale, npf%dis%nodes, 'CSCALE', &
@@ -377,7 +370,6 @@ contains
       call mem_reallocate(this%ifreshpos, npf%dis%nodes, 'IFRESHPOS', &
                           this%memoryPath)
       do n = 1, npf%dis%nodes
-        this%iempty(n) = 0
         this%ifreshpos(n) = 0
         this%cempty(n) = DZERO
         do ipos = npf%dis%con%ia(n) + 1, npf%dis%con%ia(n + 1) - 1
@@ -417,14 +409,6 @@ contains
     end if
 
   end subroutine swi_ar
-
-  !> @brief Read and prepare
-  !<
-  subroutine swi_rp(this)
-    ! dummy
-    class(GwfSwiType), intent(inout) :: this
-
-  end subroutine swi_rp
 
   !> @brief Advance
   !<
@@ -476,7 +460,8 @@ contains
   !! the ZERO_ZONE_THICKNESS option, a package whose saltwater outflow is
   !! limited by availability cannot use the MOVER option, because the outflow
   !! is limited after the package calculates its flows and the mover would
-  !! receive the unlimited flow.
+  !! receive the unlimited flow. The advanced packages cannot be used with
+  !! that option, because their own rows are coupled to the saltwater cells.
   !<
   subroutine swi_ar_bnd(this, packobj)
     use BndModule, only: BndType
@@ -488,6 +473,13 @@ contains
     class is (WelType)
       p%flowred_provider => this%flowred
     end select
+    if (this%izerozonethk /= 0 .and. packobj%isadvpak /= 0) then
+      call store_error('Package '//trim(packobj%packName)//' is an advanced &
+                       &stress package, which cannot be used in the saltwater &
+                       &model with the ZERO_ZONE_THICKNESS option of the &
+                       &SWI-SWI Exchange.')
+      call store_error_filename(packobj%input_fname)
+    end if
     if (this%izerozonethk /= 0 .and. packobj%imover /= 0) then
       if (swi_avail_applies(packobj)) then
         call store_error('The MOVER option of package '// &
@@ -500,28 +492,32 @@ contains
   end subroutine swi_ar_bnd
 
   !> @brief Availability of saltwater for a package outflow from cell n, and
-  !! its derivative with respect to the interface elevation: zero when the
-  !! saltwater zone is empty, rising to one over PKG_AVAIL_FRACTION of the
-  !! cell above its bottom.
+  !! its derivatives with respect to the two heads: zero when the saltwater
+  !! zone is empty, rising to one over PKG_AVAIL_FRACTION of the cell above
+  !! its bottom. In a convertible cell without freshwater the saltwater zone
+  !! extends to the saltwater head (see get_zetasat).
   !<
-  subroutine swi_avail(this, n, g, dgdz)
+  subroutine swi_avail(this, n, g, dgdhs, dgdhf)
     class(GwfSwiType), intent(in) :: this
     integer(I4B), intent(in) :: n
     real(DP), intent(out) :: g
-    real(DP), intent(out) :: dgdz
-    real(DP) :: bt, band, z
+    real(DP), intent(out) :: dgdhs
+    real(DP), intent(out) :: dgdhf
+    real(DP) :: bt, band, z, dgdz
     bt = this%dis%bot(n)
     band = PKG_AVAIL_FRACTION * (this%dis%top(n) - bt)
-    z = this%get_zetanew(n)
+    z = this%get_zetasat(n, this%icelltype(n))
     g = sQuadraticSaturation(bt + band, bt, z)
     dgdz = sQuadraticSaturationDerivative(bt + band, bt, z)
+    dgdhs = dgdz * this%get_dzetasat(n, this%icelltype(n))
+    dgdhf = -dgdz * this%alphaf
+    if (z < this%get_zetanew(n)) dgdhf = DZERO
   end subroutine swi_avail
 
   !> @brief True if the saltwater outflow of this package should be limited
   !! by saltwater availability: the simple stress packages, except WEL
   !! entries that AUTO_FLOW_REDUCE already reduces. The advanced packages
-  !! (MAW, SFR, LAK, UZF) are left out because they solve their own equations
-  !! with the unlimited aquifer flow and keep their own budgets.
+  !! (MAW, SFR, LAK, UZF) are not allowed with the option (swi_ar_bnd).
   !<
   function swi_avail_applies(packobj) result(applies)
     use BndModule, only: BndType
@@ -576,9 +572,8 @@ contains
     ! local
     class(BndType), pointer :: packobj
     integer(I4B) :: ip, i, n, irow, ipos
-    real(DP) :: q, g, dgdz, term
+    real(DP) :: q, g, dgdhs, dgdhf, term
     !
-    if (this%izerozonethk == 0) return
     do ip = 1, bndlist%Count()
       packobj => GetBndFromList(bndlist, ip)
       if (.not. swi_avail_applies(packobj)) cycle
@@ -588,17 +583,17 @@ contains
         if (this%ibound(n) <= 0) cycle
         q = packobj%hcof(i) * this%hsalt(n) - packobj%rhs(i)
         if (q >= DZERO) cycle
-        call swi_avail(this, n, g, dgdz)
+        call swi_avail(this, n, g, dgdhs, dgdhf)
         irow = moffset + n
         ! -- scale the package's terms by g
         ipos = matrix_sln%get_position_diag(irow)
         call matrix_sln%add_value_pos(ipos, -(DONE - g) * packobj%hcof(i))
         rhs(n) = rhs(n) - (DONE - g) * packobj%rhs(i)
         ! -- Newton: q dg/dhs on the diagonal, q dg/dhf at the exchange
-        term = q * dgdz * this%alphas
+        term = q * dgdhs
         call matrix_sln%add_value_pos(ipos, term)
         rhs(n) = rhs(n) + term * this%hsalt(n)
-        term = q * dgdz * (-this%alphaf)
+        term = q * dgdhf
         ipos = this%fresh_pos(matrix_sln, irow, n)
         call matrix_sln%add_value_pos(ipos, term)
         rhs(n) = rhs(n) + term * this%hfresh(n)
@@ -621,7 +616,7 @@ contains
     ! local
     class(BndType), pointer :: packobj
     integer(I4B) :: ip, i, n
-    real(DP) :: q, g, dgdz, delta
+    real(DP) :: q, g, dgdhs, dgdhf, delta
     !
     if (this%izerozonethk == 0) return
     do ip = 1, bndlist%Count()
@@ -633,7 +628,7 @@ contains
         if (this%ibound(n) <= 0) cycle
         q = packobj%simvals(i)
         if (q >= DZERO) cycle
-        call swi_avail(this, n, g, dgdz)
+        call swi_avail(this, n, g, dgdhs, dgdhf)
         delta = (g - DONE) * q
         packobj%simvals(i) = packobj%simvals(i) + delta
         flowja(this%dis%con%ia(n)) = flowja(this%dis%con%ia(n)) + delta
@@ -713,12 +708,10 @@ contains
     real(DP) :: c, hb, a, b, f, ax, hcol, r, wa, wb, phi, val, mu
 
     !
-    if (this%izerozonethk == 0) return
     call this%set_scale(bndlist)
     this%nfixed = 0
     nodes = this%dis%nodes
     do n = 1, nodes
-      this%iempty(n) = 0
       if (this%ibound(n) < 1) cycle
       irow = moffset + n
       c = this%cscale(n)
@@ -766,7 +759,6 @@ contains
       else
         wb = DONE - b / r
       end if
-      if (a <= b) this%iempty(n) = 1
       ! -- a cell that holds saltwater but has no conductance, storage, or
       !    head-dependent stress at all (every connection closed by empty
       !    neighbors or the vertical restriction) and no net inflow has a zero
@@ -918,7 +910,6 @@ contains
     ! deallocate arrays
     call mem_deallocate(this%zeta)
     call mem_deallocate(this%storage)
-    call mem_deallocate(this%iempty)
     call mem_deallocate(this%cempty)
     call mem_deallocate(this%cscale)
     call mem_deallocate(this%ifreshpos)
@@ -996,6 +987,12 @@ contains
       found = .true.
       call store_error('The SWI Package cannot be used with XT3D in the '// &
                        'NPF Package.', terminate=.false.)
+    end if
+    if (npf%ihighcellsat /= 0) then
+      found = .true.
+      call store_error('The SWI Package cannot be used with the '// &
+                       'HIGHEST_CELL_SATURATION option of the NPF '// &
+                       'Package.', terminate=.false.)
     end if
     do i = 1, size(pkgs)
       call mem_setptr(inpkg, 'IN'//trim(pkgs(i)), &
@@ -1091,7 +1088,6 @@ contains
     call mem_allocate(this%zeta, nodes, 'ZETA', this%memoryPath)
     call mem_allocate(this%storage, nodes, 'STORAGE', this%memoryPath)
     ! empty-zone arrays: sized in swi_ar if the exchange turns the option on
-    call mem_allocate(this%iempty, 0, 'IEMPTY', this%memoryPath)
     call mem_allocate(this%cempty, 0, 'CEMPTY', this%memoryPath)
     call mem_allocate(this%cscale, 0, 'CSCALE', this%memoryPath)
     call mem_allocate(this%ifreshpos, 0, 'IFRESHPOS', this%memoryPath)
@@ -1150,7 +1146,7 @@ contains
       this%izetaout = getunit()
       call openfile(this%izetaout, this%iout, zeta_fname, 'DATA(BINARY)', &
                     form, access, 'REPLACE', MNORMAL)
-      write (this%iout, '(4x,a)') &
+      write (this%iout, '(4x,a,a)') &
         'ZETA information will be written to ', trim(zeta_fname)
     end if
 
@@ -1195,10 +1191,6 @@ contains
     if (found%reldensdiff) then
       write (this%iout, '(4x,a,G0,a)') &
         'Relative density difference was set to ', this%reldensdiff, '.'
-    end if
-    if (found%tvg6_filename) then
-      write (this%iout, '(4x,a)') &
-        'Saltwater head will be read from file.'
     end if
     if (found%inoupstream) then
       write (this%iout, '(4x,a)') &
@@ -1299,18 +1291,6 @@ contains
     zetanew = calc_zeta(this%alphaf, this%hfresh(n) + eps_f, &
                         this%alphas, this%hsalt(n) + eps_s)
   end function get_zetanew
-
-  !> @brief Get zeta from the previous time-step heads
-  !<
-  function get_zetaold(this, n) result(zetaold)
-    ! dummy
-    class(GwfSwiType), intent(in) :: this !< this instance
-    integer(I4B), intent(in) :: n !< cell number
-    ! return
-    real(DP) :: zetaold
-    zetaold = calc_zeta(this%alphaf, this%hfreshold(n), &
-                        this%alphas, this%hsaltold(n))
-  end function get_zetaold
 
   !> @brief Interface elevation used for the saturated cell fractions
   !!
@@ -2112,8 +2092,9 @@ contains
   !! top the zone top is fixed and the head drops out of the derivative.
   !!
   !! Saltwater model: the saltwater zone runs from the cell bottom up to the
-  !! interface or the cell top. The factor rises from the cell bottom and
-  !! is evaluated at the zone top; dzeta/dh^s = alphas.
+  !! interface, the saltwater head in a convertible cell without freshwater,
+  !! or the cell top. The factor rises from the cell bottom and is evaluated
+  !! at the zone top, whose derivative is alphas, one, or zero.
   !<
   subroutine swi_reduce(this, n, h, taper, f, dfdh)
     class(SwiFlowReductionType), intent(in) :: this
@@ -2148,13 +2129,14 @@ contains
         dxdh = DZERO
       end if
     else
-      ! saltwater zone: bottom at the cell bottom, top at the interface (or
-      ! the cell top)
+      ! saltwater zone: bottom at the cell bottom, top at the interface, the
+      ! saltwater head, or the cell top
       bz = bt
       dbzdh = DZERO
+      zeta = this%swi%get_zetasat(n, this%npf%icelltype(n))
       if (zeta < tp) then
         x = zeta
-        dxdh = this%swi%alphas
+        dxdh = this%swi%get_dzetasat(n, this%npf%icelltype(n))
       else
         x = tp
         dxdh = DZERO

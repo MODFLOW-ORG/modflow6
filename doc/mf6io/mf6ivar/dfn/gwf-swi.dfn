@@ -92,7 +92,7 @@ type double precision
 reader urword
 optional true
 longname saltwater head
-description specified saltwater head value.  This saltwater head value will be assigned as the saltwater head used by the SWI Package. During solution of the freshwater flow equation the specified saltwater head will remain fixed.  A common use case for providing saltwater head is to set it equal to sea level, provided that sea level is not zero and does not change with time.  If not specified, and the TVG input option is not specified, then the default value for saltwater head is zero.  If the saltwater head option is specified and TVG input is also provided, then the saltwater head from the TVG input is used and the saltwater head option is ignored.
+description specified saltwater head value.  This saltwater head value will be assigned as the saltwater head used by the SWI Package. During solution of the freshwater flow equation the specified saltwater head will remain fixed.  A common use case for providing saltwater head is to set it equal to sea level, provided that sea level is not zero and does not change with time.  If not specified, and the TVG input option is not specified, then the default value for saltwater head is zero.  If the saltwater head option is specified and TVG input is also provided, then this value is used until the first stress period for which the TVG input provides values.
 mf6internal hsalt_user
 
 block options
