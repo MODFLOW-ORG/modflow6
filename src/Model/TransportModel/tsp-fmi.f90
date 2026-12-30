@@ -175,12 +175,14 @@ contains
       ! -- If mover flows are being read from file, read the next set of records
       if (this%iumvr /= 0) then
         call this%mvrbudobj%bfr_advance(this%dis, this%iout)
+        call this%check_budobj_time(this%mvrbudobj)
       end if
       !
       ! -- If advanced package flows are being read from file, read the next set of records
       if (this%flows_from_file .and. this%inunit /= 0) then
         do n = 1, size(this%aptbudobj)
           call this%aptbudobj(n)%ptr%bfr_advance(this%dis, this%iout)
+          call this%check_budobj_time(this%aptbudobj(n)%ptr)
         end do
       end if
     end if
