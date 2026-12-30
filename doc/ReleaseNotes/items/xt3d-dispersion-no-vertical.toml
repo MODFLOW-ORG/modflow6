@@ -1,0 +1,3 @@
+section = "fixes"
+subsection = "model"
+description = "In a GWT or GWE model without vertical connections, such as a single unconfined layer, XT3D dispersion and conduction tilted each horizontal connection with the saturated thickness of the cells and estimated a vertical gradient from nearly parallel connections. Where the water table sloped, the transport solution could fail to converge. The connections now join the centers of the full cells, which can change the results of such models slightly. A warning is written when the neighbors and neighbors of neighbors of a cell include every cell of the model."
