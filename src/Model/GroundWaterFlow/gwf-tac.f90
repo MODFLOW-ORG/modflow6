@@ -47,10 +47,14 @@ module GwfTacModule
     enumerator :: TAC_ERR_NOPREVIOUS = 3 !< cell has no previous head
   end enum
 
-  ! -- terms of the TAC budget
+  ! -- terms of the TAC budget, which treats the water of inactive cells as
+  !    held in a TAC reservoir: GWF is the water exchanged with the model and
+  !    STORAGE the change in the reservoir
   integer(I4B), parameter :: NBUDTERM = 2
+  integer(I4B), parameter :: IBUDGWF = 1
+  integer(I4B), parameter :: IBUDSTORAGE = 2
   character(len=LENBUDTXT), dimension(NBUDTERM) :: budtxt
-  data budtxt/'     REACTIVATED', '     DEACTIVATED'/
+  data budtxt/'             GWF', '         STORAGE'/
 
   type, extends(NumericalPackageType) :: GwfTacType
     integer(I4B), pointer :: npending => null() !< number of changes waiting for advance
@@ -74,7 +78,7 @@ module GwfTacModule
     type(GwfStoType), pointer :: sto => null() !< model STO package, if active
     integer(I4B), pointer :: iss => null() !< model steady-state flag
     integer(I4B), pointer :: nchg => null() !< number of cells changed this time step
-    type(BudgetType), pointer :: budget => null() !< budget of the water added and removed
+    type(BudgetType), pointer :: budget => null() !< budget of the TAC reservoir
     integer(I4B), dimension(:), pointer, contiguous :: chgnode => null() !< cells changed this time step
     integer(I4B), dimension(:), pointer, contiguous :: chgheadu => null() !< user node of a change made with HEAD, or 0
     real(DP), dimension(:), pointer, contiguous :: chgadd => null() !< water added to each changed cell
@@ -611,14 +615,15 @@ contains
 
   !> @brief Write the TAC budget to the listing file
   !!
-  !! Called every time step to accumulate the volumes. A negative volume is
-  !! added to the opposite side of the budget.
+  !! Called every time step; STORAGE is the net water GWF exchanges with the
+  !! TAC reservoir, so the budget balances.
   !<
   subroutine tac_ot_bdsummary(this, ibudfl)
     class(GwfTacType) :: this !< TAC package object
     integer(I4B), intent(in) :: ibudfl !< print flag
     ! -- local
     real(DP), dimension(2, NBUDTERM) :: budterm
+    real(DP) :: rnet
     integer(I4B) :: i, j
     !
     do j = 1, NBUDTERM
@@ -626,10 +631,20 @@ contains
         budterm(i, j) = DZERO
       end do
     end do
+    !
+    ! -- water exchanged with the model, positive into the reservoir; a
+    !    negative volume is added to the opposite side
+    rnet = DZERO
     do i = 1, this%nchg
-      call add_rate(budterm(1, 1), budterm(2, 1), this%chgadd(i) / delt)
-      call add_rate(budterm(1, 2), budterm(2, 2), -this%chgrem(i) / delt)
+      call add_rate(budterm(1, IBUDGWF), budterm(2, IBUDGWF), &
+                    this%chgrem(i) / delt)
+      call add_rate(budterm(1, IBUDGWF), budterm(2, IBUDGWF), &
+                    -this%chgadd(i) / delt)
+      rnet = rnet + (this%chgrem(i) - this%chgadd(i)) / delt
     end do
+    !
+    ! -- a gain in the reservoir is an outflow to storage
+    call add_rate(budterm(1, IBUDSTORAGE), budterm(2, IBUDSTORAGE), -rnet)
     !
     call this%budget%reset()
     call this%budget%addentry(budterm, delt, budtxt)

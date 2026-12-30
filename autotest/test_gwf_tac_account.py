@@ -47,8 +47,8 @@ Checks:
   - The water held in the active cells changes, in every step, by the water
     released from storage (STO-SY or STO-SS) plus the water TAC added minus the
     water it removed.
-  - FloPy reads the TAC budget from the listing file, and its rates and
-    cumulative volumes match the DATA-TAC records.
+  - FloPy reads the TAC budget from the listing file; its GWF and STORAGE
+    rates and cumulative volumes match the DATA-TAC records, and it balances.
   - The CELLSTATUS file has the status at the start and after each change.
 """
 
@@ -234,18 +234,20 @@ def check_listing_budget(fpth, cbc, steps, delt):
     inc, cum = lst.get_incremental(), lst.get_cumulative()
     assert [tuple(ksp) for ksp in lst.get_kstpkper()] == steps
 
-    # a negative volume is on the opposite side of the budget
-    total = dict.fromkeys(
-        ("REACTIVATED_IN", "REACTIVATED_OUT", "DEACTIVATED_IN", "DEACTIVATED_OUT"), 0.0
-    )
+    # water removed from the model enters the TAC reservoir and water added
+    # leaves it; a negative volume is on the opposite side of the budget, and
+    # STORAGE is the net gain of the reservoir, so the budget balances
+    keys = ("GWF_IN", "GWF_OUT", "STORAGE_IN", "STORAGE_OUT")
+    total = dict.fromkeys(keys, 0.0)
     for i, ksp in enumerate(steps):
         tac = cbc.get_data(text="DATA-TAC", kstpkper=ksp)[0]
         add, rem = tac["VOLADDED"], tac["VOLREMOVED"]
+        gain = rem.sum() - add.sum()
         vol = {
-            "REACTIVATED_IN": add[add > 0].sum(),
-            "REACTIVATED_OUT": -add[add < 0].sum(),
-            "DEACTIVATED_IN": -rem[rem < 0].sum(),
-            "DEACTIVATED_OUT": rem[rem > 0].sum(),
+            "GWF_IN": rem[rem > 0].sum() - add[add < 0].sum(),
+            "GWF_OUT": add[add > 0].sum() - rem[rem < 0].sum(),
+            "STORAGE_IN": max(-gain, 0.0),
+            "STORAGE_OUT": max(gain, 0.0),
         }
         for key, v in vol.items():
             total[key] += v
@@ -254,6 +256,7 @@ def check_listing_budget(fpth, cbc, steps, delt):
                 key,
             )
             assert np.isclose(cum[key][i], total[key], rtol=1e-4, atol=1e-3), (ksp, key)
+        assert np.isclose(inc["PERCENT_DISCREPANCY"][i], 0.0, atol=1e-2), ksp
 
     # the model budget is read as before
     model = flopy.utils.Mf6ListBudget(fpth)
