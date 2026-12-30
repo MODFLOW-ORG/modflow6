@@ -139,7 +139,7 @@ In many cases the outcome is controlled by `DRY_TRACKING_METHOD`. Where it appli
 
 - `DROP` (default): assumes water drops instantaneously through dry space to the water table. The particle follows the water. With `DROP`, a particle can cross the water table from above in either direction, and from below only in backward mode.
 - `STOP`: terminates the particle.
-- `STAY`: holds the particle stationary until a later (forward) or earlier (backward) time step when that elevation is wet, or until stop time or the end (forward) or start (backward) of the simulation. In backward mode, recharge can end the wait early (see [Meeting the water table from above](#meeting-the-water-table-from-above)).
+- `STAY`: holds the particle stationary until a later (forward) or earlier (backward) time step when that elevation is wet, or until stop time or the end (forward) or start (backward) of the simulation.
 
 Flowchart legend:
 
@@ -159,7 +159,7 @@ Particles meeting the water table from above are handled as follows:
 
 ```mermaid
 flowchart LR
-    RECH{"Backward, and external inflow through water table in step just tracked?"} -->|Yes| TERM2["Terminate (status 2)"]:::terminate
+    RECH{"Backward, water table fell below particle, and external inflow through water table in step just tracked?"} -->|Yes| TERM2["Terminate (status 2)"]:::terminate
     RECH -->|No| DRY(DRY_TRACKING_METHOD)
     DRY ==>|DROP| WETBELOW{"Water below?"}
     WETBELOW -->|Yes| DROP["Drop to water table"]:::active
@@ -195,8 +195,6 @@ When the water table falls in the direction of tracking and leaves a particle in
 - In backward tracking (where the water table rose during GWF), stepping backward can leave a particle in the dry part of a cell or in a dry cell at the start of the newly tracked step. The outcome depends on whether external water entered through the water table during the step just tracked:
   - If external water entered through an assigned top boundary face of the water-table cell in that column, or (beneath dry Newton cells) if the largest inflow traced upward through the dry column came from outside the model, the particle terminates as recharge with status `2`.
   - Otherwise, `DRY_TRACKING_METHOD` applies as in forward tracking.
-
-The backward check is made at the start of every step after release, for any particle above the water table. It therefore also terminates a particle already held by `STAY` in the dry part of a cell, if external water entered through that cell's water table in the step just tracked.
 
 The backward rule checks for external inflow because the particle's elevation was dry in the earlier GWF step, so no forward path from that step reached it. When recharge also entered at the higher water table, PRT cannot tell whether water at that elevation entered as recharge or arrived from lateral or upward inflow.
 
