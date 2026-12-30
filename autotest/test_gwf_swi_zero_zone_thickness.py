@@ -403,6 +403,7 @@ def check_output(idx, test):
         assert np.isclose(area, ref[1], rtol=1.0e-3), f"wedge area {area:.3f} m2"
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(

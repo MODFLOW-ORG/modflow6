@@ -370,6 +370,7 @@ def check_output(idx, test):
         check_output_tf(idx, test)
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(

@@ -125,6 +125,7 @@ def check_output(idx, test):
             assert abs(rate) < 0.01 and abs(cum) < 0.01, f"{name}: {ln.strip()}"
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(

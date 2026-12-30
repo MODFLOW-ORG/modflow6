@@ -133,6 +133,7 @@ def check_output(idx, test):
         print(f"layered zeta means: {[round(float(m), 4) for m in means]}")
 
 
+@pytest.mark.developmode
 @pytest.mark.parametrize("idx, name", enumerate(cases))
 def test_mf6model(idx, name, function_tmpdir, targets):
     test = TestFramework(

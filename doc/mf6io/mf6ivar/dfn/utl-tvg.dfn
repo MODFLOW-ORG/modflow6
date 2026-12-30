@@ -1,4 +1,5 @@
 # --------------------- utl tvg options ---------------------
+# mf6 developmode
 # flopy multi-package
 # flopy subpackage tvg6_filerecord tvg tvg_array tvg_array
 # flopy parent_name_type parent_package MFPackage
