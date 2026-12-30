@@ -64,7 +64,7 @@ of the model grid.
 
 If STOP is selected, dry particles will be terminated.
 
-If STAY is selected, a dry particle will remain stationary until a) the water table rises and tracking can continue, b) the particle terminates due to reaching its STOPTIME or STOPTRAVELTIME, or c) the simulation ends.
+If STAY is selected, a dry particle will remain stationary until a) the water table rises and tracking can continue, b) the particle terminates due to reaching its STOPTIME or STOPTRAVELTIME, or c) the simulation ends. This includes particles carried by flow from a wet cell into dry space, so STAY is not recommended where water flows down through dry space to the water table.
 
 DRY\_TRACKING\_METHOD also applies to dry particles in a partially saturated cell that no water leaves through any face, unless a sink captures all the water entering the cell, in which case they terminate immediately with status code 5.
 
