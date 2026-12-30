@@ -95,10 +95,10 @@ contains
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: tmax
     ! local
-    real(DP) :: dt, dtexit, texit
+    real(DP) :: dtexit, texit
     logical(LGP) :: snap
-    real(DP) :: t0, t, x, y, z0, z
-    integer(I4B) :: exit_face, exit_soln, event_code, face, i, isolv
+    real(DP) :: t0, t, z0
+    integer(I4B) :: exit_face, exit_soln, event_code, i, isolv
     type(BarycentricExitSolutionType) :: exit_solutions(2)
     type(BarycentricExitSolutionType) :: exit_z, exit_lateral
 
@@ -153,24 +153,10 @@ contains
         end if
         if (t > texit .or. t > tmax) exit
         if (t == texit) then
-          dt = dtexit
-          face = exit_face
+          call update_position(dtexit, exit_face)
         else
-          dt = min(t - t0, dtexit)
-          face = 0
+          call update_position(min(t - t0, dtexit), 0)
         end if
-        call calculate_xyz_position(dt, &
-                                    exit_lateral%rxx, exit_lateral%rxy, &
-                                    exit_lateral%ryx, exit_lateral%ryy, &
-                                    exit_lateral%sxx, exit_lateral%sxy, &
-                                    exit_lateral%syy, exit_z%status, &
-                                    subcell%x0, subcell%y0, &
-                                    exit_z%dvdx, exit_z%v, &
-                                    subcell%vzbot, subcell%ztop, subcell%zbot, &
-                                    z0, x, y, z, face)
-        particle%x = x
-        particle%y = y
-        particle%z = z
         particle%ttrack = t
         call this%usertime(particle)
       end do
@@ -183,29 +169,17 @@ contains
       ! The computed exit time is greater than the maximum time, so set
       ! final time for particle trajectory equal to maximum time.
       t = tmax
-      dt = t - t0
       exit_face = 0
       particle%advancing = .false.
+      call update_position(t - t0, exit_face)
       event_code = TIMESTEP
     else
       ! The computed exit time is less than or equal to the maximum time,
       ! so set final time for particle trajectory equal to exit time.
       t = texit
-      dt = dtexit
+      call update_position(dtexit, exit_face)
       event_code = FEATEXIT
     end if
-    call calculate_xyz_position(dt, &
-                                exit_lateral%rxx, exit_lateral%rxy, &
-                                exit_lateral%ryx, exit_lateral%ryy, &
-                                exit_lateral%sxx, exit_lateral%sxy, &
-                                exit_lateral%syy, exit_z%status, &
-                                subcell%x0, subcell%y0, &
-                                exit_z%dvdx, exit_z%v, &
-                                subcell%vzbot, subcell%ztop, subcell%zbot, &
-                                z0, x, y, z, exit_face)
-    particle%x = x
-    particle%y = y
-    particle%z = z
     particle%ttrack = t
     particle%iboundary(LEVEL_SUBFEATURE) = exit_face
 
@@ -214,6 +188,31 @@ contains
     else if (event_code == FEATEXIT) then
       call this%subcellexit(particle, tmax)
     end if
+
+  contains
+
+    !> @brief Update particle coordinates in the cell frame.
+    !!
+    !! Clamps the exiting coordinate to the face when face is nonzero.
+    !<
+    subroutine update_position(dt, face)
+      real(DP), intent(in) :: dt
+      integer(I4B), intent(in) :: face
+      real(DP) :: x, y, z
+
+      call calculate_xyz_position(dt, &
+                                  exit_lateral%rxx, exit_lateral%rxy, &
+                                  exit_lateral%ryx, exit_lateral%ryy, &
+                                  exit_lateral%sxx, exit_lateral%sxy, &
+                                  exit_lateral%syy, exit_z%status, &
+                                  subcell%x0, subcell%y0, &
+                                  exit_z%dvdx, exit_z%v, &
+                                  subcell%vzbot, subcell%ztop, subcell%zbot, &
+                                  z0, x, y, z, face)
+      particle%x = x
+      particle%y = y
+      particle%z = z
+    end subroutine update_position
 
   end subroutine track_subcell
 
@@ -546,7 +545,7 @@ contains
                                     izstatus, x0, y0, az, vzi, vzbot, &
                                     ztop, zbot, zi, x, y, z, exitface)
     ! dummy
-    real(DP) :: dt
+    real(DP), intent(in) :: dt
     real(DP) :: rxx
     real(DP) :: rxy
     real(DP) :: ryx
@@ -566,7 +565,7 @@ contains
     real(DP) :: x
     real(DP) :: y
     real(DP) :: z
-    integer(I4B), optional :: exitface
+    integer(I4B), intent(in), optional :: exitface
     ! local
     integer(I4B) :: lexitface
     real(DP) :: rot(2, 2), res(2), loc(2)
