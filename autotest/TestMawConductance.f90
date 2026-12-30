@@ -7,7 +7,7 @@ module TestMawConductance
   use MawModule, only: maw_effective_radius, maw_thiem_term, &
                        maw_transmissivity_contrast, maw_skin_term, &
                        maw_mean_conductance, maw_partial_penetration_term, &
-                       maw_skin_radius_limit
+                       maw_pseudo_skin, maw_skin_radius_limit
   use HGeoUtilModule, only: pseudo_skin
   implicit none
   private
@@ -151,14 +151,14 @@ contains
     call check(error, is_close(c, 4.0_DP * DPI, rtol=rtol), to_string(c))
   end subroutine test_mean_conductance
 
-  !> @brief Pseudo-skin over 2 pi T for a partial screen, zero for a full one
+  !> @brief Pseudo-skin and its loss for a partial screen, zero for a full one
   !<
   subroutine test_partial_penetration(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP), parameter :: top = 10.0_DP
     real(DP), parameter :: bot = 0.0_DP
     real(DP), parameter :: kz = 0.5_DP
-    real(DP) :: kh, t2pi, lc, lcb, sp
+    real(DP) :: kh, t2pi, lc, lcb, sp, spmaw
     real(DP), dimension(1) :: qd
     !
     kh = sqrt(k11 * k22)
@@ -176,6 +176,12 @@ contains
                      [0.0_DP], sp, qd)
     call check(error, lc > 0.0_DP .and. is_close(lc, sp / t2pi, rtol=rtol), &
                'top '//to_string(lc))
+    if (allocated(error)) return
+    !
+    ! -- the pseudo-skin alone, as listed in the connection table
+    spmaw = maw_pseudo_skin(top, bot, top, 6.0_DP, radius, kh, kz)
+    call check(error, is_close(spmaw, sp, rtol=rtol), &
+               'pseudo-skin '//to_string(spmaw))
     if (allocated(error)) return
     !
     ! -- the same screen at the bottom of the cell

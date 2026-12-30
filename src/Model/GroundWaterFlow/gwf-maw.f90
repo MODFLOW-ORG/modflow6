@@ -77,6 +77,7 @@ module MawModule
   public :: maw_transmissivity_contrast
   public :: maw_skin_term
   public :: maw_mean_conductance
+  public :: maw_pseudo_skin
   public :: maw_partial_penetration_term
   public :: maw_slant_length
   public :: maw_slant_run
