@@ -90,6 +90,7 @@ contains
     real(DP), intent(in) :: tmax
     ! local
     logical(LGP) :: dry_cell, dry_particle, no_exit_face, stop_zone, weak_sink
+    logical(LGP) :: was_wet
     integer(I4B) :: i
     real(DP) :: t, t0
 
@@ -111,14 +112,20 @@ contains
     ! In backward mode the water table can fall past a particle
     ! between time steps. No forward path leads to such a particle.
     ! If recharge reached the water table in the step just tracked,
-    ! consider the particle to have entered with it. Cells are
-    ! marked as recharged only in backward mode.
+    ! consider the particle to have entered with it, unless it was
+    ! above the water table in that step too. Cells are marked as
+    ! recharged only in backward mode.
     if (backward .and. (dry_cell .or. dry_particle)) then
       if (this%fmi%irecharged(cell_defn%icell) == 1 .and. &
           particle%trelease < totimc .and. &
           is_close(particle%ttrack, totimc)) then
-        call this%terminate(particle, status=TERM_BOUNDARY)
-        return
+        associate (wt => this%fmi%rechargetop(cell_defn%icell))
+          was_wet = particle%z < wt .or. is_close(particle%z, wt)
+        end associate
+        if (was_wet) then
+          call this%terminate(particle, status=TERM_BOUNDARY)
+          return
+        end if
       end if
     end if
 

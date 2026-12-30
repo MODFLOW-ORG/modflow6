@@ -20,6 +20,10 @@ Cases:
   The water table jumps to its new height at the start of the step, so
   no forward track ends in part of the newly saturated zone. Particles
   from there should end when the recharge began.
+- stay: the gap case with DRY_TRACKING_METHOD STAY, a small flow along the
+  strip, and one more particle released above the highest water table. That
+  particle was never in the water, so it should be held until the start of
+  the simulation. The others should end as in the gap case.
 - lateral: a well at the left end raises the water table of a closed
   box. No water enters through the water table, so no track ends there.
 """
@@ -33,7 +37,9 @@ from framework import TestFramework
 from prt_test_utils import get_model_name
 
 simname = "prtbkwt"
-cases = [f"{simname}{s}" for s in ("dry", "disv", "wet", "rch", "gap", "gap2", "lat")]
+cases = [
+    f"{simname}{s}" for s in ("dry", "disv", "wet", "rch", "gap", "gap2", "stay", "lat")
+]
 
 nlay, nrow, ncol = 2, 1, 20
 delr, delc = 10.0, 1.0
@@ -56,6 +62,8 @@ rise_time = (b1 - b0) * porosity / N
 rise_time_ml = (b1_ml - b0) * porosity / N
 nstp = 60
 ztransient = np.arange(0.25, b1, 0.5)
+zheld = 9.0  # above the water table throughout
+qthrough = 1e-3
 zmultilayer = [0.5, 1.5, 3.0, 6.0, 9.0, 11.0, 13.5]
 
 DROPPED = 6
@@ -63,7 +71,7 @@ BOUNDARY, NO_EXIT, TIMEOUT = 2, 5, 10
 
 
 def is_transient(name):
-    return name.endswith(("rch", "gap", "gap2", "lat"))
+    return name.endswith(("rch", "gap", "gap2", "stay", "lat"))
 
 
 def is_disv(name):
@@ -98,7 +106,7 @@ def add_dis(model, name):
 def periods(name):
     if name.endswith("gap2"):
         return [(rise_time_ml, 1, 1.0)] * 2
-    if name.endswith("gap"):
+    if name.endswith(("gap", "stay")):
         return [(rise_time, 1, 1.0)] * 2
     return [(rise_time, nstp, 1.0)] if is_transient(name) else [(perlen, 1, 1.0)]
 
@@ -110,7 +118,8 @@ def releasepts(name):
             for i, z in enumerate(zmultilayer)
         ]
     if is_transient(name):
-        return [[i, cellid(name, 1, 15), x0, 0.5, z] for i, z in enumerate(ztransient)]
+        zrpts = [*ztransient, zheld] if name.endswith("stay") else ztransient
+        return [[i, cellid(name, 1, 15), x0, 0.5, z] for i, z in enumerate(zrpts)]
     return [[0, cellid(name, 1, 15), x0, 0.5, z0]]
 
 
@@ -163,10 +172,18 @@ def build_gwf_sim(name, ws, mf6):
             gwf,
             auxiliary=["iflowface"],
             stress_period_data={
-                int(name.endswith(("gap", "gap2"))): [
+                int(name.endswith(("gap", "gap2", "stay"))): [
                     [cellid(name, 0, j), N, -1] for j in range(ncol)
                 ]
             },
+        )
+    if name.endswith("stay"):
+        flopy.mf6.ModflowGwfwel(
+            gwf,
+            stress_period_data=[
+                [cellid(name, 1, 0), qthrough],
+                [cellid(name, 1, ncol - 1), -qthrough],
+            ],
         )
     flopy.mf6.ModflowGwfoc(
         gwf,
@@ -202,6 +219,7 @@ def build_prt_sim(name, gwf_ws, prt_ws, mf6):
         nreleasetimes=1,
         releasetimes=[(sum(perlen for perlen, *_ in periods(name)),)],
         exit_solve_tolerance=1e-8,
+        dry_tracking_method="STAY" if name.endswith("stay") else None,
         dev_forceternary=is_disv(name),
     )
     flopy.mf6.ModflowPrtoc(
@@ -272,7 +290,12 @@ def check_output(idx, test):
         assert (ends.istatus[entered] == BOUNDARY).all()
         assert np.allclose(ends.travel[entered], t_end[entered], atol=2 * dt)
         assert (ends.istatus[~entered] != BOUNDARY).all()
-    elif name.endswith("gap"):
+    elif name.endswith(("gap", "stay")):
+        if name.endswith("stay"):
+            held = ends.iloc[-1]
+            ends = ends.iloc[:-1]
+            assert held.istatus == TIMEOUT
+            assert np.allclose([held.t, held.x, held.z], [0.0, x0, zheld])
         assert np.allclose(heads[-1, 1], b1, atol=1e-3)
         # backward, a particle rises in proportion to its height, and the
         # water table falls from b1 to b0 when the recharge began

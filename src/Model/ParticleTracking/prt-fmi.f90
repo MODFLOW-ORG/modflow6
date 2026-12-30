@@ -40,6 +40,8 @@ module PrtFmiModule
       BoundaryFaces => null() !< bitmask of assigned boundary faces
     integer(I4B), dimension(:), pointer, contiguous, public :: &
       irecharged => null() !< 1 if water entered the cell from outside the model through the water table in the last step tracked, backward mode only
+    real(DP), dimension(:), pointer, contiguous, public :: &
+      rechargetop => null() !< saturated top of each recharged cell in the last step tracked, backward mode only
 
   contains
 
@@ -216,12 +218,17 @@ contains
     if (backward) then
       call mem_allocate(this%irecharged, nodes, &
                         'IRECHARGED', this%memoryPath)
+      call mem_allocate(this%rechargetop, nodes, &
+                        'RECHARGETOP', this%memoryPath)
       do n = 1, nodes
         this%irecharged(n) = 0
+        this%rechargetop(n) = DZERO
       end do
     else
       call mem_allocate(this%irecharged, 0, &
                         'IRECHARGED', this%memoryPath)
+      call mem_allocate(this%rechargetop, 0, &
+                        'RECHARGETOP', this%memoryPath)
     end if
 
   end subroutine prtfmi_allocate_arrays
@@ -237,6 +244,7 @@ contains
     call mem_deallocate(this%BoundaryFlows)
     call mem_deallocate(this%BoundaryFaces)
     call mem_deallocate(this%irecharged)
+    call mem_deallocate(this%rechargetop)
 
     call this%FlowModelInterfaceType%fmi_da()
 
@@ -479,8 +487,8 @@ contains
   end subroutine find_source_above
 
   !> @brief Mark cells where water entered from outside the model
-  !! through the water table, by the flows currently loaded. Only
-  !! for backward mode.
+  !! through the water table, by the flows currently loaded, and
+  !! record the top of the water in them. Only for backward mode.
   subroutine mark_recharged(this)
     class(PrtFmiType) :: this
     ! local
@@ -489,6 +497,8 @@ contains
     do ic = 1, this%dis%nodes
       this%irecharged(ic) = 0
       if (this%ibdgwfsat0(ic) == 0) cycle
+      this%rechargetop(ic) = this%dis%bot(ic) + this%gwfsat(ic) * &
+                             (this%dis%top(ic) - this%dis%bot(ic))
       if (this%BoundaryFlows(ic, this%max_faces) > DZERO) then
         this%irecharged(ic) = 1
         cycle
