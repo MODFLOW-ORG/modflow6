@@ -691,6 +691,6 @@ SWI replaces the default NPF and STO formulation and, in two-fluid mode, adds a 
 
 \item \textbf{Skeletal Storage, Compaction, and Subsidence (CSUB) Package.} CSUB adds storage terms based on the standard cell formulation; its interaction with the fluid-specific storage of SWI has not been formulated.
 
-\item \textbf{Transient Active Cell (TAC) Package.} TAC deactivates and reactivates cells and accounts for the water they hold using the standard storage formulation. The corresponding changes in the freshwater and saltwater zones have not been formulated for SWI, and simulations that use both packages may fail to converge.
+\item \textbf{Transient Active Cell (TAC) Package.} TAC can be used in single-fluid mode. The volumes of water that TAC reports for deactivated and reactivated cells are those of the standard storage formulation. They include the saltwater in the cell and do not account for the position of the interface. TAC is not supported in two-fluid mode, because the volume of saltwater held in a cell depends on the heads of both models and is not available to TAC. A two-fluid simulation stops with an error when TAC changes a cell of the saltwater model that has storage, but other uses of TAC in two-fluid mode are not checked.
 
 \end{itemize}

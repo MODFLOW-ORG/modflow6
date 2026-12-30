@@ -1607,6 +1607,7 @@ contains
     real(DP) :: cond, consterm, derv, term, topup, botup, zetaup, satup, dz
     !
     npf => this%npf
+    if (npf%ibound(n) == 0 .or. npf%ibound(m) == 0) return
     jas = npf%dis%con%jas(ipos)
     ! Vertical connections have no Newton contribution, except in a two-fluid
     ! simulation whose saltwater model tracks empty zones
@@ -1796,7 +1797,10 @@ contains
     real(DP) :: satn_f, satm_f, swn, swm, dsdz
     !
     npf => this%npf
+    ! -- no flow to or from an inactive cell, as in hcond and vcond; the lower
+    !    limit below must not connect one
     condf = DZERO
+    if (npf%ibound(n) == 0 .or. npf%ibound(m) == 0) return
     jas = npf%dis%con%jas(ipos)
     ihc = npf%dis%con%ihc(jas)
     if (ihc == C3D_VERTICAL) then
