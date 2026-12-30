@@ -117,7 +117,10 @@ contains
       return
     end if
 
-    if (no_exit_face .and. .not. dry_cell) then
+    ! A dry particle is subject to the dry tracking method,
+    ! unless a sink captures all the water entering the cell.
+    if (no_exit_face .and. .not. dry_cell .and. &
+        (weak_sink .or. .not. dry_particle)) then
       call this%terminate(particle, status=TERM_NO_EXITS)
       return
     end if
