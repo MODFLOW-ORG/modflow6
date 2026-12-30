@@ -72,6 +72,8 @@ def build_models(idx, test):
 
 def check_output(idx, test):
     assert any(errors[idx] in line for line in test.buffs[1])
+    # the message names output control as a possible cause
+    assert "OUTPUT CONTROL" in " ".join(" ".join(test.buffs[1]).split())
 
 
 @pytest.mark.parametrize("idx, name", enumerate(cases))
