@@ -3,7 +3,7 @@
 document.
 
 A cross section through an unconfined aquifer is excavated in four one-year
-lifts, the last only in the west part of the pit, with drains on the walls and
+benches, the last only in the west part of the pit, with drains on the walls and
 floor of the pit acting as seepage faces. Backfill is then placed as a ridge
 that divides the pit, the drains are removed, and a lake is made active on each
 side of the ridge. A SILL outlet connects the two lakes over the ridge crest,
@@ -13,8 +13,8 @@ TVK and TVS Utilities; a second simulation keeps the aquifer properties in the
 backfill for comparison.
 
 Figures written to ../Figures:
-  TACPitGeometry.pdf   - the cross section, lifts, backfill ridge, and lakes
-  TACPitWaterTable.pdf - water table at the end of each lift and of recovery
+  TACPitGeometry.pdf   - the cross section, benches, backfill ridge, and lakes
+  TACPitWaterTable.pdf - water table at the end of each bench and of recovery
   TACPitTimeSeries.pdf - drain discharge, lake stages, and head near the pit
 Numbers quoted in the chapter are printed.
 """
@@ -42,13 +42,13 @@ K_BF, SY_BF, SS_BF = 50.0, 0.30, 1.0e-4
 RECH = 5.0e-4  # recharge (m/d)
 HBOUND = 45.0  # constant head at both ends (m)
 
-# the pit: each lift removes two layers; lifts 1 to 3 are each one column narrower
-# on each side than the lift above, and lift 4 is only in the west part of the pit
-LIFTS = [
+# the pit: each bench removes two layers; benches 1 to 3 are each one column narrower
+# on each side than the bench above, and bench 4 is only in the west part of the pit
+BENCHES = [
     [(2 * i + kk, j) for kk in (0, 1) for j in range(20 + i, 41 - i)] for i in range(3)
 ] + [[(k, j) for k in (6, 7) for j in range(23, 30)]]
-LIFT_COLORS = ["#f0f0f0", "#d9d9d9", "#bdbdbd", "#969696"]
-EXCAVATED = [cell for lift in LIFTS for cell in lift]
+BENCH_COLORS = ["#f0f0f0", "#d9d9d9", "#bdbdbd", "#969696"]
+EXCAVATED = [cell for bench in BENCHES for cell in bench]
 
 # the backfill ridge between the lakes
 CREST = 25.0  # elevation of the ridge crest and the sill (m)
@@ -56,7 +56,7 @@ BACKFILL = [(k, j) for k, j in EXCAVATED if 28 <= j <= 35 and BOTM[k] < CREST]
 OPEN_PIT = [cell for cell in EXCAVATED if cell not in BACKFILL]
 EAST_LAKE_COLUMN = 32  # first column of the east lake
 
-# stress periods: steady state, four lifts of one year, then backfill and
+# stress periods: steady state, four benches of one year, then backfill and
 # 30 years of recovery
 PERIODS = [(1.0, 1, 1.0)] + [(365.0, 24, 1.1)] * 4 + [(10950.0, 240, 1.02)]
 NPER = len(PERIODS)
@@ -164,8 +164,8 @@ def build(ws, backfill_properties):
 
     drn = {}
     excavated = []
-    for i, lift in enumerate(LIFTS):
-        excavated += lift
+    for i, bench in enumerate(BENCHES):
+        excavated += bench
         drn[i + 1] = seepage_faces(set(excavated))
     drn[IBACKFILL] = []
     flopy.mf6.ModflowGwfdrn(gwf, stress_period_data=drn, save_flows=True)
@@ -196,8 +196,8 @@ def build(ws, backfill_properties):
     )
 
     tac = {
-        i + 1: [[(k, 0, j), "INACTIVE"] for k, j in lift]
-        for i, lift in enumerate(LIFTS)
+        i + 1: [[(k, 0, j), "INACTIVE"] for k, j in bench]
+        for i, bench in enumerate(BENCHES)
     }
     tac[IBACKFILL] = [[(k, 0, j), "HEADNEIGHBOR"] for k, j in BACKFILL]
     flopy.mf6.ModflowGwftac(gwf, perioddata=tac)
@@ -276,15 +276,15 @@ def draw_cells(ax, cells, color):
         )
 
 
-def draw_lifts(ax, dz=5.0):
-    """Shade the cells of each lift, with a label dz above its floor."""
-    for i, (lift, color) in enumerate(zip(LIFTS, LIFT_COLORS)):
-        draw_cells(ax, lift, color)
-        xm = np.mean([j for _, j in lift]) * DELR + DELR / 2
+def draw_benches(ax, dz=5.0):
+    """Shade the cells of each bench, with a label dz above its floor."""
+    for i, (bench, color) in enumerate(zip(BENCHES, BENCH_COLORS)):
+        draw_cells(ax, bench, color)
+        xm = np.mean([j for _, j in bench]) * DELR + DELR / 2
         ax.text(
             xm,
             BOTM[2 * i + 1] + dz,
-            f"Lift {i + 1}",
+            f"Bench {i + 1}",
             ha="center",
             va="center",
             fontsize=7,
@@ -307,9 +307,9 @@ def plot_geometry():
             2, 1, figsize=(6.8, 5.0), sharex=True, constrained_layout=True
         )
         ax = axes[0]
-        draw_lifts(ax)
+        draw_benches(ax)
         draw_grid(ax)
-        styles.heading(ax, letter="A", heading="Excavation in four lifts")
+        styles.heading(ax, letter="A", heading="Excavation in four benches")
         ax = axes[1]
         draw_cells(ax, BACKFILL, "#c7a26a")
         draw_cells(ax, OPEN_PIT, "#9ecae1")
@@ -337,10 +337,10 @@ def plot_water_table(res):
         ends = [max(k for k in kk if k[1] == p) for p in range(NPER)]
         labels = [
             "Before excavation",
-            "End of lift 1",
-            "End of lift 2",
-            "End of lift 3",
-            "End of lift 4",
+            "End of bench 1",
+            "End of bench 2",
+            "End of bench 3",
+            "End of bench 4",
             "30 years after backfill",
         ]
         lines = ["k-", "C1-", "C2-", "C3-", "C4-", "C9--"]
@@ -348,7 +348,7 @@ def plot_water_table(res):
             ax.plot(
                 xc, water_table(hds.get_data(kstpkper=end)), line, label=label, lw=1.0
             )
-        draw_lifts(ax, dz=2.5)
+        draw_benches(ax, dz=2.5)
         ax.set_xlim(0, NCOL * DELR)
         ax.set_ylim(0, TOP)
         ax.set_xlabel("Distance, in meters")
@@ -416,7 +416,7 @@ def summarize(key, r):
     print(f"  added with backfill (m3): {r['added'].sum():.0f}")
     for i in range(1, 5):
         pk = r["drn"][(r["times"] > (i - 1) * 365 + 1) & (r["times"] <= i * 365 + 1)]
-        print(f"  drain discharge, lift {i} (m3/d): {pk.max():.0f} to {pk[-1]:.0f}")
+        print(f"  drain discharge, bench {i} (m3/d): {pk.max():.0f} to {pk[-1]:.0f}")
     t = (st["time"] - TBACKFILL) / 365.0
     west, east = st["WEST"], st["EAST"]
     fill = t > 0
