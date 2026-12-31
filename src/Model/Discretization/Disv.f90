@@ -15,7 +15,8 @@ module DisvModule
   use MemoryManagerModule, only: mem_allocate, mem_deallocate, mem_setptr
   use MemoryManagerExtModule, only: mem_set_value, memorystore_remove, &
                                     memorystore_release
-  use TdisModule, only: kstp, kper, pertim, totim, delt
+  use TdisModule, only: tdis_io_kper, tdis_io_kstp, delt, &
+                        tdis_io_totim, tdis_io_pertim
 
   implicit none
   private
@@ -1745,8 +1746,9 @@ contains
       istart = 1
       do k = 1, nlay
         istop = istart + nrow * ncol - 1
-        call ulaprufw(ncol, nrow, kstp, kper, k, iout, dtemp(istart:istop), &
-                      aname, cdatafmp, nvaluesp, nwidthp, editdesc)
+        call ulaprufw(ncol, nrow, tdis_io_kstp(), tdis_io_kper(), k, iout, &
+                      dtemp(istart:istop), aname, cdatafmp, nvaluesp, &
+                      nwidthp, editdesc)
         istart = istop + 1
       end do
     end if
@@ -1760,17 +1762,19 @@ contains
         istop = istart + nrow * ncol - 1
         if (ifirst == 1) write (iout, fmthsv) &
           trim(adjustl(aname)), idataun, &
-          kstp, kper
+          tdis_io_kstp(), tdis_io_kper()
         ifirst = 0
-        call ulasav(dtemp(istart:istop), aname, kstp, kper, &
-                    pertim, totim, ncol, nrow, k, idataun)
+        call ulasav(dtemp(istart:istop), aname, tdis_io_kstp(), &
+                    tdis_io_kper(), tdis_io_pertim(), tdis_io_totim(), &
+                    ncol, nrow, k, idataun)
         istart = istop + 1
       end do
     elseif (idataun < 0) then
       !
       ! -- write entire array as one record
-      call ubdsv1(kstp, kper, aname, -idataun, dtemp, ncol, nrow, nlay, &
-                  iout, delt, pertim, totim)
+      call ubdsv1(tdis_io_kstp(), tdis_io_kper(), aname, -idataun, dtemp, &
+                  ncol, nrow, nlay, iout, delt, tdis_io_pertim(), &
+                  tdis_io_totim())
     end if
     !
   end subroutine record_array
@@ -1800,9 +1804,10 @@ contains
     ncol = this%mshape(2)
     !
     ! -- Use ubdsv06 to write list header
-    call ubdsv06(kstp, kper, text, textmodel, textpackage, dstmodel, dstpackage, &
-                 ibdchn, naux, auxtxt, ncol, nrow, nlay, &
-                 nlist, iout, delt, pertim, totim)
+    call ubdsv06(tdis_io_kstp(), tdis_io_kper(), text, textmodel, &
+                 textpackage, dstmodel, dstpackage, ibdchn, naux, auxtxt, &
+                 ncol, nrow, nlay, nlist, iout, delt, tdis_io_pertim(), &
+                 tdis_io_totim())
     !
   end subroutine record_srcdst_list_header
 

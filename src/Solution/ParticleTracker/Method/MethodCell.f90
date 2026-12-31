@@ -27,7 +27,6 @@ module MethodCellModule
     procedure, public :: terminate_loop
     procedure, public :: get_level
     procedure, public :: try_pass
-    procedure :: iboundary_to_icellface
   end type MethodCellType
 
 contains
@@ -36,17 +35,21 @@ contains
   !!
   !! If the particle is not advancing, or if it's not at
   !! a boundary, nothing happens. Otherwise, raise a cell
-  !! exit event. Then, if at a net outflow boundary face,
-  !! or carried up through the water table, terminate.
+  !! exit event. Then, if at a face where particles leave
+  !! the model, terminate. In backward mode, first report
+  !! leaving the water if the face is at the water table.
   !<
   subroutine try_pass(this, particle, nextlevel, advancing, tmax)
+    ! modules
+    use TdisModule, only: backward
+    ! dummy
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     logical(LGP) :: advancing
     integer(I4B) :: nextlevel
     real(DP), intent(in) :: tmax
     ! local
-    integer(I4B) :: ic, iboundary, icellface
+    integer(I4B) :: iboundary
 
     if (.not. particle%advancing) then
       advancing = .false.
@@ -57,25 +60,21 @@ contains
     call this%pass(particle)
 
     iboundary = particle%iboundary(LEVEL_FEATURE)
-    icellface = this%iboundary_to_icellface(iboundary)
-    if (icellface <= 0) return
+    if (iboundary <= 0) return
 
     ! on a cell face, done advancing. raise an exit event
     advancing = .false.
     call this%cellexit(particle, tmax)
     if (.not. particle%advancing) return
 
-    ! assigned boundary face with net outflow? terminate
-    ic = particle%itrdomain(LEVEL_FEATURE)
-    if (this%fmi%is_net_out_boundary_face(ic, icellface)) then
-      call this%terminate(particle, status=TERM_BOUNDARY)
-      return
-    end if
-
-    ! carried up through the water table? terminate
-    if (icellface == this%fmi%max_faces .and. &
-        this%cell%defn%isatstat == SATURATION_WATERTABLE) &
-      call this%terminate(particle, status=TERM_BOUNDARY)
+    associate (defn => this%cell%defn)
+      if (defn%isexitbnd(iboundary)) then
+        if (backward .and. iboundary == defn%npolyverts + 3 .and. &
+            defn%isatstat == SATURATION_WATERTABLE) &
+          call this%dropped(particle)
+        call this%terminate(particle, status=TERM_BOUNDARY)
+      end if
+    end associate
 
   end subroutine try_pass
 
@@ -88,9 +87,10 @@ contains
   !<
   subroutine assess(this, particle, cell_defn, tmax)
     ! modules
-    use TdisModule, only: endofsimulation
-    use ParticleModule, only: TERM_WEAKSINK, TERM_NO_EXITS, &
-                              TERM_STOPZONE, TERM_INACTIVE
+    use TdisModule, only: backward, endofsimulation, totimc
+    use ParticleModule, only: TERM_WEAKSINK, TERM_WEAKSOURCE, &
+                              TERM_NO_EXITS, TERM_STOPZONE, &
+                              TERM_INACTIVE
     use ParticleEventModule, only: TERMINATE, TIMESTEP, WEAKSINK, USERTIME
     ! dummy
     class(MethodCellType), intent(inout) :: this
@@ -99,6 +99,7 @@ contains
     real(DP), intent(in) :: tmax
     ! local
     logical(LGP) :: dry_cell, dry_particle, no_exit_face, stop_zone, weak_sink
+    logical(LGP) :: was_wet
     integer(I4B) :: i
     real(DP) :: t, t0
 
@@ -117,6 +118,26 @@ contains
       return
     end if
 
+    ! In backward mode the water table can fall past a particle
+    ! between time steps. No forward path leads to such a particle.
+    ! If recharge reached the water table in the step just tracked,
+    ! consider the particle to have entered with it, unless it was
+    ! above the water table in that step too. Cells are marked as
+    ! recharged only in backward mode.
+    if (backward .and. (dry_cell .or. dry_particle)) then
+      if (this%fmi%irecharged(cell_defn%icell) == 1 .and. &
+          particle%trelease < totimc .and. &
+          is_close(particle%ttrack, totimc)) then
+        associate (wt => this%fmi%rechargetop(cell_defn%icell))
+          was_wet = particle%z < wt .or. is_close(particle%z, wt)
+        end associate
+        if (was_wet) then
+          call this%terminate(particle, status=TERM_BOUNDARY)
+          return
+        end if
+      end if
+    end if
+
     ! A dry particle is subject to the dry tracking method,
     ! unless a sink captures all the water entering the cell.
     if (no_exit_face .and. .not. dry_cell .and. &
@@ -127,7 +148,12 @@ contains
 
     if (weak_sink) then
       if (particle%istopweaksink > 0) then
-        call this%terminate(particle, status=TERM_WEAKSINK)
+        ! In backward mode the flag marks a weak source
+        if (backward) then
+          call this%terminate(particle, status=TERM_WEAKSOURCE)
+        else
+          call this%terminate(particle, status=TERM_WEAKSINK)
+        end if
         return
       else
         call this%weaksink(particle)
@@ -235,6 +261,7 @@ contains
   subroutine terminate_loop(this, particle, lap)
     use SimModule, only: store_warning
     use SimVariablesModule, only: warnmsg
+    use TdisModule, only: tdis_io_time
     class(MethodCellType), intent(inout) :: this
     type(ParticleType), pointer, intent(inout) :: particle
     real(DP), intent(in) :: lap !< time to go round the loop once
@@ -246,7 +273,7 @@ contains
       ' repeats a closed loop through cell ', particle%icu, &
       ' every ', lap, ' time units, more than ', MAX_LAPS, &
       ' times before the end of the time step. Terminated with status 9 &
-      &at time ', particle%ttrack, '.'
+      &at time ', tdis_io_time(particle%ttrack), '.'
     call store_warning(warnmsg)
   end subroutine terminate_loop
 
@@ -299,19 +326,5 @@ contains
     integer(I4B) :: level
     level = LEVEL_FEATURE
   end function get_level
-
-  !> @brief Convert an iboundary number to an iface number
-  function iboundary_to_icellface(this, iboundary) result(iface)
-    class(MethodCellType), intent(inout) :: this
-    integer(I4B), intent(in) :: iboundary
-    integer(I4B) :: iface
-    integer(I4B) :: nfaces
-
-    iface = iboundary
-    nfaces = this%cell%defn%npolyverts + 2
-    if (iface >= nfaces) &
-      ! uncompress and drop wraparound index
-      iface = iface + (this%fmi%max_faces - nfaces) - 1
-  end function iboundary_to_icellface
 
 end module MethodCellModule

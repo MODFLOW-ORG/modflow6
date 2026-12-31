@@ -39,6 +39,7 @@ module CellDefnModule
     logical(LGP), allocatable, public :: ispv180(:) !< indicator of 180-degree vertices (.true. = 180-degree angle at vertex)
     integer(I4B), allocatable, public :: facenbr(:) !< neighbors that correspond to faces(/vertices)
     real(DP), allocatable, public :: faceflow(:) !< flows that correspond to faces(/vertices)
+    logical(LGP), allocatable, public :: isexitbnd(:) !< whether particles leave the model through faces(/vertices), by flow assigned to a boundary package
     real(DP), public :: distflow !< net distributed flow into cell
   contains
     procedure, public :: get_ispv180 !< returns 180-degree indicator for a vertex
@@ -59,6 +60,7 @@ contains
     allocate (cellDefn%ispv180(5))
     allocate (cellDefn%facenbr(7))
     allocate (cellDefn%faceflow(7))
+    allocate (cellDefn%isexitbnd(7))
   end subroutine create_defn
 
   !> @brief Return 180-degree indicator for a vertex

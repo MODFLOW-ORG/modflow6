@@ -32,6 +32,7 @@ module PrtPrpInputModule
     logical :: stoptime = .false.
     logical :: stoptraveltime = .false.
     logical :: istopweaksink = .false.
+    logical :: istopweaksource = .false.
     logical :: istopzone = .false.
     logical :: drape = .false.
     logical :: idrymeth = .false.
@@ -417,6 +418,26 @@ module PrtPrpInputModule
     'KEYWORD', & ! type
     '', & ! shape
     'stop at weak sink', & ! longname
+    .false., & ! required
+    .false., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    prtprp_istopweaksource = InputParamDefinitionType &
+    ( &
+    'PRT', & ! component
+    'PRP', & ! subcomponent
+    'OPTIONS', & ! block
+    'STOP_AT_WEAK_SOURCE', & ! tag name
+    'ISTOPWEAKSOURCE', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'stop at weak source', & ! longname
     .false., & ! required
     .false., & ! developmode
     .false., & ! multi-record
@@ -887,6 +908,7 @@ module PrtPrpInputModule
     prtprp_stoptime, &
     prtprp_stoptraveltime, &
     prtprp_istopweaksink, &
+    prtprp_istopweaksource, &
     prtprp_istopzone, &
     prtprp_drape, &
     prtprp_idrymeth, &

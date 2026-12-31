@@ -242,6 +242,9 @@ contains
     call mem_setptr(mfnames, 'MFNAME', input_mempath)
     call mem_setptr(mnames, 'MNAME', input_mempath)
     !
+    ! -- check that the models support the simulation's time direction
+    call check_model_types(mtypes, mnames)
+    !
     ! -- allocate global arrays
     nr_models_glob = size(mnames)
     allocate (model_names(nr_models_glob))
@@ -362,6 +365,7 @@ contains
     use MemoryHelperModule, only: create_mem_path
     use MemoryManagerModule, only: mem_setptr
     use SimVariablesModule, only: idm_context
+    use TdisModule, only: backward
     use ChfGwfExchangeModule, only: chfgwf_cr
     use GwfGwfExchangeModule, only: gwfexchange_create
     use GwfGwtExchangeModule, only: gwfgwt_cr
@@ -409,6 +413,13 @@ contains
     call mem_setptr(emnames_a, 'EXGMNAMEA', input_mempath)
     call mem_setptr(emnames_b, 'EXGMNAMEB', input_mempath)
     call mem_setptr(emempaths, 'EXGMEMPATHS', input_mempath)
+    !
+    ! -- check that exchanges are not used in a backward simulation
+    if (backward .and. size(etypes) > 0) then
+      write (errmsg, '(a)') &
+        'Exchanges are not supported in a simulation that runs backward.'
+      call store_error(errmsg, terminate)
+    end if
     !
     ! -- open exchange logging block
     write (iout, '(/1x,a)') 'READING SIMULATION EXCHANGES'
@@ -873,5 +884,33 @@ contains
       call store_error(errmsg, terminate)
     end if
   end subroutine check_model_name
+
+  !> @brief Check that a backward simulation has only PRT models
+  !!
+  !! In a backward simulation time steps run last to first, and the flow
+  !! model interface reads flows in that order but does not change their
+  !! signs. A model type allowed here must reverse its own equation.
+  !<
+  subroutine check_model_types(mtypes, mnames)
+    ! -- modules
+    use TdisModule, only: backward
+    ! -- dummy
+    type(CharacterStringType), dimension(:), intent(in) :: mtypes !< model types
+    type(CharacterStringType), dimension(:), intent(in) :: mnames !< model names
+    ! -- local
+    integer(I4B) :: n
+    character(len=LINELENGTH) :: model_type, model_name, errmsg
+
+    if (.not. backward) return
+    do n = 1, size(mtypes)
+      model_type = mtypes(n)
+      if (model_type == 'PRT6') cycle
+      model_name = mnames(n)
+      write (errmsg, '(5a)') &
+        "A simulation that runs backward can contain only PRT models. &
+        &Model '", trim(model_name), "' has type ", trim(model_type), "."
+      call store_error(errmsg, terminate=.true.)
+    end do
+  end subroutine check_model_types
 
 end module SimulationCreateModule

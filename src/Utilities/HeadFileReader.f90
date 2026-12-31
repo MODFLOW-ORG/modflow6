@@ -65,6 +65,8 @@ contains
     if (iout > 0) &
       write (iout, '(a, i0, a)') 'Detected ', this%nlay, &
       ' unique records in binary file.'
+    !
+    if (this%backward) call this%build_index()
   end subroutine initialize
 
   !< @brief read header only
@@ -119,6 +121,10 @@ contains
     else
       iout_opt = 0
     end if
+    !
+    ! Handle indexed backward traversal
+    call this%step_backward(success)
+    if (.not. success) return
     !
     call this%read_header(success, iout_opt)
     if (.not. success) return
@@ -186,6 +192,8 @@ contains
     allocate (HeadFileHeaderType :: this%headernext)
     this%header%pos = 1
     this%headernext%pos = 1
+
+    call this%reset_index()
   end subroutine rewind
 
 end module HeadFileReaderModule

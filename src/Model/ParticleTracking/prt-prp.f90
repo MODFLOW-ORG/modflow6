@@ -979,6 +979,7 @@ contains
     use OpenSpecModule, only: access, form
     use InputOutputModule, only: getunit, openfile
     use PrtPrpInputModule, only: PrtPrpParamFoundType
+    use TdisModule, only: backward, tdis_clock_time, tdis_register_io_times
     ! -- dummy variables
     class(PrtPrpType), intent(inout) :: this
     ! -- local variables
@@ -1002,10 +1003,21 @@ contains
     ! update defaults from input context
     call mem_set_value(this%stoptime, 'STOPTIME', this%input_mempath, &
                        found%stoptime)
+    if (found%stoptime) then
+      call tdis_register_io_times([this%stoptime])
+      this%stoptime = tdis_clock_time(this%stoptime)
+    end if
     call mem_set_value(this%stoptraveltime, 'STOPTRAVELTIME', &
                        this%input_mempath, found%stoptraveltime)
     call mem_set_value(this%istopweaksink, 'ISTOPWEAKSINK', this%input_mempath, &
                        found%istopweaksink)
+    call mem_set_value(this%istopweaksink, 'ISTOPWEAKSOURCE', &
+                       this%input_mempath, found%istopweaksource)
+    if (found%istopweaksource .and. .not. backward) then
+      call store_error('STOP_AT_WEAK_SOURCE can only be specified in a &
+        &backward tracking simulation. Use STOP_AT_WEAK_SINK when &
+        &tracking forward.')
+    end if
     call mem_set_value(this%istopzone, 'ISTOPZONE', this%input_mempath, &
                        found%istopzone)
     call mem_set_value(this%drape, 'DRAPE', this%input_mempath, &
@@ -1421,7 +1433,8 @@ contains
 
   !> @brief Load explicitly specified release times.
   subroutine prp_releasetimes(this)
-    use TdisModule, only: totalsimtime
+    use TdisModule, only: totalsimtime, backward, tdis_clock_time, &
+                          tdis_register_io_times
     use MemoryManagerModule, only: mem_setptr, get_isize
     ! dummy
     class(PrtPrpType), intent(inout) :: this
@@ -1429,7 +1442,7 @@ contains
     real(DP), dimension(:), pointer, contiguous :: time
     integer(I4B) :: n, isize
     real(DP) :: t
-    real(DP), allocatable :: times(:)
+    real(DP), allocatable :: times(:), clock(:), kept(:)
 
     if (this%nreleasetimes <= 0) return
 
@@ -1437,7 +1450,7 @@ contains
     call get_isize('TIME', this%input_mempath, isize)
 
     if (isize <= 0) then
-      errmsg = "RELEASTIMES block expected when &
+      errmsg = "RELEASETIMES block expected when &
         &NRELEASETIMES dimension is non-zero."
       call store_error(errmsg)
       call store_error_filename(this%input_fname)
@@ -1446,48 +1459,73 @@ contains
     ! set input context pointer
     call mem_setptr(time, 'TIME', this%input_mempath)
 
-    ! make sure times strictly increase, as given
-    do n = 2, size(time)
-      if (time(n) <= time(n - 1)) then
-        errmsg = "RELEASTIMES block entries must strictly increase."
+    ! make sure times are strictly ordered, as given
+    if (size(time) > 1) then
+      if (backward) then
+        if (.not. (all(time(2:) > time(:size(time) - 1)) .or. &
+                   all(time(2:) < time(:size(time) - 1)))) then
+          errmsg = "RELEASETIMES block entries must strictly increase or &
+            &strictly decrease."
+          call store_error(errmsg)
+          call store_error_filename(this%input_fname)
+        end if
+      else if (.not. all(time(2:) > time(:size(time) - 1))) then
+        errmsg = "RELEASETIMES block entries must strictly increase."
         call store_error(errmsg)
         call store_error_filename(this%input_fname)
-        exit
       end if
-    end do
+    end if
 
-    ! Keep only release times that will be used. Drop negative times,
-    ! and, unless EXTEND_TRACKING is on, times after the end of the
-    ! simulation. Deciding here rather than at each time step keeps
+    ! Keep only release times that will be used. Drop times before
+    ! tracking starts, and, unless EXTEND_TRACKING is on, times after it
+    ! ends. Deciding here rather than at each time step keeps
     ! the schedule to the releases that actually happen. Options are
     ! read before dimensions, so EXTEND_TRACKING is known here. A time
     ! just after the end is kept, since the end is a computed sum that
     ! can fall just short of it. The model tracks to such a release.
-    allocate (times(0))
+    clock = tdis_clock_time(time)
+    allocate (times(0), kept(0))
     do n = 1, size(time)
-      t = time(n)
+      t = clock(n)
       if (t < DZERO) then
-        write (warnmsg, '(a,g0,a)') &
-          'Skipping negative release time (t=', t, ').'
+        if (backward) then
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping release time falling after the end of the &
+            &simulation (t=', time(n), ').'
+        else
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping negative release time (t=', time(n), ').'
+        end if
         call store_warning(warnmsg)
         cycle
       else if (t > totalsimtime .and. .not. this%extend .and. &
                .not. is_close(t, totalsimtime)) then
-        write (warnmsg, '(a,g0,a)') &
-          'Skipping release time falling after the end of the &
-          &simulation (t=', t, '). Enable EXTEND_TRACKING to &
-          &release particles after the simulation end time.'
+        if (backward) then
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping negative release time (t=', time(n), '). Enable &
+            &EXTEND_TRACKING to release particles before the start of &
+            &the simulation.'
+        else
+          write (warnmsg, '(a,g0,a)') &
+            'Skipping release time falling after the end of the &
+            &simulation (t=', time(n), '). Enable EXTEND_TRACKING to &
+            &release particles after the simulation end time.'
+        end if
         call store_warning(warnmsg)
         cycle
       end if
       times = [times, t]
+      kept = [kept, time(n)]
     end do
+
+    ! register kept input times for exact round-trip in output
+    call tdis_register_io_times(kept)
 
     ! register times with the release schedule
     call this%schedule%time_select%extend(times)
 
     ! deallocate
-    deallocate (times)
+    deallocate (times, kept)
   end subroutine prp_releasetimes
 
   !> @brief Release once at t=0 if the input configures no releases.
@@ -1576,7 +1614,8 @@ contains
     ! check if a release time frequency is configured
     if (this%rtfreq <= DZERO) return
 
-    ! create array of regularly-spaced release times
+    ! create array of regularly-spaced release times, from
+    ! the time tracking starts
     times = arange( &
             start=DZERO, &
             stop=totalsimtime, &

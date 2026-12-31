@@ -172,9 +172,11 @@ contains
 
     if (particle%advancing) then
       ! if still advancing, pass to the next subdomain.
-      ! if that puts us on a boundary, then we're done.
+      ! if that puts us on a boundary, or terminates
+      ! the particle, then we're done.
       call this%pass(particle)
-      if (particle%iboundary(nextlevel - 1) .ne. 0) &
+      if (particle%iboundary(nextlevel - 1) .ne. 0 .or. &
+          .not. particle%advancing) &
         advancing = .false.
     else
       ! otherwise we're already done so
