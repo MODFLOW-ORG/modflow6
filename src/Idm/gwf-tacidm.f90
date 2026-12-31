@@ -34,7 +34,7 @@ module GwfTacInputModule
 
   logical :: gwf_tac_multi_package = .false.
   logical :: gwf_tac_is_advanced = .false.
-  logical :: gwf_tac_developmode = .true.
+  logical :: gwf_tac_developmode = .false.
 
   character(len=16), parameter :: &
     gwf_tac_subpackages(*) = &
