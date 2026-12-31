@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 326" width="800" height="326" role="img" aria-labelledby="title desc">
+  <title id="title">Particle released above the water table (forward and backward)</title>
+  <desc id="desc">Two vertical cross-sections showing a particle released above the water table in forward or backward tracking: in the dry upper part of a partially saturated cell, and in a dry-but-active Newton cell above the water table. In both cases DRY_TRACKING_METHOD applies.</desc>
+  <defs>
+    <marker id="arrow-path" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-drop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .cell-label { font-size: 10.5px; fill: #374151; }
+      .cell-label-wet { font-size: 10.5px; fill: #1e40af; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .annot-active { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-term { font-size: 10.5px; font-weight: 700; fill: #b91c1c; }
+      .cell-dry { fill: #f3f4f6; stroke: #374151; stroke-width: 1.2; }
+      .cell-wet-fill { fill: #dbeafe; stroke: none; }
+      .cell-outline { fill: none; stroke: #374151; stroke-width: 1.2; }
+      .wt-line { stroke: #2563eb; stroke-width: 1.8; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="325" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="278" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: PARTIALLY SATURATED CELL ==================== -->
+  <text x="20" y="28" class="panel-title">Partially saturated cell</text>
+  <text x="20" y="44" class="panel-sub">Released in the dry upper part (forward and backward)</text>
+
+  <!-- Partially saturated cell -->
+  <rect x="96" y="88" width="124" height="140" fill="#f3f4f6" stroke="none"/>
+  <rect x="96" y="172" width="124" height="56" class="cell-wet-fill"/>
+  <line x1="96" y1="172" x2="220" y2="172" class="wt-line"/>
+  <polygon points="104,165 114,165 109,172" fill="#2563eb"/>
+  <rect x="96" y="88" width="124" height="140" class="cell-outline"/>
+  <text x="104" y="104" class="cell-label">Dry part</text>
+  <text x="104" y="220" class="cell-label-wet">Saturated</text>
+
+  <!-- Release label, DROP path, and continuing particle path -->
+  <text x="172" y="114" text-anchor="middle" class="cell-label">Release</text>
+  <line x1="172" y1="133" x2="172" y2="166" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow-drop)"/>
+  <circle cx="172" cy="172" r="3.8" fill="#15803d"/>
+  <path d="M 172 172 Q 180 194 196 208" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+
+  <!-- Release / STAY marker -->
+  <circle cx="172" cy="128" r="4.5" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+
+  <!-- Right-side callouts -->
+  <line x1="178" y1="125" x2="236" y2="112" stroke="#15803d" stroke-width="1"/>
+  <text x="240" y="115" class="annot-active">STAY</text>
+
+  <line x1="178" y1="131" x2="236" y2="144" stroke="#b91c1c" stroke-width="1"/>
+  <circle cx="244" cy="144" r="4.2" fill="#dc2626"/>
+  <path d="M 242.2 142.2 L 245.8 145.8 M 245.8 142.2 L 242.2 145.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="252" y="148" class="annot-term">STOP</text>
+  <text x="240" y="160" class="annot-muted">(status 7)</text>
+
+  <line x1="178" y1="172" x2="236" y2="178" stroke="#15803d" stroke-width="1"/>
+  <text x="240" y="182" class="annot-active">DROP</text>
+  <text x="240" y="194" class="annot-muted">(event 6)</text>
+
+  <!-- Panel A caption -->
+  <text x="198" y="253" text-anchor="middle" class="annot-muted">DRY_TRACKING_METHOD applies in both directions:</text>
+  <text x="198" y="268" text-anchor="middle" class="annot-muted">DROP moves to the water table, STOP terminates, STAY waits.</text>
+
+  <!-- ==================== PANEL B: DRY NEWTON CELL ==================== -->
+  <text x="414" y="28" class="panel-title">Dry-but-active Newton cell</text>
+  <text x="414" y="44" class="panel-sub">Released in a dry cell above the water table (forward and backward)</text>
+
+  <!-- Top dry Newton cell -->
+  <rect x="478" y="88" width="124" height="68" class="cell-dry"/>
+  <text x="486" y="104" class="cell-label">Dry cell</text>
+
+  <!-- Bottom partially saturated cell -->
+  <rect x="478" y="156" width="124" height="72" fill="#f3f4f6" stroke="none"/>
+  <rect x="478" y="182" width="124" height="46" class="cell-wet-fill"/>
+  <line x1="478" y1="182" x2="602" y2="182" class="wt-line"/>
+  <polygon points="486,175 496,175 491,182" fill="#2563eb"/>
+  <rect x="478" y="156" width="124" height="72" class="cell-outline"/>
+  <text x="486" y="220" class="cell-label-wet">Saturated</text>
+
+  <!-- Release label, DROP path through dry cell, and continuing particle path -->
+  <text x="556" y="114" text-anchor="middle" class="cell-label">Release</text>
+  <line x1="556" y1="133" x2="556" y2="176" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow-drop)"/>
+  <circle cx="556" cy="182" r="3.8" fill="#15803d"/>
+  <path d="M 556 182 Q 564 200 580 214" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+
+  <!-- Release / STAY marker -->
+  <circle cx="556" cy="128" r="4.5" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+
+  <!-- Right-side callouts -->
+  <line x1="562" y1="125" x2="618" y2="112" stroke="#15803d" stroke-width="1"/>
+  <text x="622" y="115" class="annot-active">STAY</text>
+
+  <line x1="562" y1="131" x2="618" y2="144" stroke="#b91c1c" stroke-width="1"/>
+  <circle cx="626" cy="144" r="4.2" fill="#dc2626"/>
+  <path d="M 624.2 142.2 L 627.8 145.8 M 627.8 142.2 L 624.2 145.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="634" y="148" class="annot-term">STOP</text>
+  <text x="622" y="160" class="annot-muted">(status 7)</text>
+
+  <line x1="562" y1="182" x2="618" y2="182" stroke="#15803d" stroke-width="1"/>
+  <text x="622" y="185" class="annot-active">DROP</text>
+  <text x="622" y="197" class="annot-muted">(event 6)</text>
+
+  <!-- Panel B caption -->
+  <text x="598" y="253" text-anchor="middle" class="annot-muted">DRY_TRACKING_METHOD applies in both directions:</text>
+  <text x="598" y="268" text-anchor="middle" class="annot-muted">downward percolation (forward), reversed sink flow such as ET (backward).</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="286" x2="784" y2="286" stroke="#e5e7eb" stroke-width="1"/>
+
+  <rect x="92" y="298" width="13" height="10" fill="#dbeafe" stroke="#374151" stroke-width="0.9"/>
+  <text x="110" y="307" class="legend-text">Saturated</text>
+
+  <rect x="170" y="298" width="13" height="10" fill="#f3f4f6" stroke="#374151" stroke-width="0.9"/>
+  <text x="188" y="307" class="legend-text">Dry</text>
+
+  <line x1="217" y1="303" x2="237" y2="303" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="242" y="307" class="legend-text">Water table (WT)</text>
+
+  <line x1="338" y1="303" x2="360" y2="303" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <text x="367" y="307" class="legend-text">Particle path</text>
+
+  <line x1="448" y1="303" x2="470" y2="303" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow-drop)"/>
+  <text x="477" y="307" class="legend-text">Instantaneous</text>
+
+  <circle cx="563" cy="303" r="4.3" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+  <text x="573" y="307" class="legend-text">Stationary</text>
+
+  <circle cx="643" cy="303" r="4.3" fill="#dc2626"/>
+  <path d="M 641.2 301.2 L 644.8 304.8 M 644.8 301.2 L 641.2 304.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="653" y="307" class="legend-text">Termination</text>
+</svg>

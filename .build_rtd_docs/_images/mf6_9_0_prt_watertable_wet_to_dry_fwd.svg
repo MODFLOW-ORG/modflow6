@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 378" width="800" height="378" role="img" aria-labelledby="title desc">
+  <title id="title">Forward particle carried from a wet cell into a dry Newton cell</title>
+  <desc id="desc">Two vertical cross-sections showing forward particles moving from a wet cell into a dry-but-active Newton cell: from a perched wet cell above, and from a wet neighbor beside the dry column where lateral entry scales elevation to the dry cell bottom and paths from different elevations merge on the water table under DROP.</desc>
+  <defs>
+    <marker id="arrow-path" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-drop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .cell-label { font-size: 10.5px; fill: #374151; }
+      .cell-label-wet { font-size: 10.5px; fill: #1e40af; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .annot-active { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-term { font-size: 10.5px; font-weight: 700; fill: #b91c1c; }
+      .cell-dry { fill: #f3f4f6; stroke: #374151; stroke-width: 1.2; }
+      .cell-wet-fill { fill: #dbeafe; stroke: none; }
+      .cell-outline { fill: none; stroke: #374151; stroke-width: 1.2; }
+      .wt-line { stroke: #2563eb; stroke-width: 1.8; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="377" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="332" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: WET CELL ABOVE ==================== -->
+  <text x="20" y="28" class="panel-title">A. Wet cell above dry column</text>
+  <text x="20" y="44" class="panel-sub">Forward particle exits bottom of perched wet cell</text>
+
+  <!-- Top perched wet cell -->
+  <rect x="88" y="64" width="118" height="62" fill="#f3f4f6" stroke="none"/>
+  <rect x="88" y="84" width="118" height="42" class="cell-wet-fill"/>
+  <line x1="88" y1="84" x2="206" y2="84" class="wt-line"/>
+  <polygon points="96,77 106,77 101,84" fill="#2563eb"/>
+  <rect x="88" y="64" width="118" height="62" class="cell-outline"/>
+  <text x="147" y="102" text-anchor="middle" class="cell-label-wet">Wet (perched)</text>
+
+  <!-- Middle dry cell -->
+  <rect x="88" y="126" width="118" height="72" class="cell-dry"/>
+  <text x="174" y="184" text-anchor="middle" class="cell-label">Dry cell</text>
+
+  <!-- Bottom partially saturated cell -->
+  <rect x="88" y="198" width="118" height="76" fill="#f3f4f6" stroke="none"/>
+  <rect x="88" y="226" width="118" height="48" class="cell-wet-fill"/>
+  <line x1="88" y1="226" x2="206" y2="226" class="wt-line"/>
+  <polygon points="96,219 106,219 101,226" fill="#2563eb"/>
+  <rect x="88" y="198" width="118" height="76" class="cell-outline"/>
+  <text x="96" y="264" class="cell-label-wet">Saturated</text>
+
+  <!-- Particle path leaving perched cell -->
+  <path d="M 134 106 Q 139 114 142 120" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <!-- DROP downward to lower WT -->
+  <line x1="144" y1="131" x2="144" y2="220" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow-drop)"/>
+  <circle cx="144" cy="226" r="3.8" fill="#15803d"/>
+  <path d="M 144 226 Q 152 246 164 260" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+
+  <!-- STAY marker at dry cell entry -->
+  <circle cx="144" cy="126" r="4.5" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+
+  <!-- Right-side callouts -->
+  <line x1="150" y1="126" x2="224" y2="112" stroke="#15803d" stroke-width="1"/>
+  <text x="228" y="115" class="annot-active">STAY</text>
+
+  <line x1="150" y1="130" x2="224" y2="148" stroke="#b91c1c" stroke-width="1"/>
+  <circle cx="232" cy="148" r="4.2" fill="#dc2626"/>
+  <path d="M 230.2 146.2 L 233.8 149.8 M 233.8 146.2 L 230.2 149.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="240" y="152" class="annot-term">STOP</text>
+  <text x="228" y="164" class="annot-muted">(status 7)</text>
+
+  <line x1="150" y1="226" x2="224" y2="226" stroke="#15803d" stroke-width="1"/>
+  <text x="228" y="229" class="annot-active">DROP</text>
+  <text x="228" y="241" class="annot-muted">(event 6)</text>
+
+  <!-- Panel A caption -->
+  <text x="198" y="298" text-anchor="middle" class="annot-muted">DRY_TRACKING_METHOD controls whether the particle</text>
+  <text x="198" y="313" text-anchor="middle" class="annot-muted">drops to the water table, stops, or stays in the dry cell.</text>
+
+  <!-- ==================== PANEL B: WET CELL BESIDE ==================== -->
+  <text x="414" y="28" class="panel-title">B. Wet cell beside dry column</text>
+  <text x="414" y="44" class="panel-sub">Paths leaving at different heights merge on the WT</text>
+
+  <!-- Left column: wet neighbor (layer 1) + wet cell below (layer 2) -->
+  <rect x="448" y="76" width="104" height="106" fill="#f3f4f6" stroke="none"/>
+  <rect x="448" y="100" width="104" height="82" class="cell-wet-fill"/>
+  <line x1="448" y1="100" x2="552" y2="100" class="wt-line"/>
+  <polygon points="456,93 466,93 461,100" fill="#2563eb"/>
+  <rect x="448" y="76" width="104" height="106" class="cell-outline"/>
+  <text x="500" y="92" text-anchor="middle" class="cell-label-wet">Wet neighbor</text>
+
+  <rect x="448" y="182" width="104" height="92" class="cell-wet-fill"/>
+  <rect x="448" y="182" width="104" height="92" class="cell-outline"/>
+  <text x="456" y="264" class="cell-label-wet">Saturated</text>
+
+  <!-- Right column: dry cell (layer 1) + partially saturated cell (layer 2) -->
+  <rect x="552" y="76" width="108" height="106" class="cell-dry"/>
+  <text x="614" y="94" text-anchor="middle" class="cell-label">Dry cell</text>
+
+  <rect x="552" y="182" width="108" height="92" fill="#f3f4f6" stroke="none"/>
+  <rect x="552" y="226" width="108" height="48" class="cell-wet-fill"/>
+  <line x1="552" y1="226" x2="660" y2="226" class="wt-line"/>
+  <polygon points="640,219 650,219 645,226" fill="#2563eb"/>
+  <rect x="552" y="182" width="108" height="92" class="cell-outline"/>
+  <text x="652" y="264" text-anchor="end" class="cell-label-wet">Saturated</text>
+
+  <!-- Two forward paths leaving wet neighbor at different elevations -->
+  <path d="M 476 122 L 546 122" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <path d="M 476 164 L 546 164" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <circle cx="552" cy="122" r="2.8" fill="#111827"/>
+  <circle cx="552" cy="164" r="2.8" fill="#111827"/>
+
+  <!-- Lateral entry saturation scaling collapses z to dry cell bottom -->
+  <line x1="556" y1="122" x2="556" y2="175" stroke="#6b7280" stroke-width="1.6" stroke-dasharray="3,2" marker-end="url(#arrow-path)"/>
+  <text x="564" y="114" class="annot-muted">Entry scales z</text>
+  <text x="564" y="126" class="annot-muted">to dry cell bottom</text>
+
+  <!-- DROP path from dry cell bottom down onto WT -->
+  <line x1="556" y1="187" x2="556" y2="220" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow-drop)"/>
+  <circle cx="556" cy="226" r="3.8" fill="#15803d"/>
+  <path d="M 556 226 Q 570 246 592 258" fill="none" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+
+  <!-- STAY / STOP entry point at bottom of dry cell on shared face -->
+  <circle cx="556" cy="182" r="4.5" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+
+  <!-- Right-side callouts -->
+  <line x1="562" y1="179" x2="676" y2="146" stroke="#15803d" stroke-width="1"/>
+  <text x="680" y="143" class="annot-active">STAY</text>
+
+  <line x1="562" y1="182" x2="676" y2="182" stroke="#b91c1c" stroke-width="1"/>
+  <circle cx="684" cy="182" r="4.2" fill="#dc2626"/>
+  <path d="M 682.2 180.2 L 685.8 183.8 M 685.8 180.2 L 682.2 183.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="692" y="186" class="annot-term">STOP</text>
+  <text x="680" y="198" class="annot-muted">(status 7)</text>
+
+  <line x1="562" y1="226" x2="676" y2="226" stroke="#15803d" stroke-width="1"/>
+  <text x="680" y="229" class="annot-active">DROP</text>
+  <text x="680" y="241" class="annot-muted">(event 6)</text>
+
+  <!-- Panel B caption -->
+  <text x="598" y="298" text-anchor="middle" class="annot-muted">Lateral entry scales z to the dry cell bottom;</text>
+  <text x="598" y="313" text-anchor="middle" class="annot-muted">under DROP, paths merge on the same point of the WT.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="340" x2="784" y2="340" stroke="#e5e7eb" stroke-width="1"/>
+
+  <rect x="92" y="352" width="13" height="10" fill="#dbeafe" stroke="#374151" stroke-width="0.9"/>
+  <text x="110" y="361" class="legend-text">Saturated</text>
+
+  <rect x="170" y="352" width="13" height="10" fill="#f3f4f6" stroke="#374151" stroke-width="0.9"/>
+  <text x="188" y="361" class="legend-text">Dry</text>
+
+  <line x1="217" y1="357" x2="237" y2="357" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="242" y="361" class="legend-text">Water table (WT)</text>
+
+  <line x1="338" y1="357" x2="360" y2="357" stroke="#111827" stroke-width="2" marker-end="url(#arrow-path)"/>
+  <text x="367" y="361" class="legend-text">Particle path</text>
+
+  <line x1="448" y1="357" x2="470" y2="357" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#arrow-drop)"/>
+  <text x="477" y="361" class="legend-text">Instantaneous</text>
+
+  <circle cx="563" cy="357" r="4.3" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+  <text x="573" y="361" class="legend-text">Stationary</text>
+
+  <circle cx="643" cy="357" r="4.3" fill="#dc2626"/>
+  <path d="M 641.2 355.2 L 644.8 358.8 M 644.8 355.2 L 641.2 358.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="653" y="361" class="legend-text">Termination</text>
+</svg>

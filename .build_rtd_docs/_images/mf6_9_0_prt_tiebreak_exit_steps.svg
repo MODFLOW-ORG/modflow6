@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 340" width="800" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">Tie-breaking cell exits near a time step boundary</title>
+  <desc id="desc">Two-panel schematic comparing before and after tie-breaking for a cell exit near the end of a time step. Before, roundoff placed the exit in either step k or step k+1. Now, exits within tolerance on either side snap onto the step end, with the cell exit attributed to step k followed by the time step event in the new cell.</desc>
+  <defs>
+    <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-snap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .track-label { font-size: 10.5px; font-weight: 700; fill: #374151; }
+      .track-sub { font-size: 10px; fill: #4b5563; }
+      .axis-label { font-size: 10.5px; fill: #374151; }
+      .axis-bold { font-size: 10.5px; font-weight: 700; fill: #111827; }
+      .annot-tol { font-size: 10px; font-weight: 700; fill: #b45309; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .pill-exit { fill: #f0fdf4; stroke: #86efac; stroke-width: 1.1; }
+      .pill-step { fill: #f9fafb; stroke: #d1d5db; stroke-width: 1.1; }
+      .pill-title-exit { font-size: 10px; font-weight: 700; fill: #15803d; }
+      .pill-sub-exit { font-size: 9.5px; fill: #166534; }
+      .pill-title-step { font-size: 10px; font-weight: 700; fill: #1f2937; }
+      .pill-sub-step { font-size: 9.5px; fill: #4b5563; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="339" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: BEFORE ==================== -->
+  <text x="20" y="26" class="panel-title">Before</text>
+  <text x="20" y="42" class="panel-sub">An exit near the step end falls on whichever side platform roundoff places it</text>
+
+  <!-- Step region and column headers -->
+  <text x="220" y="64" text-anchor="middle" class="axis-label">Step k</text>
+  <text x="430" y="64" text-anchor="middle" class="axis-label">Step k + 1</text>
+  <text x="646" y="64" text-anchor="middle" class="track-label">Track records</text>
+
+  <!-- Tolerance band (Panel A) -->
+  <rect x="275" y="68" width="100" height="84" fill="#fef3c7" fill-opacity="0.6" stroke="none"/>
+  <line x1="275" y1="68" x2="275" y2="152" stroke="#d97706" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="375" y1="68" x2="375" y2="152" stroke="#d97706" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="325" y="62" text-anchor="middle" class="annot-tol">± tol</text>
+
+  <!-- Step boundary line (Panel A) -->
+  <line x1="325" y1="68" x2="325" y2="154" stroke="#111827" stroke-width="1.4" stroke-dasharray="4,3"/>
+
+  <!-- Track 1: roundoff slightly early -->
+  <text x="132" y="92" text-anchor="end" class="track-label">Roundoff early</text>
+  <text x="132" y="104" text-anchor="end" class="track-sub">(t<tspan dy="2" font-size="7.5">exit</tspan><tspan dy="-2">&#160;&lt; t</tspan><tspan dy="2" font-size="7.5">step</tspan><tspan dy="-2">)</tspan></text>
+  <line x1="146" y1="94" x2="496" y2="94" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+  <circle cx="298" cy="94" r="4" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <circle cx="325" cy="94" r="3.5" fill="#111827"/>
+  <text x="298" y="83" text-anchor="middle" font-size="9.5" fill="#374151">exit</text>
+
+  <!-- Track records for Track 1 -->
+  <rect x="520" y="77" width="114" height="34" rx="4" class="pill-exit"/>
+  <text x="577" y="91" text-anchor="middle" class="pill-title-exit">1. Cell exit</text>
+  <text x="577" y="104" text-anchor="middle" class="pill-sub-exit">step k</text>
+  <text x="646" y="98" text-anchor="middle" font-size="11.5" fill="#4b5563">→</text>
+  <rect x="658" y="77" width="114" height="34" rx="4" class="pill-step"/>
+  <text x="715" y="91" text-anchor="middle" class="pill-title-step">2. Time step</text>
+  <text x="715" y="104" text-anchor="middle" class="pill-sub-step">new cell</text>
+
+  <!-- Track 2: roundoff slightly late -->
+  <text x="132" y="136" text-anchor="end" class="track-label">Roundoff late</text>
+  <text x="132" y="148" text-anchor="end" class="track-sub">(t<tspan dy="2" font-size="7.5">exit</tspan><tspan dy="-2">&#160;&gt; t</tspan><tspan dy="2" font-size="7.5">step</tspan><tspan dy="-2">)</tspan></text>
+  <line x1="146" y1="138" x2="496" y2="138" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+  <circle cx="325" cy="138" r="3.5" fill="#111827"/>
+  <circle cx="352" cy="138" r="4" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="352" y="127" text-anchor="middle" font-size="9.5" fill="#374151">exit</text>
+
+  <!-- Track records for Track 2 -->
+  <rect x="520" y="121" width="114" height="34" rx="4" class="pill-step"/>
+  <text x="577" y="135" text-anchor="middle" class="pill-title-step">1. Time step</text>
+  <text x="577" y="148" text-anchor="middle" class="pill-sub-step">old cell</text>
+  <text x="646" y="142" text-anchor="middle" font-size="11.5" fill="#4b5563">→</text>
+  <rect x="658" y="121" width="114" height="34" rx="4" class="pill-exit"/>
+  <text x="715" y="135" text-anchor="middle" class="pill-title-exit">2. Cell exit</text>
+  <text x="715" y="148" text-anchor="middle" class="pill-sub-exit">step k + 1</text>
+
+  <!-- Panel divider -->
+  <line x1="20" y1="168" x2="780" y2="168" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL B: NOW ==================== -->
+  <text x="20" y="190" class="panel-title">Now</text>
+  <text x="20" y="206" class="panel-sub">Exits on either side of the time step boundary move to t<tspan dy="2" font-size="8">step</tspan><tspan dy="-2">; the exit belongs to step k and precedes the time step record</tspan></text>
+
+  <!-- Step region and column headers -->
+  <text x="220" y="226" text-anchor="middle" class="axis-label">Step k</text>
+  <text x="430" y="226" text-anchor="middle" class="axis-label">Step k + 1</text>
+  <text x="646" y="226" text-anchor="middle" class="track-label">Track records</text>
+
+  <!-- Tolerance band (Panel B) -->
+  <rect x="275" y="230" width="100" height="46" fill="#fef3c7" fill-opacity="0.6" stroke="none"/>
+  <line x1="275" y1="230" x2="275" y2="276" stroke="#d97706" stroke-width="1" stroke-dasharray="3,3"/>
+  <line x1="375" y1="230" x2="375" y2="276" stroke="#d97706" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="325" y="224" text-anchor="middle" class="annot-tol">± tol</text>
+
+  <!-- Step boundary line (Panel B) -->
+  <line x1="325" y1="230" x2="325" y2="278" stroke="#111827" stroke-width="1.4" stroke-dasharray="4,3"/>
+
+  <!-- Main timeline (Panel B) -->
+  <text x="132" y="254" text-anchor="end" class="track-label">Either side</text>
+  <text x="132" y="266" text-anchor="end" class="track-sub">(|t<tspan dy="2" font-size="7.5">exit</tspan><tspan dy="-2">&#160;− t</tspan><tspan dy="2" font-size="7.5">step</tspan><tspan dy="-2">| ≤ tol)</tspan></text>
+  <line x1="146" y1="256" x2="496" y2="256" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+
+  <!-- Original computed exits (hollow circles) -->
+  <circle cx="294" cy="256" r="4" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <circle cx="356" cy="256" r="4" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+
+  <!-- Snap arcs pulling both sides to t_step -->
+  <path d="M 295 250 Q 308 234 320 248" fill="none" stroke="#15803d" stroke-width="1.6" marker-end="url(#arrow-snap)"/>
+  <path d="M 355 250 Q 342 234 330 248" fill="none" stroke="#15803d" stroke-width="1.6" marker-end="url(#arrow-snap)"/>
+
+  <!-- Snapped exit at t_step -->
+  <circle cx="325" cy="256" r="5" fill="#15803d"/>
+  <text x="325" y="290" text-anchor="middle" class="axis-bold">t<tspan dy="2" font-size="8">step</tspan></text>
+
+  <!-- Track records (Panel B) -->
+  <rect x="520" y="239" width="114" height="34" rx="4" class="pill-exit"/>
+  <text x="577" y="253" text-anchor="middle" class="pill-title-exit">1. Cell exit</text>
+  <text x="577" y="266" text-anchor="middle" class="pill-sub-exit">step k, t = t<tspan dy="2" font-size="7.2">step</tspan></text>
+  <text x="646" y="260" text-anchor="middle" font-size="11.5" fill="#4b5563">→</text>
+  <rect x="658" y="239" width="114" height="34" rx="4" class="pill-step"/>
+  <text x="715" y="253" text-anchor="middle" class="pill-title-step">2. Time step</text>
+  <text x="715" y="266" text-anchor="middle" class="pill-sub-step">new cell</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="304" x2="784" y2="304" stroke="#e5e7eb" stroke-width="1"/>
+
+  <rect x="144" y="316" width="14" height="10" fill="#fef3c7" stroke="#d97706" stroke-width="0.9" stroke-dasharray="2,2"/>
+  <text x="163" y="325" class="legend-text">Tolerance window</text>
+
+  <line x1="286" y1="321" x2="306" y2="321" stroke="#111827" stroke-width="1.4" stroke-dasharray="4,3"/>
+  <text x="312" y="325" class="legend-text">Step boundary (t<tspan dy="2" font-size="7.8">step</tspan><tspan dy="-2">)</tspan></text>
+
+  <circle cx="456" cy="321" r="4" fill="#ffffff" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="466" y="325" class="legend-text">Computed exit</text>
+
+  <circle cx="576" cy="321" r="4.5" fill="#15803d"/>
+  <text x="586" y="325" class="legend-text">Snapped exit</text>
+</svg>

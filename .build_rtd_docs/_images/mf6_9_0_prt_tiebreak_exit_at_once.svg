@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 358" width="800" height="358" role="img" aria-labelledby="title desc">
+  <title id="title">Immediate zero-time exit for a particle starting on its exit face</title>
+  <desc id="desc">Two-panel schematic comparing before and after handling of a particle starting on its exit face. Before, compiler reciprocal-multiply optimization could produce a slightly negative travel time around -1e-16, reversing the clock and misplacing tracking times. Now, a particle on its exit face exits in exactly zero time (Pollock and ternary vertical), and travel times are never negative.</desc>
+  <defs>
+    <marker id="arrow-gwf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dc2626"/>
+    </marker>
+    <marker id="arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .cell-label { font-size: 11px; font-weight: 700; fill: #374151; }
+      .annot-gwf { font-size: 10px; fill: #1d4ed8; }
+      .annot-tol { font-size: 9.5px; font-weight: 700; fill: #b45309; }
+      .annot-active { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-term { font-size: 10.5px; font-weight: 700; fill: #b91c1c; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .axis-bold { font-size: 10.5px; font-weight: 700; fill: #111827; }
+      .cell-box { fill: #f9fafb; stroke: #374151; stroke-width: 1.2; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="357" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="310" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: BEFORE ==================== -->
+  <text x="20" y="28" class="panel-title">A. Before: reciprocal roundoff gives Δt &lt; 0</text>
+  <text x="20" y="44" class="panel-sub">Particle on exit face; v<tspan dy="2" font-size="8">exit</tspan><tspan dy="-2">&#160;· (1 / v</tspan><tspan dy="2" font-size="8">start</tspan><tspan dy="-2">) can fall just under 1</tspan></text>
+
+  <!-- Two cells -->
+  <rect x="64" y="76" width="132" height="84" class="cell-box"/>
+  <rect x="196" y="76" width="132" height="84" class="cell-box"/>
+  <text x="116" y="94" text-anchor="middle" class="cell-label">Cell 1</text>
+  <text x="276" y="94" text-anchor="middle" class="cell-label">Cell 2</text>
+  <text x="196" y="70" text-anchor="middle" font-size="10" fill="#374151">Exit face</text>
+
+  <!-- Flow arrows -->
+  <line x1="156" y1="108" x2="234" y2="108" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <line x1="156" y1="138" x2="234" y2="138" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <text x="276" y="127" text-anchor="middle" class="annot-gwf">Flow</text>
+
+  <!-- Particle on exit face -->
+  <circle cx="196" cy="123" r="5" fill="#dc2626"/>
+  <text x="116" y="148" text-anchor="middle" font-size="10" fill="#4b5563">ln(v<tspan dy="2" font-size="7.5">e</tspan><tspan dy="-2">&#160;/ v</tspan><tspan dy="2" font-size="7.5">i</tspan><tspan dy="-2">) / w</tspan></text>
+
+  <!-- Zoomed timeline (Panel A) -->
+  <text x="196" y="186" text-anchor="middle" font-size="10.5" font-weight="700" fill="#374151">Particle clock near t<tspan dy="2" font-size="8">0</tspan></text>
+  <line x1="48" y1="226" x2="346" y2="226" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+
+  <!-- t0 tick -->
+  <line x1="216" y1="218" x2="216" y2="234" stroke="#111827" stroke-width="1.6"/>
+  <text x="216" y="248" text-anchor="middle" class="axis-bold">t<tspan dy="2" font-size="8">0</tspan><tspan dy="-2" font-weight="400" font-size="9.5" fill="#4b5563">&#160;(release)</tspan></text>
+
+  <!-- Backward jump to negative dt -->
+  <path d="M 213 220 Q 174 196 136 219" fill="none" stroke="#dc2626" stroke-width="1.9" marker-end="url(#arrow-bad)"/>
+  <circle cx="130" cy="226" r="4.5" fill="#dc2626"/>
+  <text x="130" y="248" text-anchor="middle" class="annot-term">t<tspan dy="2" font-size="7.5">0</tspan><tspan dy="-2">&#160;− 10⁻¹⁶</tspan></text>
+  <text x="174" y="201" text-anchor="middle" class="annot-term">Δt &lt; 0</text>
+
+  <!-- Track time misplacement note -->
+  <circle cx="300" cy="226" r="4.5" fill="#dc2626"/>
+  <path d="M 298 224 L 302 228 M 302 224 L 298 228" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="300" y="213" text-anchor="middle" font-size="9.5" fill="#4b5563">track time</text>
+  <text x="300" y="248" text-anchor="middle" font-size="9.5" fill="#b91c1c">wrong cell / lost</text>
+
+  <!-- Panel A caption -->
+  <text x="198" y="280" text-anchor="middle" class="annot-muted">A negative travel time makes the clock run backward,</text>
+  <text x="198" y="295" text-anchor="middle" class="annot-muted">misplacing or losing tracking times at t<tspan dy="2" font-size="7.8">0</tspan><tspan dy="-2">.</tspan></text>
+
+  <!-- ==================== PANEL B: NOW ==================== -->
+  <text x="414" y="28" class="panel-title">B. Now: immediate exit in exact zero time</text>
+  <text x="414" y="44" class="panel-sub">Particle on its exit face exits with Δt = 0 (Pollock / ternary vertical)</text>
+
+  <!-- Two cells -->
+  <rect x="460" y="76" width="132" height="84" class="cell-box"/>
+  <rect x="592" y="76" width="132" height="84" class="cell-box"/>
+
+  <text x="512" y="94" text-anchor="middle" class="cell-label">Cell 1</text>
+  <text x="672" y="94" text-anchor="middle" class="cell-label">Cell 2</text>
+  <text x="592" y="70" text-anchor="middle" font-size="10" fill="#374151">Exit face</text>
+
+  <!-- Flow arrows -->
+  <line x1="546" y1="106" x2="626" y2="106" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <line x1="546" y1="142" x2="626" y2="142" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+
+  <!-- Particle on exit face entering Cell 2 in zero time -->
+  <circle cx="592" cy="124" r="4.8" fill="#15803d"/>
+  <line x1="597" y1="124" x2="636" y2="124" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-ok)"/>
+  <text x="668" y="128" text-anchor="middle" class="annot-active">Δt = 0</text>
+
+  <!-- Zoomed timeline (Panel B) -->
+  <text x="596" y="186" text-anchor="middle" font-size="10.5" font-weight="700" fill="#374151">Monotonic particle clock at t<tspan dy="2" font-size="8">0</tspan></text>
+  <line x1="448" y1="226" x2="746" y2="226" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+
+  <!-- t0 tick and forward progress -->
+  <line x1="538" y1="218" x2="538" y2="234" stroke="#15803d" stroke-width="1.8"/>
+  <circle cx="538" cy="226" r="4.8" fill="#15803d"/>
+  <line x1="543" y1="226" x2="718" y2="226" stroke="#15803d" stroke-width="2" marker-end="url(#arrow-ok)"/>
+  <text x="538" y="248" text-anchor="middle" class="axis-bold">t<tspan dy="2" font-size="8">0</tspan><tspan dy="-2">&#160;(Δt = 0)</tspan></text>
+  <text x="646" y="248" text-anchor="middle" class="annot-active">tracks forward in Cell 2</text>
+
+  <!-- Event order strip at t0 -->
+  <rect x="448" y="196" width="302" height="20" rx="3" fill="#f0fdf4" stroke="#86efac" stroke-width="1"/>
+  <text x="599" y="210" text-anchor="middle" font-size="9.8" fill="#14532d">At t<tspan dy="2" font-size="7.5">0</tspan><tspan dy="-2">:  1. Release  →  2. Track time (Cell 1)  →  3. Exit (Cell 1→2)</tspan></text>
+
+  <!-- Panel B caption -->
+  <text x="598" y="280" text-anchor="middle" class="annot-muted">Travel times are never negative; simultaneous events at t<tspan dy="2" font-size="7.8">0</tspan></text>
+  <text x="598" y="295" text-anchor="middle" class="annot-muted">stay in order with the tracking time in Cell 1.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="320" x2="784" y2="320" stroke="#e5e7eb" stroke-width="1"/>
+
+  <line x1="138" y1="337" x2="160" y2="337" stroke="#1d4ed8" stroke-width="1.4" marker-end="url(#arrow-gwf)"/>
+  <text x="166" y="341" class="legend-text">Flow</text>
+
+  <line x1="216" y1="337" x2="238" y2="337" stroke="#dc2626" stroke-width="1.8" marker-end="url(#arrow-bad)"/>
+  <text x="244" y="341" class="legend-text">Negative Δt (before)</text>
+
+  <line x1="370" y1="337" x2="392" y2="337" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-ok)"/>
+  <text x="398" y="341" class="legend-text">Exact Δt = 0 exit (now)</text>
+
+  <circle cx="542" cy="337" r="4.3" fill="#dc2626"/>
+  <path d="M 540.2 335.2 L 543.8 338.8 M 543.8 335.2 L 540.2 338.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="552" y="341" class="legend-text">Misplaced / lost track time</text>
+</svg>

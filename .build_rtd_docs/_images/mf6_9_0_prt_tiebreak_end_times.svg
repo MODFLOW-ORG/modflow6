@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 356" width="800" height="356" role="img" aria-labelledby="title desc">
+  <title id="title">Tie-breaking computed simulation end times and stop times</title>
+  <desc id="desc">Two-panel schematic showing how computed step and simulation end times (such as summing ten periods of 0.1) and STOPTRAVELTIME stop times snap onto user tracking or release times within tolerance after them, while an explicit STOPTIME remains fixed.</desc>
+  <defs>
+    <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-snap" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .row-label { font-size: 11px; font-weight: 700; fill: #111827; }
+      .row-label-ok { font-size: 11px; font-weight: 700; fill: #15803d; }
+      .row-label-muted { font-size: 11px; font-weight: 700; fill: #4b5563; }
+      .num-label { font-size: 10px; fill: #374151; }
+      .num-bold { font-size: 10.5px; font-weight: 700; fill: #111827; }
+      .annot-tol { font-size: 10px; font-weight: 700; fill: #b45309; }
+      .annot-active { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-term { font-size: 10.5px; font-weight: 700; fill: #b91c1c; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="355" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="306" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: SIMULATION END ==================== -->
+  <text x="20" y="28" class="panel-title">A. Simulation end (10 × 0.1)</text>
+  <text x="20" y="44" class="panel-sub">Sum of fractional periods falls just short of 1.0</text>
+
+  <!-- Row 1: Before -->
+  <text x="24" y="76" class="row-label-muted">Before</text>
+  <rect x="34" y="108" width="184" height="12" fill="#dbeafe" stroke="none"/>
+  <line x1="34" y1="114" x2="362" y2="114" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+  <!-- Computed end wall -->
+  <line x1="218" y1="98" x2="218" y2="130" stroke="#111827" stroke-width="2.2"/>
+  <text x="218" y="92" text-anchor="middle" class="num-label">Computed end</text>
+  <text x="200" y="144" text-anchor="middle" class="num-label">0.9999999999999999</text>
+  <!-- Missed user time -->
+  <circle cx="294" cy="114" r="5" fill="#dc2626"/>
+  <path d="M 291.7 111.7 L 296.3 116.3 M 296.3 111.7 L 291.7 116.3" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="294" y="92" text-anchor="middle" class="num-bold">1.0</text>
+  <text x="294" y="103" text-anchor="middle" font-size="9.5" fill="#4b5563">track / release</text>
+  <text x="294" y="144" text-anchor="middle" class="annot-term">Missed</text>
+
+  <!-- Row 2: Now -->
+  <text x="24" y="180" class="row-label-ok">Now</text>
+  <!-- Tolerance band after computed end -->
+  <rect x="218" y="198" width="108" height="36" fill="#fef3c7" fill-opacity="0.65" stroke="none"/>
+  <line x1="326" y1="198" x2="326" y2="234" stroke="#d97706" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="326" y="192" text-anchor="middle" class="annot-tol">+ tol</text>
+
+  <rect x="34" y="212" width="260" height="12" fill="#dcfce7" stroke="none"/>
+  <line x1="34" y1="218" x2="362" y2="218" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+
+  <!-- Original computed end (dashed) -->
+  <line x1="218" y1="202" x2="218" y2="234" stroke="#6b7280" stroke-width="1.4" stroke-dasharray="3,3"/>
+  <text x="200" y="248" text-anchor="middle" class="num-label">0.9999999999999999</text>
+
+  <!-- Snap arrow -->
+  <path d="M 222 206 Q 256 186 288 205" fill="none" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-snap)"/>
+  <text x="256" y="190" text-anchor="middle" class="annot-active">snaps</text>
+
+  <!-- Snapped end wall & captured point -->
+  <line x1="294" y1="202" x2="294" y2="234" stroke="#15803d" stroke-width="2.2"/>
+  <circle cx="294" cy="218" r="4.8" fill="#15803d"/>
+  <text x="294" y="196" text-anchor="middle" class="num-bold">1.0</text>
+  <text x="294" y="248" text-anchor="middle" class="annot-active">Captured</text>
+
+  <!-- Panel A caption -->
+  <text x="198" y="280" text-anchor="middle" class="annot-muted">Each step end (including simulation end) snaps to a tracking</text>
+  <text x="198" y="295" text-anchor="middle" class="annot-muted">or release time within tolerance after it (later end times warn).</text>
+
+  <!-- ==================== PANEL B: STOPTRAVELTIME vs STOPTIME ==================== -->
+  <text x="414" y="28" class="panel-title">B. STOPTRAVELTIME vs STOPTIME</text>
+  <text x="414" y="44" class="panel-sub">Computed stop time snaps; user-specified STOPTIME stays fixed</text>
+
+  <!-- Row 1: STOPTRAVELTIME -->
+  <text x="418" y="76" class="row-label-ok">STOPTRAVELTIME (0.7 + 0.1)</text>
+  <!-- Tolerance band -->
+  <rect x="606" y="96" width="106" height="36" fill="#fef3c7" fill-opacity="0.65" stroke="none"/>
+  <line x1="712" y1="96" x2="712" y2="132" stroke="#d97706" stroke-width="1" stroke-dasharray="3,3"/>
+  <text x="712" y="90" text-anchor="middle" class="annot-tol">+ tol</text>
+
+  <rect x="428" y="108" width="254" height="12" fill="#dcfce7" stroke="none"/>
+  <line x1="428" y1="114" x2="762" y2="114" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+
+  <!-- Computed stop time (dashed) -->
+  <line x1="606" y1="98" x2="606" y2="130" stroke="#6b7280" stroke-width="1.4" stroke-dasharray="3,3"/>
+  <text x="588" y="144" text-anchor="middle" class="num-label">0.7999999999999999</text>
+
+  <!-- Snap arrow -->
+  <path d="M 610 102 Q 644 82 676 101" fill="none" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-snap)"/>
+  <text x="644" y="86" text-anchor="middle" class="annot-active">snaps</text>
+
+  <!-- Snapped stop & captured tracking time -->
+  <line x1="682" y1="98" x2="682" y2="130" stroke="#15803d" stroke-width="2.2"/>
+  <circle cx="682" cy="114" r="4.8" fill="#15803d"/>
+  <text x="682" y="92" text-anchor="middle" class="num-bold">0.8</text>
+  <text x="682" y="144" text-anchor="middle" class="annot-active">Captured</text>
+
+  <!-- Row 2: Explicit STOPTIME -->
+  <text x="418" y="180" class="row-label">Explicit STOPTIME</text>
+  <rect x="428" y="212" width="178" height="12" fill="#dbeafe" stroke="none"/>
+  <line x1="428" y1="218" x2="762" y2="218" stroke="#6b7280" stroke-width="1.4" marker-end="url(#arrow-ink)"/>
+
+  <!-- Fixed STOPTIME barrier -->
+  <line x1="606" y1="198" x2="606" y2="238" stroke="#111827" stroke-width="3"/>
+  <line x1="600" y1="198" x2="612" y2="198" stroke="#111827" stroke-width="2"/>
+  <line x1="600" y1="238" x2="612" y2="238" stroke="#111827" stroke-width="2"/>
+  <text x="606" y="191" text-anchor="middle" class="num-bold">STOPTIME</text>
+  <text x="594" y="252" text-anchor="middle" class="num-label">Does not move</text>
+
+  <!-- Later tracking time skipped -->
+  <circle cx="682" cy="218" r="5" fill="#dc2626"/>
+  <path d="M 679.7 215.7 L 684.3 220.3 M 684.3 215.7 L 679.7 220.3" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="682" y="203" text-anchor="middle" font-size="9.5" fill="#4b5563">t &gt; STOPTIME</text>
+  <text x="682" y="252" text-anchor="middle" class="annot-term">Skipped</text>
+
+  <!-- Panel B caption -->
+  <text x="598" y="280" text-anchor="middle" class="annot-muted">STOPTRAVELTIME snaps to a tracking time within tolerance</text>
+  <text x="598" y="295" text-anchor="middle" class="annot-muted">after it, but never past an explicit STOPTIME.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="318" x2="784" y2="318" stroke="#e5e7eb" stroke-width="1"/>
+
+  <rect x="96" y="330" width="14" height="10" fill="#fef3c7" stroke="#d97706" stroke-width="0.9" stroke-dasharray="2,2"/>
+  <text x="115" y="339" class="legend-text">Tolerance window</text>
+
+  <line x1="222" y1="335" x2="242" y2="335" stroke="#6b7280" stroke-width="1.4" stroke-dasharray="3,3"/>
+  <text x="248" y="339" class="legend-text">Computed bound</text>
+
+  <line x1="350" y1="335" x2="370" y2="335" stroke="#111827" stroke-width="2.6"/>
+  <text x="376" y="339" class="legend-text">Fixed bound</text>
+
+  <circle cx="460" cy="335" r="4.5" fill="#15803d"/>
+  <text x="470" y="339" class="legend-text">Snapped / captured</text>
+
+  <circle cx="588" cy="335" r="4.5" fill="#dc2626"/>
+  <path d="M 586.2 333.2 L 589.8 336.8 M 589.8 333.2 L 586.2 336.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="598" y="339" class="legend-text">Missed / skipped</text>
+</svg>

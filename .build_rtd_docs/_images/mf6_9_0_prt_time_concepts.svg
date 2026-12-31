@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 498" width="800" height="498" role="img" aria-labelledby="title desc">
+  <title id="title">Time concepts in MODPATH 7 compared with MODFLOW 6 PRT</title>
+  <desc id="desc">Two-panel schematic comparing MODPATH 7 tracking time anchored at a reference time with MODFLOW 6 PRT using GWF simulation time directly for forward and backward tracking.</desc>
+  <defs>
+    <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#111827"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#6b7280"/>
+    </marker>
+    <marker id="arrow-fwd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-bwd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#c2410c"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 14px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 12px; font-weight: 400; fill: #4b5563; }
+      .label { font-size: 12px; fill: #111827; }
+      .label-bold { font-size: 12px; font-weight: 700; fill: #111827; }
+      .label-muted { font-size: 11px; fill: #4b5563; }
+      .label-fwd { font-size: 12px; fill: #1d4ed8; }
+      .label-fwd-sm { font-size: 10.5px; fill: #1d4ed8; }
+      .label-bwd { font-size: 12px; fill: #c2410c; }
+      .label-bwd-sm { font-size: 10.5px; fill: #c2410c; }
+      .grid-period { fill: #f9fafb; stroke: #111827; stroke-width: 1; }
+      .grid-step { fill: #ffffff; stroke: #111827; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <!-- White card background for light and dark viewers -->
+  <rect x="0.5" y="0.5" width="799" height="497" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: MODPATH 7 ==================== -->
+  <text x="24" y="28" class="panel-title">A. MODPATH 7</text>
+
+  <!-- Tracking time arrows anchored at x=395 -->
+  <text x="395" y="54" text-anchor="middle" class="label-bold">0</text>
+  <line x1="395" y1="60" x2="395" y2="76" stroke="#111827" stroke-width="1.4"/>
+  <line x1="395" y1="68" x2="317" y2="68" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+  <line x1="395" y1="68" x2="473" y2="68" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+
+  <text x="304" y="65" text-anchor="end" class="label">MODPATH tracking time</text>
+  <text x="304" y="80" text-anchor="end" class="label-muted">(Backward tracking, increases ←)</text>
+  <text x="486" y="65" text-anchor="start" class="label">MODPATH tracking time</text>
+  <text x="486" y="80" text-anchor="start" class="label-muted">(Forward tracking, increases →)</text>
+
+  <!-- Stress period & time step grid (Panel A) -->
+  <text x="143" y="121" text-anchor="end" class="label">Stress period</text>
+  <text x="143" y="147" text-anchor="end" class="label">Time step</text>
+
+  <rect x="155" y="104" width="200" height="26" class="grid-period"/>
+  <rect x="355" y="104" width="320" height="26" class="grid-period"/>
+  <text x="255" y="121" text-anchor="middle" class="label">1</text>
+  <text x="535" y="121" text-anchor="middle" class="label">2</text>
+
+  <rect x="155" y="130" width="40" height="26" class="grid-step"/>
+  <rect x="195" y="130" width="60" height="26" class="grid-step"/>
+  <rect x="255" y="130" width="100" height="26" class="grid-step"/>
+  <rect x="355" y="130" width="80" height="26" class="grid-step"/>
+  <rect x="435" y="130" width="100" height="26" class="grid-step"/>
+  <rect x="535" y="130" width="140" height="26" class="grid-step"/>
+  <text x="175" y="147" text-anchor="middle" class="label">1</text>
+  <text x="225" y="147" text-anchor="middle" class="label">2</text>
+  <text x="305" y="147" text-anchor="middle" class="label">3</text>
+  <text x="375" y="147" text-anchor="middle" class="label">1</text>
+  <text x="485" y="147" text-anchor="middle" class="label">2</text>
+  <text x="605" y="147" text-anchor="middle" class="label">3</text>
+
+  <!-- Vertical dashed reference time line -->
+  <line x1="395" y1="76" x2="395" y2="196" stroke="#111827" stroke-width="1.2" stroke-dasharray="5,4"/>
+
+  <!-- MODFLOW simulation time axis (Panel A) -->
+  <text x="162" y="187" text-anchor="start" class="label">MODFLOW simulation time</text>
+  <line x1="155" y1="188" x2="155" y2="204" stroke="#111827" stroke-width="1.4"/>
+  <line x1="675" y1="190" x2="675" y2="202" stroke="#111827" stroke-width="1.2"/>
+  <line x1="155" y1="196" x2="698" y2="196" stroke="#111827" stroke-width="1.5" marker-end="url(#arrow-ink)"/>
+  <circle cx="395" cy="196" r="4.2" fill="#111827"/>
+  <text x="155" y="218" text-anchor="middle" class="label-bold">0</text>
+  <text x="395" y="218" text-anchor="middle" class="label">Reference time</text>
+  <text x="675" y="218" text-anchor="middle" class="label-bold">End</text>
+
+  <!-- Panel divider -->
+  <line x1="24" y1="238" x2="776" y2="238" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL B: MODFLOW 6 PRT ==================== -->
+  <text x="24" y="264" class="panel-title">B. MODFLOW 6 PRT</text>
+
+  <!-- Forward tracking arrow (y=302) -->
+  <text x="145" y="306" text-anchor="end" class="label-fwd-sm">start</text>
+  <circle cx="155" cy="302" r="3.6" fill="#1d4ed8"/>
+  <line x1="155" y1="302" x2="671" y2="302" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow-fwd)"/>
+  <text x="415" y="294" text-anchor="middle" class="label-fwd">Forward tracking</text>
+  <line x1="678" y1="302" x2="764" y2="302" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow-fwd)"/>
+  <text x="722" y="294" text-anchor="middle" class="label-fwd-sm">EXTEND_TRACKING</text>
+
+  <!-- Backward tracking arrow (y=342) -->
+  <line x1="152" y1="342" x2="66" y2="342" stroke="#c2410c" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow-bwd)"/>
+  <text x="104" y="334" text-anchor="middle" class="label-bwd-sm">EXTEND_TRACKING</text>
+  <line x1="675" y1="342" x2="159" y2="342" stroke="#c2410c" stroke-width="1.8" marker-end="url(#arrow-bwd)"/>
+  <circle cx="675" cy="342" r="3.6" fill="#c2410c"/>
+  <text x="685" y="346" text-anchor="start" class="label-bwd-sm">start</text>
+  <text x="415" y="334" text-anchor="middle" class="label-bwd">Backward tracking</text>
+
+  <!-- Stress period & time step grid (Panel B, aligned with Panel A) -->
+  <text x="143" y="385" text-anchor="end" class="label">Stress period</text>
+  <text x="143" y="411" text-anchor="end" class="label">Time step</text>
+
+  <rect x="155" y="368" width="200" height="26" class="grid-period"/>
+  <rect x="355" y="368" width="320" height="26" class="grid-period"/>
+  <text x="255" y="385" text-anchor="middle" class="label">1</text>
+  <text x="535" y="385" text-anchor="middle" class="label">2</text>
+
+  <rect x="155" y="394" width="40" height="26" class="grid-step"/>
+  <rect x="195" y="394" width="60" height="26" class="grid-step"/>
+  <rect x="255" y="394" width="100" height="26" class="grid-step"/>
+  <rect x="355" y="394" width="80" height="26" class="grid-step"/>
+  <rect x="435" y="394" width="100" height="26" class="grid-step"/>
+  <rect x="535" y="394" width="140" height="26" class="grid-step"/>
+  <text x="175" y="411" text-anchor="middle" class="label">1</text>
+  <text x="225" y="411" text-anchor="middle" class="label">2</text>
+  <text x="305" y="411" text-anchor="middle" class="label">3</text>
+  <text x="375" y="411" text-anchor="middle" class="label">1</text>
+  <text x="485" y="411" text-anchor="middle" class="label">2</text>
+  <text x="605" y="411" text-anchor="middle" class="label">3</text>
+
+  <!-- Optional mid-run release guide aligned with Panel A reference time -->
+  <line x1="395" y1="346" x2="395" y2="456" stroke="#c2410c" stroke-width="1.2" stroke-dasharray="3,3"/>
+  <circle cx="395" cy="342" r="4.2" fill="#ffffff" stroke="#c2410c" stroke-width="2"/>
+
+  <!-- GWF simulation time axis (Panel B) -->
+  <text x="162" y="451" text-anchor="start" class="label">GWF simulation time</text>
+  <line x1="155" y1="460" x2="66" y2="460" stroke="#6b7280" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-muted)"/>
+  <line x1="155" y1="460" x2="675" y2="460" stroke="#111827" stroke-width="1.5"/>
+  <line x1="675" y1="460" x2="764" y2="460" stroke="#6b7280" stroke-width="1.3" stroke-dasharray="4,3" marker-end="url(#arrow-muted)"/>
+  <line x1="155" y1="452" x2="155" y2="468" stroke="#111827" stroke-width="1.4"/>
+  <line x1="675" y1="452" x2="675" y2="468" stroke="#111827" stroke-width="1.4"/>
+  <circle cx="395" cy="460" r="4.2" fill="#ffffff" stroke="#c2410c" stroke-width="2"/>
+
+  <text x="104" y="482" text-anchor="middle" class="label-muted">&lt; 0</text>
+  <text x="155" y="482" text-anchor="middle" class="label-bold">0</text>
+  <text x="395" y="482" text-anchor="middle" class="label-bwd">Optional release time</text>
+  <text x="675" y="482" text-anchor="middle" class="label-bold">End</text>
+  <text x="722" y="482" text-anchor="middle" class="label-muted">&gt; End</text>
+</svg>

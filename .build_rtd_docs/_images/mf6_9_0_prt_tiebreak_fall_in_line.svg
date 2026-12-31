@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 358" width="800" height="358" role="img" aria-labelledby="title desc">
+  <title id="title">Deterministic ternary subcell selection on internal edges and at the cell center</title>
+  <desc id="desc">Two-panel schematic of a polygonal cell subdivided into triangular subcells meeting at the centroid. Before, a particle released on an internal edge could fall outside both adjacent subcells due to roundoff and stop the simulation. Now, a particle on an internal edge goes into the subcell on the left looking from center toward vertex, and a particle at the center goes into the subcell the velocity points into.</desc>
+  <defs>
+    <marker id="arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <marker id="arrow-gwf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1d4ed8"/>
+    </marker>
+    <marker id="arrow-sight" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4b5563"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .annot-gwf { font-size: 10.5px; font-weight: 700; fill: #1d4ed8; }
+      .annot-active { font-size: 10.5px; font-weight: 700; fill: #15803d; }
+      .annot-term { font-size: 10.5px; font-weight: 700; fill: #b91c1c; }
+      .annot-muted { font-size: 10.5px; fill: #4b5563; }
+      .annot-sm { font-size: 9.8px; fill: #4b5563; }
+      .cell-outline { fill: none; stroke: #374151; stroke-width: 1.4; }
+      .subcell-edge { stroke: #6b7280; stroke-width: 1; }
+      .legend-text { font-size: 10.5px; fill: #374151; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="357" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Center panel divider -->
+  <line x1="396" y1="16" x2="396" y2="310" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== PANEL A: BEFORE ==================== -->
+  <text x="20" y="28" class="panel-title">A. Before: falls outside both subcells</text>
+  <text x="20" y="44" class="panel-sub">Particle released on or within roundoff of a center-to-vertex edge</text>
+
+  <!-- Pentagon A: V0=(90,96), V1=(198,84), V2=(230,166), V3=(172,228), V4=(78,188), C=(154,152) -->
+  <polygon points="230,166 172,228 154,152" fill="#f9fafb"/>
+  <polygon points="172,228 78,188 154,152" fill="#f9fafb"/>
+  <polygon points="78,188 90,96 154,152" fill="#f9fafb"/>
+  <polygon points="90,96 198,84 154,152" fill="#dbeafe"/>
+  <polygon points="198,84 230,166 154,152" fill="#ffedd5"/>
+
+  <!-- Internal edges -->
+  <line x1="154" y1="152" x2="90" y2="96" class="subcell-edge"/>
+  <line x1="154" y1="152" x2="198" y2="84" stroke="#374151" stroke-width="1.4"/>
+  <line x1="154" y1="152" x2="230" y2="166" class="subcell-edge"/>
+  <line x1="154" y1="152" x2="172" y2="228" class="subcell-edge"/>
+  <line x1="154" y1="152" x2="78" y2="188" class="subcell-edge"/>
+
+  <!-- Pentagon outline -->
+  <polygon points="90,96 198,84 230,166 172,228 78,188" class="cell-outline"/>
+
+  <!-- Labels on pentagon A -->
+  <circle cx="154" cy="152" r="2.8" fill="#111827"/>
+  <text x="142" y="166" text-anchor="end" font-size="10" font-weight="700" fill="#374151">C</text>
+  <text x="200" y="76" text-anchor="middle" font-size="10" font-weight="700" fill="#374151">V</text>
+  <text x="138" y="114" text-anchor="middle" font-size="10" fill="#1e40af">L</text>
+  <text x="198" y="142" text-anchor="middle" font-size="10" fill="#9a3412">R</text>
+
+  <!-- Release point on internal edge C -> V1 -->
+  <circle cx="176" cy="118" r="4.5" fill="#dc2626"/>
+  <circle cx="176" cy="118" r="10" fill="none" stroke="#b91c1c" stroke-width="1" stroke-dasharray="2,2"/>
+
+  <!-- Zoom loupe connector -->
+  <line x1="186" y1="114" x2="274" y2="96" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3,2"/>
+  <line x1="185" y1="123" x2="274" y2="156" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3,2"/>
+
+  <!-- Zoomed loupe showing roundoff gap -->
+  <circle cx="316" cy="126" r="44" fill="#ffffff" stroke="#374151" stroke-width="1.2"/>
+  <clipPath id="clip-loupe">
+    <circle cx="316" cy="126" r="43"/>
+  </clipPath>
+  <g clip-path="url(#clip-loupe)">
+    <polygon points="270,80 330,80 288,172 270,172" fill="#dbeafe" stroke="#2563eb" stroke-width="1.1"/>
+    <polygon points="342,80 364,80 364,172 300,172" fill="#ffedd5" stroke="#c2410c" stroke-width="1.1"/>
+    <circle cx="316" cy="126" r="4.8" fill="#dc2626"/>
+    <path d="M 313.7 123.7 L 318.3 128.3 M 318.3 123.7 L 313.7 128.3" stroke="#ffffff" stroke-width="1.4"/>
+    <text x="292" y="114" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1e40af">L</text>
+    <text x="342" y="142" text-anchor="middle" font-size="9.5" font-weight="700" fill="#9a3412">R</text>
+  </g>
+  <text x="316" y="75" text-anchor="middle" font-size="9.5" fill="#4b5563">Zoomed (roundoff)</text>
+  <text x="316" y="185" text-anchor="middle" class="annot-term">Outside both L &amp; R</text>
+  <text x="316" y="199" text-anchor="middle" class="annot-sm">Simulation stops:</text>
+  <text x="316" y="211" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#991b1b">initial triangle not found</text>
+
+  <!-- Panel A caption -->
+  <text x="198" y="278" text-anchor="middle" class="annot-muted">Roundoff could make a particle on an internal edge</text>
+  <text x="198" y="293" text-anchor="middle" class="annot-muted">test slightly outside both neighboring subcells.</text>
+
+  <!-- ==================== PANEL B: NOW ==================== -->
+  <text x="414" y="28" class="panel-title">B. Now: deterministic subcell selection</text>
+  <text x="414" y="44" class="panel-sub">Left subcell looking from center toward vertex; velocity picks at center</text>
+
+  <!-- Pentagon B -->
+  <polygon points="592,166 534,228 516,152" fill="#eff6ff"/>
+  <polygon points="534,228 440,188 516,152" fill="#f9fafb"/>
+  <polygon points="440,188 452,96 516,152" fill="#f9fafb"/>
+  <polygon points="452,96 560,84 516,152" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <polygon points="560,84 592,166 516,152" fill="#f3f4f6"/>
+
+  <!-- Internal edges -->
+  <line x1="516" y1="152" x2="452" y2="96" class="subcell-edge"/>
+  <line x1="516" y1="152" x2="560" y2="84" stroke="#374151" stroke-width="1.5"/>
+  <line x1="516" y1="152" x2="592" y2="166" class="subcell-edge"/>
+  <line x1="516" y1="152" x2="534" y2="228" class="subcell-edge"/>
+  <line x1="516" y1="152" x2="440" y2="188" class="subcell-edge"/>
+
+  <!-- Pentagon outline -->
+  <polygon points="452,96 560,84 592,166 534,228 440,188" class="cell-outline"/>
+
+  <!-- Sightline direction along C -> V1 -->
+  <line x1="526" y1="136" x2="555" y2="91" stroke="#4b5563" stroke-width="1.2" stroke-dasharray="3,2" marker-end="url(#arrow-sight)"/>
+
+  <!-- Labels on pentagon B -->
+  <text x="504" y="166" text-anchor="end" font-size="10" font-weight="700" fill="#374151">C</text>
+  <text x="562" y="76" text-anchor="middle" font-size="10" font-weight="700" fill="#374151">V</text>
+  <text x="498" y="108" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">Left</text>
+  <text x="564" y="142" text-anchor="middle" font-size="10" fill="#6b7280">Right</text>
+
+  <!-- Release point on internal edge + curved green arrow into Left subcell -->
+  <circle cx="538" cy="118" r="4.3" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+  <path d="M 534 115 Q 522 108 512 114" fill="none" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-ok)"/>
+
+  <!-- Center release + velocity arrow pointing into bottom-right subcell -->
+  <circle cx="516" cy="152" r="4.3" fill="#ffffff" stroke="#1d4ed8" stroke-width="2"/>
+  <line x1="519" y1="156" x2="552" y2="188" stroke="#1d4ed8" stroke-width="1.9" marker-end="url(#arrow-gwf)"/>
+  <text x="546" y="201" text-anchor="middle" font-size="10" font-weight="700" fill="#1d4ed8">v</text>
+
+  <!-- Right-side callouts -->
+  <line x1="543" y1="115" x2="618" y2="100" stroke="#15803d" stroke-width="1"/>
+  <text x="624" y="99" class="annot-active">On internal edge</text>
+  <text x="624" y="113" class="annot-sm">Enters subcell on left,</text>
+  <text x="624" y="125" class="annot-sm">looking from C toward V</text>
+
+  <line x1="564" y1="184" x2="618" y2="184" stroke="#1d4ed8" stroke-width="1"/>
+  <text x="624" y="182" class="annot-gwf">At cell center (C)</text>
+  <text x="624" y="196" class="annot-sm">Enters subcell that the</text>
+  <text x="624" y="208" class="annot-sm">center velocity points into</text>
+
+  <!-- Panel B caption -->
+  <text x="598" y="278" text-anchor="middle" class="annot-muted">A fixed rule picks one subcell on internal edges;</text>
+  <text x="598" y="293" text-anchor="middle" class="annot-muted">at the center, the local velocity breaks the tie.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <line x1="16" y1="320" x2="784" y2="320" stroke="#e5e7eb" stroke-width="1"/>
+
+  <rect x="82" y="332" width="14" height="10" fill="#dcfce7" stroke="#15803d" stroke-width="1"/>
+  <text x="102" y="341" class="legend-text">Chosen subcell (left)</text>
+
+  <line x1="224" y1="337" x2="246" y2="337" stroke="#15803d" stroke-width="1.8" marker-end="url(#arrow-ok)"/>
+  <text x="252" y="341" class="legend-text">Assigned to left subcell</text>
+
+  <line x1="394" y1="337" x2="416" y2="337" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow-gwf)"/>
+  <text x="422" y="341" class="legend-text">Center velocity</text>
+
+  <line x1="518" y1="337" x2="540" y2="337" stroke="#4b5563" stroke-width="1.2" stroke-dasharray="3,2" marker-end="url(#arrow-sight)"/>
+  <text x="546" y="341" class="legend-text">C → V direction</text>
+
+  <circle cx="652" cy="337" r="4.3" fill="#dc2626"/>
+  <path d="M 650.2 335.2 L 653.8 338.8 M 653.8 335.2 L 650.2 338.8" stroke="#ffffff" stroke-width="1.3"/>
+  <text x="662" y="341" class="legend-text">Subcell not found</text>
+</svg>

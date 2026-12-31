@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 322" width="800" height="322" role="img" aria-labelledby="title desc">
+  <title id="title">Priority order for simultaneous particle tracking events</title>
+  <desc id="desc">Diagram showing the five-stage order for simultaneous events at the same instant: 1 release, 2 tracking time, 3 weak sink or source entry, water table crossing, or cell exit (repeating for each cell visited), 4 time step, and 5 termination, along with boundary examples and the period-block release exception.</desc>
+  <defs>
+    <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#374151"/>
+    </marker>
+    <marker id="arrow-loop" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#15803d"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; }
+      .panel-title { font-size: 13.5px; font-weight: 700; fill: #111827; }
+      .panel-sub { font-size: 11px; fill: #4b5563; }
+      .sec-title { font-size: 11px; font-weight: 700; fill: #374151; }
+      .step-num { font-size: 11px; font-weight: 700; fill: #111827; }
+      .step-num-blue { font-size: 11px; font-weight: 700; fill: #1e40af; }
+      .step-num-green { font-size: 11px; font-weight: 700; fill: #15803d; }
+      .step-num-red { font-size: 11px; font-weight: 700; fill: #b91c1c; }
+      .step-sub { font-size: 9.8px; fill: #4b5563; }
+      .step-sub-green { font-size: 9.8px; fill: #166534; }
+      .annot-loop { font-size: 10px; font-weight: 700; fill: #15803d; }
+      .pill-text { font-size: 9.6px; font-weight: 700; fill: #1f2937; }
+      .ex-note { font-size: 10px; fill: #4b5563; }
+      .exc-title { font-size: 10.5px; font-weight: 700; fill: #92400e; }
+      .exc-body { font-size: 10px; fill: #78350f; }
+    </style>
+  </defs>
+
+  <!-- Card background -->
+  <rect x="0.5" y="0.5" width="799" height="321" rx="6" fill="#ffffff" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="20" y="28" class="panel-title">Simultaneous event order at a single instant</text>
+  <text x="20" y="44" class="panel-sub">Events on a time boundary belong to the earlier side in tracking order and are reported as soon as possible</text>
+
+  <!-- ==================== PRIORITY PIPELINE ==================== -->
+  <!-- Repeat loop above stage 3 -->
+  <path d="M 446 92 L 446 82 A 8 8 0 0 0 438 74 L 360 74 A 8 8 0 0 0 352 82 L 352 90.5" fill="none" stroke="#15803d" stroke-width="1.6" marker-end="url(#arrow-loop)"/>
+  <text x="399" y="66" text-anchor="middle" class="annot-loop">May repeat per cell visited</text>
+
+  <!-- Stage 1: Release -->
+  <rect x="24" y="102" width="110" height="58" rx="5" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.3"/>
+  <text x="79" y="124" text-anchor="middle" class="step-num-blue">1. Release</text>
+  <text x="79" y="140" text-anchor="middle" class="step-sub">Initial location</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="134" y1="131" x2="152" y2="131" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow-ink)"/>
+
+  <!-- Stage 2: Tracking time -->
+  <rect x="156" y="102" width="122" height="58" rx="5" fill="#f9fafb" stroke="#9ca3af" stroke-width="1.2"/>
+  <text x="217" y="124" text-anchor="middle" class="step-num">2. Tracking time</text>
+  <text x="217" y="140" text-anchor="middle" class="step-sub">Requested output</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="278" y1="131" x2="296" y2="131" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow-ink)"/>
+
+  <!-- Stage 3: Cell & boundary transitions (repeatable) -->
+  <rect x="300" y="92" width="198" height="78" rx="5" fill="#f0fdf4" stroke="#86efac" stroke-width="1.4"/>
+  <text x="399" y="111" text-anchor="middle" class="step-num-green">3. Geometric feature</text>
+  <text x="399" y="127" text-anchor="middle" class="step-sub-green">Weak sink (fwd) / source (bwd)</text>
+  <text x="399" y="141" text-anchor="middle" class="step-sub-green">Water table crossing</text>
+  <text x="399" y="155" text-anchor="middle" class="step-sub-green">Cell exit</text>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="498" y1="131" x2="516" y2="131" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow-ink)"/>
+
+  <!-- Stage 4: Time step -->
+  <rect x="520" y="102" width="116" height="58" rx="5" fill="#f9fafb" stroke="#9ca3af" stroke-width="1.2"/>
+  <text x="578" y="124" text-anchor="middle" class="step-num">4. Time step</text>
+  <text x="578" y="140" text-anchor="middle" class="step-sub">Step boundary</text>
+
+  <!-- Arrow 4 -> 5 -->
+  <line x1="636" y1="131" x2="654" y2="131" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow-ink)"/>
+
+  <!-- Stage 5: Termination -->
+  <rect x="658" y="102" width="118" height="58" rx="5" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.3"/>
+  <text x="717" y="124" text-anchor="middle" class="step-num-red">5. Termination</text>
+  <text x="717" y="140" text-anchor="middle" class="step-sub">Final status</text>
+
+  <!-- Horizontal divider -->
+  <line x1="20" y1="190" x2="780" y2="190" stroke="#e5e7eb" stroke-width="1"/>
+
+  <!-- ==================== BOTTOM SECTION: EXAMPLES & EXCEPTION ==================== -->
+  <text x="24" y="212" class="sec-title">Examples</text>
+
+  <!-- Example 1 -->
+  <rect x="24" y="224" width="66" height="20" rx="3" fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/>
+  <text x="57" y="238" text-anchor="middle" class="pill-text">1. Release</text>
+  <text x="97" y="238" text-anchor="middle" font-size="11" fill="#4b5563">→</text>
+  <rect x="105" y="224" width="90" height="20" rx="3" fill="#f9fafb" stroke="#d1d5db" stroke-width="1"/>
+  <text x="150" y="238" text-anchor="middle" class="pill-text">2. Track time</text>
+  <text x="206" y="238" class="ex-note">Release reported first, then track time</text>
+
+  <!-- Example 2 -->
+  <rect x="24" y="254" width="90" height="20" rx="3" fill="#f9fafb" stroke="#d1d5db" stroke-width="1"/>
+  <text x="69" y="268" text-anchor="middle" class="pill-text">2. Track time</text>
+  <text x="121" y="268" text-anchor="middle" font-size="11" fill="#4b5563">→</text>
+  <rect x="129" y="254" width="70" height="20" rx="3" fill="#f0fdf4" stroke="#86efac" stroke-width="1"/>
+  <text x="164" y="268" text-anchor="middle" class="pill-text">3. Cell exit</text>
+  <text x="206" y="268" class="ex-note">Track time reported in the cell being exited, before the exit</text>
+
+  <!-- Example 3 -->
+  <rect x="24" y="284" width="70" height="20" rx="3" fill="#f0fdf4" stroke="#86efac" stroke-width="1"/>
+  <text x="59" y="298" text-anchor="middle" class="pill-text">3. Cell exit</text>
+  <text x="101" y="298" text-anchor="middle" font-size="11" fill="#4b5563">→</text>
+  <rect x="109" y="284" width="76" height="20" rx="3" fill="#f9fafb" stroke="#d1d5db" stroke-width="1"/>
+  <text x="147" y="298" text-anchor="middle" class="pill-text">4. Time step</text>
+  <text x="206" y="298" class="ex-note">Exit recorded in step k; time step follows in new cell</text>
+
+  <!-- Exception box -->
+  <rect x="514" y="220" width="262" height="84" rx="5" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
+  <text x="528" y="240" class="exc-title">Exception: period-block release</text>
+  <text x="528" y="258" class="exc-body">Releases scheduled by period block when</text>
+  <text x="528" y="273" class="exc-body">tracking enters a time step are credited to</text>
+  <text x="528" y="288" class="exc-body">the new step rather than the previous step.</text>
+</svg>
