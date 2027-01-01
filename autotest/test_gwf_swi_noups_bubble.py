@@ -90,10 +90,9 @@ def build_gwf(sim, is_salt, noups, avg):
         flopy.mf6.ModflowGwfrcha(gwf, recharge=recharge)
     flopy.mf6.ModflowGwfoc(
         gwf,
-        budget_filerecord=f"{name}.bud",
         budgetcsv_filerecord=f"{name}.bud.csv",
         head_filerecord=f"{name}.hds",
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("HEAD", "ALL")],
     )
     return gwf
 
@@ -161,8 +160,11 @@ def check_budgets(ws):
 
 def check_output(idx, test):
     if xfail[idx]:
-        # the run is expected to fail at the first time step; there is no
-        # output to check beyond the framework's failure check
+        # the run must stop because it does not converge in the first time step
+        lst = (test.workspace / "mfsim.lst").read_text()
+        assert "Simulation convergence failure occurred" in lst
+        df = pd.read_csv(test.workspace / "outer.csv")
+        assert (df["kstp"] == 1).all() and (df["kper"] == 1).all()
         return
     ws = pl.Path(test.sims[0].sim_path)
     zeta, hf, hs, zs, nouter = read_results(ws)

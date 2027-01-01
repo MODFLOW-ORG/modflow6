@@ -500,6 +500,10 @@ contains
         write (exg_name, '(a,i0)') 'SWI-SWI_', exg_id
         if (both_local) then
           call swiswi_cr(fname, exg_name, exg_id, m1_id, m2_id, exg_mempath)
+        else
+          write (errmsg, '(a)') 'The SWI-SWI Exchange cannot be used in a &
+            &parallel simulation.'
+          call store_error(errmsg, terminate)
         end if
       case default
         write (errmsg, '(a,a)') &

@@ -14,8 +14,8 @@ module GwfSwiModule
   use ConstantsModule, only: LINELENGTH, DONE, DZERO, DHALF, LENBUDTXT, &
                              MNORMAL, DHNOFLO, C3D_VERTICAL, C3D_STAGGERED, &
                              DEM6, DEM12, LENMEMPATH, DTWO
-  use SimVariablesModule, only: errmsg
-  use SimModule, only: store_error, store_error_filename
+  use SimVariablesModule, only: errmsg, warnmsg
+  use SimModule, only: store_error, store_error_filename, store_warning
   use NumericalPackageModule, only: NumericalPackageType
   use BaseDisModule, only: DisBaseType
   use GwfNpfModule, only: GwfNpfType
@@ -38,6 +38,7 @@ module GwfSwiModule
   public :: swi_cr
   public :: swi_vfactor
   public :: swi_salt_condfrac
+  public :: swi_at_minimum
 
   character(len=LENBUDTXT), dimension(1) :: budtxt = & !< text labels for budget terms
     &['         STORAGE']
@@ -56,6 +57,7 @@ module GwfSwiModule
     integer(I4B), pointer :: isaltwater => null() !< 0 is freshwater, 1 is saltwater
     integer(I4B), pointer :: izetaout => null() !< unit number for binary zeta output file
     integer(I4B), pointer :: intvg => null() !< flag: a TVG6 file supplies hsalt
+    integer(I4B), pointer :: inhsalt => null() !< flag: SALTWATER_HEAD is specified in the OPTIONS block
     integer(I4B), pointer :: inoupstream => null() !< flag: average (do not upstream-weight) the fluid-zone conductance; dev option
     character(len=LENMEMPATH) :: tvg6_mempath = '' !< input memory path of the TVG subpackage
     real(DP), dimension(:), pointer, contiguous :: zeta => null() !< interface elevation from the converged heads
@@ -118,6 +120,7 @@ module GwfSwiModule
     procedure :: swi_ot_dv
     procedure :: swi_da
     procedure, private :: check_compatibility
+    procedure, private :: check_sy
     procedure, private :: swi_load
     procedure :: allocate_scalars
     procedure, private :: allocate_arrays
@@ -287,20 +290,6 @@ contains
     if (this%insto > 0) then
       call mem_setptr(this%sy, 'SY', &
                       create_mem_path(this%name_model, 'STO'))
-      ! The SWI Package uses specific yield (SY) as the drainable porosity for
-      ! the interface-movement storage. A moving interface changes the freshwater
-      ! and saltwater storage even where the aquifer is confined, so SY is
-      ! required whenever the STO Package is active with SWI. STO zero-fills SY
-      ! when it is not provided, so an all-zero SY means it was not specified.
-      if (maxval(this%sy) <= DZERO) then
-        write (errmsg, '(a)') &
-          'The SWI Package requires that specific yield (SY) be specified in '// &
-          'the STO Package. A moving interface produces a drainable '// &
-          '(specific-yield) storage change in both the freshwater and '// &
-          'saltwater zones, even where the aquifer is confined.'
-        call store_error(errmsg, terminate=.false.)
-        call store_error_filename(this%input_fname)
-      end if
     end if
 
     ! Use this model's head as the freshwater head. In a two-fluid
@@ -322,6 +311,13 @@ contains
                        &part of a two-fluid (SWI-SWI) simulation, in which the &
                        &saltwater head is simulated. Remove the TVG file.', &
                        terminate=.false.)
+      call store_error_filename(this%input_fname)
+    end if
+    if (this%inhsalt > 0 .and. this%iconfiguration /= FRESHWATER_ONE_FLUID) then
+      call store_error('The SALTWATER_HEAD option is specified, but the model &
+                       &is part of a two-fluid (SWI-SWI) simulation, in which &
+                       &the saltwater head is simulated. Remove the &
+                       &SALTWATER_HEAD option.', terminate=.false.)
       call store_error_filename(this%input_fname)
     end if
 
@@ -420,6 +416,10 @@ contains
     ! local
     integer(I4B) :: n
 
+    if (this%insto > 0) then
+      if (this%iss == 0 .and. kstp == 1) call this%check_sy()
+    end if
+
     if (this%iconfiguration == FRESHWATER_ONE_FLUID) then
       if (irestore == 0) then
         ! advance hsaltold
@@ -452,6 +452,29 @@ contains
 
   end subroutine swi_ad
 
+  !> @brief Stop if specific yield was not specified (transient periods)
+  !!
+  !! The SWI Package uses specific yield (SY) as the drainable porosity for
+  !! the interface-movement storage. A moving interface changes the freshwater
+  !! and saltwater storage even where the aquifer is confined, so SY is
+  !! required in a transient stress period. STO zero-fills SY when it is not
+  !! provided, so an all-zero SY means it was not specified.
+  !<
+  subroutine check_sy(this)
+    ! dummy
+    class(GwfSwiType), intent(inout) :: this
+    !
+    if (maxval(this%sy) <= DZERO) then
+      write (errmsg, '(a)') &
+        'The SWI Package requires that specific yield (SY) be specified in '// &
+        'the STO Package for a transient stress period. A moving interface '// &
+        'produces a drainable (specific-yield) storage change in both the '// &
+        'freshwater and saltwater zones, even where the aquifer is confined.'
+      call store_error(errmsg, terminate=.false.)
+      call store_error_filename(this%input_fname)
+    end if
+  end subroutine check_sy
+
   !> @brief Set up a stress package for SWI, called after the package is
   !! allocated and read.
   !!
@@ -462,6 +485,8 @@ contains
   !! is limited after the package calculates its flows and the mover would
   !! receive the unlimited flow. The advanced packages cannot be used with
   !! that option, because their own rows are coupled to the saltwater cells.
+  !! Otherwise they give a warning, because they are correct only where their
+  !! cells hold none of the other fluid.
   !<
   subroutine swi_ar_bnd(this, packobj)
     use BndModule, only: BndType
@@ -479,6 +504,14 @@ contains
                        &model with the ZERO_ZONE_THICKNESS option of the &
                        &SWI-SWI Exchange.')
       call store_error_filename(packobj%input_fname)
+    else if (packobj%isadvpak /= 0) then
+      write (warnmsg, '(a)') &
+        'Package '//trim(packobj%packName)//' in model '// &
+        trim(this%name_model)//' is an advanced stress package, which does '// &
+        'not account for the position of the interface calculated by the '// &
+        'SWI Package. Its flows are correct only where the connected cells '// &
+        'contain none of the other fluid. This is not checked.'
+      call store_warning(warnmsg)
     end if
     if (this%izerozonethk /= 0 .and. packobj%imover /= 0) then
       if (swi_avail_applies(packobj)) then
@@ -924,6 +957,7 @@ contains
     call mem_deallocate(this%isaltwater)
     call mem_deallocate(this%izetaout)
     call mem_deallocate(this%intvg)
+    call mem_deallocate(this%inhsalt)
     call mem_deallocate(this%inoupstream)
     call mem_deallocate(this%izerozonethk)
     call mem_deallocate(this%ivertnewton)
@@ -978,7 +1012,8 @@ contains
     type(GwfNpfType), pointer, intent(in) :: npf
     ! local
     integer(I4B), pointer :: inpkg => null()
-    character(len=4), dimension(4) :: pkgs = ['GNC ', 'HFB ', 'BUY ', 'VSC ']
+    character(len=4), dimension(5) :: pkgs = ['GNC ', 'HFB ', 'BUY ', 'VSC ', &
+                                              'CSUB']
     integer(I4B) :: i
     logical(LGP) :: found
     !
@@ -1050,6 +1085,7 @@ contains
     call mem_allocate(this%isaltwater, 'ISALTWATER', this%memoryPath)
     call mem_allocate(this%izetaout, 'IZETAOUT', this%memoryPath)
     call mem_allocate(this%intvg, 'INTVG', this%memoryPath)
+    call mem_allocate(this%inhsalt, 'INHSALT', this%memoryPath)
     call mem_allocate(this%inoupstream, 'INOUPSTREAM', this%memoryPath)
     call mem_allocate(this%izerozonethk, 'IZEROZONETHK', this%memoryPath)
     call mem_allocate(this%ivertnewton, 'IVERTNEWTON', this%memoryPath)
@@ -1062,6 +1098,7 @@ contains
     ! Initialize value
     this%izetaout = 0
     this%intvg = 0
+    this%inhsalt = 0
     this%inoupstream = 0
     this%izerozonethk = 0
     this%ivertnewton = 0
@@ -1124,6 +1161,7 @@ contains
                        found%zetafile)
     call mem_set_value(this%hsalt_user, 'HSALT_USER', this%input_mempath, &
                        found%hsalt_user)
+    if (found%hsalt_user) this%inhsalt = 1
     call mem_set_value(this%reldensdiff, 'RELDENSDIFF', this%input_mempath, &
                        found%reldensdiff)
     call mem_set_value(this%inoupstream, 'INOUPSTREAM', this%input_mempath, &
@@ -1615,6 +1653,8 @@ contains
       topup = min(npf%dis%top(n), npf%dis%top(m))
       botup = max(npf%dis%bot(n), npf%dis%bot(m))
     end if
+    ! a conductance held at its lower limit does not vary with head
+    if (swi_at_minimum(this%swi, npf, iups, idn)) return
     ! saturated conductance and the derivative of the fluid-zone saturated cell
     ! fraction of the upstream cell: freshwater
     ! dS^f/dh^f = S'(h) + alphaf*S'(zeta); saltwater dS^s/dh^s = alphas*S'(zeta)
@@ -1660,6 +1700,32 @@ contains
       call matrix_sln%add_value_pos(idxglo(idiagm), -term)
     end if
   end subroutine swinpf_fn_conn
+
+  !> @brief True if the horizontal conductance between two cells is held at
+  !! the conductance of a minimum-thickness zone (see swinpf_condf, Newton)
+  !<
+  function swi_at_minimum(swi, npf, iups, idn) result(atmin)
+    class(GwfSwiType), intent(in) :: swi !< SWI Package of the model
+    type(GwfNpfType), intent(in) :: npf !< NPF Package of the model
+    integer(I4B), intent(in) :: iups !< upstream cell
+    integer(I4B), intent(in) :: idn !< downstream cell
+    logical(LGP) :: atmin
+    ! local
+    real(DP) :: sat, satw, thkmin
+    !
+    atmin = .false.
+    if (swi%izerozonethk /= 0) return
+    call swi_thksat(npf%dis%top(iups), npf%dis%bot(iups), &
+                    swi%get_zetasat(iups, npf%icelltype(iups)), sat, 1)
+    if (swi%isaltwater == 0) then
+      satw = DONE
+      if (npf%icelltype(iups) /= 0) satw = npf%sat(iups)
+      sat = satw - sat
+    end if
+    thkmin = min(npf%dis%top(iups) - npf%dis%bot(iups), &
+                 npf%dis%top(idn) - npf%dis%bot(idn))
+    atmin = (sat <= ZONE_MINIMUM_THICKNESS / thkmin)
+  end function swi_at_minimum
 
   !> @brief SWI NPF formulation: Newton terms for a vertical connection
   !! (ZERO_ZONE_THICKNESS). The conductance factor from swi_vfactor depends on the

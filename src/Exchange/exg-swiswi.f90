@@ -16,6 +16,7 @@ module SwiSwiExchangeModule
   use ListsModule, only: basemodellist, baseexchangelist
   use NumericalExchangeModule, only: NumericalExchangeType
   use GwfModule, only: GwfModelType
+  use GwfSwiModule, only: swi_at_minimum
   use MatrixBaseModule
   use SmoothingModule, only: sQuadraticSaturation
 
@@ -273,6 +274,16 @@ contains
       this%gwf_salt%swi%izerozonethk = 1
       this%gwf_fresh%swi%ivertnewton = 1
       this%gwf_salt%swi%ivertnewton = 1
+    end if
+
+    ! The cross-model Newton terms are added to the equations of both models,
+    ! so the models must use the same formulation
+    if (this%gwf_fresh%inewton /= this%gwf_salt%inewton) then
+      call store_error( &
+        'A SWI-SWI Exchange is active, but only one of the freshwater and &
+        &saltwater GWF models uses the Newton-Raphson formulation.  Specify &
+        &the NEWTON option in the name file of both models or of neither.')
+      call store_error_filename(this%filename)
     end if
 
     ! the cross-flow Newton terms differentiate the upstream cell's fraction;
@@ -560,12 +571,17 @@ contains
     ! modules
     use MemoryManagerModule, only: mem_deallocate
     use MemoryManagerExtModule, only: memorystore_remove
+    use MemoryHelperModule, only: split_mem_path
+    use ConstantsModule, only: LENCOMPONENTNAME
     use SimVariablesModule, only: idm_context
     ! dummy
     class(SwiSwiExchangeType) :: this !< SwiSwiExchangeType
+    ! local
+    character(len=LENCOMPONENTNAME) :: component, subcomponent
 
     ! deallocate IDM memory
-    call memorystore_remove(this%name, '', idm_context)
+    call split_mem_path(this%input_mempath, component, subcomponent)
+    call memorystore_remove(component, subcomponent, idm_context)
 
     ! arrays
     call mem_deallocate(this%idxglo)
@@ -723,12 +739,17 @@ contains
           if (ihc == C3D_VERTICAL) cycle
           csat = this%gwf_fresh%npf%condsat(con%jas(ipos))
           q = csat * (hf(m) - hf(n))
+          ! a conductance held at its lower limit does not vary with head
           if (hf(m) > hf(n)) then
+            if (swi_at_minimum(this%gwf_fresh%swi, this%gwf_fresh%npf, m, n)) &
+              cycle
             ! m is upstream: hs(m) affects the conductance
             termf = this%get_dsfdhs(m) * q
             call matrix_sln%add_value_pos(this%idxjasalt(ipos), termf)
             this%gwf_fresh%rhs(n) = this%gwf_fresh%rhs(n) + termf * hs(m)
           else
+            if (swi_at_minimum(this%gwf_fresh%swi, this%gwf_fresh%npf, n, m)) &
+              cycle
             ! n is upstream: hs(n) affects the conductance
             termf = this%get_dsfdhs(n) * q
             call matrix_sln%add_value_pos(this%idxglo(n), termf)
@@ -752,11 +773,15 @@ contains
           csat = this%gwf_salt%npf%condsat(con%jas(ipos))
           q = csat * (hs(m) - hs(n))
           if (hs(m) > hs(n)) then
+            if (swi_at_minimum(this%gwf_salt%swi, this%gwf_salt%npf, m, n)) &
+              cycle
             ! m is upstream: hf(m) affects the conductance
             terms = this%get_dcondsdhf(m) * q
             call matrix_sln%add_value_pos(this%idxjafresh(ipos), terms)
             this%gwf_salt%rhs(n) = this%gwf_salt%rhs(n) + terms * hf(m)
           else
+            if (swi_at_minimum(this%gwf_salt%swi, this%gwf_salt%npf, n, m)) &
+              cycle
             ! n is upstream: hf(n) affects the conductance
             terms = this%get_dcondsdhf(n) * q
             call matrix_sln%add_value_pos(this%idxsymglo(n), terms)

@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from framework import TestFramework
+from swi_balance import column_residual
 
 cases = [
     "swi02a",  # confined
@@ -57,7 +58,9 @@ def build_models(idx, test):
     ims = flopy.mf6.ModflowIms(
         sim,
         print_option="all",
-        outer_maximum=50,
+        outer_maximum=200,
+        outer_dvclose=1.0e-7,
+        inner_dvclose=1.0e-8,
         linear_acceleration="bicgstab",
     )
     gwf = flopy.mf6.ModflowGwf(
@@ -93,15 +96,12 @@ def build_models(idx, test):
         stress_period_data=[[0, 0, 0, h0, cghb], [0, 0, ncol - 1, h1, cghb]],
     )
     rch = flopy.mf6.ModflowGwfrcha(gwf, recharge=recharge)
-    budget_file = name + ".bud"
     head_file = name + ".hds"
     oc = flopy.mf6.ModflowGwfoc(
         gwf,
-        budget_filerecord=budget_file,
         budgetcsv_filerecord=name + ".bud.csv",
         head_filerecord=head_file,
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
-        printrecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("HEAD", "ALL")],
     )
 
     return sim, None
@@ -145,6 +145,34 @@ def check_output(idx, test):
     for j in range(head.shape[0]):
         print(j, head[j], zeta[j], zeta_answer[j])
     assert np.allclose(zeta, zeta_answer), f"zeta is not right {zeta} /= {zeta_answer}"
+
+    # the heads must satisfy a water balance calculated independently of the
+    # SWI Package (see swi_balance.py)
+    hobj = gwf.output.head()
+    heads = hobj.get_alldata()[:, :, 0, :]
+    head0 = gwf.ic.strt.array[:, 0, :]
+    dt = hobj.times[0]
+    recharge = 0.001 * 100.0
+    cghb = 10.0
+    for h in heads:
+        source = np.full(h.shape[1], recharge)
+        source[[0, -1]] -= cghb * h[0, [0, -1]]
+        residual = column_residual(
+            h,
+            -40.0 * h,
+            top[idx],
+            -400.0,
+            k=10.0,
+            delr=100.0,
+            convertible=icelltype[idx] != 0,
+            newton=bool(newtonoptions[idx]),
+            source=source,
+            old=(head0, -40.0 * head0),
+            dt=dt,
+            sy=0.2,
+        )
+        assert np.abs(residual).max() < 1.0e-5 * recharge * h.shape[1], residual
+        head0 = h
 
     # the model budget must conserve mass (absolute imbalance relative to peak
     # flow rather than the per-step PERCENT_DIFFERENCE)
