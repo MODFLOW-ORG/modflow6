@@ -5243,7 +5243,8 @@ contains
                                       this%angle(jjpos), this%connlen(jjpos))
         !
         ! -- stretch the horizontal span of a connection with a plan angle so
-        !    the connected cell is horizontally isotropic
+        !    the connected cell is horizontally isotropic; like Kh and Kz,
+        !    K11, K22 and ANGLE1 of the connected cell apply to the whole run
         if (k11 /= k22 .and. this%planangle(jjpos) /= DNODATA) then
           psi = this%planangle(jjpos) * DPIO180
           if (this%gwfiangle1 /= 0) psi = psi - this%gwfangle1(node)
