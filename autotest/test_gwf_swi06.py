@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from framework import TestFramework
+from swi_balance import column_residual
 
 cases = [
     "swi06a",
@@ -63,6 +64,8 @@ def build_models(idx, test):
         print_option="summary",
         no_ptcrecord=True,
         outer_maximum=500,
+        outer_dvclose=1.0e-8,
+        inner_dvclose=1.0e-9,
         linear_acceleration="bicgstab",
     )
     gwf = flopy.mf6.ModflowGwf(
@@ -117,15 +120,12 @@ def build_models(idx, test):
         stress_period_data=ghbspd,
     )
     rch = flopy.mf6.ModflowGwfrcha(gwf, recharge=recharge)
-    budget_file = name + ".bud"
     head_file = name + ".hds"
     oc = flopy.mf6.ModflowGwfoc(
         gwf,
-        budget_filerecord=budget_file,
         budgetcsv_filerecord=name + ".bud.csv",
         head_filerecord=head_file,
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
-        printrecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("HEAD", "ALL")],
     )
 
     return sim, None
@@ -183,6 +183,26 @@ def check_output(idx, test):
             f"period {i}: zeta does not satisfy the Ghyben-Herzberg relation; "
             f"max diff {adiff}"
         )
+
+    # the heads must satisfy a water balance at every time, calculated
+    # independently of the SWI Package (see swi_balance.py). There is no STO
+    # Package, so each period is steady state.
+    for i, t in enumerate(times):
+        head = hobj.get_data(totim=t).flatten()
+        source = np.full(ncol, recharge * delr)
+        cghb = hydraulic_conductivity * ghb_cond_fact * delr
+        source[[0, -1]] += cghb * (sl[i] - head[[0, -1]])
+        residual = column_residual(
+            head.reshape(1, ncol),
+            (-40.0 * head + 41.0 * sl[i]).reshape(1, ncol),
+            top_island,
+            botm_aquifer,
+            k=hydraulic_conductivity,
+            delr=delr,
+            source=source,
+        )
+        # the large GHB conductance magnifies the closure error in the end cells
+        assert np.abs(residual[1:-1]).max() < 1.0e-5 * recharge * Lx, residual
 
     # the model budget must conserve mass for all periods (absolute imbalance
     # relative to peak flow rather than the per-step PERCENT_DIFFERENCE)

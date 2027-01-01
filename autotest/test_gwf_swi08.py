@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from framework import TestFramework
+from swi_balance import column_residual
 
 cases = [
     "swi08a-conf",
@@ -87,15 +88,12 @@ def build_gwf_model(idx, sim, is_saltwater):
     if not is_saltwater:
         rch = flopy.mf6.ModflowGwfrcha(gwf, recharge=recharge)
 
-    budget_file = name + ".bud"
     head_file = name + ".hds"
     oc = flopy.mf6.ModflowGwfoc(
         gwf,
-        budget_filerecord=budget_file,
         budgetcsv_filerecord=name + ".bud.csv",
         head_filerecord=head_file,
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
-        printrecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("HEAD", "ALL")],
     )
 
     return gwf
@@ -197,6 +195,38 @@ def check_output(idx, test):
     assert np.allclose(zeta, zeta_s), (
         f"salt zeta not equal fresh zeta {zeta_s} /= {zeta}"
     )
+
+    # the heads must satisfy a water balance for both fluids in every time step,
+    # calculated independently of the SWI Package (see swi_balance.py). The
+    # constant-head cells at the ends are not included.
+    times = gwf_fresh.output.head().times
+    hf = gwf_fresh.output.head().get_alldata()[:, :, 0, :]
+    hs = gwf_salt.output.head().get_alldata()[:, :, 0, :]
+    hf = np.concatenate([np.full_like(hf[:1], 0.001), hf])
+    hs = np.concatenate([np.zeros_like(hs[:1]), hs])
+    z = -alphaf * hf + alphas * hs
+    dts = np.diff([0.0, *times])
+    qrch = recharge[0] * delr.sum()
+    for i, dt in enumerate(dts):
+        rate = recharge[0] if times[i] < 80000.0 + 0.5 * dt else recharge[1]
+        for fluid, h, source in (("fresh", hf, rate * delr), ("salt", hs, 0.0)):
+            residual = column_residual(
+                h[i + 1],
+                z[i + 1],
+                top[idx],
+                botm,
+                k=k_fw if fluid == "fresh" else k_sw,
+                delr=delr,
+                fluid=fluid,
+                convertible=icelltype[idx] != 0,
+                source=source,
+                old=(h[i], z[i]),
+                dt=dt,
+                sy=sy,
+            )
+            assert np.abs(residual[1:-1]).max() < 1.0e-5 * qrch, (
+                f"{fluid} balance at time {times[i]}: {residual}"
+            )
 
     # both model budgets must conserve mass. Check the absolute imbalance
     # (TOTAL_IN - TOTAL_OUT) relative to the peak flow rather than the per-step

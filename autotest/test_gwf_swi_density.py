@@ -35,7 +35,11 @@ cases = [
 
 # None means the option is omitted entirely
 delta = [None, 0.025, 0.05, 0.0, None]
-XFAIL = {3, 4}
+# cases that must stop with an error, and part of the error message
+XFAIL = {
+    3: "RELATIVE_DENSITY_DIFFERENCE must be greater than zero",
+    4: "RELATIVE_DENSITY_DIFFERENCE must be the same in both models",
+}
 
 Lx = 10000.0
 delr, delc = 100.0, 1.0
@@ -133,6 +137,8 @@ def _head_and_zeta(test):
 
 def check_output(idx, test):
     if idx in XFAIL:
+        lst = " ".join((test.workspace / "mfsim.lst").read_text().split())
+        assert XFAIL[idx] in lst, f"expected error '{XFAIL[idx]}' not found"
         return
 
     head, zeta = _head_and_zeta(test)

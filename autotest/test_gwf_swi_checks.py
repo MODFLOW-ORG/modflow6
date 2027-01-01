@@ -56,6 +56,21 @@ swi2f-same
 swi2f-maw
   two-fluid models with the ZERO_ZONE_THICKNESS option and a MAW Package in the
   saltwater model; the run must stop with an error.
+swi2f-hsalt
+  two-fluid freshwater model with the SALTWATER_HEAD option; the run must stop
+  with an error.
+swi2f-newton
+  two-fluid models with Newton in only one of them; the run must stop with an
+  error.
+swi-csub
+  SWI with the CSUB Package, which it does not support; the run must stop with
+  an error.
+swi-maw
+  SWI with a MAW Package; the run must finish and give a warning, because the
+  position of the interface is not checked.
+swi-ss-nosy
+  steady-state model with a STO Package and no specific yield; the run must
+  finish, because specific yield is used only in transient stress periods.
 """
 
 import flopy
@@ -84,6 +99,11 @@ cases = [
     "swi2f-idomain",
     "swi2f-same",
     "swi2f-maw",
+    "swi2f-hsalt",
+    "swi2f-newton",
+    "swi-csub",
+    "swi-maw",
+    "swi-ss-nosy",
 ]
 xfail = [
     False,
@@ -105,6 +125,11 @@ xfail = [
     True,
     True,
     True,
+    True,
+    True,
+    True,
+    False,
+    False,
 ]
 errors = {
     "swi-xt3d": "cannot be used with XT3D",
@@ -122,6 +147,9 @@ errors = {
     "swi2f-idomain": "do not have the same grid",
     "swi2f-same": "must be different models",
     "swi2f-maw": "is an advanced stress package",
+    "swi2f-hsalt": "The SALTWATER_HEAD option is specified",
+    "swi2f-newton": "only one of the freshwater and saltwater GWF models",
+    "swi-csub": "cannot be used with the CSUB Package",
 }
 
 alphaf = 40.0
@@ -148,10 +176,7 @@ def get_ims(sim):
 def get_oc(gwf, mname):
     return flopy.mf6.ModflowGwfoc(
         gwf,
-        budget_filerecord=f"{mname}.bud",
         budgetcsv_filerecord=f"{mname}.bud.csv",
-        head_filerecord=f"{mname}.hds",
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
     )
 
 
@@ -239,6 +264,21 @@ def build_strip(ws, case):
         )
     else:
         flopy.mf6.ModflowGwfswi(gwf)
+    if case == "swi-ss-nosy":
+        flopy.mf6.ModflowGwfsto(
+            gwf, iconvert=0, ss=1.0e-5, sy=0.0, steady_state={0: True}
+        )
+    if case == "swi-csub":
+        # CSUB replaces the specific storage of the STO Package
+        flopy.mf6.ModflowGwfsto(gwf, iconvert=0, ss=0.0, sy=0.2, transient={0: True})
+        flopy.mf6.ModflowGwfcsub(gwf, ninterbeds=0, cg_ske_cr=1.0e-5, sgm=1.7, sgs=2.0)
+    if case == "swi-maw":
+        flopy.mf6.ModflowGwfmaw(
+            gwf,
+            packagedata=[[0, 0.1, -10.0, 1.0, "THIEM", 1]],
+            connectiondata=[[0, 0, (0, 0, 2), 0.0, -10.0, 0.0, 0.0]],
+            perioddata=[[0, "RATE", -0.01]],
+        )
     if case == "swi-hfb":
         flopy.mf6.ModflowGwfhfb(
             gwf, stress_period_data=[[(0, 0, 1), (0, 0, 2), 1.0e-3]]
@@ -258,6 +298,8 @@ def build_two_fluid(ws, case):
         is_salt = mname == "saltwater"
         # VARIABLECV is not allowed with Newton, so that case uses Picard
         newton = None if case == "swi2f-varcv" else "newton"
+        if case == "swi2f-newton" and is_salt:
+            newton = None
         gwf = flopy.mf6.ModflowGwf(
             sim, modelname=mname, save_flows=True, newtonoptions=newton
         )
@@ -303,6 +345,8 @@ def build_two_fluid(ws, case):
             swi.tvg.initialize(
                 auxiliary=["saltwater_head"], aux={0: [np.full((1, 1, 5), 0.0)]}
             )
+        elif case == "swi2f-hsalt" and not is_salt:
+            flopy.mf6.ModflowGwfswi(gwf, saltwater_head=1.0)
         else:
             flopy.mf6.ModflowGwfswi(gwf)
         chd = [[(0, 0, 0), 0.0], [(0, 0, 4), 0.0]]
@@ -371,7 +415,11 @@ def check_output(idx, test):
             f"SWI storage with a consistent starting head: {swi.values}"
         )
 
-    elif case == "swi-picard":
+    elif case == "swi-maw":
+        lst = " ".join((ws / "mfsim.lst").read_text().split())
+        assert "does not account for the position of the interface" in lst
+
+    elif case in ("swi-picard", "swi-ss-nosy"):
         # confined, fully fresh: Darcy flow K*A*dh/L along four 100-m spans
         qexact = 10.0 * 10.0 * 1.0 * 0.5 / 400.0
         qchd = df["CHD(CHD_0)_IN"].iloc[-1]

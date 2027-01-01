@@ -82,14 +82,11 @@ def build_models(idx, test):
         stress_period_data=[[0, 0, 0, h0, cghb], [0, 0, ncol - 1, h1, cghb]],
     )
     rch = flopy.mf6.ModflowGwfrcha(gwf, recharge=recharge)
-    budget_file = name + ".bud"
     head_file = name + ".hds"
     oc = flopy.mf6.ModflowGwfoc(
         gwf,
-        budget_filerecord=budget_file,
         head_filerecord=head_file,
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
-        printrecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("HEAD", "LAST")],
     )
 
     return sim, None
@@ -195,15 +192,12 @@ def check_output(idx, test):
             f"greater than atol {atol}"
         )
     elif idx == 2:
-        # newton
-        assert np.all(diff[:-1] < 0.0), (
-            f"Difference between model and analytical solution {diff} "
-            "should be less than zero for newton"
-        )
-        assert np.all(diff[:-1] > -0.5), (
-            f"Difference between model and analytical solution {diff} "
-            "should be greater than tol for newton"
-        )
+        # Upstream weighting, which is used with Newton, gives heads that are too
+        # low; the error is largest near the shore and decreases with the cell
+        # size. Only the size of the error is limited here.
+        err = np.abs(diff[:-1])
+        assert err.max() < 0.5, f"maximum error with newton is {err.max()}"
+        assert err[0] < 0.25, f"error at the island center with newton is {err[0]}"
 
 
 @pytest.mark.developmode

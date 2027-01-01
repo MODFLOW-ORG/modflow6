@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from framework import TestFramework
+from swi_balance import column_residual
 
 cases = [
     "swi03",
@@ -78,15 +79,12 @@ def build_gwf_model(sim, is_saltwater):
     if not is_saltwater:
         rch = flopy.mf6.ModflowGwfrcha(gwf, recharge=recharge)
 
-    budget_file = name + ".bud"
     head_file = name + ".hds"
     oc = flopy.mf6.ModflowGwfoc(
         gwf,
-        budget_filerecord=budget_file,
         budgetcsv_filerecord=name + ".bud.csv",
         head_filerecord=head_file,
-        saverecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
-        printrecord=[("HEAD", "ALL"), ("BUDGET", "ALL")],
+        saverecord=[("HEAD", "LAST")],
     )
 
     return gwf
@@ -118,6 +116,8 @@ def build_models(idx, test):
         print_option="all",
         no_ptcrecord=True,
         outer_maximum=50,
+        outer_dvclose=1.0e-8,
+        inner_dvclose=1.0e-9,
         linear_acceleration="bicgstab",
     )
 
@@ -184,6 +184,21 @@ def check_output(idx, test):
         f"salt zeta not equal fresh zeta {zeta_s} /= {zeta}"
     )
     assert np.allclose(head_s, 0), f"salt head is not zero {head_s}"
+
+    # the heads must satisfy a water balance calculated independently of the
+    # SWI Package (see swi_balance.py)
+    source = np.full(ncol, recharge * delr * delc)
+    source[[0, -1]] += delr * delc * 0.1 * (h0 - head[[0, -1]])
+    residual = column_residual(
+        head.reshape(1, ncol),
+        (-40.0 * head + 41.0 * head_s).reshape(1, ncol),
+        top,
+        botm,
+        k=k,
+        delr=delr,
+        source=source,
+    )
+    assert np.abs(residual).max() < 1.0e-5 * recharge * Lx, residual
 
     # both model budgets must conserve mass (absolute imbalance relative to peak
     # flow; PERCENT_DIFFERENCE is unreliable at near-zero-flow saltwater steps)
