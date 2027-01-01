@@ -2578,8 +2578,8 @@ contains
     end if
   end function maw_cell_reach
 
-  !> @brief Whether a plan-view point lies in a cell, within a small
-  !! fraction of the cell extent of its edges
+  !> @brief Whether a plan-view point lies in a cell, with a tolerance scaled
+  !! by the cell extent
   !<
   function maw_cell_contains(this, node, x, y, found) result(inside)
     use ConstantsModule, only: DIS, DISV, DISU, DEM6
