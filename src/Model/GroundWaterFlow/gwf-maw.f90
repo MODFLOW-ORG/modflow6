@@ -1646,7 +1646,6 @@ contains
   !> @brief Source the optional PLANANGLEDATA block from the input context
   !<
   subroutine maw_source_planangledata(this)
-    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use ConstantsModule, only: DPIO180
     use MemoryManagerExtModule, only: memorystore_release
     ! -- dummy
@@ -1744,7 +1743,8 @@ contains
       end if
       !
       planangle = planangle_arr(n)
-      if (.not. ieee_is_finite(planangle)) then
+      ! -- false for NaN and infinity
+      if (.not. abs(planangle) <= huge(planangle)) then
         write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
           'PLAN_ANGLE for maw well', imaw, 'connection', iconn, &
           'is not a finite number.'
