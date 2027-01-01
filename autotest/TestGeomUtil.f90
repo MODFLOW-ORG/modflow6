@@ -3,8 +3,8 @@ module TestGeomUtil
   use testdrive, only: check, error_type, new_unittest, test_failed, &
                        to_string, unittest_type
   use GeomUtilModule, only: get_node, get_ijk, get_jk, point_in_polygon, &
-                            skew, area, polygon_extent, shared_face, &
-                            FrameType, to_frame, from_frame
+                            skew, area, polygon_extent, polygon_ray_exit, &
+                            shared_face, FrameType, to_frame, from_frame
   use ConstantsModule, only: LINELENGTH, DEM7, DPIO180
   use MathUtilModule, only: is_close
   use DisvGeom, only: shared_edge
@@ -32,6 +32,7 @@ contains
                 new_unittest("polygon_extent", test_polygon_extent), &
                 new_unittest("polygon_extent_degenerate", &
                              test_polygon_extent_degenerate), &
+                new_unittest("polygon_ray_exit", test_polygon_ray_exit), &
                 new_unittest("shared_face", test_shared_face), &
                 new_unittest("shared_face_large", &
                              test_shared_face_large), &
@@ -472,6 +473,35 @@ contains
     deallocate (poly)
 
   end subroutine
+
+  !> @brief Distance to the edge of a rectangle along rays from its centre
+  !<
+  subroutine test_polygon_ray_exit(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), dimension(4), parameter :: xv = [0.0_DP, 0.0_DP, 20.0_DP, 20.0_DP]
+    real(DP), dimension(4), parameter :: yv = [0.0_DP, 10.0_DP, 10.0_DP, 0.0_DP]
+    real(DP) :: t
+    real(DP) :: a
+
+    ! along x and y
+    t = polygon_ray_exit(xv, yv, 10.0_DP, 5.0_DP, 1.0_DP, 0.0_DP)
+    call check(error, is_close(t, 10.0_DP), 'along x '//to_string(t))
+    if (allocated(error)) return
+    t = polygon_ray_exit(xv, yv, 10.0_DP, 5.0_DP, 0.0_DP, -1.0_DP)
+    call check(error, is_close(t, 5.0_DP), 'along -y '//to_string(t))
+    if (allocated(error)) return
+
+    ! at 45 degrees the ray leaves through the long side
+    a = 45.0_DP * DPIO180
+    t = polygon_ray_exit(xv, yv, 10.0_DP, 5.0_DP, cos(a), sin(a))
+    call check(error, is_close(t, 5.0_DP * sqrt(2.0_DP)), &
+               '45 degrees '//to_string(t))
+    if (allocated(error)) return
+
+    ! a point off centre
+    t = polygon_ray_exit(xv, yv, 15.0_DP, 5.0_DP, -1.0_DP, 0.0_DP)
+    call check(error, is_close(t, 15.0_DP), 'off centre '//to_string(t))
+  end subroutine test_polygon_ray_exit
 
   subroutine test_polygon_extent(error)
     type(error_type), allocatable, intent(out) :: error

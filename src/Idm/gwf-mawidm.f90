@@ -34,6 +34,7 @@ module GwfMawInputModule
     logical :: flow_correction = .false.
     logical :: inonvert = .false.
     logical :: iscreengeom = .false.
+    logical :: iplanangle = .false.
     logical :: flowing_wells = .false.
     logical :: shutdown_theta = .false.
     logical :: shutdown_kappa = .false.
@@ -69,6 +70,9 @@ module GwfMawInputModule
     logical :: angledata_icon = .false.
     logical :: angle = .false.
     logical :: connlen = .false.
+    logical :: planangle_ifno = .false.
+    logical :: planangle_icon = .false.
+    logical :: planangle = .false.
     logical :: ifno = .false.
     logical :: status = .false.
     logical :: connstatusrec = .false.
@@ -500,6 +504,26 @@ module GwfMawInputModule
     '', & ! shape
     'account for the screen geometry of THIEM and CUMULATIVE '// &
     'connections', & ! longname
+    .false., & ! required
+    .true., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfmaw_iplanangle = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'OPTIONS', & ! block
+    'PLAN_ANGLES', & ! tag name
+    'IPLANANGLE', & ! fortran variable
+    'KEYWORD', & ! type
+    '', & ! shape
+    'activate plan angles of non-vertical connections', & ! longname
     .false., & ! required
     .true., & ! developmode
     .false., & ! multi-record
@@ -1210,6 +1234,66 @@ module GwfMawInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    gwfmaw_planangle_ifno = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'PLANANGLEDATA', & ! block
+    'IFNO', & ! tag name
+    'PLANANGLE_IFNO', & ! fortran variable
+    'INTEGER', & ! type
+    '', & ! shape
+    'well number for this entry', & ! longname
+    .true., & ! required
+    .true., & ! developmode
+    .true., & ! multi-record
+    .false., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfmaw_planangle_icon = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'PLANANGLEDATA', & ! block
+    'ICON', & ! tag name
+    'PLANANGLE_ICON', & ! fortran variable
+    'INTEGER', & ! type
+    '', & ! shape
+    'connection number', & ! longname
+    .true., & ! required
+    .true., & ! developmode
+    .true., & ! multi-record
+    .false., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfmaw_planangle = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'PLANANGLEDATA', & ! block
+    'PLAN_ANGLE', & ! tag name
+    'PLANANGLE', & ! fortran variable
+    'DOUBLE', & ! type
+    '', & ! shape
+    'plan angle of the connection', & ! longname
+    .true., & ! required
+    .true., & ! developmode
+    .true., & ! multi-record
+    .false., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     gwfmaw_ifno = InputParamDefinitionType &
     ( &
     'GWF', & ! component
@@ -1772,6 +1856,7 @@ module GwfMawInputModule
     gwfmaw_flow_correction, &
     gwfmaw_inonvert, &
     gwfmaw_iscreengeom, &
+    gwfmaw_iplanangle, &
     gwfmaw_flowing_wells, &
     gwfmaw_shutdown_theta, &
     gwfmaw_shutdown_kappa, &
@@ -1807,6 +1892,9 @@ module GwfMawInputModule
     gwfmaw_angledata_icon, &
     gwfmaw_angle, &
     gwfmaw_connlen, &
+    gwfmaw_planangle_ifno, &
+    gwfmaw_planangle_icon, &
+    gwfmaw_planangle, &
     gwfmaw_ifno, &
     gwfmaw_status, &
     gwfmaw_connstatusrec, &
@@ -1899,6 +1987,26 @@ module GwfMawInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    gwfmaw_planangledata = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'PLANANGLEDATA', & ! block
+    'PLANANGLEDATA', & ! tag name
+    'PLANANGLEDATA', & ! fortran variable
+    'RECARRAY IFNO ICON PLAN_ANGLE', & ! type
+    '', & ! shape
+    '', & ! longname
+    .false., & ! required
+    .true., & ! developmode
+    .false., & ! multi-record
+    .true., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     gwfmaw_perioddata = InputParamDefinitionType &
     ( &
     'GWF', & ! component
@@ -1946,6 +2054,7 @@ module GwfMawInputModule
     gwfmaw_packagedata, &
     gwfmaw_connectiondata, &
     gwfmaw_angledata, &
+    gwfmaw_planangledata, &
     gwfmaw_perioddata, &
     gwfmaw_mawsetting &
     ]
@@ -1979,6 +2088,12 @@ module GwfMawInputModule
     ), &
     InputBlockDefinitionType( &
     'ANGLEDATA', & ! blockname
+    .false., & ! required
+    .true., & ! aggregate
+    .false. & ! block_variable
+    ), &
+    InputBlockDefinitionType( &
+    'PLANANGLEDATA', & ! blockname
     .false., & ! required
     .true., & ! aggregate
     .false. & ! block_variable

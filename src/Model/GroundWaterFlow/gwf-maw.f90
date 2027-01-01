@@ -82,6 +82,8 @@ module MawModule
   public :: maw_slant_length
   public :: maw_slant_run
   public :: maw_slant_skin_term
+  public :: maw_plan_stretch
+  public :: maw_stretched_slant_length
   public :: maw_skin_radius_limit
   !
   !> @brief input context data pointers for MAW.
@@ -151,6 +153,7 @@ module MawModule
     integer(I4B), pointer :: inonvert => NULL() !< flag indicating that non-vertical (slanted) well connections are simulated
     integer(I4B), pointer :: iscreengeom => NULL() !< screen geometry flag (partial penetration and slant skin)
     integer(I4B), pointer :: islantskin => NULL() !< slant skin flag (SCREEN_GEOMETRY with NON_VERTICAL_WELLS)
+    integer(I4B), pointer :: iplanangle => NULL() !< plan angle flag (PLAN_ANGLES)
     integer(I4B), pointer :: ioutredflowcsv => NULL() !< unit number for CSV output file containing MAWs with reduced extraction/injection rates
     real(DP), pointer :: satomega => null()
     !
@@ -215,6 +218,7 @@ module MawModule
     real(DP), dimension(:), pointer, contiguous :: topscrn => NULL()
     real(DP), dimension(:), pointer, contiguous :: botscrn => NULL()
     real(DP), dimension(:), pointer, contiguous :: angle => NULL() !< tilt angle of a non-vertical connection, in degrees from vertical (0.0 = vertical)
+    real(DP), dimension(:), pointer, contiguous :: planangle => NULL() !< plan angle of a non-vertical connection, in degrees counterclockwise from x (DNODATA = no direction)
     real(DP), dimension(:), pointer, contiguous :: connlen => NULL() !< user-specified in-cell screen length for a non-vertical connection (<= 0.0 = derive from angle and screen elevations)
     real(DP), dimension(:), pointer, contiguous :: usrtopscrn => NULL() !< user-specified screen top, retained so a non-vertical SPECIFIED connection can honor it
     real(DP), dimension(:), pointer, contiguous :: usrbotscrn => NULL() !< user-specified screen bottom, retained so a non-vertical SPECIFIED connection can honor it
@@ -244,6 +248,8 @@ module MawModule
     real(DP), dimension(:), pointer, contiguous :: gwfk22 => NULL()
     integer(I4B), pointer :: gwfik22 => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfk33 => NULL()
+    integer(I4B), pointer :: gwfiangle1 => NULL()
+    real(DP), dimension(:), pointer, contiguous :: gwfangle1 => NULL()
     real(DP), dimension(:), pointer, contiguous :: gwfsat => NULL()
     !
     ! -- arrays for handling the rows added to the solution matrix
@@ -301,10 +307,12 @@ module MawModule
     procedure, private :: maw_source_packagedata
     procedure, private :: maw_source_connectiondata
     procedure, private :: maw_source_angledata
+    procedure, private :: maw_source_planangledata
     procedure, private :: maw_check_unused_screens
     procedure, private :: maw_check_partial_penetration
     procedure, private :: maw_check_slant_skin
     procedure, private :: maw_cell_extent
+    procedure, private :: maw_cell_reach
     procedure, private :: maw_check_attributes
     procedure, private :: maw_set_attribute_error
     procedure, private :: maw_set_period_value
@@ -403,6 +411,7 @@ contains
     call mem_allocate(this%inonvert, 'INONVERT', this%memoryPath)
     call mem_allocate(this%iscreengeom, 'ISCREENGEOM', this%memoryPath)
     call mem_allocate(this%islantskin, 'ISLANTSKIN', this%memoryPath)
+    call mem_allocate(this%iplanangle, 'IPLANANGLE', this%memoryPath)
     call mem_allocate(this%ioutredflowcsv, 'IOUTREDFLOWCSV', this%memoryPath) !for writing reduced MAW flows to csv file
     call mem_allocate(this%satomega, 'SATOMEGA', this%memoryPath)
     call mem_allocate(this%bditems, 'BDITEMS', this%memoryPath)
@@ -425,6 +434,7 @@ contains
     this%inonvert = 0
     this%iscreengeom = 0
     this%islantskin = 0
+    this%iplanangle = 0
     this%ioutredflowcsv = 0
     this%satomega = DZERO
     this%bditems = 8
@@ -537,6 +547,8 @@ contains
     call mem_allocate(this%topscrn, this%maxbound, 'TOPSCRN', this%memoryPath)
     call mem_allocate(this%botscrn, this%maxbound, 'BOTSCRN', this%memoryPath)
     call mem_allocate(this%angle, this%maxbound, 'ANGLE', this%memoryPath)
+    call mem_allocate(this%planangle, this%maxbound, 'PLANANGLE', &
+                      this%memoryPath)
     call mem_allocate(this%connlen, this%maxbound, 'CONNLEN', this%memoryPath)
     call mem_allocate(this%usrtopscrn, this%maxbound, 'USRTOPSCRN', &
                       this%memoryPath)
@@ -632,6 +644,7 @@ contains
       this%topscrn(j) = DZERO
       this%botscrn(j) = DZERO
       this%angle(j) = DZERO
+      this%planangle(j) = DNODATA
       this%connlen(j) = DZERO
       this%usrtopscrn(j) = DZERO
       this%usrbotscrn(j) = DZERO
@@ -841,6 +854,19 @@ contains
         'SLANT SKIN FOR NON-VERTICAL THIEM AND CUMULATIVE CONNECTIONS ENABLED'
     end if
     !
+    ! -- PLAN_ANGLES
+    call get_isize('IPLANANGLE', this%input_mempath, isize)
+    if (isize > 0) then
+      this%iplanangle = 1
+      write (this%iout, '(4x,a)') &
+        'PLAN ANGLES OF NON-VERTICAL CONNECTIONS ENABLED'
+      if (this%inonvert == 0) then
+        call store_error('The PLAN_ANGLES option requires the '// &
+                         'NON_VERTICAL_WELLS option.')
+        call store_error_filename(this%input_fname)
+      end if
+    end if
+    !
     write (this%iout, '(1x,a)') 'END OF '//trim(adjustl(this%text))//' OPTIONS'
   end subroutine maw_source_options
 
@@ -887,6 +913,9 @@ contains
     !
     ! -- read optional ANGLEDATA (non-vertical well connections)
     call this%maw_source_angledata()
+    !
+    ! -- read optional PLANANGLEDATA (plan angles of non-vertical connections)
+    call this%maw_source_planangledata()
     !
     ! -- note screen elevations that the conductance equation does not use
     call this%maw_check_unused_screens()
@@ -1614,6 +1643,165 @@ contains
     if (count_errors() > 0) call store_error_filename(this%input_fname)
   end subroutine maw_source_angledata
 
+  !> @brief Source the optional PLANANGLEDATA block from the input context
+  !<
+  subroutine maw_source_planangledata(this)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use ConstantsModule, only: DPIO180
+    use MemoryManagerExtModule, only: memorystore_release
+    ! -- dummy
+    class(MawType), intent(inout) :: this
+    ! -- local
+    integer(I4B) :: n
+    integer(I4B) :: imaw
+    integer(I4B) :: iconn
+    integer(I4B) :: jpos
+    integer(I4B) :: ichk
+    integer(I4B) :: nplan
+    integer(I4B) :: node
+    integer(I4B) :: nvertical
+    real(DP) :: planangle
+    real(DP) :: dz
+    real(DP) :: lw
+    real(DP) :: hlen
+    real(DP) :: extent
+    real(DP) :: reach
+    logical(LGP) :: estimated
+    logical(LGP) :: found
+    integer(I4B), dimension(:), pointer, contiguous :: planangle_ifno => null()
+    integer(I4B), dimension(:), pointer, contiguous :: planangle_icon => null()
+    real(DP), dimension(:), pointer, contiguous :: planangle_arr => null()
+    integer(I4B), allocatable :: iachk(:)
+    integer(I4B), allocatable :: nboundchk(:)
+    !
+    call get_isize('PLANANGLE_IFNO', this%input_mempath, nplan)
+    !
+    if (nplan <= 0) then
+      if (this%iplanangle /= 0) then
+        write (warnmsg, '(a,1x,a,1x,a)') &
+          'The PLAN_ANGLES option was specified for multi-aquifer well '// &
+          'package', trim(this%packName), 'but a PLANANGLEDATA block was '// &
+          'not found. No connection has a plan angle.'
+        call store_note(warnmsg)
+      end if
+      return
+    end if
+    !
+    if (this%iplanangle == 0) then
+      call store_error('A PLANANGLEDATA block was specified but the '// &
+                       'PLAN_ANGLES option was not specified in the '// &
+                       'OPTIONS block.')
+      call store_error_filename(this%input_fname)
+    end if
+    !
+    call mem_setptr(planangle_ifno, 'PLANANGLE_IFNO', this%input_mempath)
+    call mem_setptr(planangle_icon, 'PLANANGLE_ICON', this%input_mempath)
+    call mem_setptr(planangle_arr, 'PLANANGLE', this%input_mempath)
+    !
+    allocate (iachk(this%nmawwells + 1))
+    iachk(1) = 1
+    do n = 1, this%nmawwells
+      iachk(n + 1) = iachk(n) + this%ngwfnodes(n)
+    end do
+    allocate (nboundchk(this%maxbound))
+    do n = 1, this%maxbound
+      nboundchk(n) = 0
+    end do
+    nvertical = 0
+    !
+    write (this%iout, '(/1x,a)') 'PROCESSING '//trim(adjustl(this%text))// &
+      ' PLANANGLEDATA'
+    !
+    do n = 1, nplan
+      imaw = planangle_ifno(n)
+      if (imaw < 1 .or. imaw > this%nmawwells) then
+        write (errmsg, '(a,1x,i0,a)') &
+          'IFNO must be greater than 0 and less than or equal to ', &
+          this%nmawwells, '.'
+        call store_error(errmsg)
+        cycle
+      end if
+      !
+      iconn = planangle_icon(n)
+      if (iconn < 1 .or. iconn > this%ngwfnodes(imaw)) then
+        write (errmsg, '(a,1x,i0,1x,a,1x,i0,a)') &
+          'ICON for well ', imaw, &
+          'must be greater than 0 and less than or equal to ', &
+          this%ngwfnodes(imaw), '.'
+        call store_error(errmsg)
+        cycle
+      end if
+      jpos = this%get_jpos(imaw, iconn)
+      !
+      ichk = iachk(imaw) + iconn - 1
+      nboundchk(ichk) = nboundchk(ichk) + 1
+      if (nboundchk(ichk) > 1) then
+        write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
+          'PLANANGLEDATA for maw well', imaw, 'connection', iconn, &
+          'is specified more than once.'
+        call store_error(errmsg)
+        cycle
+      end if
+      !
+      planangle = planangle_arr(n)
+      if (.not. ieee_is_finite(planangle)) then
+        write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
+          'PLAN_ANGLE for maw well', imaw, 'connection', iconn, &
+          'is not a finite number.'
+        call store_error(errmsg)
+        cycle
+      end if
+      !
+      ! -- a plan angle is not used for a vertical connection
+      if (this%angle(jpos) <= DZERO .and. this%connlen(jpos) <= DZERO) then
+        nvertical = nvertical + 1
+        cycle
+      end if
+      this%planangle(jpos) = planangle
+      !
+      ! -- a screen centred in the cell must not cross the cell edge along
+      !    the plan angle; a longer screen is reported by the ANGLEDATA check
+      node = this%get_gwfnode(imaw, iconn)
+      dz = this%topscrn(jpos) - this%botscrn(jpos)
+      lw = maw_connection_length(dz, this%radius(imaw), this%angle(jpos), &
+                                 this%connlen(jpos))
+      hlen = lw * sin(this%angle(jpos) * DPIO180)
+      extent = this%maw_cell_extent(node, estimated)
+      reach = this%maw_cell_reach(node, planangle, found)
+      if (found .and. hlen <= extent .and. hlen > DTWO * reach) then
+        write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
+          'The horizontal distance spanned by maw well', imaw, &
+          'connection', iconn, '(', hlen, &
+          ') is greater than twice the distance from the cell centre to '// &
+          'the cell edge along the plan angle (', reach, &
+          '), so a screen centred in the connected cell extends beyond it. '// &
+          'Reduce ANGLE or CONN_LENGTH, or specify a separate connection '// &
+          'to each cell the connection passes through.'
+        call store_warning(warnmsg)
+      end if
+    end do
+    !
+    write (this%iout, '(1x,a)') &
+      'END OF '//trim(adjustl(this%text))//' PLANANGLEDATA'
+    !
+    if (nvertical > 0) then
+      write (warnmsg, '(i0,1x,a,1x,a,1x,a)') &
+        nvertical, 'PLAN_ANGLE value(s) in the PLANANGLEDATA block of '// &
+        'multi-aquifer well package', trim(this%packName), &
+        'are for vertical connections and are not used.'
+      call store_note(warnmsg)
+    end if
+    !
+    deallocate (iachk)
+    deallocate (nboundchk)
+    !
+    call memorystore_release('PLANANGLE_IFNO', this%input_mempath)
+    call memorystore_release('PLANANGLE_ICON', this%input_mempath)
+    call memorystore_release('PLANANGLE', this%input_mempath)
+    !
+    if (count_errors() > 0) call store_error_filename(this%input_fname)
+  end subroutine maw_source_planangledata
+
   !> @brief Note connections whose screen elevations are not used
   !!
   !! The SPECIFIED, THIEM, SKIN, and CUMULATIVE conductance equations use the
@@ -1860,7 +2048,8 @@ contains
         tilted = .false.
         if (iangle2 /= 0) tilted = angle2(node) /= DZERO
         if (iangle3 /= 0) tilted = tilted .or. angle3(node) /= DZERO
-        if (k11 /= k22 .or. tilted) nanisowarn = nanisowarn + 1
+        if ((k11 /= k22 .and. this%planangle(jpos) == DNODATA) .or. tilted) &
+          nanisowarn = nanisowarn + 1
       end do
     end do
     !
@@ -1871,8 +2060,9 @@ contains
         trim(this%packName), &
         'uses the geometric mean of K11 and K22 as the horizontal hydraulic '// &
         'conductivity, but the connected cell is not horizontally '// &
-        'isotropic (K11 and K22 differ, or ANGLE2 or ANGLE3 is not zero). '// &
-        'The slant skin ignores the direction of the slant.'
+        'isotropic (K11 and K22 differ and the connection has no plan '// &
+        'angle, or ANGLE2 or ANGLE3 is not zero). The slant skin ignores '// &
+        'the direction of the slant.'
       call store_warning(warnmsg)
     end if
     !
@@ -2192,6 +2382,41 @@ contains
     lc = slant_skin(hrun, lrun, radius, kh, kz) / t2pi
   end function maw_slant_skin_term
 
+  !> @brief Factor that scales the horizontal span of a slanted connection
+  !! when plan-view coordinates are stretched to make the cell horizontally
+  !! isotropic with K = sqrt(K11 K22)
+  !<
+  pure function maw_plan_stretch(k11, k22, psi) result(f)
+    ! -- dummy
+    real(DP), intent(in) :: k11 !< first horizontal conductivity
+    real(DP), intent(in) :: k22 !< second horizontal conductivity
+    real(DP), intent(in) :: psi !< plan angle from the K11 axis, in radians
+    ! -- return
+    real(DP) :: f
+    ! -- local
+    real(DP) :: kg
+    !
+    kg = sqrt(k11 * k22)
+    f = sqrt(cos(psi)**2 * kg / k11 + sin(psi)**2 * kg / k22)
+  end function maw_plan_stretch
+
+  !> @brief Length of a slanted connection after its horizontal span is
+  !! scaled by the plan stretch factor
+  !<
+  pure function maw_stretched_slant_length(dz, lslant, f) result(ls)
+    ! -- dummy
+    real(DP), intent(in) :: dz !< vertical screen extent
+    real(DP), intent(in) :: lslant !< length along the well
+    real(DP), intent(in) :: f !< plan stretch factor
+    ! -- return
+    real(DP) :: ls
+    ! -- local
+    real(DP) :: span2
+    !
+    span2 = max(lslant**2 - dz**2, DZERO)
+    ls = sqrt(dz**2 + span2 * f**2)
+  end function maw_stretched_slant_length
+
   !> @brief Maximum horizontal extent of a cell
   !!
   !! The extent is the largest distance between two cell vertices where they
@@ -2228,6 +2453,53 @@ contains
       deallocate (polyverts)
     end if
   end function maw_cell_extent
+
+  !> @brief Shorter distance from the cell centre to the cell edge along a
+  !! plan angle, in either direction
+  !<
+  function maw_cell_reach(this, node, planangle, found) result(reach)
+    use ConstantsModule, only: DIS, DISV, DISU, DPIO180
+    use GeomUtilModule, only: polygon_ray_exit
+    ! -- dummy
+    class(MawType), intent(inout) :: this
+    integer(I4B), intent(in) :: node !< reduced node number of the connected cell
+    real(DP), intent(in) :: planangle !< plan angle, in degrees from x
+    logical(LGP), intent(out) :: found !< cell vertices are defined
+    ! -- return
+    real(DP) :: reach
+    ! -- local
+    real(DP), allocatable, dimension(:, :) :: polyverts
+    integer(I4B) :: nverts
+    real(DP) :: ux
+    real(DP) :: uy
+    real(DP) :: tforward
+    real(DP) :: tbackward
+    !
+    nverts = 0
+    select case (this%dis%get_dis_enum())
+    case (DIS, DISV, DISU)
+      nverts = this%dis%get_npolyverts(node)
+    end select
+    !
+    found = nverts > 0
+    reach = DZERO
+    if (found) then
+      ux = cos(planangle * DPIO180)
+      uy = sin(planangle * DPIO180)
+      call this%dis%get_polyverts(node, polyverts)
+      tforward = polygon_ray_exit(polyverts(1, :), polyverts(2, :), &
+                                  this%dis%xc(node), this%dis%yc(node), &
+                                  ux, uy)
+      tbackward = polygon_ray_exit(polyverts(1, :), polyverts(2, :), &
+                                   this%dis%xc(node), this%dis%yc(node), &
+                                   -ux, -uy)
+      reach = min(tforward, tbackward)
+      !
+      ! -- a ray that crosses no edge means the centre is not inside the cell
+      if (tforward <= DZERO .or. tbackward <= DZERO) found = .false.
+      deallocate (polyverts)
+    end if
+  end function maw_cell_reach
 
   !> @brief Read the initial parameters for this package
   !<
@@ -2305,6 +2577,10 @@ contains
     call mem_setptr(this%gwfk22, 'K22', create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%gwfik22, 'IK22', create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%gwfk33, 'K33', create_mem_path(this%name_model, 'NPF'))
+    call mem_setptr(this%gwfiangle1, 'IANGLE1', &
+                    create_mem_path(this%name_model, 'NPF'))
+    call mem_setptr(this%gwfangle1, 'ANGLE1', &
+                    create_mem_path(this%name_model, 'NPF'))
     call mem_setptr(this%gwfsat, 'SAT', create_mem_path(this%name_model, 'NPF'))
     !
     ! -- qa data
@@ -2475,6 +2751,8 @@ contains
     this%gwfk22 => null()
     this%gwfik22 => null()
     this%gwfk33 => null()
+    this%gwfiangle1 => null()
+    this%gwfangle1 => null()
     this%gwfsat => null()
     !
     ! -- check for any error conditions
@@ -4227,6 +4505,7 @@ contains
     call mem_deallocate(this%topscrn)
     call mem_deallocate(this%botscrn)
     call mem_deallocate(this%angle)
+    call mem_deallocate(this%planangle)
     call mem_deallocate(this%connlen)
     call mem_deallocate(this%usrtopscrn)
     call mem_deallocate(this%usrbotscrn)
@@ -4269,6 +4548,7 @@ contains
     call mem_deallocate(this%inonvert)
     call mem_deallocate(this%iscreengeom)
     call mem_deallocate(this%islantskin)
+    call mem_deallocate(this%iplanangle)
     call mem_deallocate(this%ioutredflowcsv)
     call mem_deallocate(this%satomega)
     call mem_deallocate(this%bditems)
@@ -4836,6 +5116,7 @@ contains
   !! aquifer and multi-aquifer well characteristics
   !<
   subroutine maw_calculate_satcond(this, i, j, node)
+    use ConstantsModule, only: DPIO180
     ! -- dummy
     class(MawType), intent(inout) :: this
     integer(I4B), intent(in) :: i
@@ -4869,6 +5150,7 @@ contains
     real(DP) :: lw
     real(DP) :: hrun
     real(DP) :: lrun
+    real(DP) :: psi
     real(DP), dimension(:), allocatable :: topws
     real(DP), dimension(:), allocatable :: botws
     real(DP), dimension(:), allocatable :: lslant
@@ -4959,6 +5241,16 @@ contains
         botws(jj) = this%botscrn(jjpos)
         lslant(jj) = maw_slant_length(topws(jj) - botws(jj), &
                                       this%angle(jjpos), this%connlen(jjpos))
+        !
+        ! -- stretch the horizontal span of a connection with a plan angle so
+        !    the connected cell is horizontally isotropic
+        if (k11 /= k22 .and. this%planangle(jjpos) /= DNODATA) then
+          psi = this%planangle(jjpos) * DPIO180
+          if (this%gwfiangle1 /= 0) psi = psi - this%gwfangle1(node)
+          lslant(jj) = &
+            maw_stretched_slant_length(topws(jj) - botws(jj), lslant(jj), &
+                                       maw_plan_stretch(k11, k22, psi))
+        end if
       end do
       call maw_slant_run(j, topws, botws, lslant, hrun, lrun)
       lc4 = maw_slant_skin_term(hrun, lrun, this%radius(i), sqrtk11k22, kz, &

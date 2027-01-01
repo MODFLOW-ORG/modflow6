@@ -1,0 +1,4 @@
+section = "features"
+subsection = "advanced"
+developmode = true
+description = "The PLAN\\_ANGLES option of the Multi-Aquifer Well (MAW) Package activates an optional PLANANGLEDATA block that gives the plan-view direction of non-vertical connections. With SCREEN\\_GEOMETRY, the slant skin of a connection with a plan angle accounts for the horizontal anisotropy of its cell, so a slant along the direction of lower hydraulic conductivity has the larger conductance. Connections without a plan angle, and cells with equal K11 and K22, are not affected."
