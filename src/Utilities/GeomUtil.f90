@@ -2,14 +2,15 @@ module GeomUtilModule
   use KindModule, only: I4B, DP, LGP
   use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DZERO, DONE, DTWO, DHALF, &
-                             DONETHIRD, DEP3
+                             DONETHIRD, DEP3, DEM10
 
   implicit none
   private
   public :: between, point_in_polygon, &
             get_node, get_ijk, get_jk, &
             skew, FrameType, to_frame, from_frame, &
-            area, polygon_extent, shared_face, clamp_bary
+            area, polygon_extent, polygon_ray_exit, shared_face, &
+            clamp_bary
 
   !> @brief A local coordinate frame: a 2D rotation and 3D translation.
   !!
@@ -307,6 +308,60 @@ contains
     e = sqrt(e)
 
   end function polygon_extent
+
+  !> @brief Distance from a point inside a polygon to its edge along a ray
+  !!
+  !! The smallest positive distance along the unit direction (ux, uy) at which
+  !! the ray crosses an edge; zero if it crosses none.
+  !<
+  pure function polygon_ray_exit(xv, yv, x0, y0, ux, uy) result(t)
+    ! dummy
+    real(DP), dimension(:), intent(in) :: xv !< vertex x coordinates
+    real(DP), dimension(:), intent(in) :: yv !< vertex y coordinates
+    real(DP), intent(in) :: x0 !< x coordinate of the point
+    real(DP), intent(in) :: y0 !< y coordinate of the point
+    real(DP), intent(in) :: ux !< x component of the unit direction
+    real(DP), intent(in) :: uy !< y component of the unit direction
+    ! result
+    real(DP) :: t
+    ! local
+    real(DP), parameter :: edge_fraction_tolerance = DEM10
+    integer(I4B) :: i
+    integer(I4B) :: j
+    real(DP) :: ex
+    real(DP) :: ey
+    real(DP) :: wx
+    real(DP) :: wy
+    real(DP) :: denom
+    real(DP) :: tray
+    real(DP) :: sedge
+    logical(LGP) :: found
+
+    found = .false.
+    t = DZERO
+    do i = 1, size(xv)
+      j = i + 1
+      if (j > size(xv)) j = 1
+      ex = xv(j) - xv(i)
+      ey = yv(j) - yv(i)
+      denom = ux * ey - uy * ex
+      if (denom == DZERO) cycle
+      wx = xv(i) - x0
+      wy = yv(i) - y0
+      ! -- distance along the ray and fraction along the edge
+      tray = (wx * ey - wy * ex) / denom
+      sedge = (wx * uy - wy * ux) / denom
+      ! -- the tolerance keeps a ray through a vertex from missing both edges
+      if (tray <= DZERO) cycle
+      if (sedge < -edge_fraction_tolerance) cycle
+      if (sedge > DONE + edge_fraction_tolerance) cycle
+      if (.not. found .or. tray < t) then
+        t = tray
+        found = .true.
+      end if
+    end do
+
+  end function polygon_ray_exit
 
   !> @brief Find the lateral face shared by two cells.
   !!

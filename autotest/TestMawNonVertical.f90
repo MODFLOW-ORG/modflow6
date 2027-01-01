@@ -7,7 +7,8 @@ module TestMawNonVertical
   use GeomUtilModule, only: polygon_extent
   use HGeoUtilModule, only: slant_skin
   use MawModule, only: maw_screen_length, maw_connection_length, &
-                       maw_slant_length, maw_slant_run, maw_slant_skin_term
+                       maw_slant_length, maw_slant_run, maw_slant_skin_term, &
+                       maw_plan_stretch, maw_stretched_slant_length
 
   implicit none
   private
@@ -44,7 +45,10 @@ contains
                 new_unittest("connection_beyond_cell", test_beyond_cell), &
                 new_unittest("slant_length", test_slant_length), &
                 new_unittest("slant_run", test_slant_run), &
-                new_unittest("slant_skin_term", test_slant_skin_term) &
+                new_unittest("slant_skin_term", test_slant_skin_term), &
+                new_unittest("plan_stretch", test_plan_stretch), &
+                new_unittest("stretched_slant_length", &
+                             test_stretched_slant_length) &
                 ]
   end subroutine collect_mawnonvertical
 
@@ -293,5 +297,58 @@ contains
     lc = maw_slant_skin_term(dz, dz, radius, kh, kz, t2pi)
     call check(error, abs(lc) < 1.0e-15_DP, 'vertical run')
   end subroutine test_slant_skin_term
+
+  !> @brief Plan stretch factor: one when K11 = K22, and (Kg / K11)**0.5
+  !! and (Kg / K22)**0.5 along the principal axes, and their mean square at
+  !! 45 degrees
+  !<
+  subroutine test_plan_stretch(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP), parameter :: k11 = 10.0_DP
+    real(DP), parameter :: k22 = DONE
+    real(DP) :: kg
+    real(DP) :: f
+    kg = sqrt(k11 * k22)
+    f = maw_plan_stretch(k11, k11, 30.0_DP * DPIO180)
+    call check(error, is_close(f, DONE), 'isotropic')
+    if (allocated(error)) return
+    f = maw_plan_stretch(k11, k22, DZERO)
+    call check(error, is_close(f, sqrt(kg / k11)), 'along K11')
+    if (allocated(error)) return
+    f = maw_plan_stretch(k11, k22, 90.0_DP * DPIO180)
+    call check(error, is_close(f, sqrt(kg / k22)), 'along K22')
+    if (allocated(error)) return
+    f = maw_plan_stretch(k11, k22, 45.0_DP * DPIO180)
+    call check(error, is_close(f * f, (kg / k11 + kg / k22) / DTWO), &
+               '45 degrees')
+    if (allocated(error)) return
+    call check(error, &
+               is_close(maw_plan_stretch(k11, k22, 30.0_DP * DPIO180), &
+                        maw_plan_stretch(k11, k22, 210.0_DP * DPIO180)), &
+               'opposite directions')
+  end subroutine test_plan_stretch
+
+  !> @brief Stretched length: unchanged for f = 1 and for a vertical
+  !! connection, and a slant along K11 keeps its depth and shrinks its span
+  !<
+  subroutine test_stretched_slant_length(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP) :: lslant
+    real(DP) :: ls
+    real(DP) :: f
+    real(DP) :: theta
+    lslant = dz / cos(60.0_DP * DPIO180)
+    ls = maw_stretched_slant_length(dz, lslant, DONE)
+    call check(error, is_close(ls, lslant), 'no stretch')
+    if (allocated(error)) return
+    ls = maw_stretched_slant_length(dz, dz, DTWO)
+    call check(error, is_close(ls, dz), 'vertical connection')
+    if (allocated(error)) return
+    f = maw_plan_stretch(10.0_DP, DONE, DZERO)
+    ls = maw_stretched_slant_length(dz, lslant, f)
+    theta = acos(dz / ls)
+    call check(error, is_close(tan(theta), f * tan(60.0_DP * DPIO180)), &
+               'slant along K11')
+  end subroutine test_stretched_slant_length
 
 end module TestMawNonVertical

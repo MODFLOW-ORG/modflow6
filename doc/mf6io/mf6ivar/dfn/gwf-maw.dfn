@@ -204,6 +204,16 @@ longname account for the screen geometry of THIEM and CUMULATIVE connections
 description keyword that keeps the screen top and bottom of connections that use the THIEM or CUMULATIVE conductance equation and adds the steady partial penetration loss of Yildiz and Cinar (1997) for a connection whose screen covers only part of the connected cell.  A partly screened connection must be in a confined (ICELLTYPE = 0) cell, must be vertical, and must not continue into a vertically adjacent cell connected to the same well.  With CUMULATIVE, the skin loss of a partly screened connection is calculated over the screen, and a skin hydraulic conductivity greater than the horizontal hydraulic conductivity of the cell is an error.  The SPECIFIED and SKIN conductance equations cannot be used for a partly screened connection.  Connections that use the MEAN conductance equation are not affected.  With the NON\_VERTICAL\_WELLS option, a non-vertical THIEM or CUMULATIVE connection whose screen fills the cell uses the slant skin of Besson (1990), calculated for each run of consecutive slanted connections of a well whose screens meet, instead of the scaling by the in-cell screen length.
 
 block options
+name plan_angles
+type keyword
+reader urword
+optional true
+mf6internal iplanangle
+developmode true
+longname activate plan angles of non-vertical connections
+description keyword that activates the optional PLANANGLEDATA block, which gives the plan-view direction of non-vertical connections.  With the SCREEN\_GEOMETRY option, the slant skin of a connection with a plan angle accounts for the horizontal anisotropy of the connected cell.  This option requires the NON\_VERTICAL\_WELLS option.
+
+block options
 name flowing_wells
 type keyword
 reader urword
@@ -603,6 +613,56 @@ optional true
 mf6internal connlen
 longname in-cell screen length
 description optional value that defines the length of the multi-aquifer well screen within the connected GWF cell.  If CONN\_LENGTH is specified (and greater than zero), it is used directly as the in-cell screen length; otherwise, the in-cell screen length is calculated from the screen top, screen bottom, well radius, and ANGLE.  A negative CONN\_LENGTH is treated as not specified, and a warning is issued.  CONN\_LENGTH must be specified for horizontal connections (ANGLE equal to 90.0 degrees) because the in-cell screen length cannot be derived from the screen elevations for a horizontal connection.  A warning is issued if the horizontal distance spanned by the connection is greater than the maximum horizontal extent of the connected cell.  The MEAN conductance equation is recommended for horizontal connections.  For a horizontal connection using the MEAN conductance equation, SCRN\_TOP and SCRN\_BOT do not affect the magnitude of the saturated conductance but do determine the elevation range over which the connection saturates and dewaters; SCRN\_TOP and SCRN\_BOT should be set to the top and bottom of the horizontal borehole so that the vertical screen extent (SCRN\_TOP $-$ SCRN\_BOT) equals the well diameter (2 times RADIUS).  The program snaps SCRN\_TOP to SCRN\_BOT plus the well diameter when the specified extent is essentially equal to the well diameter, and otherwise issues a warning.
+
+
+# --------------------- gwf maw planangledata ---------------------
+
+block planangledata
+name planangledata
+type recarray ifno icon plan_angle
+reader urword
+optional true
+developmode true
+longname
+description
+
+block planangledata
+name ifno
+type integer
+shape
+tagged false
+in_record true
+reader urword
+mf6internal planangle_ifno
+developmode true
+longname well number for this entry
+description integer value that defines the feature (well) number associated with the specified PLANANGLEDATA data on the line. IFNO must be greater than zero and less than or equal to NMAWWELLS.  This block can only be specified if the PLAN\_ANGLES option is specified in the OPTIONS block.  A non-vertical connection that is not listed has no direction.
+numeric_index true
+
+block planangledata
+name icon
+type integer
+shape
+tagged false
+in_record true
+reader urword
+mf6internal planangle_icon
+developmode true
+longname connection number
+description integer value that defines the GWF connection number for this multi-aquifer well connection entry. ICON must be greater than zero and less than or equal to NGWFNODES for multi-aquifer well IFNO.
+numeric_index true
+
+block planangledata
+name plan_angle
+type double precision
+shape
+tagged false
+in_record true
+reader urword
+mf6internal planangle
+developmode true
+longname plan angle of the connection
+description value that defines the direction of the non-vertical connection in plan view, in degrees counterclockwise from the model x axis, the same convention as ANGLE1 in the NPF Package.  PLAN\_ANGLE is not used for a vertical connection.
 
 
 # --------------------- gwf maw period ---------------------
