@@ -675,7 +675,7 @@ optional true
 mf6internal planangle_scrnx
 developmode true
 longname x coordinate of the screen top
-description optional value that defines the x coordinate of the top of the screen in the connected cell, in model coordinates (before XORIGIN, YORIGIN, and ANGROT are applied).  SCRN\_X and SCRN\_Y are used only to check that the screen lies in the connected cell and do not change the conductance.  With them, PLAN\_ANGLE is the direction from the top to the bottom of the screen; without them, the screen is assumed to be centered in the cell.
+description optional value that defines the x coordinate of the top of the screen in the connected cell, in model coordinates (before XORIGIN, YORIGIN, and ANGROT are applied).  SCRN\_X and SCRN\_Y are used only to check that the screen lies in the connected cell.  With them, PLAN\_ANGLE is the direction from the top to the bottom of the screen.
 
 block planangledata
 name scrn_y
@@ -688,7 +688,7 @@ optional true
 mf6internal planangle_scrny
 developmode true
 longname y coordinate of the screen top
-description optional value that defines the model y coordinate of the top of the screen in the connected cell.  SCRN\_Y must be specified if SCRN\_X is specified.
+description optional value that defines the y coordinate of the top of the screen in the connected cell, in model coordinates.  SCRN\_Y must be specified if SCRN\_X is specified.
 
 
 # --------------------- gwf maw period ---------------------

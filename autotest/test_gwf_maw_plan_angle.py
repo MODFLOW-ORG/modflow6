@@ -29,10 +29,11 @@ Cases:
                     plan angle but less than the cell diagonal gives a warning;
                     the same screen at 45 degrees does not. SCREEN_GEOMETRY is
                     off because the check does not depend on it.
-  - plan_xy       : screen top locations (SCRN_X, SCRN_Y) for four wells: a
+  - plan_xy       : screen top locations (SCRN_X, SCRN_Y) for six wells: a
                     screen in its cell, one whose bottom leaves the cell, one
-                    whose top is outside the cell, and one whose top is on the
-                    cell edge; a warning for the second and third.
+                    whose top is outside the cell, one whose top is on the
+                    cell edge, and two along +y, one whose bottom leaves the
+                    cell; a warning for the second, third, and fifth.
   - plan_nooption : the block without PLAN_ANGLES is an error (xfail).
   - plan_nonvert  : PLAN_ANGLES without NON_VERTICAL_WELLS is an error (xfail).
   - plan_twice    : a connection listed twice is an error (xfail).
@@ -103,13 +104,16 @@ reach_span = 120.0
 
 # plan_xy: (row, column, screen top x and y, plan angle) of each well, with a
 # screen that spans 60 m; the cells span x 500-600, 200-300, 800-900, and
-# 500-600 m, and y 500-600 m except the last, 700-800 m
+# 500-600 m for the rest, and y 500-600 m for the first three, then 700-800,
+# 300-400, and 100-200 m
 xy_span = 60.0
 xy_wells = [
     (iwell, 5, 510.0, 550.0, 0.0),
     (iwell, 2, 210.0, 550.0, 180.0),
     (iwell, 8, 50.0, 50.0, 0.0),
     (3, 5, 600.0, 750.0, 180.0),
+    (7, 5, 550.0, 390.0, 90.0),
+    (9, 5, 550.0, 110.0, 90.0),
 ]
 
 
@@ -316,7 +320,7 @@ def check_output(idx, test):
     toploc = re.findall(r"The top of the screen of maw well (\d+) connection 1", text)
     if name == "plan_xy":
         assert not reach, "unexpected centered extent warning"
-        assert bottom == ["2"], f"screen bottom warnings {bottom}"
+        assert bottom == ["2", "5"], f"screen bottom warnings {bottom}"
         assert toploc == ["3"], f"screen top warnings {toploc}"
         return
     assert not bottom and not toploc, "unexpected screen location warning"
