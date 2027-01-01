@@ -73,6 +73,8 @@ module GwfMawInputModule
     logical :: planangle_ifno = .false.
     logical :: planangle_icon = .false.
     logical :: planangle = .false.
+    logical :: planangle_scrnx = .false.
+    logical :: planangle_scrny = .false.
     logical :: ifno = .false.
     logical :: status = .false.
     logical :: connstatusrec = .false.
@@ -1294,6 +1296,46 @@ module GwfMawInputModule
     )
 
   type(InputParamDefinitionType), parameter :: &
+    gwfmaw_planangle_scrnx = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'PLANANGLEDATA', & ! block
+    'SCRN_X', & ! tag name
+    'PLANANGLE_SCRNX', & ! fortran variable
+    'DOUBLE', & ! type
+    '', & ! shape
+    'x coordinate of the screen top', & ! longname
+    .false., & ! required
+    .true., & ! developmode
+    .true., & ! multi-record
+    .false., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
+    gwfmaw_planangle_scrny = InputParamDefinitionType &
+    ( &
+    'GWF', & ! component
+    'MAW', & ! subcomponent
+    'PLANANGLEDATA', & ! block
+    'SCRN_Y', & ! tag name
+    'PLANANGLE_SCRNY', & ! fortran variable
+    'DOUBLE', & ! type
+    '', & ! shape
+    'y coordinate of the screen top', & ! longname
+    .false., & ! required
+    .true., & ! developmode
+    .true., & ! multi-record
+    .false., & ! tagged
+    .false., & ! preserve case
+    .false., & ! layered
+    .false. & ! timeseries
+    )
+
+  type(InputParamDefinitionType), parameter :: &
     gwfmaw_ifno = InputParamDefinitionType &
     ( &
     'GWF', & ! component
@@ -1895,6 +1937,8 @@ module GwfMawInputModule
     gwfmaw_planangle_ifno, &
     gwfmaw_planangle_icon, &
     gwfmaw_planangle, &
+    gwfmaw_planangle_scrnx, &
+    gwfmaw_planangle_scrny, &
     gwfmaw_ifno, &
     gwfmaw_status, &
     gwfmaw_connstatusrec, &
@@ -1994,7 +2038,7 @@ module GwfMawInputModule
     'PLANANGLEDATA', & ! block
     'PLANANGLEDATA', & ! tag name
     'PLANANGLEDATA', & ! fortran variable
-    'RECARRAY IFNO ICON PLAN_ANGLE', & ! type
+    'RECARRAY IFNO ICON PLAN_ANGLE SCRN_X SCRN_Y', & ! type
     '', & ! shape
     '', & ! longname
     .false., & ! required
