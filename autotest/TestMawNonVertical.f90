@@ -324,13 +324,13 @@ contains
   end subroutine test_plan_stretch
 
   !> @brief Stretched length: unchanged for f = 1 and for a vertical
-  !! connection, and a 60 degree slant along K11 with K11 / K22 = 10 acts as
-  !! a slant of about 44.2 degrees
+  !! connection, and a slant along K11 keeps its depth and shrinks its span
   !<
   subroutine test_stretched_slant_length(error)
     type(error_type), allocatable, intent(out) :: error
     real(DP) :: lslant
     real(DP) :: ls
+    real(DP) :: f
     real(DP) :: theta
     lslant = dz / cos(60.0_DP * DPIO180)
     ls = maw_stretched_slant_length(dz, lslant, DONE)
@@ -339,10 +339,11 @@ contains
     ls = maw_stretched_slant_length(dz, dz, DTWO)
     call check(error, is_close(ls, dz), 'vertical connection')
     if (allocated(error)) return
-    ls = maw_stretched_slant_length(dz, lslant, &
-                                    maw_plan_stretch(10.0_DP, DONE, DZERO))
-    theta = acos(dz / ls) / DPIO180
-    call check(error, abs(theta - 44.2_DP) < 0.05_DP, 'slant along K11')
+    f = maw_plan_stretch(10.0_DP, DONE, DZERO)
+    ls = maw_stretched_slant_length(dz, lslant, f)
+    theta = acos(dz / ls)
+    call check(error, is_close(tan(theta), f * tan(60.0_DP * DPIO180)), &
+               'slant along K11')
   end subroutine test_stretched_slant_length
 
 end module TestMawNonVertical

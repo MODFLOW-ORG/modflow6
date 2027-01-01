@@ -24,7 +24,8 @@ Cases:
                     note; the vertical well has the Thiem conductance.
   - plan_reach    : a screen that spans more than the cell width along its
                     plan angle but less than the cell diagonal gives a warning;
-                    the same screen at 45 degrees does not.
+                    the same screen at 45 degrees does not. SCREEN_GEOMETRY is
+                    off because the check does not depend on it.
   - plan_nooption : the block without PLAN_ANGLES is an error (xfail).
   - plan_nonvert  : PLAN_ANGLES without NON_VERTICAL_WELLS is an error (xfail).
   - plan_twice    : a connection listed twice is an error (xfail).
@@ -110,8 +111,8 @@ def expected_conductance(name):
     k11, k22, angle1, plan = props[name]
     kh = np.sqrt(k11 * k22)
     t2pi = 2.0 * np.pi * kh * thick
-    re = np.sqrt(delr * delr / (8.0 * np.pi))
-    lc = np.log(re / radius) / t2pi
+    re_ = np.sqrt(delr * delr / (8.0 * np.pi))
+    lc = np.log(re_ / radius) / t2pi
     lslant = thick / np.cos(np.radians(angle))
     if plan is not None and k11 != k22:
         psi = np.radians(plan - (angle1 or 0.0))
@@ -234,13 +235,20 @@ def check_output(idx, test):
         assert warned is None, "unexpected slant skin warning"
     reach = re.findall(
         r"maw well (\d+) connection 1 \([^)]*\) is greater than twice the "
-        r"distance from the cell centre",
+        r"distance from the cell center",
         text,
     )
     if name == "plan_reach":
         assert reach == ["1"], f"plan angle extent warnings {reach}"
         return
     assert not reach, "unexpected plan angle extent warning"
+
+    # a slant along the lower-K direction has the larger conductance
+    if name in ("plan_k11", "plan_k22"):
+        c11, c22, c0 = (
+            expected_conductance(n) for n in ("plan_k11", "plan_k22", "plan_noblock")
+        )
+        assert c11 < c0 < c22, f"conductance order {c11}, {c0}, {c22}"
 
     ws = test.workspace
     maw = flopy.utils.Mf6Obs(ws / f"{name}.maw.obs.bin", isBinary=True).get_data()

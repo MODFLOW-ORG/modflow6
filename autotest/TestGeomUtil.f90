@@ -498,9 +498,15 @@ contains
                '45 degrees '//to_string(t))
     if (allocated(error)) return
 
-    ! a point off centre
+    ! a point off center
     t = polygon_ray_exit(xv, yv, 15.0_DP, 5.0_DP, -1.0_DP, 0.0_DP)
-    call check(error, is_close(t, 15.0_DP), 'off centre '//to_string(t))
+    call check(error, is_close(t, 15.0_DP), 'off center '//to_string(t))
+    if (allocated(error)) return
+
+    ! through a vertex
+    t = polygon_ray_exit(xv, yv, 15.0_DP, 5.0_DP, cos(a), sin(a))
+    call check(error, is_close(t, 5.0_DP * sqrt(2.0_DP)), &
+               'vertex '//to_string(t))
   end subroutine test_polygon_ray_exit
 
   subroutine test_polygon_extent(error)

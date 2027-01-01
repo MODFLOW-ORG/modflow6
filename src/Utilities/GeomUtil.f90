@@ -2,7 +2,7 @@ module GeomUtilModule
   use KindModule, only: I4B, DP, LGP
   use ErrorUtilModule, only: pstop
   use ConstantsModule, only: DZERO, DONE, DTWO, DHALF, &
-                             DONETHIRD, DEP3
+                             DONETHIRD, DEP3, DEM10
 
   implicit none
   private
@@ -325,6 +325,7 @@ contains
     ! result
     real(DP) :: t
     ! local
+    real(DP), parameter :: edge_fraction_tolerance = DEM10
     integer(I4B) :: i
     integer(I4B) :: j
     real(DP) :: ex
@@ -350,7 +351,10 @@ contains
       ! -- distance along the ray and fraction along the edge
       tray = (wx * ey - wy * ex) / denom
       sedge = (wx * uy - wy * ux) / denom
-      if (tray <= DZERO .or. sedge < DZERO .or. sedge > DONE) cycle
+      ! -- the tolerance keeps a ray through a vertex from missing both edges
+      if (tray <= DZERO) cycle
+      if (sedge < -edge_fraction_tolerance) cycle
+      if (sedge > DONE + edge_fraction_tolerance) cycle
       if (.not. found .or. tray < t) then
         t = tray
         found = .true.

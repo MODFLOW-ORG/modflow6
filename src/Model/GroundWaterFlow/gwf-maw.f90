@@ -1715,7 +1715,7 @@ contains
       imaw = planangle_ifno(n)
       if (imaw < 1 .or. imaw > this%nmawwells) then
         write (errmsg, '(a,1x,i0,a)') &
-          'IFNO must be greater than 0 and less than or equal to ', &
+          'IFNO must be greater than 0 and less than or equal to', &
           this%nmawwells, '.'
         call store_error(errmsg)
         cycle
@@ -1724,8 +1724,8 @@ contains
       iconn = planangle_icon(n)
       if (iconn < 1 .or. iconn > this%ngwfnodes(imaw)) then
         write (errmsg, '(a,1x,i0,1x,a,1x,i0,a)') &
-          'ICON for well ', imaw, &
-          'must be greater than 0 and less than or equal to ', &
+          'ICON for well', imaw, &
+          'must be greater than 0 and less than or equal to', &
           this%ngwfnodes(imaw), '.'
         call store_error(errmsg)
         cycle
@@ -1759,7 +1759,7 @@ contains
       end if
       this%planangle(jpos) = planangle
       !
-      ! -- a screen centred in the cell must not cross the cell edge along
+      ! -- a screen centered in the cell must not cross the cell edge along
       !    the plan angle; a longer screen is reported by the ANGLEDATA check
       node = this%get_gwfnode(imaw, iconn)
       dz = this%topscrn(jpos) - this%botscrn(jpos)
@@ -1772,9 +1772,9 @@ contains
         write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
           'The horizontal distance spanned by maw well', imaw, &
           'connection', iconn, '(', hlen, &
-          ') is greater than twice the distance from the cell centre to '// &
+          ') is greater than twice the distance from the cell center to '// &
           'the cell edge along the plan angle (', reach, &
-          '), so a screen centred in the connected cell extends beyond it. '// &
+          '), so a screen centered in the connected cell extends beyond it. '// &
           'Reduce ANGLE or CONN_LENGTH, or specify a separate connection '// &
           'to each cell the connection passes through.'
         call store_warning(warnmsg)
@@ -2454,7 +2454,7 @@ contains
     end if
   end function maw_cell_extent
 
-  !> @brief Shorter distance from the cell centre to the cell edge along a
+  !> @brief Shorter distance from the cell center to the cell edge along a
   !! plan angle, in either direction
   !<
   function maw_cell_reach(this, node, planangle, found) result(reach)
@@ -2495,7 +2495,7 @@ contains
                                    -ux, -uy)
       reach = min(tforward, tbackward)
       !
-      ! -- a ray that crosses no edge means the centre is not inside the cell
+      ! -- a ray that crosses no edge means the center is not inside the cell
       if (tforward <= DZERO .or. tbackward <= DZERO) found = .false.
       deallocate (polyverts)
     end if
