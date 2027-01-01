@@ -16,8 +16,11 @@ Cases:
                     the anisotropy warning.
   - plan_k11      : a 60 degree slant along K11, K11 = 4 K22.
   - plan_k22      : the same along K22.
-  - plan_angle1   : ANGLE1 of 30 degrees and a plan angle of 120 degrees, so
-                    the slant is along K22 as in plan_k22.
+  - plan_angle1   : ANGLE1 of 30 degrees and a plan angle of 75 degrees, so
+                    the slant is 45 degrees from K11.
+  - plan_run      : two layers, with a run of two connections whose plan
+                    angles are along K22 and along K11; each connection has
+                    its share of the run conductance.
   - plan_iso      : K11 = K22 with a plan angle; the conductance is that
                     without a direction.
   - plan_vertical : a plan angle for a vertical connection is not used, with a
@@ -44,6 +47,7 @@ cases = [
     "plan_k11",
     "plan_k22",
     "plan_angle1",
+    "plan_run",
     "plan_iso",
     "plan_vertical",
     "plan_reach",
@@ -66,12 +70,14 @@ radius = 0.1
 rate = -500.0
 angle = 60.0
 
-# case properties: (k11, k22, angle1 or None, plan angle or None)
+# case properties: (k11, k22, angle1 or None, plan angle or None); plan_run
+# has a plan angle for each connection
 props = {
     "plan_noblock": (10.0, 2.5, None, None),
     "plan_k11": (10.0, 2.5, None, 0.0),
     "plan_k22": (10.0, 2.5, None, 90.0),
-    "plan_angle1": (10.0, 2.5, 30.0, 120.0),
+    "plan_angle1": (10.0, 2.5, 30.0, 75.0),
+    "plan_run": (10.0, 2.5, None, (90.0, 0.0)),
     "plan_iso": (10.0, 10.0, None, 45.0),
     "plan_vertical": (10.0, 10.0, None, 45.0),
     "plan_reach": (10.0, 10.0, None, 0.0),
@@ -107,17 +113,28 @@ def stretch(k11, k22, psi):
     return np.sqrt(np.cos(psi) ** 2 * kg / k11 + np.sin(psi) ** 2 * kg / k22)
 
 
+def stretched_length(dz, k11, k22, angle1, plan):
+    """Return the length of a connection with its span stretched."""
+    lslant = dz / np.cos(np.radians(angle))
+    if plan is None or k11 == k22:
+        return lslant
+    psi = np.radians(plan - (angle1 or 0.0))
+    span = np.sqrt(lslant**2 - dz**2) * stretch(k11, k22, psi)
+    return np.sqrt(dz**2 + span**2)
+
+
 def expected_conductance(name):
+    """Return the conductance of the run of connections."""
     k11, k22, angle1, plan = props[name]
     kh = np.sqrt(k11 * k22)
     t2pi = 2.0 * np.pi * kh * thick
     re_ = np.sqrt(delr * delr / (8.0 * np.pi))
     lc = np.log(re_ / radius) / t2pi
-    lslant = thick / np.cos(np.radians(angle))
-    if plan is not None and k11 != k22:
-        psi = np.radians(plan - (angle1 or 0.0))
-        span = np.sqrt(lslant**2 - thick**2) * stretch(k11, k22, psi)
-        lslant = np.sqrt(thick**2 + span**2)
+    if name == "plan_run":
+        dz = thick / len(plan)
+        lslant = sum(stretched_length(dz, k11, k22, angle1, p) for p in plan)
+    else:
+        lslant = stretched_length(thick, k11, k22, angle1, plan)
     lc += slant_skin(thick, lslant, radius, kh, k33) / t2pi
     return 1.0 / lc
 
@@ -136,13 +153,16 @@ def build_models(idx, test):
         linear_acceleration="BICGSTAB",
     )
     gwf = flopy.mf6.ModflowGwf(sim, modelname=name)
+    nlay = 2 if name == "plan_run" else 1
+    botm = [top - thick * (k + 1) / nlay for k in range(nlay)]
     flopy.mf6.ModflowGwfdis(
-        gwf, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=bot
+        gwf, nlay=nlay, nrow=nrow, ncol=ncol, delr=delr, delc=delr, top=top, botm=botm
     )
     flopy.mf6.ModflowGwfic(gwf, strt=hbound)
     flopy.mf6.ModflowGwfnpf(gwf, icelltype=0, k=k11, k22=k22, k33=k33, angle1=angle1)
     chd = [
-        [(0, i, j), hbound]
+        [(k, i, j), hbound]
+        for k in range(nlay)
         for i in range(nrow)
         for j in range(ncol)
         if i in (0, nrow - 1) or j in (0, ncol - 1)
@@ -160,10 +180,21 @@ def build_models(idx, test):
         packagedata.append([1, radius, bot, hbound, "THIEM", 1])
         connectiondata.append([1, 0, cells[1], top, bot, 0.0, 0.0])
         angledata.append([1, 0, reach_angle, connlen])
+    elif name == "plan_run":
+        # a run of two connections, one in each layer
+        cells.append((1, iwell, iwell))
+        packagedata = [[0, radius, bot, hbound, "THIEM", 2]]
+        connectiondata = [
+            [0, k, cells[k], botm[k] + thick / nlay, botm[k], 0.0, 0.0]
+            for k in range(nlay)
+        ]
+        angledata = [[0, k, angle] for k in range(nlay)]
     else:
         angledata = [[0, 0, angle]]
     planangledata = None
-    if plan is not None:
+    if name == "plan_run":
+        planangledata = [[0, k, p] for k, p in enumerate(plan)]
+    elif plan is not None:
         planangledata = [[0, 0, plan]]
     if name == "plan_twice":
         planangledata.append([0, 0, plan])
@@ -194,6 +225,9 @@ def build_models(idx, test):
     if name == "plan_vertical":
         obs += [("h2", "head", 2), ("q2", "maw", 2, 1)]
         gobs.append(("hc2", "head", cells[1]))
+    if name == "plan_run":
+        obs.append(("q1b", "maw", 1, 2))
+        gobs.append(("hc1b", "head", cells[1]))
     maw.obs.initialize(continuous={(f"{name}.maw.obs.bin", "binary"): obs})
     flopy.mf6.ModflowUtlobs(gwf, continuous={(f"{name}.gwf.obs.bin", "binary"): gobs})
     return sim, None
@@ -253,10 +287,17 @@ def check_output(idx, test):
     ws = test.workspace
     maw = flopy.utils.Mf6Obs(ws / f"{name}.maw.obs.bin", isBinary=True).get_data()
     gwf = flopy.utils.Mf6Obs(ws / f"{name}.gwf.obs.bin", isBinary=True).get_data()
-    q = maw["Q1"][-1]
-    qexp = expected_conductance(name) * (gwf["HC1"][-1] - maw["H1"][-1])
-    assert abs(qexp) > 1.0, f"flow is too small ({qexp})"
-    assert np.isclose(q, qexp, rtol=1e-6), f"flow {q}, expected {qexp}"
+    c = expected_conductance(name)
+    conns = [("Q1", "HC1")]
+    if name == "plan_run":
+        # each connection has its share, b / 20 m, of the run conductance
+        c /= 2.0
+        conns.append(("Q1B", "HC1B"))
+    for qname, hname in conns:
+        q = maw[qname][-1]
+        qexp = c * (gwf[hname][-1] - maw["H1"][-1])
+        assert abs(qexp) > 1.0, f"flow is too small ({qexp})"
+        assert np.isclose(q, qexp, rtol=1e-6), f"{qname} flow {q}, expected {qexp}"
 
     if name == "plan_vertical":
         kh = props[name][0]

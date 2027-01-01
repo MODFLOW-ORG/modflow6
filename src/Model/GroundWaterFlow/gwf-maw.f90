@@ -2062,7 +2062,8 @@ contains
         'conductivity, but the connected cell is not horizontally '// &
         'isotropic (K11 and K22 differ and the connection has no plan '// &
         'angle, or ANGLE2 or ANGLE3 is not zero). The slant skin ignores '// &
-        'the direction of the slant.'
+        'the direction of the slant, or, for a connection with a plan '// &
+        'angle, the tilt of the conductivity ellipsoid.'
       call store_warning(warnmsg)
     end if
     !

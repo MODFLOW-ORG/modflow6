@@ -299,7 +299,8 @@ contains
   end subroutine test_slant_skin_term
 
   !> @brief Plan stretch factor: one when K11 = K22, and (Kg / K11)**0.5
-  !! and (Kg / K22)**0.5 along the principal axes
+  !! and (Kg / K22)**0.5 along the principal axes, and their mean square at
+  !! 45 degrees
   !<
   subroutine test_plan_stretch(error)
     type(error_type), allocatable, intent(out) :: error
@@ -316,6 +317,10 @@ contains
     if (allocated(error)) return
     f = maw_plan_stretch(k11, k22, 90.0_DP * DPIO180)
     call check(error, is_close(f, sqrt(kg / k22)), 'along K22')
+    if (allocated(error)) return
+    f = maw_plan_stretch(k11, k22, 45.0_DP * DPIO180)
+    call check(error, is_close(f * f, (kg / k11 + kg / k22) / DTWO), &
+               '45 degrees')
     if (allocated(error)) return
     call check(error, &
                is_close(maw_plan_stretch(k11, k22, 30.0_DP * DPIO180), &
