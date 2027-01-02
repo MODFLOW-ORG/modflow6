@@ -78,6 +78,7 @@ module StructArrayModule
     procedure :: ts_update_adv
     procedure :: ts_update_indexed
     procedure, private :: ts_update_dedup
+    procedure, private :: optional_tail
 
   end type StructArrayType
 
@@ -1002,8 +1003,7 @@ contains
         this%struct_vectors(sv_col)%dbl1d(irow) = &
           this%struct_vectors(sv_col)%read_token(str, this%startidx(sv_col), &
                                                  1, irow)
-      else if (sv_col == this%ncol .and. &
-               .not. this%struct_vectors(sv_col)%idt%required) then
+      else if (this%optional_tail(sv_col)) then
         call parser%TryGetDouble(this%struct_vectors(sv_col)%dbl1d(irow), success)
         if (.not. success) &
           this%struct_vectors(sv_col)%dbl1d(irow) = DNODATA
@@ -1095,6 +1095,24 @@ contains
       end do
     end select
   end subroutine read_param
+
+  !> @brief Whether a double column and every column after it are optional
+  !! doubles, so the record may end before the column
+  !<
+  function optional_tail(this, sv_col) result(optional)
+    class(StructArrayType) :: this !< StructArrayType
+    integer(I4B), intent(in) :: sv_col !< column number
+    logical(LGP) :: optional
+    integer(I4B) :: icol
+    optional = .true.
+    do icol = sv_col, this%ncol
+      if (this%struct_vectors(icol)%memtype /= MTYPE_DBL .or. &
+          this%struct_vectors(icol)%idt%required) then
+        optional = .false.
+        exit
+      end if
+    end do
+  end function optional_tail
 
   !> @brief True if idt is AUXVAL: its AUX index is resolved dynamically
   !! from a sibling AUXNAME, not feature-indexed by its own mf6varname.

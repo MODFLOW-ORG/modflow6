@@ -8,7 +8,8 @@ module TestMawNonVertical
   use HGeoUtilModule, only: slant_skin
   use MawModule, only: maw_screen_length, maw_connection_length, &
                        maw_slant_length, maw_slant_run, maw_slant_skin_term, &
-                       maw_plan_stretch, maw_stretched_slant_length
+                       maw_plan_stretch, maw_stretched_slant_length, &
+                       maw_screen_bottom
 
   implicit none
   private
@@ -48,7 +49,8 @@ contains
                 new_unittest("slant_skin_term", test_slant_skin_term), &
                 new_unittest("plan_stretch", test_plan_stretch), &
                 new_unittest("stretched_slant_length", &
-                             test_stretched_slant_length) &
+                             test_stretched_slant_length), &
+                new_unittest("screen_bottom", test_screen_bottom) &
                 ]
   end subroutine collect_mawnonvertical
 
@@ -350,5 +352,27 @@ contains
     call check(error, is_close(tan(theta), f * tan(60.0_DP * DPIO180)), &
                'slant along K11')
   end subroutine test_stretched_slant_length
+
+  !> @brief Screen bottom: the horizontal distance along the plan angle from
+  !! the screen top
+  !<
+  subroutine test_screen_bottom(error)
+    type(error_type), allocatable, intent(out) :: error
+    real(DP) :: xbot
+    real(DP) :: ybot
+    call maw_screen_bottom(10.0_DP, 20.0_DP, 5.0_DP, DZERO, xbot, ybot)
+    call check(error, is_close(xbot, 15.0_DP) .and. is_close(ybot, 20.0_DP), &
+               'along x')
+    if (allocated(error)) return
+    call maw_screen_bottom(10.0_DP, 20.0_DP, 5.0_DP, 90.0_DP, xbot, ybot)
+    call check(error, abs(xbot - 10.0_DP) < 1.0e-12_DP .and. &
+               is_close(ybot, 25.0_DP), 'along y')
+    if (allocated(error)) return
+    call maw_screen_bottom(10.0_DP, 20.0_DP, 5.0_DP, 135.0_DP, xbot, ybot)
+    call check(error, &
+               is_close(xbot, 10.0_DP - 2.5_DP * sqrt(DTWO)) .and. &
+               is_close(ybot, 20.0_DP + 2.5_DP * sqrt(DTWO)), &
+               '135 degrees')
+  end subroutine test_screen_bottom
 
 end module TestMawNonVertical

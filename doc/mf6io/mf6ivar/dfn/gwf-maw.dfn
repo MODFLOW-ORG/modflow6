@@ -619,7 +619,7 @@ description optional value that defines the length of the multi-aquifer well scr
 
 block planangledata
 name planangledata
-type recarray ifno icon plan_angle
+type recarray ifno icon plan_angle scrn_x scrn_y
 reader urword
 optional true
 developmode true
@@ -663,6 +663,32 @@ mf6internal planangle
 developmode true
 longname plan angle of the connection
 description value that defines the direction of the non-vertical connection in plan view, in degrees counterclockwise from the model x axis, the same convention as ANGLE1 in the NPF Package.  PLAN\_ANGLE is not used for a vertical connection.
+
+block planangledata
+name scrn_x
+type double precision
+shape
+tagged false
+in_record true
+reader urword
+optional true
+mf6internal planangle_scrnx
+developmode true
+longname x coordinate of the screen top
+description optional value that defines the x coordinate of the top of the screen in the connected cell, in model coordinates (before XORIGIN, YORIGIN, and ANGROT are applied).  SCRN\_X and SCRN\_Y are used only to check that the screen lies in the connected cell.  With them, PLAN\_ANGLE is the direction from the top to the bottom of the screen.
+
+block planangledata
+name scrn_y
+type double precision
+shape
+tagged false
+in_record true
+reader urword
+optional true
+mf6internal planangle_scrny
+developmode true
+longname y coordinate of the screen top
+description optional value that defines the y coordinate of the top of the screen in the connected cell, in model coordinates.  SCRN\_Y must be specified if SCRN\_X is specified.
 
 
 # --------------------- gwf maw period ---------------------

@@ -84,6 +84,7 @@ module MawModule
   public :: maw_slant_skin_term
   public :: maw_plan_stretch
   public :: maw_stretched_slant_length
+  public :: maw_screen_bottom
   public :: maw_skin_radius_limit
   !
   !> @brief input context data pointers for MAW.
@@ -313,6 +314,7 @@ module MawModule
     procedure, private :: maw_check_slant_skin
     procedure, private :: maw_cell_extent
     procedure, private :: maw_cell_reach
+    procedure, private :: maw_cell_contains
     procedure, private :: maw_check_attributes
     procedure, private :: maw_set_attribute_error
     procedure, private :: maw_set_period_value
@@ -1665,11 +1667,18 @@ contains
     real(DP) :: hlen
     real(DP) :: extent
     real(DP) :: reach
+    real(DP) :: scrnx
+    real(DP) :: scrny
+    real(DP) :: xbot
+    real(DP) :: ybot
     logical(LGP) :: estimated
     logical(LGP) :: found
+    logical(LGP) :: havexy
     integer(I4B), dimension(:), pointer, contiguous :: planangle_ifno => null()
     integer(I4B), dimension(:), pointer, contiguous :: planangle_icon => null()
     real(DP), dimension(:), pointer, contiguous :: planangle_arr => null()
+    real(DP), dimension(:), pointer, contiguous :: scrnx_arr => null()
+    real(DP), dimension(:), pointer, contiguous :: scrny_arr => null()
     integer(I4B), allocatable :: iachk(:)
     integer(I4B), allocatable :: nboundchk(:)
     !
@@ -1696,6 +1705,8 @@ contains
     call mem_setptr(planangle_ifno, 'PLANANGLE_IFNO', this%input_mempath)
     call mem_setptr(planangle_icon, 'PLANANGLE_ICON', this%input_mempath)
     call mem_setptr(planangle_arr, 'PLANANGLE', this%input_mempath)
+    call mem_setptr(scrnx_arr, 'PLANANGLE_SCRNX', this%input_mempath)
+    call mem_setptr(scrny_arr, 'PLANANGLE_SCRNY', this%input_mempath)
     !
     allocate (iachk(this%nmawwells + 1))
     iachk(1) = 1
@@ -1752,6 +1763,26 @@ contains
         cycle
       end if
       !
+      ! -- the optional screen top location
+      scrnx = scrnx_arr(n)
+      scrny = scrny_arr(n)
+      havexy = scrnx /= DNODATA .or. scrny /= DNODATA
+      if (havexy .and. (scrnx == DNODATA .or. scrny == DNODATA)) then
+        write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
+          'SCRN_X and SCRN_Y for maw well', imaw, 'connection', iconn, &
+          'must both be specified.'
+        call store_error(errmsg)
+        cycle
+      end if
+      if (havexy .and. (.not. abs(scrnx) <= huge(scrnx) .or. &
+                        .not. abs(scrny) <= huge(scrny))) then
+        write (errmsg, '(a,1x,i0,1x,a,1x,i0,1x,a)') &
+          'SCRN_X or SCRN_Y for maw well', imaw, 'connection', iconn, &
+          'is not a finite number.'
+        call store_error(errmsg)
+        cycle
+      end if
+      !
       ! -- a plan angle is not used for a vertical connection
       if (this%angle(jpos) <= DZERO .and. this%connlen(jpos) <= DZERO) then
         nvertical = nvertical + 1
@@ -1759,14 +1790,41 @@ contains
       end if
       this%planangle(jpos) = planangle
       !
-      ! -- a screen centered in the cell must not cross the cell edge along
-      !    the plan angle; a longer screen is reported by the ANGLEDATA check
+      ! -- the screen must not cross the cell edge along the plan angle; a
+      !    screen longer than the cell extent is reported by the ANGLEDATA
+      !    check
       node = this%get_gwfnode(imaw, iconn)
       dz = this%topscrn(jpos) - this%botscrn(jpos)
       lw = maw_connection_length(dz, this%radius(imaw), this%angle(jpos), &
                                  this%connlen(jpos))
       hlen = lw * sin(this%angle(jpos) * DPIO180)
       extent = this%maw_cell_extent(node, estimated)
+      if (havexy) then
+        if (this%maw_cell_contains(node, scrnx, scrny, found)) then
+          call maw_screen_bottom(scrnx, scrny, hlen, planangle, xbot, ybot)
+          if (hlen <= extent .and. &
+              .not. this%maw_cell_contains(node, xbot, ybot, found)) then
+            write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a,g0,a)') &
+              'The bottom of the screen of maw well', imaw, 'connection', &
+              iconn, '(', xbot, ', ', ybot, '), a horizontal distance of ', &
+              hlen, ' from SCRN_X and SCRN_Y along the plan angle, is not '// &
+              'in the connected cell, so the screen extends beyond it. '// &
+              'Reduce ANGLE or CONN_LENGTH, move SCRN_X and SCRN_Y, or '// &
+              'specify a separate connection to each cell the connection '// &
+              'passes through.'
+            call store_warning(warnmsg)
+          end if
+        else if (found) then
+          write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
+            'The top of the screen of maw well', imaw, 'connection', iconn, &
+            '(', scrnx, ', ', scrny, ') is not in the connected cell. '// &
+            'Check SCRN_X, SCRN_Y, and the cell of the connection.'
+          call store_warning(warnmsg)
+        end if
+        cycle
+      end if
+      !
+      ! -- without a location, the screen is centered in the cell
       reach = this%maw_cell_reach(node, planangle, found)
       if (found .and. hlen <= extent .and. hlen > DTWO * reach) then
         write (warnmsg, '(a,1x,i0,1x,a,1x,i0,1x,a,g0,a,g0,a)') &
@@ -1798,6 +1856,8 @@ contains
     call memorystore_release('PLANANGLE_IFNO', this%input_mempath)
     call memorystore_release('PLANANGLE_ICON', this%input_mempath)
     call memorystore_release('PLANANGLE', this%input_mempath)
+    call memorystore_release('PLANANGLE_SCRNX', this%input_mempath)
+    call memorystore_release('PLANANGLE_SCRNY', this%input_mempath)
     !
     if (count_errors() > 0) call store_error_filename(this%input_fname)
   end subroutine maw_source_planangledata
@@ -2418,6 +2478,22 @@ contains
     ls = sqrt(dz**2 + span2 * f**2)
   end function maw_stretched_slant_length
 
+  !> @brief Plan-view location of the bottom of a non-vertical screen
+  !<
+  pure subroutine maw_screen_bottom(xtop, ytop, hlen, planangle, xbot, ybot)
+    use ConstantsModule, only: DPIO180
+    ! -- dummy
+    real(DP), intent(in) :: xtop !< x coordinate of the screen top
+    real(DP), intent(in) :: ytop !< y coordinate of the screen top
+    real(DP), intent(in) :: hlen !< horizontal distance spanned by the screen
+    real(DP), intent(in) :: planangle !< plan angle, in degrees from x
+    real(DP), intent(out) :: xbot !< x coordinate of the screen bottom
+    real(DP), intent(out) :: ybot !< y coordinate of the screen bottom
+    !
+    xbot = xtop + hlen * cos(planangle * DPIO180)
+    ybot = ytop + hlen * sin(planangle * DPIO180)
+  end subroutine maw_screen_bottom
+
   !> @brief Maximum horizontal extent of a cell
   !!
   !! The extent is the largest distance between two cell vertices where they
@@ -2501,6 +2577,45 @@ contains
       deallocate (polyverts)
     end if
   end function maw_cell_reach
+
+  !> @brief Whether a plan-view point lies in a cell, with a tolerance scaled
+  !! by the cell extent
+  !<
+  function maw_cell_contains(this, node, x, y, found) result(inside)
+    use ConstantsModule, only: DIS, DISV, DISU, DEM6
+    use GeomUtilModule, only: point_in_polygon
+    ! -- dummy
+    class(MawType), intent(inout) :: this
+    integer(I4B), intent(in) :: node !< reduced node number of the connected cell
+    real(DP), intent(in) :: x !< x coordinate of the point
+    real(DP), intent(in) :: y !< y coordinate of the point
+    logical(LGP), intent(out) :: found !< cell vertices are defined
+    ! -- return
+    logical(LGP) :: inside
+    ! -- local
+    real(DP), parameter :: edge_distance_fraction = DEM6
+    real(DP), allocatable, dimension(:, :) :: polyverts
+    integer(I4B) :: nverts
+    real(DP) :: extent
+    logical(LGP) :: estimated
+    !
+    nverts = 0
+    select case (this%dis%get_dis_enum())
+    case (DIS, DISV, DISU)
+      nverts = this%dis%get_npolyverts(node)
+    end select
+    !
+    found = nverts > 0
+    inside = .false.
+    if (found) then
+      call this%dis%get_polyverts(node, polyverts)
+      ! -- the tolerance of point_in_polygon has units of length squared
+      extent = this%maw_cell_extent(node, estimated)
+      inside = point_in_polygon(x, y, polyverts, &
+                                edge_distance_fraction * extent * extent)
+      deallocate (polyverts)
+    end if
+  end function maw_cell_contains
 
   !> @brief Read the initial parameters for this package
   !<

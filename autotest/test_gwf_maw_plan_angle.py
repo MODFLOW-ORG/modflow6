@@ -29,9 +29,15 @@ Cases:
                     plan angle but less than the cell diagonal gives a warning;
                     the same screen at 45 degrees does not. SCREEN_GEOMETRY is
                     off because the check does not depend on it.
+  - plan_xy       : screen top locations (SCRN_X, SCRN_Y) for six wells: a
+                    screen in its cell, one whose bottom leaves the cell, one
+                    whose top is outside the cell, one whose top is on the
+                    cell edge, and two along +y, one whose bottom leaves the
+                    cell; a warning for the second, third, and fifth.
   - plan_nooption : the block without PLAN_ANGLES is an error (xfail).
   - plan_nonvert  : PLAN_ANGLES without NON_VERTICAL_WELLS is an error (xfail).
   - plan_twice    : a connection listed twice is an error (xfail).
+  - plan_xy_half  : SCRN_X without SCRN_Y is an error (xfail).
 """
 
 import os
@@ -53,9 +59,11 @@ cases = [
     "plan_reach",
     "plan_nooption",
     "plan_nonvert",
+    "plan_xy",
     "plan_twice",
+    "plan_xy_half",
 ]
-xfail_cases = ("plan_nooption", "plan_nonvert", "plan_twice")
+xfail_cases = ("plan_nooption", "plan_nonvert", "plan_twice", "plan_xy_half")
 
 # grid: one 20 m confined layer; the well is in the center cell
 nrow = ncol = 11
@@ -81,6 +89,8 @@ props = {
     "plan_iso": (10.0, 10.0, None, 45.0),
     "plan_vertical": (10.0, 10.0, None, 45.0),
     "plan_reach": (10.0, 10.0, None, 0.0),
+    "plan_xy": (10.0, 10.0, None, 0.0),
+    "plan_xy_half": (10.0, 10.0, None, 0.0),
     "plan_nooption": (10.0, 2.5, None, 0.0),
     "plan_nonvert": (10.0, 2.5, None, 0.0),
     "plan_twice": (10.0, 2.5, None, 0.0),
@@ -91,6 +101,20 @@ k33 = 1.0
 # x and less than the 141 m diagonal
 reach_angle = 80.0
 reach_span = 120.0
+
+# plan_xy: (row, column, screen top x and y, plan angle) of each well, with a
+# screen that spans 60 m; the cells span x 500-600, 200-300, 800-900, and
+# 500-600 m for the rest, and y 500-600 m for the first three, then 700-800,
+# 300-400, and 100-200 m
+xy_span = 60.0
+xy_wells = [
+    (iwell, 5, 510.0, 550.0, 0.0),
+    (iwell, 2, 210.0, 550.0, 180.0),
+    (iwell, 8, 50.0, 50.0, 0.0),
+    (3, 5, 600.0, 750.0, 180.0),
+    (7, 5, 550.0, 390.0, 90.0),
+    (9, 5, 550.0, 110.0, 90.0),
+]
 
 
 def slant_skin(h, lw, rw, kh, kv):
@@ -180,6 +204,14 @@ def build_models(idx, test):
         packagedata.append([1, radius, bot, hbound, "THIEM", 1])
         connectiondata.append([1, 0, cells[1], top, bot, 0.0, 0.0])
         angledata.append([1, 0, reach_angle, connlen])
+    elif name in ("plan_xy", "plan_xy_half"):
+        connlen = xy_span / np.sin(np.radians(reach_angle))
+        cells, packagedata, connectiondata, angledata = [], [], [], []
+        for iw, (i, j, *_) in enumerate(xy_wells):
+            cells.append((0, i, j))
+            packagedata.append([iw, radius, bot, hbound, "THIEM", 1])
+            connectiondata.append([iw, 0, cells[iw], top, bot, 0.0, 0.0])
+            angledata.append([iw, 0, reach_angle, connlen])
     elif name == "plan_run":
         # a run of two connections, one in each layer
         cells.append((1, iwell, iwell))
@@ -194,6 +226,12 @@ def build_models(idx, test):
     planangledata = None
     if name == "plan_run":
         planangledata = [[0, k, p] for k, p in enumerate(plan)]
+    elif name == "plan_xy":
+        planangledata = [
+            [iw, 0, p, x, y] for iw, (_, _, x, y, p) in enumerate(xy_wells)
+        ]
+    elif name == "plan_xy_half":
+        planangledata = [[0, 0, plan, xy_wells[0][2]]]
     elif plan is not None:
         planangledata = [[0, 0, plan]]
     if name == "plan_twice":
@@ -202,6 +240,8 @@ def build_models(idx, test):
     if name == "plan_reach":
         planangledata.append([1, 0, 45.0])
         perioddata.append([1, "rate", rate / 10.0])
+    if name in ("plan_xy", "plan_xy_half"):
+        perioddata += [[iw, "rate", rate / 10.0] for iw in range(1, len(xy_wells))]
     if name == "plan_vertical":
         # a vertical well in another cell with a plan angle
         cells.append((0, iwell, iwell - 2))
@@ -212,7 +252,7 @@ def build_models(idx, test):
     maw = flopy.mf6.ModflowGwfmaw(
         gwf,
         non_vertical_wells=name != "plan_nonvert",
-        screen_geometry=name != "plan_reach",
+        screen_geometry=name not in ("plan_reach", "plan_xy", "plan_xy_half"),
         plan_angles=name != "plan_nooption",
         packagedata=packagedata,
         connectiondata=connectiondata,
@@ -250,6 +290,8 @@ def check_output(idx, test):
         r"option",
         "plan_twice": r"PLANANGLEDATA for maw well 1 connection 1 is specified "
         r"more than once",
+        "plan_xy_half": r"SCRN_X and SCRN_Y for maw well 1 connection 1 must "
+        r"both be specified",
     }
     if name in errors:
         assert re.search(errors[name], text), f"missing error: {errors[name]}"
@@ -272,6 +314,16 @@ def check_output(idx, test):
         r"distance from the cell center",
         text,
     )
+    bottom = re.findall(
+        r"The bottom of the screen of maw well (\d+) connection 1", text
+    )
+    toploc = re.findall(r"The top of the screen of maw well (\d+) connection 1", text)
+    if name == "plan_xy":
+        assert not reach, "unexpected centered extent warning"
+        assert bottom == ["2", "5"], f"screen bottom warnings {bottom}"
+        assert toploc == ["3"], f"screen top warnings {toploc}"
+        return
+    assert not bottom and not toploc, "unexpected screen location warning"
     if name == "plan_reach":
         assert reach == ["1"], f"plan angle extent warnings {reach}"
         return
