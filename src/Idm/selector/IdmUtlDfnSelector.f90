@@ -10,6 +10,7 @@ module IdmUtlDfnSelectorModule
   use UtlNcfInputModule
   use UtlObsInputModule
   use UtlSfrtabInputModule
+  use UtlTvgInputModule
   use UtlTvkInputModule
   use UtlTvsInputModule
   use UtlSpcInputModule
@@ -62,6 +63,8 @@ contains
       call set_param_pointer(input_definition, utl_obs_param_definitions)
     case ('SFRTAB')
       call set_param_pointer(input_definition, utl_sfrtab_param_definitions)
+    case ('TVG')
+      call set_param_pointer(input_definition, utl_tvg_param_definitions)
     case ('TVK')
       call set_param_pointer(input_definition, utl_tvk_param_definitions)
     case ('TVS')
@@ -92,6 +95,8 @@ contains
       call set_param_pointer(input_definition, utl_obs_aggregate_definitions)
     case ('SFRTAB')
       call set_param_pointer(input_definition, utl_sfrtab_aggregate_definitions)
+    case ('TVG')
+      call set_param_pointer(input_definition, utl_tvg_aggregate_definitions)
     case ('TVK')
       call set_param_pointer(input_definition, utl_tvk_aggregate_definitions)
     case ('TVS')
@@ -122,6 +127,8 @@ contains
       call set_block_pointer(input_definition, utl_obs_block_definitions)
     case ('SFRTAB')
       call set_block_pointer(input_definition, utl_sfrtab_block_definitions)
+    case ('TVG')
+      call set_block_pointer(input_definition, utl_tvg_block_definitions)
     case ('TVK')
       call set_block_pointer(input_definition, utl_tvk_block_definitions)
     case ('TVS')
@@ -151,6 +158,8 @@ contains
       multi_package = utl_obs_multi_package
     case ('SFRTAB')
       multi_package = utl_sfrtab_multi_package
+    case ('TVG')
+      multi_package = utl_tvg_multi_package
     case ('TVK')
       multi_package = utl_tvk_multi_package
     case ('TVS')
@@ -183,6 +192,8 @@ contains
       is_advanced = utl_obs_is_advanced
     case ('SFRTAB')
       is_advanced = utl_sfrtab_is_advanced
+    case ('TVG')
+      is_advanced = utl_tvg_is_advanced
     case ('TVK')
       is_advanced = utl_tvk_is_advanced
     case ('TVS')
@@ -215,6 +226,8 @@ contains
       developmode = utl_obs_developmode
     case ('SFRTAB')
       developmode = utl_sfrtab_developmode
+    case ('TVG')
+      developmode = utl_tvg_developmode
     case ('TVK')
       developmode = utl_tvk_developmode
     case ('TVS')
@@ -247,6 +260,8 @@ contains
       call set_subpkg_pointer(subpackages, utl_obs_subpackages)
     case ('SFRTAB')
       call set_subpkg_pointer(subpackages, utl_sfrtab_subpackages)
+    case ('TVG')
+      call set_subpkg_pointer(subpackages, utl_tvg_subpackages)
     case ('TVK')
       call set_subpkg_pointer(subpackages, utl_tvk_subpackages)
     case ('TVS')
@@ -276,6 +291,8 @@ contains
     case ('OBS')
       integrated = .true.
     case ('SFRTAB')
+      integrated = .true.
+    case ('TVG')
       integrated = .true.
     case ('TVK')
       integrated = .true.

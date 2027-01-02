@@ -1,0 +1,115 @@
+# --------------------- gwf swi options ---------------------
+# mf6 developmode
+# mf6 subpackage utl-tvg
+
+block options
+name zeta_filerecord
+type record zeta fileout zetafile
+shape
+reader urword
+tagged true
+optional true
+longname
+description
+
+block options
+name zeta
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname zeta keyword
+description keyword to specify that record corresponds to zeta.
+
+block options
+name fileout
+type keyword
+shape
+in_record true
+reader urword
+tagged true
+optional false
+longname file keyword
+description keyword to specify that an output filename is expected next.
+
+block options
+name zetafile
+type string
+preserve_case true
+shape
+in_record true
+reader urword
+tagged false
+optional false
+longname file keyword
+description name of the binary output file to write zeta information.  This zeta output file has the same format as the binary heads file.
+
+block options
+name tvg6_filerecord
+type record tvg6 filein tvg6_filename
+reader urword
+tagged true
+optional true
+longname
+description
+
+block options
+name tvg6
+type keyword
+in_record true
+reader urword
+tagged true
+optional false
+longname tvg keyword
+description keyword to specify that record corresponds to a Time-Varying Grid (TVG) input file.  The behavior of TVG and a description of the input file is provided separately.
+
+block options
+name filein
+type keyword
+in_record true
+reader urword
+tagged true
+optional false
+longname file keyword
+description keyword to specify that an input filename is expected next.
+
+block options
+name tvg6_filename
+type string
+preserve_case true
+in_record true
+reader urword
+tagged false
+optional false
+longname file name of TVG information
+description name of the Time-Varying Grid (TVG) input file that supplies a saltwater head that can change by stress period.  The file must have a SALTWATER\_HEAD auxiliary variable.
+
+block options
+name saltwater_head
+type double precision
+reader urword
+optional true
+longname saltwater head
+description saltwater head used to calculate the interface elevation in a single-fluid simulation.  The default value is zero.  This option cannot be used in a two-fluid simulation.
+mf6internal hsalt_user
+
+block options
+name relative_density_difference
+type double precision
+reader urword
+optional true
+longname relative density difference
+description dimensionless density difference between saltwater and freshwater, calculated as the saltwater density minus the freshwater density, divided by the freshwater density.  The value must be greater than zero.  The default value is 0.025.
+mf6internal reldensdiff
+
+
+block options
+name dev_no_upstream_weighting
+type keyword
+reader urword
+optional true
+longname disable upstream weighting of the fluid-zone conductance
+description keyword to average the fluid-zone thickness of two connected cells with the NPF cell-averaging method instead of using the thickness of the upstream cell.  This is a developer option for evaluating the error caused by upstream weighting.
+mf6internal inoupstream

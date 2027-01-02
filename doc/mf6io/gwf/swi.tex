@@ -1,0 +1,70 @@
+Input to the Seawater Intrusion (SWI) Package is read from the file that has type ``SWI6'' in the Name File.  Only one SWI Package can be specified for a GWF Model.  The Newton-Raphson formulation, which is activated with the NEWTON option in the GWF Model Name File, is recommended for the SWI Package.  Without it, the derivatives of the conductance with respect to the interface position are not included in the solution, and simulations may converge slowly or not at all.  The SWI Package requires that specific yield (SY) be specified in the STO Package if any stress period is transient.
+
+The SWI Package represents the freshwater-saltwater interface in a coastal aquifer as a sharp interface.  Rather than simulating a diffuse mixing zone with a variable-density transport model, the package tracks the elevation of the interface, $\zeta$, in each cell and replaces the NPF and STO flow and storage terms for the cell with terms written for the part of the cell occupied by the fluid that the model represents.  The interface elevation is calculated from the freshwater head, $h^f$, and the saltwater head, $h^s$, using the Ghyben-Herzberg relation
+
+\begin{equation}
+\zeta = -\alpha_f h^f + \alpha_s h^s,
+\end{equation}
+
+\noindent where $\alpha_f = \rho_f / (\rho_s - \rho_f)$ and $\alpha_s = \rho_s / (\rho_s - \rho_f)$, and $\rho_f$ and $\rho_s$ are the freshwater and saltwater densities.  The two coefficients are calculated from the relative density difference, $(\rho_s - \rho_f) / \rho_f$, which is specified with the RELATIVE\_DENSITY\_DIFFERENCE option, so that $\alpha_f$ is the reciprocal of the relative density difference and $\alpha_s = \alpha_f + 1$.  The default relative density difference of 0.025 corresponds to densities of 1000 and 1025 kg/m$^3$ and gives $\alpha_f = 40$ and $\alpha_s = 41$.  The theory and the numerical formulation are described in the Seawater Intrusion Package chapter of the Supplemental Technical Information document.
+
+The SWI Package can be used in two modes.  In \textit{single-fluid} mode, the SWI Package is added to a single GWF Model, which simulates the freshwater.  The saltwater is assumed to be static with a prescribed saltwater head, and the interface elevation is calculated from the simulated freshwater head.  The saltwater head is zero unless it is specified with the SALTWATER\_HEAD option or, when it changes with time, with a Time-Varying Grid (TVG) Utility file that provides a SALTWATER\_HEAD auxiliary variable; the TVG Utility is described in the section that follows.  A common value for the saltwater head is sea level.  If both the option and a TVG file are specified, the value of the option is used until the first stress period for which the TVG file provides values.  In \textit{two-fluid} mode, the freshwater and the saltwater are simulated with two separate GWF Models, each with its own SWI Package and each defined on the same grid, and the two models are coupled with an SWI-SWI Exchange listed in the Simulation Name File.  In two-fluid mode the saltwater head is the head simulated by the saltwater model, and a simulation stops with an error if the SALTWATER\_HEAD option or a TVG file is specified.  Both models must be solved by the same IMS Package, must specify the same relative density difference, and must either both use the Newton-Raphson formulation or both not use it.
+
+Heads in a freshwater model, including the initial heads and the heads assigned in stress packages such as the CHD and GHB Packages, are freshwater heads.  Where the sea overlies the aquifer, the head assigned to a boundary cell on the seafloor must be the equivalent freshwater head of the seawater column above the seafloor,
+
+\begin{equation}
+h^f = h_{sea} + \frac{\rho_s - \rho_f}{\rho_f} \left( h_{sea} - z \right),
+\end{equation}
+
+\noindent where $h_{sea}$ is sea level and $z$ is the elevation at which the boundary is applied, usually the top of the cell that represents the seafloor.  With the default relative density difference of 0.025, the equivalent freshwater head exceeds sea level by 0.025 times the depth of water above the boundary.  Assigning sea level itself as the boundary head understates the pressure at the seafloor and displaces the simulated interface.  Sea level must also be assigned as the saltwater head, with the SALTWATER\_HEAD option or the TVG Utility, so that the interface calculation is consistent with the boundary condition.  In the saltwater model of a two-fluid simulation, heads are saltwater heads, and a boundary on the seafloor is assigned sea level directly.
+
+Two-fluid simulations are strongly nonlinear and generally require backtracking in the IMS Package.  Settings that have worked well are BACKTRACKING\_NUMBER 20, BACKTRACKING\_TOLERANCE 1.05, BACKTRACKING\_REDUCTION\_FACTOR 0.1, and BACKTRACKING\_RESIDUAL\_LIMIT 0.002, with LINEAR\_ACCELERATION BICGSTAB.  Backtracking with these settings is also recommended for single-fluid simulations in which the saltwater head rises during the simulation, for example to represent sea-level rise.  Simulations in which well withdrawals are reduced with the AUTO\_FLOW\_REDUCE option of the WEL Package as a fluid zone becomes thin should also use delta-bar-delta under-relaxation (UNDER\_RELAXATION DBD) in the IMS Package, particularly when pumping approaches or exceeds the rate that the fluid zone can sustain.  The ZERO\_ZONE\_THICKNESS option of the SWI-SWI Exchange requires different settings, and simulations that use it should first be run without delta-bar-delta under-relaxation; the settings are described in the Solution Considerations section of the Seawater Intrusion Package chapter of the Supplemental Technical Information document.  The interface is represented by a single elevation in each cell, so the grid should be refined where a freshwater or saltwater zone is expected to pinch out.
+
+When the AUTO\_FLOW\_REDUCE option of the WEL Package is used in a model with an SWI Package, the reduction is referenced to the part of the cell occupied by the fluid being simulated, and it applies to both confined and convertible cells.  For a freshwater model, the reduction interval is bounded below by the higher of the cell bottom and the freshwater-saltwater interface.  For a saltwater model, the pumping rate is reduced as the interface approaches the cell bottom.
+
+The interface elevation can be written to a binary output file with the ZETA FILEOUT option.  The file has the same format as the binary head file, the text identifier for the array is ``ZETA'', and the array is written at the times for which heads are saved by the Output Control Package.  The saved interface elevation is limited to the saturated part of each cell: it is not lower than the cell bottom and not higher than the cell top or, in a convertible cell, the water table.  Where the calculated interface is above the water table of a convertible cell, the cell contains no freshwater, and the saved value is the freshwater head, which marks the bottom of the empty freshwater zone and is below the top of the saltwater column.  The volumetric budget of a model that uses the SWI Package includes an additional term, labeled STORAGE for the SWI Package, which accounts for the storage change caused by movement of the interface.  This term is written to the binary budget file when SAVE\_FLOWS is specified in the STO Package and the budget is saved by Output Control.
+
+The SWI Package can be used with the Transient Active Cell (TAC) Package in a single-fluid simulation.  The volumes in the TAC budget are those of the standard storage formulation: they are calculated from all of the water in a cell, including the saltwater, and do not account for the position of the interface.  The TAC Package is not supported in a two-fluid simulation.
+
+The SWI Package cannot be used with some capabilities of the GWF Model.  A simulation stops with an error if the SWI Package is used with
+
+\begin{itemize}
+\item the XT3D, PERCHED, or HIGHEST\_CELL\_SATURATION options of the NPF Package;
+\item the GNC, HFB, BUY, VSC, or CSUB Packages;
+\item the VARIABLECV option of the NPF Package, in a two-fluid simulation;
+\item the SWI-SWI Exchange in a parallel simulation; or
+\item an advanced stress package (MAW, SFR, LAK, or UZF) in the saltwater model, when the ZERO\_ZONE\_THICKNESS option of the SWI-SWI Exchange is specified.
+\end{itemize}
+
+\noindent The following combinations are not supported, but the simulation does not stop:
+
+\begin{itemize}
+\item the advanced stress packages (MAW, SFR, LAK, and UZF), for which a warning is written because their flows are correct only where the connected cells contain none of the other fluid;
+\item the GWF-GWF Exchange, including local grid refinement, which is correct only where the connected cells contain no saltwater;
+\item parallel simulations with a single-fluid SWI model;
+\item the GWT, GWE, and PRT Models;
+\item the TAC Package in a two-fluid simulation; and
+\item staggered horizontal connections, in which laterally adjacent cells are vertically offset, and vertical connections in which the two cells do not share a horizontal face at the bottom of the upper cell.
+\end{itemize}
+
+\noindent In the saltwater model of a two-fluid simulation, the SS\_CONFINED\_ONLY and ORIGINAL\_SPECIFIC\_STORAGE options of the STO Package have no effect.  The freshwater and saltwater models must specify the same specific yield, including any changes made with TVS.  These limitations are described in the Limitations section of the Seawater Intrusion Package chapter of the Supplemental Technical Information document.
+
+The DEV\_NO\_UPSTREAM\_WEIGHTING option is intended for development.  When it is specified, the saturated cell fractions of the fluid zone in two connected cells are averaged with the NPF cell-averaging method, which is the harmonic mean unless ALTERNATIVE\_CELL\_AVERAGING is specified, and the Newton-Raphson terms for flow between cells are omitted.  Simulations with the option typically need more outer iterations, and two-fluid simulations need backtracking.  Because the harmonic mean cannot increase the thickness of a fluid zone from zero, AMT-LMK or AMT-HMK averaging should be used.
+
+\vspace{5mm}
+\subsubsection{Structure of Blocks}
+\lstinputlisting[style=blockdefinition]{./mf6ivar/tex/gwf-swi-options.dat}
+
+\vspace{5mm}
+\subsubsection{Explanation of Variables}
+\begin{description}
+\input{./mf6ivar/tex/gwf-swi-desc.tex}
+\end{description}
+
+\vspace{5mm}
+\subsubsection{Example Input File 1}
+\lstinputlisting[style=inputfile]{./mf6ivar/examples/gwf-swi-example1.dat}
+
+\vspace{5mm}
+\subsubsection{Example Input File 2}
+\lstinputlisting[style=inputfile]{./mf6ivar/examples/gwf-swi-example2.dat}

@@ -34,6 +34,7 @@ module IdmGwfDfnSelectorModule
   use GwfRivgInputModule
   use GwfSfrInputModule
   use GwfStoInputModule
+  use GwfSwiInputModule
   use GwfTacInputModule
   use GwfUzfInputModule
   use GwfVscInputModule
@@ -134,6 +135,8 @@ contains
       call set_param_pointer(input_definition, gwf_sfr_param_definitions)
     case ('STO')
       call set_param_pointer(input_definition, gwf_sto_param_definitions)
+    case ('SWI')
+      call set_param_pointer(input_definition, gwf_swi_param_definitions)
     case ('TAC')
       call set_param_pointer(input_definition, gwf_tac_param_definitions)
     case ('UZF')
@@ -212,6 +215,8 @@ contains
       call set_param_pointer(input_definition, gwf_sfr_aggregate_definitions)
     case ('STO')
       call set_param_pointer(input_definition, gwf_sto_aggregate_definitions)
+    case ('SWI')
+      call set_param_pointer(input_definition, gwf_swi_aggregate_definitions)
     case ('TAC')
       call set_param_pointer(input_definition, gwf_tac_aggregate_definitions)
     case ('UZF')
@@ -290,6 +295,8 @@ contains
       call set_block_pointer(input_definition, gwf_sfr_block_definitions)
     case ('STO')
       call set_block_pointer(input_definition, gwf_sto_block_definitions)
+    case ('SWI')
+      call set_block_pointer(input_definition, gwf_swi_block_definitions)
     case ('TAC')
       call set_block_pointer(input_definition, gwf_tac_block_definitions)
     case ('UZF')
@@ -367,6 +374,8 @@ contains
       multi_package = gwf_sfr_multi_package
     case ('STO')
       multi_package = gwf_sto_multi_package
+    case ('SWI')
+      multi_package = gwf_swi_multi_package
     case ('TAC')
       multi_package = gwf_tac_multi_package
     case ('UZF')
@@ -447,6 +456,8 @@ contains
       is_advanced = gwf_sfr_is_advanced
     case ('STO')
       is_advanced = gwf_sto_is_advanced
+    case ('SWI')
+      is_advanced = gwf_swi_is_advanced
     case ('TAC')
       is_advanced = gwf_tac_is_advanced
     case ('UZF')
@@ -527,6 +538,8 @@ contains
       developmode = gwf_sfr_developmode
     case ('STO')
       developmode = gwf_sto_developmode
+    case ('SWI')
+      developmode = gwf_swi_developmode
     case ('TAC')
       developmode = gwf_tac_developmode
     case ('UZF')
@@ -607,6 +620,8 @@ contains
       call set_subpkg_pointer(subpackages, gwf_sfr_subpackages)
     case ('STO')
       call set_subpkg_pointer(subpackages, gwf_sto_subpackages)
+    case ('SWI')
+      call set_subpkg_pointer(subpackages, gwf_swi_subpackages)
     case ('TAC')
       call set_subpkg_pointer(subpackages, gwf_tac_subpackages)
     case ('UZF')
@@ -684,6 +699,8 @@ contains
     case ('SFR')
       integrated = .true.
     case ('STO')
+      integrated = .true.
+    case ('SWI')
       integrated = .true.
     case ('TAC')
       integrated = .true.

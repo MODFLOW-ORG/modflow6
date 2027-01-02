@@ -31,6 +31,7 @@ gwf-riv.dfn
 gwf-rivg.dfn
 gwf-sfr.dfn
 gwf-sto.dfn
+gwf-swi.dfn
 gwf-tac.dfn
 gwf-uzf.dfn
 gwf-vsc.dfn
@@ -115,11 +116,13 @@ exg-gwfgwe.dfn
 exg-gwegwe.dfn
 exg-gwfprt.dfn
 exg-olfgwf.dfn
+exg-swiswi.dfn
 utl-hpc.dfn
 utl-laktab.dfn
 utl-ncf.dfn
 utl-obs.dfn
 utl-sfrtab.dfn
+utl-tvg.dfn
 utl-tvk.dfn
 utl-tvs.dfn
 utl-spc.dfn
